@@ -506,9 +506,9 @@ html[data-color-scheme="dark"] .export-bind-data-actions a:hover { background:#3
 }
 html[data-color-scheme="dark"] .settings-import-description { color:#cbd5e1; }
 html[data-color-scheme="dark"] .settings-import-input { background:#0f172a; border-color:#475569; color:#e2e8f0; }
-@media (max-width:640px) {
-  .page-header { align-items:flex-start; }
-  .page-header-actions { flex-wrap:wrap; }
+@media (orientation:portrait), (max-width:640px) {
+  .page-header { flex-wrap:wrap; }
+  .page-header-actions { flex-wrap:wrap; max-width:100%; margin-left:auto; }
 }
 .deadline-countdown { display:inline-flex; align-items:center; gap:4px; margin-left:4px; vertical-align:middle; }
 .deadline-countdown--normal { display:inline-block; margin-left:4px !important; vertical-align:baseline; font-family:inherit; font-size:inherit; font-style:normal; line-height:normal; letter-spacing:0; }
