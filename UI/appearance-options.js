@@ -348,6 +348,7 @@
     currentPlatformOrder = normalizePlatformOrder(storedOrder.platformOrder);
     renderUiOrderEditor();
     setupUiOrderEditor();
+    global.initWindowOpacityOptions();
     global.BjtuOptionsModules?.onLoadingChange?.(() => renderUiOrderEditor());
 
     const stored = await chrome.storage.local.get([

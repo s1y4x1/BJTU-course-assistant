@@ -867,6 +867,49 @@ html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .
   background-image:var(--skin-wash);
 }
 .balance-qr-anchor > [tabindex] { cursor:pointer; }
+.window-opacity-row {
+  display:grid;
+  grid-template-columns:minmax(6em, 9em) minmax(45px, 1fr) 4em auto;
+  gap:6px;
+  align-items:center;
+  margin:6px 0;
+}
+#windowOpacity .window-opacity-row :is(label, input) { margin:0; padding:0; min-width:0; width:100%; }
+.window-opacity-row output { text-align:right; font-variant-numeric:tabular-nums; }
+#resetWindowOpacity { margin-left:10px; }
+#backgroundOpacityRows { margin-bottom:14px; }
+
+/* Apply whole-window opacity only to app launchers, including iframe windows. */
+.fullscreen-module-window[data-module="academic"] { opacity:var(--bjtu-appAcademic-alpha, 1); }
+.fullscreen-module-window[data-module="chatroom"] { opacity:var(--bjtu-appChatroom-alpha, 1); }
+.fullscreen-module-window[data-module="lepao"] { opacity:var(--bjtu-appLepao-alpha, 1); }
+.fullscreen-module-window[data-module="sso"] { opacity:var(--bjtu-appSso-alpha, 1); }
+.fullscreen-module-window[data-module="ecard"] { opacity:var(--bjtu-appEcard-alpha, 1); }
+.fullscreen-module-window[data-module="campusnet"] { opacity:var(--bjtu-appCampusnet-alpha, 1); }
+.fullscreen-module-window[data-module="mail"] { opacity:var(--bjtu-appMail-alpha, 1); }
+body:not(.llm-chat-standalone) #llm-chat-panel { opacity:var(--bjtu-appLlm-alpha, 1); }
+
+html[data-mail-transparent] #mail-system-section {
+  background:rgb(from var(--bjtu-card-background) r g b / var(--bjtu-mailPanel-alpha)) !important;
+}
+.citel-participants-wrap[data-citel-participants="students"] .citel-participants-pop,
+.ve-student-pop { --popup-alpha:var(--bjtu-veStudent-alpha, .75); }
+.citel-participants-wrap[data-citel-participants="teachers"] .citel-participants-pop,
+.ve-teacher-pop, .ve-course-teacher-pop { --popup-alpha:var(--bjtu-veTeacher-alpha, .75); }
+.ve-notice-pop { --popup-alpha:var(--bjtu-veNotice-alpha, .75); }
+.mail-message-preview-card { --popup-alpha:var(--bjtu-mailPreview-alpha, .75); }
+.academic-course-hover-card { --popup-alpha:var(--bjtu-academicSchedule-alpha, .75); }
+.academic-course-hover-card[data-source="exam"] { --popup-alpha:var(--bjtu-academicExam-alpha, .75); }
+html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
+    .ve-notice-pop, .citel-participants-pop, .mail-message-preview-card, .academic-course-hover-card) {
+  background-color:rgba(255,255,255,var(--popup-alpha)) !important;
+}
+html[data-color-scheme="dark"] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
+    .ve-notice-pop, .citel-participants-pop, .mail-message-preview-card, .academic-course-hover-card) {
+  background-color:rgba(15,23,42,var(--popup-alpha)) !important;
+}
+html .ve-header-qr-tooltip { background-color:rgba(255,255,255,var(--bjtu-veQr-alpha, 1)); }
+
 .balance-qr-anchor .balance-qr-popup {
   position:fixed;
   inset:auto;
@@ -878,11 +921,11 @@ html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .
   border:1px solid #cbd5e1;
   border-radius:12px;
   color:inherit;
-  background:var(--bjtu-color-card,#fff);
+  background:rgb(from var(--bjtu-color-card,#fff) r g b / var(--bjtu-balanceQr-alpha, alpha));
   box-shadow:0 6px 24px #0003;
   text-align:center;
 }
 html[data-color-scheme="dark"] .balance-qr-anchor .balance-qr-popup {
-  background:var(--bjtu-color-card,#1e293b);
+  background:rgb(from var(--bjtu-color-card,#1e293b) r g b / var(--bjtu-balanceQr-alpha, alpha));
   border-color:#475569;
 }

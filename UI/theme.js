@@ -55,6 +55,29 @@
     globalThis.BjtuTypography=Object.freeze({storageKey:FONT_SIZE_STORAGE_KEY,defaults:FONT_SIZE_DEFAULTS,normalizeSettings:normalizeFontSizeSettings});
     return;
   }
+  const opacityDefaults = Object.freeze({
+    veStudent: 25, veTeacher: 25, veNotice: 25, veQr: 0,
+    portalOnline: 25, portalLogin: 0,
+    academicSchedule: 25, academicExam: 25, mailPanel: 0, mailPreview: 25, balanceQr: 0,
+    appAcademic: 0, appChatroom: 0, appLepao: 0, appSso: 0,
+    appEcard: 0, appCampusnet: 0, appMail: 0, appLlm: 0
+  });
+  const transparencyDefaults = Object.freeze(Object.fromEntries(
+    Object.entries(opacityDefaults).map(([name, value]) => ['transparency_' + name, value])
+  ));
+  function normalizeTransparency(key, value) {
+    const max = key.startsWith('transparency_app') ? 90 : 100;
+    return Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : transparencyDefaults[key];
+  }
+  globalThis.BjtuWindowOpacity = Object.freeze({ defaults: transparencyDefaults, normalize: normalizeTransparency });
+  function applyTransparency(key, value) {
+    const percent = normalizeTransparency(key, value);
+    const root = document.documentElement;
+    const variable = '--bjtu-' + key.slice('transparency_'.length) + '-alpha';
+    if (percent === transparencyDefaults[key]) root.style.removeProperty(variable);
+    else root.style.setProperty(variable, (100 - percent) / 100);
+    if (key === 'transparency_mailPanel') root.toggleAttribute('data-mail-transparent', percent > 0);
+  }
   const DEFAULT_ANIMATION_MODE = 'system';
   const DEFAULT_ANIMATION_SPEED = 1;
   const reducedMotionMedia = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -368,7 +391,9 @@
   applyFontSizeSettings();
 
   try {
-    chrome.storage.local.get([STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'appearanceSkin', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
+    const opacityKeys = Object.keys(transparencyDefaults);
+    chrome.storage.local.get([...opacityKeys, STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'appearanceSkin', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
+      for (const key of opacityKeys) applyTransparency(key, data[key]);
       applySkin(data.appearanceSkin ?? (data.mistThemeEnabled ? 'mist' : 'classic'));
       applyDateSettings(data?.[DATE_FORMAT_KEY]);
       applyBackgroundColors(data?.colorSettings);
@@ -378,6 +403,9 @@
     }).catch(() => {});
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      for (const key of opacityKeys) {
+        if (changes[key]) applyTransparency(key, changes[key].newValue);
+      }
       if (changes[DATE_FORMAT_KEY]) applyDateSettings(changes[DATE_FORMAT_KEY].newValue);
       if (changes.colorSettings) applyBackgroundColors(changes.colorSettings.newValue);
       if (changes.appearanceSkin) applySkin(changes.appearanceSkin.newValue);

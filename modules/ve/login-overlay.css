@@ -109,7 +109,10 @@
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] #__bjtu_portal_status__[data-status-type="success"]{background:#123524!important;border-color:#166534!important;color:#86efac!important}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] #__bjtu_portal_status__[data-status-type="error"]{background:#3b171b!important;border-color:#991b1b!important;color:#fca5a5!important}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online{color:#b6c2d1}
-  #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_pop{background:rgba(15,23,42,.75);border-color:#334155;color:#e5e7eb;box-shadow:0 12px 30px rgba(0,0,0,.5);scrollbar-color:#64748b transparent}
+  #__bjtu_portal_login_mask__ .__bjtu_portal_online_pop{background-color:rgba(255,255,255,var(--bjtu-portalOnline-alpha,.75))}
+  #__bjtu_portal_login_mask__ #__bjtu_portal_login_card__{background-color:rgba(255,255,255,var(--bjtu-portalLogin-alpha,1))}
+  #__bjtu_portal_login_mask__[data-color-scheme="dark"] #__bjtu_portal_login_card__{background-color:rgba(17,24,39,var(--bjtu-portalLogin-alpha,1))}
+  #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_pop{background:rgba(15,23,42,var(--bjtu-portalOnline-alpha,.75));border-color:#334155;color:#e5e7eb;box-shadow:0 12px 30px rgba(0,0,0,.5);scrollbar-color:#64748b transparent}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_pop::-webkit-scrollbar-thumb{background:#64748b}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_hint{color:#94a3b8}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_loading{color:#94a3b8}

@@ -2305,6 +2305,7 @@ async function initPlatformOptions() {
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
   const skinSelect = document.getElementById('appearanceSkin');
+  initWindowOpacityOptions();
   skinSelect.value = appearance.appearanceSkin ?? (appearance.mistThemeEnabled ? 'mist' : 'classic');
   skinSelect.addEventListener('change', () => chrome.storage.local.set({ appearanceSkin: skinSelect.value }));
   document.getElementById('swapPageColumns').checked = appearance.swapPageColumns === true;
@@ -3277,6 +3278,7 @@ async function initPlatformOptions() {
       swapPageColumns: false,
       limitExpandedHeight: true,
       appearanceSkin: 'classic',
+      ...BjtuWindowOpacity.defaults,
       stickyCourseHeader: true,
       splashScreenEnabled: true,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,

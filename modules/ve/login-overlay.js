@@ -15,7 +15,7 @@ async function openBjtuPortalLogin() {
   const injectionOptions = await chrome.storage.local.get([
     'injectPortalLoginOnLoginPage',
     'injectPortalLoginOnTimeoutPage',
-    'themeMode'
+    'themeMode', 'transparency_portalOnline', 'transparency_portalLogin'
   ]);
   if (isLoginPage && injectionOptions.injectPortalLoginOnLoginPage === false) return;
   if (isTimeoutPage && injectionOptions.injectPortalLoginOnTimeoutPage === false) return;
@@ -236,8 +236,20 @@ async function openBjtuPortalLogin() {
     const resolved = portalThemeMode === 'system' ? (themeMedia?.matches ? 'dark' : 'light') : portalThemeMode;
     mask.dataset.colorScheme = resolved;
   };
+  // The portal content script runs without UI/theme.js on the login site.
+  const portalDefaults = { portalOnline: 25, portalLogin: 0 };
+  function setPortalTransparency(name, value) {
+    const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : portalDefaults[name];
+    mask.style.setProperty('--bjtu-' + name + '-alpha', (100 - percent) / 100);
+  }
+  for (const name of Object.keys(portalDefaults)) setPortalTransparency(name, injectionOptions['transparency_' + name]);
   const onPortalThemeStorageChanged = (changes, area) => {
-    if (area !== 'local' || !changes.themeMode) return;
+    if (area !== 'local') return;
+    for (const name of Object.keys(portalDefaults)) {
+      const change = changes['transparency_' + name];
+      if (change) setPortalTransparency(name, change.newValue);
+    }
+    if (!changes.themeMode) return;
     const value = changes.themeMode.newValue;
     portalThemeMode = value === 'light' || value === 'dark' ? value : 'system';
     applyPortalTheme();

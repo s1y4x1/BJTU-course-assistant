@@ -1779,6 +1779,7 @@
     const scores = Array.isArray(data?.scores) ? data.scores : [];
     const exams = Array.isArray(data?.exams) ? data.exams : [];
     const card = academicCourseHoverCard();
+    card.dataset.source = data.source;
     card.replaceChildren();
     if (!scores.length && !exams.length) {
       card.hidden = true;
@@ -1842,6 +1843,7 @@
       course.textContent = String(row.course || '-');
       const courseCode = normalizedAcademicCourseCode(row.courseCode || row.course);
       bindAcademicCourseHover(course, () => ({
+        source: 'exam',
         courseCode,
         semester,
         scores: academicScoreRowsForCourse(semester, courseCode)
@@ -1952,6 +1954,7 @@
     const semester = String(scheduleData?.label || '').trim();
     const courseCode = normalizedAcademicCourseCode(course?.courseCode);
     bindAcademicCourseHover(item, () => ({
+      source: 'schedule',
       courseCode,
       semester,
       exams: academicExamRowsForCourse(semester, courseCode),
