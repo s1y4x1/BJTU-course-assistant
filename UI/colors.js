@@ -41,18 +41,6 @@
   const visibleCards = new WeakSet();
   const appearanceByCard = new WeakMap();
   const pendingAnimationStates = new WeakMap();
-  const pendingVisibility = new Set();
-  let scrollTimer = 0;
-  function finishScroll() {
-    scrollTimer = 0;
-    pendingVisibility.forEach(syncCardAnimation);
-    pendingVisibility.clear();
-  }
-  document.addEventListener('scroll', () => {
-    if (!animatedCards.size && !scrollTimer) return;
-    clearTimeout(scrollTimer);
-    scrollTimer = setTimeout(finishScroll, 120);
-  }, {capture:true, passive:true});
   const effectsObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const card = entry.target;
@@ -90,12 +78,6 @@
   }
 
   function syncCardAnimation(card) {
-    if (scrollTimer && animatedCards.has(card) && !document.hidden && effectsObserver
-        && document.documentElement.dataset.animationEnabled !== 'false') {
-      if (card.classList.contains('homework-marquee') !== visibleCards.has(card)) pendingVisibility.add(card);
-      else pendingVisibility.delete(card);
-      return;
-    }
     const active = animatedCards.has(card) && (!effectsObserver || visibleCards.has(card))
       && !document.hidden && document.documentElement.dataset.animationEnabled !== 'false';
     if (card.classList.contains('homework-marquee') === active) return;
@@ -115,7 +97,6 @@
       effectsObserver?.unobserve(card);
 
       visibleCards.delete(card);
-      pendingVisibility.delete(card);
       pendingAnimationStates.delete(card);
     }
     syncCardAnimation(card);
@@ -126,34 +107,18 @@
       && animation.effect.getComputedTiming().iterations === Infinity);
   }
 
-  document.addEventListener('animationiteration', (event) => {
-    const property = homeworkPeriodProperty(event.animationName);
-    const target = event.target;
-    const card = target instanceof Element
-      ? (target.matches('.hw-card-item.homework-marquee') ? target : target.closest('.hw-card-item.homework-marquee'))
-      : null;
-    if (!property || !card) return;
-    const borderMarquee = property === homeworkAnimationPeriods.homeworkBorderMarquee;
-    if (borderMarquee && !target.classList.contains('homework-marquee-top')) return;
-    const animations = homeworkAnimations(card).filter((item) => borderMarquee
-      ? item.animationName.startsWith('homeworkBorderMarquee')
-      : item.animationName === event.animationName && (item.effect.pseudoElement || '') === (event.pseudoElement || ''));
-    const animation = animations.find((item) => item.effect.target === event.target) || animations[0];
-    if (!animation || animation.currentTime === null) return;
-    const previousDuration = animation.effect.getComputedTiming().duration;
-    if (!(previousDuration > 0)) return;
-    const duration = nextHomeworkPeriod(card) * 1000;
-    // Period changes slowly for most deadlines; skip sub-1% retiming to avoid
-    // touching the animation every iteration.
-    if (Math.abs(duration - previousDuration) < Math.max(50, previousDuration * 0.01)) return;
-    // Keep CSS in control of edge delays so resizing still updates the phase.
-    setProperty(card, property, `${duration}ms`);
-    animations.forEach((item) => {
-      if (item.currentTime === null) return;
-      const itemTime = item.currentTime;
-      item.currentTime = itemTime * duration / previousDuration;
-    });
-  });
+  // Check the period with the existing deadline refresh, not every strip's lap.
+  function refreshPeriod(card) {
+    if (!card.classList.contains('homework-marquee')) return;
+    const previous = parseFloat(card.style.getPropertyValue('--homework-marquee-period'));
+    const next = nextHomeworkPeriod(card);
+    if (!(previous > 0) || Math.abs(next - previous) < Math.max(.05, previous * .01)) return;
+    const clocks = homeworkAnimations(card).map(animation => [animation, animation.currentTime]);
+    for (const property of Object.values(homeworkAnimationPeriods)) setProperty(card, property, `${next}s`);
+    for (const [animation, time] of clocks) {
+      if (time !== null) animation.currentTime = time * next / previous;
+    }
+  }
 
   function homeworkAnimationKey(card) {
     const title = card.querySelector('[data-homework-title]');
@@ -336,10 +301,10 @@
         setProperty(card, '--homework-card-glow', toneVersion(background, () => 0.62));
         setProperty(card, '--homework-card-breathe-background', interpolate(background, action, 0.025 + 0.055 * c));
         setProperty(card, '--homework-urgency', intensity);
-        setProperty(card, '--homework-marquee-opacity', (0.28 + 0.72 * c).toFixed(4));
         appearanceByCard.set(card,{background,intensity});
       }
       observeCardAnimation(card,effects);
+      if (effects) refreshPeriod(card);
       for (const [name, enabled] of [
         ['homework-deadline-gradient', active],
         ['homework-pending', !teacher && !done && !overdue]

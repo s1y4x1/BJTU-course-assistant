@@ -2345,7 +2345,6 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.checking 
     50% { opacity:1; }
 }
 .hw-card-item { position:relative; background:var(--homework-card-background,var(--homework-base-background)) !important; }
-html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marquee-white:85%; }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     position:absolute;
     --homework-marquee-ring:calc(2px + var(--homework-urgency,0) * 2px);
@@ -2355,12 +2354,24 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     overflow:hidden;
     pointer-events:none;
     z-index:1;
-    opacity:var(--homework-marquee-opacity,.28);
 }
-/* Travel one perimeter per lap. Each strip is clipped outside its own edge. */
-@keyframes homeworkBorderMarquee {
-    from { transform:var(--strip-start); }
-    to { transform:var(--strip-end); }
+/* A strip is 12% of the perimeter. Travel 100/12 strip lengths in one lap.
+   Literal transforms keep container calculations out of the animated keyframes. */
+@keyframes homeworkBorderMarqueeTop {
+    from { transform:translateX(-100%); }
+    to { transform:translateX(733.333333%); }
+}
+@keyframes homeworkBorderMarqueeRight {
+    from { transform:translateY(-100%); }
+    to { transform:translateY(733.333333%); }
+}
+@keyframes homeworkBorderMarqueeBottom {
+    from { transform:translateX(100%); }
+    to { transform:translateX(-733.333333%); }
+}
+@keyframes homeworkBorderMarqueeLeft {
+    from { transform:translateY(100%); }
+    to { transform:translateY(-733.333333%); }
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > span {
     position:absolute;
@@ -2372,12 +2383,11 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
         color-mix(in srgb,var(--homework-card-glow),transparent 82%) 32%,
         color-mix(in srgb,var(--homework-card-glow),transparent 45%) 60%,
         var(--homework-card-glow) 82%,
-        color-mix(in srgb,var(--homework-card-glow),white var(--homework-marquee-white,55%)) 100%);
+        color-mix(in srgb,var(--homework-card-glow),white 85%) 100%);
     --perimeter:calc(200cqw + 200cqh);
     --width-share:tan(atan2(100cqw, var(--perimeter)));
     --tail:calc(.12 * var(--perimeter));
-    --travel:calc(var(--perimeter) - var(--tail));
-    animation-name:homeworkBorderMarquee;
+    opacity:calc(.55 + var(--homework-urgency,0) * .45);
     animation-duration:var(--homework-marquee-period,14s);
     animation-timing-function:linear;
     animation-iteration-count:infinite;
@@ -2388,8 +2398,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     top:0;
     width:var(--tail);
     height:var(--homework-marquee-ring);
-    --strip-start:translateX(-100%);
-    --strip-end:translateX(var(--travel));
+    animation-name:homeworkBorderMarqueeTop;
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-right {
     right:0;
@@ -2397,8 +2406,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-ring);
     height:var(--tail);
     --homework-marquee-direction:to bottom;
-    --strip-start:translateY(-100%);
-    --strip-end:translateY(var(--travel));
+    animation-name:homeworkBorderMarqueeRight;
     animation-delay:calc((var(--width-share) - 1) * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-bottom {
@@ -2407,8 +2415,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--tail);
     height:var(--homework-marquee-ring);
     --homework-marquee-direction:to left;
-    --strip-start:translateX(100%);
-    --strip-end:translateX(calc(-1 * var(--travel)));
+    animation-name:homeworkBorderMarqueeBottom;
     animation-delay:calc(-.5 * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-left {
@@ -2417,12 +2424,8 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-ring);
     height:var(--tail);
     --homework-marquee-direction:to top;
-    --strip-start:translateY(100%);
-    --strip-end:translateY(calc(-1 * var(--travel)));
+    animation-name:homeworkBorderMarqueeLeft;
     animation-delay:calc((var(--width-share) - .5) * var(--homework-marquee-period));
-}
-html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
-    opacity:calc(.55 + var(--homework-urgency,0) * .45);
 }
 #course-list .hw-card-item .file-item {
     background:var(--homework-card-background,var(--homework-base-background)) !important;
