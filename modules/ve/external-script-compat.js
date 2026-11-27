@@ -1,4 +1,6 @@
-if (location.origin === 'http://123.121.147.7:88') {
+if (location.origin === 'http://123.121.147.7:88'
+    && location.pathname === '/ve/back/coursePlatform/coursePlatform.shtml'
+    && new URLSearchParams(location.search).get('method') === 'toCoursePlatformIndex') {
   globalThis.GM_addStyle = css => {
     const style = document.createElement('style');
     style.textContent = css;

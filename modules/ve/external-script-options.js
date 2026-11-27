@@ -16,7 +16,8 @@
   function render(message = installed ? '已下载' : '未下载', error = false) {
     ui.enabled.checked = enabled;
     ui.enabled.disabled = ui.download.disabled = ui.update.disabled = busy;
-    ui.delete.disabled = busy || enabled;
+    ui.delete.disabled = busy;
+    ui.delete.classList.toggle('is-locked', enabled);
     ui.download.hidden = installed;
     ui.update.hidden = ui.delete.hidden = !installed;
     ui.status.textContent = message;
@@ -38,7 +39,6 @@
     const reader = response.body.getReader();
     const chunks = [];
     let loaded = 0;
-    ui.progress.hidden = false;
     ui.progress.classList.toggle('is-indeterminate', !total);
     try {
       while (true) {
@@ -61,13 +61,18 @@
       if (!/^\s*\/\/\s*==UserScript==/m.test(text) || !/\/\/\s*@match\s+http:\/\/123\.121\.147\.7:88\/\*/.test(text)) {
         throw new Error('返回的文件不是预期的智慧课程平台脚本');
       }
-      return `if (location.origin === 'http://123.121.147.7:88') {\n${text}\n}\n`;
+      return `if (location.origin === 'http://123.121.147.7:88'
+    && location.pathname === '/ve/back/coursePlatform/coursePlatform.shtml'
+    && new URLSearchParams(location.search).get('method') === 'toCoursePlatformIndex') {\n${text}\n}\n`;
     } finally {
       await reader.cancel().catch(() => {});
-      ui.progress.hidden = true;
     }
   }
   async function install(update = false) {
+    ui.progress.hidden = false;
+    ui.progress.classList.add('is-indeterminate');
+    ui.progressLabel.textContent = update ? '正在检查更新…' : '正在下载…';
+    ui.bar.style.width = '';
     const directory = await manager.requestDirectory();
     const text = await download();
     if (update && (await (await manager.readManagedFile(directory, path)).text()) === text) return '已经是最新版本';
@@ -80,12 +85,17 @@
   function bind(control, event, action) {
     ui[control].addEventListener(event, async () => {
       if (busy) return;
+      if (control === 'delete' && enabled) {
+        setMsg('请先停用该脚本再删除', false);
+        return;
+      }
       busy = true;
       render('正在处理…');
       let message, failed = false;
       try { message = await action(); }
       catch (error) { failed = true; message = error.message; }
-      finally { busy = false; render(message, failed); }
+      finally { ui.progress.hidden = true; busy = false; render(message, failed); }
+      if (message) setMsg(message, !failed);
     });
   }
   try {
