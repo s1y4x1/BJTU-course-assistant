@@ -90,7 +90,7 @@
         return;
       }
       busy = true;
-      render('正在处理…');
+      render(control === 'enabled' && installed ? undefined : '正在处理…');
       let message, failed = false;
       try { message = await action(); }
       catch (error) { failed = true; message = error.message; }
