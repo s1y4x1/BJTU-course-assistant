@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="options.css" />
   <link rel="stylesheet" href="../UI/theme.css" />
   <link rel="stylesheet" href="../UI/file-size-emphasis.css" />
+  <link rel="stylesheet" href="../UI/external-script.css" />
 </head>
 
 <body class="options-page">
@@ -221,6 +222,26 @@
         <div class="tip">视频回放</div>
         <label><input type="checkbox" id="veStudentLiveRoleEnabled" style="width:auto;" />切换访问角色</label>
         <div class="tip">教室直播</div>
+        <div class="platform-option-divider" role="separator"></div>
+        <div class="platform-option-subtitle">外部脚本</div>
+        <div class="academic-external-script-list" id="veExternalScript">
+          <div class="academic-external-script-item">
+            <label class="academic-external-script-choice">
+              <input type="checkbox" data-control="enabled" disabled>
+              <span class="academic-external-script-name">新海天帮你列智慧教学平台作业清单</span>
+              <span class="academic-external-script-size file-size-emphasis" data-control="size"></span>
+            </label>
+            <span class="academic-external-script-status" data-control="status" aria-live="polite">正在检查…</span>
+            <button type="button" class="academic-external-script-action" data-control="download" disabled>下载</button>
+            <button type="button" class="academic-external-script-action" data-control="update" hidden>检查更新</button>
+            <button type="button" class="academic-external-script-action academic-external-script-delete" data-control="delete" hidden>删除</button>
+            <div class="academic-external-script-progress" data-control="progress" hidden>
+              <div class="academic-external-script-progress-label" data-control="progressLabel"></div>
+              <div class="academic-external-script-progress-track"><div class="academic-external-script-progress-bar" data-control="bar"></div></div>
+            </div>
+          </div>
+        </div>
+        <div class="tip">脚本来自 Greasy Fork，仅在智慧课程平台运行。启用或停用后请刷新平台页面。</div>
         <div class="platform-option-divider" role="separator"></div>
         <div class="platform-option-subtitle">鼠标悬停时生成二维码</div>
         <label style="display:flex; align-items:center; gap:8px; margin:6px 0;">
@@ -685,6 +706,7 @@
   <script src="../UI/options-message.js"></script>
   <script src="../UI/markdown-vendor-options.js"></script>
   <script src="options.js"></script>
+  <script src="../modules/ve/external-script-options.js"></script>
 </body>
 
 </html>
