@@ -124,6 +124,6 @@
     if (next && !installed) await install();
     try { await synchronize(next); }
     catch (error) { await chrome.storage.local.set({ [key]: enabled }); throw error; }
-    return next ? '已启用，请刷新平台页面' : '已停用，请刷新平台页面';
+    setMsg(next ? '已启用，请刷新平台页面' : '已停用，请刷新平台页面');
   });
 })();
