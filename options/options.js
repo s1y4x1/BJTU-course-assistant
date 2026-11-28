@@ -2581,8 +2581,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       const url = URL.createObjectURL(new Blob([JSON.stringify(dictionary, null, 2)], { type: 'application/json;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
-      // 导出文件名与远端仓库保持一致（历史命名），内容为 DES 系密文字典。
-      link.download = 'R005_P_AES.json';
+      // 导出文件名与远端仓库的 R005_P_DES.json 保持一致，内容为 DES 系密文字典。
+      link.download = 'R005_P_DES.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       setMsg(`已导出 DES 加密字典，共 ${Object.keys(dictionary).length} 项`);

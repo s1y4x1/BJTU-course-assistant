@@ -11,9 +11,10 @@
   const ACCOUNT_FILE_FORMAT = 'bjtu-course-assistant-account-list';
   const ACCOUNT_FILE_VERSION = 2;
   const REMOTE_ACCOUNT_LIST_URL = 'https://s1y4x1.github.io/account-list.json';
-  // 文件名沿用远端仓库的 R005_P_AES.json（历史命名）；其中的密文是 8 字节分组，
-  // 与门户登录的 DES 系加密同族，并非 AES，故代码内统一称为 DES 加密字典。
-  const DES_QUICK_USERNAME_MAP_URL = 'https://s1y4x1.github.io/R005_P_AES.json';
+  // 字典文件已从历史命名 R005_P_AES.json 更名为 R005_P_DES.json（内容为 8 字节
+  // 分组的 DES 系密文）。旧文件名保留为回退地址，避免远端尚未改名时下载失败。
+  const DES_QUICK_USERNAME_MAP_URL = 'https://s1y4x1.github.io/R005_P_DES.json';
+  const LEGACY_DES_QUICK_USERNAME_MAP_URL = 'https://s1y4x1.github.io/R005_P_AES.json';
   const DES_DICTIONARY_IMPORTED_KEY = 'desDictionaryImported';
   const LEGACY_AES_DICTIONARY_IMPORTED_KEY = 'aesDictionaryImported';
   const NEW_BADGE_TEXT = '[NEW]';
@@ -1196,8 +1197,13 @@
           setDesButtonsDisabled(true);
           setAccountImportDownloadProgress({ loaded: 0, visible: true });
           setProgress(0, '正在下载 DES 加密字典…');
-          const knownTotalPromise = resolveRemoteFileTotalSize(DES_QUICK_USERNAME_MAP_URL);
-          const response = await fetch(DES_QUICK_USERNAME_MAP_URL, { cache: 'no-store', credentials: 'omit' });
+          let knownTotalPromise = resolveRemoteFileTotalSize(DES_QUICK_USERNAME_MAP_URL);
+          let response = await fetch(DES_QUICK_USERNAME_MAP_URL, { cache: 'no-store', credentials: 'omit' });
+          if (!response.ok) {
+            // 远端仓库可能仍在使用旧文件名；仅在新名字缺失时回退，其他错误继续报错。
+            knownTotalPromise = resolveRemoteFileTotalSize(LEGACY_DES_QUICK_USERNAME_MAP_URL);
+            response = await fetch(LEGACY_DES_QUICK_USERNAME_MAP_URL, { cache: 'no-store', credentials: 'omit' });
+          }
           if (!response.ok) throw new Error('远程仓库返回 HTTP ' + response.status);
           const sourceText = await readAccountImportResponseText(
             response,
