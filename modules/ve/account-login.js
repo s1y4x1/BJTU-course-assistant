@@ -11,12 +11,15 @@
   const ACCOUNT_FILE_FORMAT = 'bjtu-course-assistant-account-list';
   const ACCOUNT_FILE_VERSION = 2;
   const REMOTE_ACCOUNT_LIST_URL = 'https://s1y4x1.github.io/account-list.json';
-  const AES_QUICK_USERNAME_MAP_URL = 'https://s1y4x1.github.io/R005_P_AES.json';
-  const AES_DICTIONARY_IMPORTED_KEY = 'aesDictionaryImported';
+  // 文件名沿用远端仓库的 R005_P_AES.json（历史命名）；其中的密文是 8 字节分组，
+  // 与门户登录的 DES 系加密同族，并非 AES，故代码内统一称为 DES 加密字典。
+  const DES_QUICK_USERNAME_MAP_URL = 'https://s1y4x1.github.io/R005_P_AES.json';
+  const DES_DICTIONARY_IMPORTED_KEY = 'desDictionaryImported';
+  const LEGACY_AES_DICTIONARY_IMPORTED_KEY = 'aesDictionaryImported';
   const NEW_BADGE_TEXT = '[NEW]';
   const NEW_BADGE_BUTTON_IDS = [
-    'account-init-aes',
-    'account-init-aes-remote',
+    'account-init-des',
+    'account-init-des-remote',
     'account-recovery-reinitialize'
   ];
   const HISTORY_KEY = 'loginAccountHistory';
@@ -387,7 +390,7 @@
     if (!response.ok) throw new Error('HTTP ' + response.status);
     const data = JSON.parse(String(await decodeResponse(response) || '').trim());
     const quickUsername = String(data?.jrName || '').trim();
-    if (quickUsername) await global.BjtuAccountStore.recordAesQuickUsername(account, quickUsername);
+    if (quickUsername) await global.BjtuAccountStore.recordDesQuickUsername(account, quickUsername);
     return quickUsername;
   }
 
@@ -688,7 +691,7 @@
     if (writeProgress instanceof HTMLElement) writeProgress.hidden = true;
     [
       'account-init-actions',
-      'account-init-aes-actions',
+      'account-init-des-actions',
       'account-init-import-actions',
       'account-init-fetch-options',
       'account-init-quick-option'
@@ -1044,12 +1047,12 @@
   function requestInitializationSource() {
     return new Promise((resolve) => {
       const actions = document.getElementById('account-init-actions');
-      const aesActions = document.getElementById('account-init-aes-actions');
+      const desActions = document.getElementById('account-init-des-actions');
       const importActions = document.getElementById('account-init-import-actions');
       const remote = document.getElementById('account-init-remote');
-      const aesButton = document.getElementById('account-init-aes');
-      const aesRemoteButton = document.getElementById('account-init-aes-remote');
-      const aesBackButton = document.getElementById('account-init-aes-back');
+      const desButton = document.getElementById('account-init-des');
+      const desRemoteButton = document.getElementById('account-init-des-remote');
+      const desBackButton = document.getElementById('account-init-des-back');
       const importButton = document.getElementById('account-init-import');
       const skipButton = document.getElementById('account-init-skip');
       const importLocalButton = document.getElementById('account-init-import-local');
@@ -1067,11 +1070,11 @@
         return;
       }
       const cleanup = () => {
-        aesActions?.removeEventListener('click', onRemoteUnlock);
+        desActions?.removeEventListener('click', onRemoteUnlock);
         remote?.removeEventListener('click', onRemote);
-        aesButton?.removeEventListener('click', onAes);
-        aesRemoteButton?.removeEventListener('click', onAesRemote);
-        aesBackButton?.removeEventListener('click', onAesBack);
+        desButton?.removeEventListener('click', onDes);
+        desRemoteButton?.removeEventListener('click', onDesRemote);
+        desBackButton?.removeEventListener('click', onDesBack);
         importButton?.removeEventListener('click', onImport);
         skipButton?.removeEventListener('click', onSkip);
         importLocalButton?.removeEventListener('click', onImportLocal);
@@ -1079,7 +1082,7 @@
         importBackButton?.removeEventListener('click', onImportBack);
         fileInput.removeEventListener('change', onFile);
         actions.style.display = 'none';
-        if (aesActions instanceof HTMLElement) aesActions.style.display = 'none';
+        if (desActions instanceof HTMLElement) desActions.style.display = 'none';
         if (importActions instanceof HTMLElement) importActions.style.display = 'none';
         if (fetchOptions instanceof HTMLElement) fetchOptions.style.display = 'none';
         if (quickOption instanceof HTMLElement) quickOption.style.display = 'none';
@@ -1089,13 +1092,13 @@
           if (button instanceof HTMLButtonElement) button.disabled = disabled;
         });
       };
-      const setAesButtonsDisabled = (disabled) => {
-        if (aesRemoteButton instanceof HTMLButtonElement) aesRemoteButton.disabled = disabled;
-        if (aesBackButton instanceof HTMLButtonElement) aesBackButton.disabled = disabled;
+      const setDesButtonsDisabled = (disabled) => {
+        if (desRemoteButton instanceof HTMLButtonElement) desRemoteButton.disabled = disabled;
+        if (desBackButton instanceof HTMLButtonElement) desBackButton.disabled = disabled;
       };
       const showMainActions = () => {
         actions.style.display = 'flex';
-        if (aesActions instanceof HTMLElement) aesActions.style.display = 'none';
+        if (desActions instanceof HTMLElement) desActions.style.display = 'none';
         if (importActions instanceof HTMLElement) importActions.style.display = 'none';
         if (fetchOptions instanceof HTMLElement) fetchOptions.style.display = 'none';
         if (quickOption instanceof HTMLElement) quickOption.style.display = 'none';
@@ -1104,7 +1107,7 @@
       };
       const showImportActions = (status = '请选择账号列表导入方式') => {
         actions.style.display = 'none';
-        if (aesActions instanceof HTMLElement) aesActions.style.display = 'none';
+        if (desActions instanceof HTMLElement) desActions.style.display = 'none';
         if (importActions instanceof HTMLElement) importActions.style.display = 'flex';
         if (fetchOptions instanceof HTMLElement) fetchOptions.style.display = 'none';
         if (quickOption instanceof HTMLElement) quickOption.style.display = 'none';
@@ -1112,21 +1115,21 @@
         setAccountImportDownloadProgress({ visible: false });
         setProgress(0, status);
       };
-      const showAesActions = (status = '从远程仓库导入') => {
+      const showDesActions = (status = '从远程仓库导入') => {
         if (status === '从远程仓库导入' && remote?.disabled === false) {
           status = '「从平台获取」已解禁，请选择获取范围后点击';
         }
         actions.style.display = 'none';
-        if (aesActions instanceof HTMLElement) aesActions.style.display = 'flex';
+        if (desActions instanceof HTMLElement) desActions.style.display = 'flex';
         if (importActions instanceof HTMLElement) importActions.style.display = 'none';
         const showFetchOptions = remote?.disabled === false || remoteUnlockClicks >= 3;
         if (fetchOptions instanceof HTMLElement) fetchOptions.style.display = showFetchOptions ? 'flex' : 'none';
         if (quickOption instanceof HTMLElement) quickOption.style.display = showFetchOptions ? 'flex' : 'none';
-        setAesButtonsDisabled(false);
+        setDesButtonsDisabled(false);
         setAccountImportDownloadProgress({ visible: false });
         setProgress(0, status);
       };
-      const onAes = () => showAesActions();
+      const onDes = () => showDesActions();
       const onRemoteUnlock = (event) => {
         if (!(remote instanceof HTMLButtonElement) || !remote.disabled) return;
         const rect = remote.getBoundingClientRect();
@@ -1188,43 +1191,43 @@
           showImportActions('远程导入失败：' + String(error?.message || error));
         }
       };
-      const onAesRemote = async () => {
+      const onDesRemote = async () => {
         try {
-          setAesButtonsDisabled(true);
+          setDesButtonsDisabled(true);
           setAccountImportDownloadProgress({ loaded: 0, visible: true });
-          setProgress(0, '正在下载 AES 加密字典…');
-          const knownTotalPromise = resolveRemoteFileTotalSize(AES_QUICK_USERNAME_MAP_URL);
-          const response = await fetch(AES_QUICK_USERNAME_MAP_URL, { cache: 'no-store', credentials: 'omit' });
+          setProgress(0, '正在下载 DES 加密字典…');
+          const knownTotalPromise = resolveRemoteFileTotalSize(DES_QUICK_USERNAME_MAP_URL);
+          const response = await fetch(DES_QUICK_USERNAME_MAP_URL, { cache: 'no-store', credentials: 'omit' });
           if (!response.ok) throw new Error('远程仓库返回 HTTP ' + response.status);
           const sourceText = await readAccountImportResponseText(
             response,
-            '正在下载 AES 加密字典…',
+            '正在下载 DES 加密字典…',
             knownTotalPromise
           );
           const source = JSON.parse(String(sourceText || '').replace(/^\uFEFF/, ''));
           if (!source || Array.isArray(source) || typeof source !== 'object') {
-            throw new Error('AES 加密字典格式无效');
+            throw new Error('DES 加密字典格式无效');
           }
           const mapping = Object.fromEntries(Object.entries(source)
             .map(([key, value]) => [String(key).trim(), String(value || '').trim()])
             .filter(([key, value]) => key && value));
-          if (!Object.keys(mapping).length) throw new Error('AES 加密字典为空');
-          const storedCount = await global.BjtuAccountStore.replaceAesQuickUsernameMap(mapping);
+          if (!Object.keys(mapping).length) throw new Error('DES 加密字典为空');
+          const storedCount = await global.BjtuAccountStore.replaceDesQuickUsernameMap(mapping);
           try {
-            await chrome.storage.local.set({ [AES_DICTIONARY_IMPORTED_KEY]: true });
+            await chrome.storage.local.set({ [DES_DICTIONARY_IMPORTED_KEY]: true });
           } catch (error) {
             // The marker is only a fast path; the dictionary check still applies.
           }
           clearNewBadges();
           cleanup();
           setProgress(100, '', false);
-          resolve({ source: 'aes', count: storedCount });
+          resolve({ source: 'des', count: storedCount });
         } catch (error) {
-          setAesButtonsDisabled(false);
-          showAesActions('AES 加密字典导入失败：' + String(error?.message || error));
+          setDesButtonsDisabled(false);
+          showDesActions('DES 加密字典导入失败：' + String(error?.message || error));
         }
       };
-      const onAesBack = () => showMainActions();
+      const onDesBack = () => showMainActions();
       const onImportBack = () => {
         showMainActions();
       };
@@ -1248,11 +1251,11 @@
         remote.disabled = true;
         remote.title = '连续点击 5 次解除禁用';
       }
-      aesActions?.addEventListener('click', onRemoteUnlock);
+      desActions?.addEventListener('click', onRemoteUnlock);
       remote?.addEventListener('click', onRemote);
-      aesButton?.addEventListener('click', onAes);
-      aesRemoteButton?.addEventListener('click', onAesRemote);
-      aesBackButton?.addEventListener('click', onAesBack);
+      desButton?.addEventListener('click', onDes);
+      desRemoteButton?.addEventListener('click', onDesRemote);
+      desBackButton?.addEventListener('click', onDesBack);
       importButton?.addEventListener('click', onImport);
       skipButton?.addEventListener('click', onSkip);
       importLocalButton?.addEventListener('click', onImportLocal);
@@ -1329,11 +1332,11 @@
             clearAccountInitQueryParameter();
             return Number(source.count || 0);
           }
-          if (source.source === 'aes') {
+          if (source.source === 'des') {
             await chrome.storage.local.set({ [ACCOUNT_LIST_SKIPPED_KEY]: true });
             setProgress(100, '', false);
             clearAccountInitQueryParameter();
-            return { aes: true, count: Number(source.count || 0) };
+            return { des: true, count: Number(source.count || 0) };
           }
           shouldFetchTeachers = source.fetchTeachers !== false;
           shouldFetchStudents = source.fetchStudents !== false;
@@ -1732,18 +1735,25 @@
     }
   }
 
-  async function hasAesDictionary() {
+  async function hasDesDictionary() {
     try {
-      const stored = await chrome.storage.local.get([AES_DICTIONARY_IMPORTED_KEY]);
-      if (stored?.[AES_DICTIONARY_IMPORTED_KEY] === true) return true;
+      const stored = await chrome.storage.local.get([
+        DES_DICTIONARY_IMPORTED_KEY,
+        LEGACY_AES_DICTIONARY_IMPORTED_KEY
+      ]);
+      if (stored?.[DES_DICTIONARY_IMPORTED_KEY] === true) return true;
+      if (stored?.[LEGACY_AES_DICTIONARY_IMPORTED_KEY] === true) {
+        await chrome.storage.local.set({ [DES_DICTIONARY_IMPORTED_KEY]: true });
+        return true;
+      }
     } catch (error) {
       // Fall through to the IndexedDB check.
     }
     try {
-      const mapping = await global.BjtuAccountStore?.exportAesQuickUsernameMap?.();
+      const mapping = await global.BjtuAccountStore?.exportDesQuickUsernameMap?.();
       if (!mapping || !Object.keys(mapping).length) return false;
       try {
-        await chrome.storage.local.set({ [AES_DICTIONARY_IMPORTED_KEY]: true });
+        await chrome.storage.local.set({ [DES_DICTIONARY_IMPORTED_KEY]: true });
       } catch (error) {
         // The marker is only a fast path; the dictionary check still applies.
       }
@@ -1759,7 +1769,7 @@
       return Boolean(button && String(button.textContent || '').includes(NEW_BADGE_TEXT));
     });
     if (!hasBadge) return;
-    if (await hasAesDictionary()) clearNewBadges();
+    if (await hasDesDictionary()) clearNewBadges();
   }
 
   global.BjtuAccountLogin = {

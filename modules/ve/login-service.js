@@ -154,8 +154,8 @@
     return record;
   }
 
-  async function getAesQuickUsername(loginName) {
-    return global.BjtuAccountStore.resolveAesQuickUsername(loginName);
+  async function getDesQuickUsername(loginName) {
+    return global.BjtuAccountStore.resolveDesQuickUsername(loginName);
   }
 
   function withCredentialEvents(result, events = []) {
@@ -290,27 +290,27 @@
     const allowStoredCredentials = payload?.allowStoredCredentials !== false;
     const credentialEvents = [];
 
-    const aesQuickUsername = await getAesQuickUsername(loginName);
-    if (!manualPassword && aesQuickUsername) {
-      const aesResult = await loginWithQuickUsername(aesQuickUsername, {
+    const desQuickUsername = await getDesQuickUsername(loginName);
+    if (!manualPassword && desQuickUsername) {
+      const desResult = await loginWithQuickUsername(desQuickUsername, {
         loginName,
         recordHistory: true,
         clearStoredCredential: false
       });
-      if (aesResult.ok) {
-        await rememberQuickUsername(loginName, aesQuickUsername, aesResult.userInfo);
-        return aesResult;
+      if (desResult.ok) {
+        await rememberQuickUsername(loginName, desQuickUsername, desResult.userInfo);
+        return desResult;
       }
-      if ((aesResult.reason === 'credential' || Number(aesResult.httpStatus) === 500)
-          && String(account?.quickUsername || '').trim() === aesQuickUsername
+      if ((desResult.reason === 'credential' || Number(desResult.httpStatus) === 500)
+          && String(account?.quickUsername || '').trim() === desQuickUsername
           && await clearStoredCredential(loginName, 'quickUsername')) {
         credentialEvents.push({ type: 'quickUsername-cleared', loginName });
       }
-      if (aesResult.reason === 'locked' || aesResult.reason === 'password-reset') return aesResult;
+      if (desResult.reason === 'locked' || desResult.reason === 'password-reset') return desResult;
     }
 
     if (!manualPassword && allowStoredCredentials && account?.quickUsername
-        && String(account.quickUsername).trim() !== aesQuickUsername) {
+        && String(account.quickUsername).trim() !== desQuickUsername) {
       const quickResult = await loginWithQuickUsername(account.quickUsername, { loginName, recordHistory: true });
       if (Array.isArray(quickResult?.credentialEvents)) credentialEvents.push(...quickResult.credentialEvents);
       if (quickResult.ok || quickResult.reason === 'locked' || quickResult.reason === 'password-reset') return quickResult;

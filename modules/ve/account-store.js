@@ -724,19 +724,19 @@
     return normalize(value?.loginName, value);
   }
 
-  async function replaceAesQuickUsernameMap(source) {
+  async function replaceDesQuickUsernameMap(source) {
     if (!source || typeof source !== 'object' || Array.isArray(source)) {
-      throw new Error('AES 加密字典必须是键值对应的 JSON 对象');
+      throw new Error('DES 加密字典必须是键值对应的 JSON 对象');
     }
     if (!Object.keys(source).length || Object.entries(source).some(([key, value]) =>
       !String(key).trim() || typeof value !== 'string' || !value.trim())) {
-      throw new Error('AES 加密字典不能为空，且所有键值都必须是非空字符串');
+      throw new Error('DES 加密字典不能为空，且所有键值都必须是非空字符串');
     }
     const entriesByKey = new Map();
     Object.entries(source).forEach(([key, value]) => {
-      aesQuickUsernameEntries(key, value).forEach((entry) => {
+      desQuickUsernameEntries(key, value).forEach((entry) => {
         const previous = entriesByKey.get(entry.key);
-        if (previous && previous.value !== entry.value) throw new Error(`AES 加密字典片段 ${entry.key} 存在冲突`);
+        if (previous && previous.value !== entry.value) throw new Error(`DES 加密字典片段 ${entry.key} 存在冲突`);
         entriesByKey.set(entry.key, entry);
       });
     });
@@ -750,32 +750,34 @@
     return entries.length;
   }
 
-  async function exportAesQuickUsernameMap() {
+  async function exportDesQuickUsernameMap() {
     const db = await open();
     const records = await requestResult(db.transaction(QUICK_USERNAME_STORE_NAME)
       .objectStore(QUICK_USERNAME_STORE_NAME).getAll());
     return Object.fromEntries(records.map((record) => [record.key, record.value]));
   }
 
-  function splitAesAccount(loginName) {
+  function splitDesAccount(loginName) {
     const parts = [];
     const id = String(loginName || '').trim();
     // Encryption blocks contain four UTF-16 code units, not four GBK bytes.
+    // Each block yields 8 bytes of ciphertext (16 hex chars), i.e. a DES-family
+    // 64-bit block, which is why this dictionary is not AES.
     for (let offset = 0; offset < id.length; offset += 4) parts.push(id.slice(offset, offset + 4));
     return parts;
   }
 
-  function aesQuickUsernameEntries(loginName, quickUsername) {
-    const parts = splitAesAccount(loginName);
+  function desQuickUsernameEntries(loginName, quickUsername) {
+    const parts = splitDesAccount(loginName);
     const ciphertext = String(quickUsername || '').trim().toUpperCase();
     if (!parts.length || !/^[0-9A-F]+$/.test(ciphertext) || ciphertext.length !== parts.length * 16) {
-      throw new Error('极速登录密文与账号的四字符分组不匹配，未写入 AES 加密字典');
+      throw new Error('极速登录密文与账号的四字符分组不匹配，未写入 DES 加密字典');
     }
     return parts.map((key, index) => ({ key, value: ciphertext.slice(index * 16, (index + 1) * 16) }));
   }
 
-  async function recordAesQuickUsername(loginName, quickUsername) {
-    const entries = aesQuickUsernameEntries(loginName, quickUsername);
+  async function recordDesQuickUsername(loginName, quickUsername) {
+    const entries = desQuickUsernameEntries(loginName, quickUsername);
     const db = await open();
     const transaction = db.transaction(QUICK_USERNAME_STORE_NAME, 'readwrite');
     const store = transaction.objectStore(QUICK_USERNAME_STORE_NAME);
@@ -784,13 +786,13 @@
     return entries.length;
   }
 
-  async function resolveAesQuickUsername(loginName) {
+  async function resolveDesQuickUsername(loginName) {
     const id = String(loginName || '').trim();
     if (!id) return '';
     const db = await open();
     const transaction = db.transaction(QUICK_USERNAME_STORE_NAME);
     const store = transaction.objectStore(QUICK_USERNAME_STORE_NAME);
-    const parts = splitAesAccount(id);
+    const parts = splitDesAccount(id);
     const records = await Promise.all(parts.map((part) => requestResult(store.get(part))));
     const values = records.map((record) => String(record?.value || '').trim());
     return values.every(Boolean) ? values.join('') : '';
@@ -807,10 +809,10 @@
     search,
     getQuickAccounts,
     getByQuickUsername,
-    replaceAesQuickUsernameMap,
-    exportAesQuickUsernameMap,
-    recordAesQuickUsername,
-    resolveAesQuickUsername,
+    replaceDesQuickUsernameMap,
+    exportDesQuickUsernameMap,
+    recordDesQuickUsername,
+    resolveDesQuickUsername,
     getCredentialAccounts,
     getAccountStates,
     deleteMany,

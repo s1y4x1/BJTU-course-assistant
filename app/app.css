@@ -130,8 +130,8 @@ html.app-options-loading .page-top-config {
 #account-init-import-local:disabled,
 #account-init-import-remote:disabled,
 #account-init-import-back:disabled,
-#account-init-aes-remote:disabled,
-#account-init-aes-back:disabled {
+#account-init-des-remote:disabled,
+#account-init-des-back:disabled {
     background: #cbd5e1;
     color: #64748b;
     cursor: not-allowed;
@@ -141,15 +141,15 @@ html.app-options-loading .page-top-config {
 #account-init-import-local:disabled:hover,
 #account-init-import-remote:disabled:hover,
 #account-init-import-back:disabled:hover,
-#account-init-aes-remote:disabled:hover,
-#account-init-aes-back:disabled:hover {
+#account-init-des-remote:disabled:hover,
+#account-init-des-back:disabled:hover {
     background: #cbd5e1;
 }
 #account-init-import {
     background: #2563eb;
 }
-#account-init-aes,
-#account-init-aes-remote {
+#account-init-des,
+#account-init-des-remote {
     background: #2563eb;
 }
 #account-init-import-local,
@@ -157,7 +157,7 @@ html.app-options-loading .page-top-config {
     background: #2563eb;
 }
 #account-init-import-back,
-#account-init-aes-back {
+#account-init-des-back {
     background: #64748b;
 }
 #account-init-skip {

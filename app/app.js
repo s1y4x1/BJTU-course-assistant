@@ -3038,7 +3038,7 @@ async function hasVeAutomaticLoginAccount() {
     || (account?.passwordMd5 && typeof md5 === 'function'
       && String(md5('Bjtu@' + account.loginName)).toLowerCase() === String(account.passwordMd5).toLowerCase()));
   for (const loginName of candidates) {
-    if (usable(await store.get(loginName)) || await store.resolveAesQuickUsername(loginName)) return true;
+    if (usable(await store.get(loginName)) || await store.resolveDesQuickUsername(loginName)) return true;
   }
   return (await store.getCredentialAccounts()).some(usable);
 }
