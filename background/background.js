@@ -459,7 +459,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
       'http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatformIndex',
       'http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatformIndex&*'
     ],
-    js: ['modules/ve/external-script-compat.js', 'modules/ve/external/538889.user.js'], runAt: 'document_idle'
+    js: ['modules/ve/external-script-compat.js', 'modules/ve/external/新海天帮你列智慧教学平台作业清单.user.js'], runAt: 'document_idle'
   },
   {
     id: 'bjtu-academic-assessment-satisfied',

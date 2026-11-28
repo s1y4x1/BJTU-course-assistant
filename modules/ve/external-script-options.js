@@ -3,8 +3,9 @@
   if (!root) return;
   const ui = Object.fromEntries([...root.querySelectorAll('[data-control]')].map(el => [el.dataset.control, el]));
   const key = 'veExternalHomeworkScriptEnabled';
-  const path = 'modules/ve/external/538889.user.js';
-  const source = `https://update.greasyfork.org/scripts/538889/${encodeURIComponent('新海天帮你列智慧教学平台作业清单')}.user.js`;
+  const filename = '新海天帮你列智慧教学平台作业清单.user.js';
+  const path = `modules/ve/external/${filename}`;
+  const source = `https://update.greasyfork.org/scripts/538889/${encodeURIComponent(filename)}`;
   const scriptId = 'bjtu-ve-external-homework-list';
   const manager = await globalThis.__bjtuUpdaterReady && globalThis.BjtuUpdaterModuleManager;
   if (!manager || globalThis.BJTU_ANDROID_WEBVIEW) {
