@@ -534,7 +534,9 @@
     const container = $('messages'), changed = messageConversation !== selected;
     const nearBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 64;
     const oldTop = container.scrollTop, oldHeight = container.scrollHeight;
-    const anchor = [...messageNodes.values()].find((v) => v.el.offsetTop >= container.offsetTop + oldTop);
+    const anchor = !nearBottom && !changed
+      ? [...messageNodes.values()].find((v) => v.el.offsetTop >= container.offsetTop + oldTop)
+      : null;
     const anchorOffset = anchor ? anchor.el.getBoundingClientRect().top : 0;
     if (changed) { container.replaceChildren(); messageNodes.clear(); messageConversation = selected; }
     const items = [...state.messages.filter(message => !mediaMessages.has(message.id)).map(message => ({...message, displayName: nameOf(message.senderId)})), ...[...mediaMessages.values()].map(s => ({
@@ -1182,6 +1184,54 @@
     toml:'ini', ini:'ini', conf:'ini', py:'python', ps1:'powershell', sh:'bash', bat:'dos',
     c:'c', cpp:'cpp', h:'cpp', java:'java', rs:'rust', go:'go', sql:'sql'
   }));
+  function textPreviewEnd(text, start) {
+    let end = Math.min(text.length, start + 16384);
+    let lines = 0, lastLineEnd = start;
+    for (let i = start; i < end; i++) {
+      if (text.charCodeAt(i) !== 10) continue;
+      lastLineEnd = i + 1;
+      if (++lines === 250) return lastLineEnd;
+    }
+    if (end < text.length && lastLineEnd > start + 8192) return lastLineEnd;
+    if (end < text.length && /[\uDC00-\uDFFF]/.test(text[end])) end--;
+    return end;
+  }
+
+  function appendTextFilePreview(preview, text, ext) {
+    const body = node('div');
+    const firstEnd = textPreviewEnd(text, 0);
+    const paged = firstEnd < text.length;
+    const offsets = [0];
+    let index = 0;
+    const previous = button('上一段', () => { index--; render(); });
+    const next = button('下一段', () => { index++; render(); });
+    const position = node('span');
+    const language = CODE_LANGUAGES.get(ext) || (ext === 'html' || ext === 'htm' ? 'xml' : '');
+    function render() {
+      const start = offsets[index];
+      const end = offsets[index + 1] ?? textPreviewEnd(text, start);
+      offsets[index + 1] = end;
+      const content = node('div', undefined, 'message-text bjtu-markdown');
+      const segment = text.slice(start, end);
+      if (ext === 'md' && !paged) content.innerHTML = markdown.parse(segment);
+      else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(segment, language);
+      else content.append(node('pre', segment));
+      body.replaceChildren(content);
+      if (body.isConnected) setupMessageCollapse(content);
+      if (paged) {
+        previous.disabled = index === 0;
+        next.disabled = end === text.length;
+        position.textContent = `第 ${index + 1} 段${ext === 'md' ? ' · Markdown 源文' : ''}`;
+      }
+    }
+    preview.append(body);
+    if (paged) {
+      const controls = node('div', undefined, 'actions file-preview-pagination');
+      controls.append(previous, position, next);
+      preview.append(controls);
+    }
+    render();
+  }
   function previewType(name) { return PREVIEW_TYPES[String(name).split('.').pop().toLowerCase()] || ''; }
   function appendFileActions(s, preview) {
     preview.append(s.openButton);
@@ -1236,21 +1286,14 @@
       // Plain text is never interpreted as HTML or executable code.
       const text = await file.text();
       if (!previewCurrent(s, preview)) return;
-      if (ext === 'html' || ext === 'htm') {
+      if ((ext === 'html' || ext === 'htm') && textPreviewEnd(text, 0) === text.length) {
         const frame = node('iframe', undefined, 'file-html-preview');
         frame.title = s.name;
         frame.setAttribute('sandbox', '');
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.srcdoc = text;
         preview.append(frame);
-      } else {
-        const content = node('div', undefined, 'message-text bjtu-markdown');
-        const language = CODE_LANGUAGES.get(ext);
-        if (ext === 'md') content.innerHTML = markdown.parse(text);
-        else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(text, language);
-        else content.append(node('pre', text));
-        preview.append(content);
-      }
+      } else appendTextFilePreview(preview, text, ext);
       s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
       s.openButton = button('打开', () => {
         if (s.previewURL) globalThis.open(s.previewURL, '_blank', 'noopener,noreferrer');
