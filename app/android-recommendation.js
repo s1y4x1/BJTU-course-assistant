@@ -44,24 +44,22 @@
   async function run() {
     const stored = (await chrome.storage.local.get(key))[key];
     if (stored?.never) return;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 15000);
-    let apk, version;
-    try {
-      const response = await fetch('https://s1y4x1.github.io/release.json', { cache: 'no-store', signal: controller.signal });
-      if (!response.ok) return;
-      const release = await response.json();
-      apk = new URL(release.apk);
-      version = String(release.ver || chrome.runtime.getManifest().version);
-      if (stored?.version === version) return;
-      if (apk.protocol !== 'https:' || apk.username || apk.password || !apk.pathname.toLowerCase().endsWith('.apk')) return;
-    } catch { return; } finally { clearTimeout(timer); }
+    const {apk, version} = await globalThis.BjtuAndroidRelease.read();
+    if (stored?.apkVersion && (!version || stored.apkVersion === version)) return;
+    if (stored?.version && !stored.apkVersion) {
+      // Old preferences used the extension version; establish an APK baseline without re-prompting.
+      const latest = (await chrome.storage.local.get(key))[key];
+      if (version && latest?.version === stored.version && !latest.never && !latest.apkVersion) {
+        await chrome.storage.local.set({ [key]: { apkVersion: version } });
+      }
+      return;
+    }
     // Do not cover account setup, directory authorization or an update confirmation.
     for (let tries = 0; tries < 60; tries++) {
       await new Promise(resolve => setTimeout(resolve, 1000));
       if (document.visibilityState !== 'visible' || [...document.querySelectorAll('.version-modal-mask')].some(node => getComputedStyle(node).display !== 'none')) continue;
       const latest = (await chrome.storage.local.get(key))[key];
-      if (latest?.never || latest?.version === version) return;
+      if (latest?.never || (latest?.apkVersion && (!version || latest.apkVersion === version))) return;
       if (typeof buildQrImageUrl !== 'function') return;
       const modal = document.createElement('div'); modal.className = 'version-modal-mask android-recommendation';
       modal.setAttribute('role', 'dialog'); modal.setAttribute('aria-modal', 'true'); modal.setAttribute('aria-labelledby', 'android-recommendation-title');
@@ -72,13 +70,16 @@
       const close = () => { releaseArt(); modal.remove(); document.removeEventListener('keydown', onKey); };
       const onKey = event => { if (event.key === 'Escape') close(); };
       modal.addEventListener('click', event => { if (event.target === modal) close(); });
-      modal.querySelector('.android-recommendation-next').addEventListener('click', async () => { await chrome.storage.local.set({ [key]: { version } }); close(); });
+      const next = modal.querySelector('.android-recommendation-next');
+      next.disabled = !version;
+      if (!version) next.title = 'APK 下载链接中没有版本号';
+      next.addEventListener('click', async () => { await chrome.storage.local.set({ [key]: { apkVersion: version } }); close(); });
       modal.querySelector('.android-recommendation-never').addEventListener('click', async () => { await chrome.storage.local.set({ [key]: { never: true } }); close(); });
       modal.querySelector('.android-recommendation-later').addEventListener('click', close);
       document.addEventListener('keydown', onKey);
       document.body.appendChild(modal); modal.style.display = 'flex';
       releaseArt = attachQrArt(modal, apk.href);
-      modal.querySelector('button').focus();
+      modal.querySelector('button:not(:disabled)').focus();
       return;
     }
   }

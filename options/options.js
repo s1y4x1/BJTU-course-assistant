@@ -990,14 +990,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
   const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
   const renderAndroidRecommendation = value => {
-    androidRecommendationSelect.value = value?.never ? 'never' : value?.version ? 'update' : 'open';
+    androidRecommendationSelect.value = value?.never ? 'never' : (value?.apkVersion || value?.version) ? 'update' : 'open';
   };
   renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
   androidRecommendationSelect.addEventListener('change', async () => {
     const mode = androidRecommendationSelect.value;
-    const stored = await chrome.storage.local.get('appliedUpdateWithoutReload');
-    const version = String(stored.appliedUpdateWithoutReload?.ver || chrome.runtime.getManifest().version);
-    await chrome.storage.local.set({ [androidRecommendationKey]: mode === 'never' ? { never: true } : mode === 'update' ? { version } : {} });
+    androidRecommendationSelect.disabled = true;
+    try {
+      let preference = mode === 'never' ? { never: true } : {};
+      if (mode === 'update') {
+        const {version} = await globalThis.BjtuAndroidRelease.read();
+        if (!version) throw new Error('APK 下载链接中没有版本号');
+        preference = {apkVersion: version};
+      }
+      await chrome.storage.local.set({ [androidRecommendationKey]: preference });
+    } catch (error) {
+      renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
+      setMsg(`未能保存提醒设置：${error.message}`, false);
+    } finally {
+      androidRecommendationSelect.disabled = false;
+    }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[androidRecommendationKey]) renderAndroidRecommendation(changes[androidRecommendationKey].newValue);
