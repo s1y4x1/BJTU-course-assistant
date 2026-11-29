@@ -500,8 +500,8 @@
     el.dataset.senderId = senderId;
     return el;
   }
-  function setupMessageCollapse(content) {
-    globalThis.BjtuMessageCollapse.setup(content);
+  function setupMessageCollapse(content, options) {
+    globalThis.BjtuMessageCollapse.setup(content, options);
   }
   function renderMessages() {
     if(selected==='llm')return;
@@ -1197,40 +1197,46 @@
     return end;
   }
 
-  function appendTextFilePreview(preview, text, ext) {
-    const body = node('div');
+  function appendTextFilePreview(preview, text, ext, size) {
+    const content = node('div', undefined, 'message-text bjtu-markdown');
     const firstEnd = textPreviewEnd(text, 0);
-    const paged = firstEnd < text.length;
-    const offsets = [0];
-    let index = 0;
-    const previous = button('上一段', () => { index--; render(); });
-    const next = button('下一段', () => { index++; render(); });
-    const position = node('span');
+    const partial = firstEnd < text.length;
+    const prefix = text.slice(0, firstEnd);
     const language = CODE_LANGUAGES.get(ext) || (ext === 'html' || ext === 'htm' ? 'xml' : '');
-    function render() {
-      const start = offsets[index];
-      const end = offsets[index + 1] ?? textPreviewEnd(text, start);
-      offsets[index + 1] = end;
-      const content = node('div', undefined, 'message-text bjtu-markdown');
-      const segment = text.slice(start, end);
-      if (ext === 'md' && !paged) content.innerHTML = markdown.parse(segment);
-      else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(segment, language);
-      else content.append(node('pre', segment));
-      body.replaceChildren(content);
-      if (body.isConnected) setupMessageCollapse(content);
-      if (paged) {
-        previous.disabled = index === 0;
-        next.disabled = end === text.length;
-        position.textContent = `第 ${index + 1} 段${ext === 'md' ? ' · Markdown 源文' : ''}`;
+    function renderPrefix() {
+      if (ext === 'md' && !partial) content.innerHTML = markdown.parse(prefix);
+      else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(prefix, language);
+      else content.replaceChildren(node('pre', prefix));
+    }
+    renderPrefix();
+    preview.append(content);
+    if (!partial) {
+      requestAnimationFrame(() => setupMessageCollapse(content));
+      return;
+    }
+    const prefixBytes = new TextEncoder().encode(prefix).byteLength;
+    const expandLabel = `展示开头 ${bytes(prefixBytes)}，展开全文${bytes(size)}`;
+    let frame = 0;
+    requestAnimationFrame(() => setupMessageCollapse(content, { expandLabel, onToggle(expanded) {
+      cancelAnimationFrame(frame);
+      if (!expanded) {
+        renderPrefix();
+        content.scrollTop = 0;
+        return;
       }
-    }
-    preview.append(body);
-    if (paged) {
-      const controls = node('div', undefined, 'actions file-preview-pagination');
-      controls.append(previous, position, next);
-      preview.append(controls);
-    }
-    render();
+      const target = content.querySelector(language ? '.bjtu-md-codeblock code' : 'pre');
+      let offset = firstEnd;
+      function appendNext() {
+        if (!content.isConnected) return;
+        const end = textPreviewEnd(text, offset);
+        const chunk = text.slice(offset, end);
+        if (language) target.insertAdjacentHTML('beforeend', BjtuMarkdown.highlightCode(chunk, language));
+        else target.append(chunk);
+        offset = end;
+        if (offset < text.length) frame = requestAnimationFrame(appendNext);
+      }
+      frame = requestAnimationFrame(appendNext);
+    } }));
   }
   function previewType(name) { return PREVIEW_TYPES[String(name).split('.').pop().toLowerCase()] || ''; }
   function appendFileActions(s, preview) {
@@ -1293,7 +1299,7 @@
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.srcdoc = text;
         preview.append(frame);
-      } else appendTextFilePreview(preview, text, ext);
+      } else appendTextFilePreview(preview, text, ext, file.size);
       s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
       s.openButton = button('打开', () => {
         if (s.previewURL) globalThis.open(s.previewURL, '_blank', 'noopener,noreferrer');
@@ -1310,8 +1316,6 @@
     if (!previewCurrent(s, preview)) { if (s.preview === preview) releasePreview(s); return; }
     const nearBottom = $('messages').scrollHeight - $('messages').clientHeight - $('messages').scrollTop < 64;
     s.card.append(preview);
-    const markdownPreview = preview.querySelector('.bjtu-markdown');
-    if (markdownPreview) requestAnimationFrame(() => setupMessageCollapse(markdownPreview));
     if (pinToBottom) $('messages').scrollTop = $('messages').scrollHeight;
     else if (nearBottom) $('messages').scrollTop = $('messages').scrollHeight;
   }
