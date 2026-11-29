@@ -1176,6 +1176,12 @@
     mp4:'video/mp4',webm:'video/webm',mov:'video/quicktime',pdf:'application/pdf'
   };
   const TEXT_EXTENSIONS = new Set('txt md csv log json js mjs cjs ts tsx jsx css html htm xml svg yml yaml toml ini conf py ps1 sh bat c cpp h java rs go sql'.split(' '));
+  const CODE_LANGUAGES = new Map(Object.entries({
+    json:'json', js:'javascript', mjs:'javascript', cjs:'javascript', jsx:'javascript',
+    ts:'typescript', tsx:'typescript', css:'css', xml:'xml', svg:'xml', yml:'yaml', yaml:'yaml',
+    toml:'ini', ini:'ini', conf:'ini', py:'python', ps1:'powershell', sh:'bash', bat:'dos',
+    c:'c', cpp:'cpp', h:'cpp', java:'java', rs:'rust', go:'go', sql:'sql'
+  }));
   function previewType(name) { return PREVIEW_TYPES[String(name).split('.').pop().toLowerCase()] || ''; }
   function appendFileActions(s, preview) {
     preview.append(s.openButton);
@@ -1237,10 +1243,14 @@
         frame.setAttribute('referrerpolicy', 'no-referrer');
         frame.srcdoc = text;
         preview.append(frame);
-      } else if (ext === 'md') {
+      } else {
         const content = node('div', undefined, 'message-text bjtu-markdown');
-        content.innerHTML = markdown.parse(text); preview.append(content);
-      } else preview.append(node('pre', text));
+        const language = CODE_LANGUAGES.get(ext);
+        if (ext === 'md') content.innerHTML = markdown.parse(text);
+        else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(text, language);
+        else content.append(node('pre', text));
+        preview.append(content);
+      }
       s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
       s.openButton = button('打开', () => {
         if (s.previewURL) globalThis.open(s.previewURL, '_blank', 'noopener,noreferrer');

@@ -52,6 +52,8 @@ html[data-color-scheme="dark"] .bjtu-md-inline-code {
   color: #e2e8f0;
 }
 
+.message-text-collapsed { overflow:auto; }
+
 .bjtu-md-codeblock-wrap {
   position: relative;
   overflow: hidden;

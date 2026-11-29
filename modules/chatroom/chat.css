@@ -53,7 +53,6 @@ html[data-color-scheme="dark"] .message-delivery-status.error { color:#fbbf24; }
 .message.system { margin:0 auto; padding:10px 12px; border:0; background:transparent; text-align:center; color:var(--chat-muted); font-size:var(--bjtu-font-size-auxiliary,11px); }
 .message.system .message-text { margin:0; }
 .message-text { line-height:1.7; margin-top:5px; white-space:break-spaces; }
-.message-text-collapsed { overflow:hidden; }
 .message-expand { display:block; margin:4px 0 0; padding:0; border:0; background:none; color:var(--chat-accent); font-size:var(--bjtu-font-size-auxiliary,12px); cursor:pointer; }
 .message-expand:hover { text-decoration:underline; }
 .message-text :is(ul,ol) { padding-inline-start:1.2em; margin-block:0; }
@@ -108,7 +107,7 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
 .file-preview iframe { display:block; width:100%; height:min(80vh,900px); max-height:min(80vh,900px); border:0; }
 .file-preview iframe.file-html-preview { background:#fff; }
 .file-preview audio { max-width:100%; }
-.file-preview pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:300px; overflow:auto; }
+.file-preview pre:not(.bjtu-md-codeblock) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .file-preview > :is(.file-open, .file-delete) { display:inline-flex; width:max-content; margin-top:8px; margin-right:8px; }
 .file-preview > .file-delete { border-color:#b91c1c; background:#b91c1c; color:#fff; }
 .transfer progress { width:100%; margin:8px 0; accent-color:var(--chat-accent); }
