@@ -2504,6 +2504,13 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
           }));
         return true;
       }
+      if (message?.type === 'ACADEMIC_LOAD_CURRENT_WEEK') {
+        const { weeks, xnxq } = message.payload || {};
+        enqueueAcademicRequest(ACADEMIC_REQUEST_PRIORITY.SCHEDULE, () => fetchCurrentWeekContext(weeks, xnxq))
+          .then((result) => sendResponse({ ok: true, ...result, checkedAt: Date.now() }))
+          .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));
+        return true;
+      }
       if (message?.type === 'ACADEMIC_LOAD_SCHEDULE') {
         enqueueAcademicRequest(ACADEMIC_REQUEST_PRIORITY.SCHEDULE, () => loadAcademicSchedule(message?.payload))
           .then((result) => sendResponse(result))

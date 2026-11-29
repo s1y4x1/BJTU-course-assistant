@@ -1830,12 +1830,7 @@
   function renderScheduleWeekOptions(data, preferredValue = 'all') {
     const select = element('academicScheduleWeek');
     if (!(select instanceof HTMLSelectElement)) return;
-    const isCurrentSemester = String(data?.xnxq || '') === String(scheduleCache?.currentXnxq || '');
-    const fallbackCurrentWeek = isCurrentSemester
-      ? Number((scheduleCache?.results || []).find((item) => Number(item?.currentWeek || 0) > 0)?.currentWeek || 0)
-      : 0;
-    const currentWeek = Number(data?.currentWeek || fallbackCurrentWeek || 0);
-    if (currentWeek > 0 && Number(data?.currentWeek || 0) <= 0) data.currentWeek = currentWeek;
+    const currentWeek = Number(data?.currentWeek || 0);
     const labels = data?.weekLabels && typeof data.weekLabels === 'object' ? data.weekLabels : {};
     const occupied = occupiedScheduleWeeks(data?.rows);
     const selection = data?.type === 'selection';
@@ -1848,9 +1843,7 @@
       const rawStatus = selection
         ? (occupied.has(Number(week)) ? '(有课)' : '')
         : String(labels[week] || '').replaceAll('（', '(').replaceAll('）', ')');
-      const status = Number(week) === currentWeek
-        ? rawStatus.replace(/\(?本周\)?/gu, '').trim()
-        : rawStatus;
+      const status = rawStatus.replace(/\(?本周\)?/gu, '').trim();
       select.append(new Option(`第${week}周${status}${Number(week) === currentWeek ? '(本周)' : ''}`, String(week)));
     }
     select.value = [...select.options].some((option) => option.value === String(preferredValue))
@@ -2011,8 +2004,10 @@
     const terms = [...new Set((Array.isArray(values) ? values : []).filter(Boolean))];
     const current = String(scheduleCurrentXnxq || scheduleCache?.currentXnxq || terms[0] || '').trim();
     if (!current) return '';
+    const wasCached = isScheduleTermReady(current);
     await ensureScheduleTerms([current]);
     renderCachedScheduleData();
+    if (wasCached) void refreshCachedScheduleWeek();
     return current;
   }
 
@@ -2495,10 +2490,35 @@
       && (!scheduleCurrentXnxq || isScheduleTermReady(scheduleCurrentXnxq));
   }
 
+  let scheduleWeekRefresh = null;
+  async function refreshCachedScheduleWeek() {
+    const term = scheduleCache?.currentXnxq;
+    const entry = scheduleCache?.results.find(item => item.xnxq === term);
+    if (!entry) return;
+    if (scheduleWeekRefresh?.entry === entry) return scheduleWeekRefresh.promise;
+    const job = { entry };
+    scheduleWeekRefresh = job;
+    job.promise = (async () => {
+      const result = await send('ACADEMIC_LOAD_CURRENT_WEEK', { xnxq: term, weeks: entry.weeks });
+      if (!result?.ok || scheduleCache?.currentXnxq !== term || !scheduleCache.results.includes(entry)) return;
+      Object.assign(entry, {
+        weeks: result.weeks, currentWeek: result.week, weekCheckedAt: result.checkedAt,
+        weekLabels: result.weekLabels, weekSource: result.source, weekWarning: result.warning,
+        termName: result.termName || entry.termName
+      });
+      renderCachedScheduleData();
+      if (result.week > 0) await persistAcademicDataCache();
+    })().catch(error => console.warn('[bjtu] 刷新教务课表周次失败：', error)).finally(() => {
+      if (scheduleWeekRefresh === job) scheduleWeekRefresh = null;
+    });
+    return job.promise;
+  }
+
   async function loadAll({ preserveRendered = false } = {}) {
     if (hasCompleteAcademicCache()) {
       renderAvailableSharedSemesters();
       renderCachedAcademicData();
+      void refreshCachedScheduleWeek();
       return {ok:true};
     }
     beginAcademicOptionsRequest();
@@ -2738,7 +2758,11 @@
       renderSchedule();
       chrome.storage.local.set({ academicScheduleWeek: selectedWeek }).catch(() => {});
     });
-    element('academicScheduleCurrentWeekBtn')?.addEventListener('click', () => {
+    element('academicScheduleCurrentWeekBtn')?.addEventListener('click', async () => {
+      if (scheduleData?.xnxq === scheduleCache?.currentXnxq
+          && new Date(scheduleData?.weekCheckedAt || 0).toDateString() !== new Date().toDateString()) {
+        await refreshCachedScheduleWeek();
+      }
       const select = element('academicScheduleWeek');
       const currentWeek = Number(scheduleData?.currentWeek || 0);
       select.value = currentWeek > 0 && select.value !== String(currentWeek) ? String(currentWeek) : 'all';
