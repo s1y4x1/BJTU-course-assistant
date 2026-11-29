@@ -2117,7 +2117,7 @@ html:root :is(.resource-download-btn:not(.is-cancel),.saved-upload-download:not(
 html[data-custom-color-coursecard] #course-list .file-item[data-course-rankable="1"] { background:var(--bjtu-color-courseCard) !important; color:var(--bjtu-color-courseCard-foreground); }
 html[data-custom-color-coursecard] #course-list .file-item[data-course-rankable="1"] :is(.course-card-title,.course-card-title strong,.course-card-identity > :not(.course-card-title),.mooc-course-identity > :not(.course-card-title),.xuetangx-course-identity > :not(.course-card-title)) { color:var(--bjtu-color-courseCard-foreground) !important; }
 html[data-custom-color-filecard] :is(#file-list,.resource-space-list,.saved-uploads-list,.result-area) .file-item:not([data-course-rankable="1"]) { background:var(--bjtu-color-fileCard) !important; color:var(--bjtu-color-fileCard-foreground); }
-.platform-status-btn.platform-text-load .platform-link { color:inherit !important; text-decoration:none !important; cursor:pointer; }
+.platform-status-btn.platform-text-load .platform-link { color:inherit !important; text-decoration:none !important; cursor:pointer; user-select:text; }
 .platform-status-btn.platform-text-load.online { border-color:#16a34a; }
 .platform-status-btn.platform-text-load.offline { border-color:#dc2626; }
 .platform-status-btn.platform-text-load.unselected { border-color:#374151; }

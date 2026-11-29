@@ -7396,6 +7396,17 @@ document.addEventListener('click', (e) => {
   const button = t.closest('.platform-status-btn');
   const toggle = t.closest('[data-action="toggle-platform"]');
   if (!toggle && !(button && platformButtonTextAction === 'load')) return;
+  if (button && platformButtonTextAction === 'load' && e.ctrlKey) {
+    const href = button.querySelector('.platform-link')?.dataset.platformHref;
+    if (!href) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const url = globalThis.BjtuVeAddress?.replace(href) || href;
+    void chrome.tabs.create({ url, active: false }).catch(error => console.warn('[bjtu] 打开平台页面失败：', error));
+    return;
+  }
+  const selection = window.getSelection();
+  if (button && !selection?.isCollapsed && selection?.anchorNode && button.contains(selection.anchorNode)) return;
   e.preventDefault();
   e.stopPropagation();
   const platform = String(toggle?.dataset.platform || button?.dataset.module || '').trim();
