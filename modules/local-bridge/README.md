@@ -159,6 +159,86 @@ PowerShell：
 
 提供的 MCP 工具为 `BJTUCA_operation_list`、`BJTUCA_get_docs` 和 `BJTUCA_call`。
 
+## 连接 DSH
+
+DSH（DeepSeek Harness）可通过 `dsh-bjtuca` 插件获得相同的能力。插件只负责发现操作、读取操作说明和把调用转发给本机 Bridge，不复制扩展逻辑，也不直接访问浏览器；操作是否存在、是否启用、是否需要用户批准，仍由浏览器扩展决定。
+
+### 安装
+
+在 DSH 侧边栏的 **插件 → 添加插件（Plugins → Add plugin）** 中填入包名并点击 **安装（Install）**：
+
+```text
+dsh-bjtuca
+```
+
+也可指定版本，例如 `dsh-bjtuca@1.1.5`；升级时先 Remove，再安装新版本。
+
+安装后无需重启，插件以 bundle 形式插入当前 profile，工具立即出现在工具列表中。
+
+### 工具
+
+| 工具 | 用途 |
+| --- | --- |
+| `bjtuca_status` | 检查 Bridge 与扩展的连接状态、授权 Token 是否可用 |
+| `bjtuca_operation_list` | 按模块列出扩展允许调用的操作（可传 `module`） |
+| `bjtuca_get_docs` | 读取一个或多个操作的 Markdown 说明（参数、示例、返回值） |
+| `bjtuca_call` | 调用操作并返回结果（`name` + `arguments`） |
+
+典型用法：先用 `bjtuca_operation_list` 找到操作，再用 `bjtuca_get_docs` 确认参数，最后 `bjtuca_call`。以 `_of_` 结尾的操作需要课程/班级 id，先调用对应模块的 `courseList`。
+
+### 连接方式
+
+插件支持两种方式，默认自动选择：
+
+- **CLI 模式**：由插件启动一个持久的 `BJTUCA` 终端进程，命令写入其 stdin，等价于在 `BJTUCA>` 提示符下输入；需要先执行过 `install.ps1` 注册命令。`exit`/`quit` 会真正结束该进程。
+- **HTTP 模式**：读取（或由用户填写）Bridge Token，通过 `Authorization: Bearer` 调用 `http://127.0.0.1:1896/api/v1/*`；地址和端口可配置，Token 默认可自动执行 `BJTUCA token` 读取。
+
+`auto` 模式下，Bridge 已由插件启动时优先 CLI；Bridge 已在运行且能读取 Token 时使用 HTTP。可在 DSH 终端页右上角的 **连接设置** 中切换 `auto`/`cli`/`http`、修改地址和 Token，保存后写入用户目录的 `.dsh-bjtuca/settings.json`，下一次命令和下次启动继续生效。
+
+也可由 profile 统一配置（配置行 `bjtuca`，写在 bundle 插入行之后；终端页保存的值会覆盖同名字段）：
+
+```yaml
+- id: bjtuca
+  config:
+    connection: auto
+    url: 'http://127.0.0.1:1896'
+    token: ''
+    timeoutMs: 180000
+```
+
+| 键 | 默认值 | 说明 |
+| --- | --- | --- |
+| `connection` | `auto` | `auto`：Bridge 已运行则 HTTP，否则 CLI；`cli`：强制持久 CLI 进程；`http`：强制 HTTP。 |
+| `url` | `http://127.0.0.1:1896` | Bridge 地址，可改主机和端口。 |
+| `token` | 空 | HTTP 模式 Bearer Token；留空时自动执行 `BJTUCA token` 读取。 |
+| `timeoutMs` | `180000` | CLI 与 HTTP 请求的超时（毫秒）；等待浏览器批准时可能较慢。 |
+
+Token 默认只读不写，不会出现在日志或工具结果中；只有在终端页主动填写并保存时才会写入 `.dsh-bjtuca/settings.json`。
+
+### 终端页面
+
+安装后侧边栏的全局面板图标中会多出 **BJTUCA 终端**。页面每行执行一条 BJTUCA 命令：CLI 模式写入持久进程，HTTP 模式调用对应接口；页面只负责显示输出与历史。
+
+```text
+status                        检查 Bridge 与扩展连接状态
+api.operationList             列出全部操作
+help ve.courseList            查看操作说明
+ve.courseList                 调用操作
+ve.assignments {"status":"pending"}
+reminder.add [15,30]
+clear                         本地清屏（Ctrl+L 同义）
+exit                          关闭页面；CLI 模式下同时退出 Bridge
+```
+
+支持 ↑/↓ 翻历史、自动滚屏，输出保留到页面刷新为止；`clear` 由页面处理，`exit`/`quit` 先通知 Host 结束 CLI 进程再关闭页面。所有调用仍受扩展的启用与批准规则约束。
+
+### 边界与卸载
+
+- 不提供任意 JavaScript 执行入口；`bjtuca_call` 只能调用扩展注册过的操作。
+- 本机文件上传使用 `ve.uploadFile` 的 `filePath`，由 Bridge 读取文件并转交扩展；DSH 不直接接触浏览器会话。
+- 与 Codex 插件连接同一个 Bridge，可以并存；同一时间只能有一个浏览器扩展连接该 Bridge。
+- 在 DSH 插件管理器中移除 bundle `dsh-bjtuca` 即可卸载，Bridge 与扩展目录不受影响。
+
 ## 普通 HTTP API
 
 `GET /api/v1/operation-list` 可直接访问，不需要 token。其余接口需要 `bridge.json` 中的 Bearer token：
