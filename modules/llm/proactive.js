@@ -91,7 +91,7 @@
     async function save(id,text){
       const request=requests.get(id);if(!request||request.saved)return {ok:true,skipped:true};
       const settings=await getSettings();
-      if(settings.proactiveEnabled===false || (request.provider&&settings.provider!==request.provider)){requests.delete(id);return {ok:true,skipped:true};}
+      if(settings.entry==='hidden'||settings.proactiveEnabled===false || (request.provider&&settings.provider!==request.provider)){requests.delete(id);return {ok:true,skipped:true};}
       const content=String(text||'').trim();if(!content)throw new Error('模型未返回主动消息');
       request.saved=true;
       const contextIncluded=request.includeContext===true&&settings.proactiveIncludeInContext===true;
@@ -111,7 +111,7 @@
       if(requests.has(id))return {ok:true,skipped:true};
       requests.set(id,{starting:true});
       if(requests.size>100)requests.delete(requests.keys().next().value);
-      const settings=await getSettings();if(!settings.proactiveEnabled || (reason==='startup'&&settings.proactiveOnStartup===false) || (reason==='interval'&&settings.proactiveIntervalEnabled!==true)){requests.delete(id);return {ok:true,skipped:true};}
+      const settings=await getSettings();if(settings.entry==='hidden'||!settings.proactiveEnabled || (reason==='startup'&&settings.proactiveOnStartup===false) || (reason==='interval'&&settings.proactiveIntervalEnabled!==true)){requests.delete(id);return {ok:true,skipped:true};}
       const client=settings.provider==='openai'?global.BjtuLlmCompatibleClient.create():settings.provider==='local'?global.BjtuLlmLocalClient.create():global.BjtuQwenClient;
       let model=settings.provider==='openai'?settings.apiModel:settings.provider==='local'?'browser-local':settings.modelId;
       if(!model)model=String((await client.fetchModels())[0]?.id||'');

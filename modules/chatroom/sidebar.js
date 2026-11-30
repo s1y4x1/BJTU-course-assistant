@@ -9,16 +9,16 @@
   const instances = new WeakMap();
   function bindHold(element, {onConfirm,onStart,onEnd,signal,duration = 1000} = {}) {
     let hold, suppressClick = false;
-    element.classList.add('hold-confirm');
-    if (!element.querySelector('.hold-confirm-progress')) {
-      const progress = document.createElement('span'); progress.className = 'hold-confirm-progress';
+    element.classList.add('long-press-action');
+    if (!element.querySelector('.long-press-progress')) {
+      const progress = document.createElement('span'); progress.className = 'long-press-progress';
       progress.setAttribute('aria-hidden','true'); element.append(progress);
     }
     function cancel() {
       if (!hold) return;
       cancelAnimationFrame(hold.frame); hold = null;
       element.classList.remove('is-holding');
-      element.style.removeProperty('--hold-confirm-progress');
+      element.style.removeProperty('--long-press-progress');
       global.removeEventListener('pointerup',cancel); global.removeEventListener('pointercancel',cancel);
       signal?.removeEventListener('abort',cancel);
       onEnd?.();
@@ -35,7 +35,7 @@
         if (!hold) return;
         if (!element.isConnected || element.disabled) { cancel(); return; }
         const progress = Math.min(1,(now-hold.start)/duration);
-        element.style.setProperty('--hold-confirm-progress',String(progress));
+        element.style.setProperty('--long-press-progress',String(progress));
         if (progress < 1) hold.frame = requestAnimationFrame(tick);
         else { suppressClick = true; cancel(); onConfirm(); }
       };
@@ -221,6 +221,13 @@
       menu.setAttribute('aria-label',`${entry.name}的会话操作`);
       const perform = async (action, args = {}) => {
         closeConversationMenu();
+        if (entry.kind === 'assistant' && (action === 'conversation-hide' || action === 'conversation-delete')) {
+          const result = await chrome.runtime.sendMessage(action === 'conversation-hide'
+            ? {type:'LLM_SETTINGS_SET', payload:{entry:'hidden'}}
+            : {type:'LLM_DELETE_CHATROOM_ASSISTANT'});
+          if (result?.ok !== true) throw new Error(result?.message || '无法更新 AI 助手会话');
+          return;
+        }
         await mutate(action, {conversationId:entry.id, ...args});
       };
       const pin = button(entry.view.pinnedAt ? '取消置顶' : '置顶',
@@ -230,8 +237,7 @@
         if (!hold.consumeClick()) toast('请长按「删除」1 秒确认删除会话及本地记录');
       }, 'conversation-menu-delete');
       const hold = bindHold(del,{signal:uiAbort.signal,onConfirm:() => void perform('conversation-delete').catch(report)});
-      if(entry.kind==='assistant')menu.append(pin);
-      else menu.append(pin,hide,del);
+      menu.append(pin,hide,del);
       root.append(menu);
       menu.showPopover();
       const rect = anchor.getBoundingClientRect();
@@ -310,7 +316,9 @@
         signal:uiAbort.signal,
         onStart:() => {
           heldConversation = link;
-          chooseConversation(entry.id,{focusComposer:false});
+          // Opening an unselected assistant would start its opening turn while
+          // the user is only trying to hide or delete it.
+          if (entry.kind !== 'assistant') chooseConversation(entry.id,{focusComposer:false});
         },
         onEnd:() => {
           if (heldConversation !== link) return;

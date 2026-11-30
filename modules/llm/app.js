@@ -2420,10 +2420,10 @@
       };
       void chrome.storage.local.get(['llmEnabled', 'llmFabColorMode']).then((data) => {
         applyFabColorMode(data?.llmFabColorMode);
-        applyEnabled(data?.llmEnabled !== false, { animate: false });
+        applyEnabled(data?.llmEnabled !== false && data?.llmEnabled !== 'hidden', { animate: false });
       });
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'local' && changes.llmEnabled) applyEnabled(changes.llmEnabled.newValue !== false);
+        if (area === 'local' && changes.llmEnabled) applyEnabled(changes.llmEnabled.newValue !== false && changes.llmEnabled.newValue !== 'hidden');
         if (area === 'local' && changes.llmFabColorMode) applyFabColorMode(changes.llmFabColorMode.newValue);
       });
       const systemTheme = global.matchMedia?.('(prefers-color-scheme: dark)');
@@ -2444,7 +2444,7 @@
         void refreshModels();
         void refreshStatus({allowOpening:false});
       }
-      if (changes.llmLastChatId) adoptSharedChatId(changes.llmLastChatId.newValue);
+      if (changes.llmLastChatId && changes.llmEnabled?.newValue !== 'hidden') adoptSharedChatId(changes.llmLastChatId.newValue);
     });
     document.addEventListener('visibilitychange', reportLlmViewState);
     global.addEventListener('focus', () => {

@@ -394,6 +394,7 @@
     finally { markingRead = false; scheduleState(); }
   }
   function chooseConversation(id, {interactive = false, focusComposer = true} = {}) {
+    if (id === 'llm' && !globalThis.__bjtuChatroomLlmAvailable) return;
     if (id === selected) {
       if(id==='llm'){void markConversationRead({interactive});return;}
       if (interactive) {
@@ -1690,6 +1691,7 @@
   const onNavigation = (changes,area) => {
     if(area==='local' && changes.llmEnabled){
       globalThis.__bjtuChatroomLlmAvailable=llmInstalled && changes.llmEnabled.newValue===false;
+      if(changes.llmEnabled.newValue==='hidden')$('chatroom-llm-frame')?.remove();
       if(!globalThis.__bjtuChatroomLlmAvailable && selected==='llm')chooseConversation('public');
       renderState();
     }

@@ -6,6 +6,7 @@
   const SETTINGS_KEYS = ['llmEnabled', 'llmProvider', 'llmFabColorMode', 'qwenModelId', 'llmThinkingEnabled', 'llmMaxIterations', 'llmAlwaysAllow', 'llmApprovalNotificationMode', 'llmCompletionNotificationMode', 'llmApiBaseUrl', 'llmApiKey', 'llmApiModel', 'llmApiPreset', 'llmApiTemperature', 'llmApiTopP', 'llmApiTopK', 'llmApiMaxTokens', 'llmApiThinkingProtocol'];
   const normalizeProvider = value => ['local','openai'].includes(value) ? value : 'qwen';
   SETTINGS_KEYS.push('llmProactiveEnabled','llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes','llmProactiveIncludeInContext');
+  SETTINGS_KEYS.push('llmOperationResultLimitBytes');
   const providerHistoryKey = value => ({local:'llmLocalLastChatId',openai:'llmApiLastChatId',qwen:'qwenCloudLastChatId'})[normalizeProvider(value)];
   const providerForChat = id => String(id).startsWith('local-') ? 'local' : String(id).startsWith('compatible-') ? 'openai' : 'qwen';
   const clientForChat = id => providerForChat(id) === 'local' ? global.BjtuLlmLocalClient.create() : providerForChat(id) === 'openai' ? global.BjtuLlmCompatibleClient.create() : global.BjtuQwenClient;
@@ -332,14 +333,18 @@
     const stored = await chrome.storage.local.get(SETTINGS_KEYS).catch(() => ({}));
     const operationSettings = await global.BjtuApiSettings.get();
     const modules=await global.BjtuModuleRegistry?.ready;
+    const chatroomAvailable = modules?.chatroom === true;
+    const entry = stored.llmEnabled === 'hidden' ? 'hidden'
+      : stored.llmEnabled === false ? (chatroomAvailable ? 'chatroom' : 'hidden') : 'standalone';
     return {
-      chatroomAvailable:modules?.chatroom===true,
+      chatroomAvailable,
+      entry,
       proactiveEnabled: stored.llmProactiveEnabled !== false,
       proactiveOnStartup: stored.llmProactiveOnStartup !== false,
       proactiveIntervalEnabled: stored.llmProactiveIntervalEnabled === true,
       proactiveIntervalMinutes: Number(stored.llmProactiveIntervalMinutes)>0 ? Number(stored.llmProactiveIntervalMinutes) : 30,
       proactiveIncludeInContext: stored.llmProactiveIncludeInContext === true,
-      enabled: stored.llmEnabled !== false,
+      enabled: entry === 'standalone',
       provider: normalizeProvider(stored.llmProvider),
       apiBaseUrl: String(stored.llmApiBaseUrl || 'http://127.0.0.1:11434/v1'),
       apiKey: String(stored.llmApiKey || ''),
@@ -357,6 +362,7 @@
       ...operationSettings,
       thinkingEnabled: stored.llmThinkingEnabled === true,
       maxIterations: stored.llmMaxIterations === null || stored.llmMaxIterations === '' ? null : Number(stored.llmMaxIterations) > 0 ? Number(stored.llmMaxIterations) : 6,
+      operationResultLimitBytes: validOperationResultLimit(stored.llmOperationResultLimitBytes) ? stored.llmOperationResultLimitBytes : 4096,
       alwaysAllow: stored.llmAlwaysAllow === true,
       approvalNotificationMode: ['always', 'background', 'never'].includes(stored.llmApprovalNotificationMode)
         ? stored.llmApprovalNotificationMode
@@ -365,6 +371,10 @@
         ? stored.llmCompletionNotificationMode
         : 'background'
     };
+  }
+
+  function validOperationResultLimit(value) {
+    return Number.isInteger(value) && value >= 1 && value <= 1048576;
   }
 
   async function saveSettings(patch) {
@@ -419,6 +429,11 @@
       }
     }
     if (typeof patch?.enabled === 'boolean') next.llmEnabled = patch.enabled;
+    if (patch?.entry !== undefined) {
+      if (!['standalone', 'chatroom', 'hidden'].includes(patch.entry)) throw new Error('无效的 AI 助手显示方式');
+      if (patch.entry === 'chatroom' && !(await global.BjtuModuleRegistry?.ready)?.chatroom) throw new Error('聊天室模块未安装');
+      next.llmEnabled = patch.entry === 'hidden' ? 'hidden' : patch.entry === 'standalone';
+    }
     if (patch?.fabColorMode !== undefined) {
       next.llmFabColorMode = ['dark', 'light', 'system', 'extension'].includes(patch.fabColorMode)
         ? patch.fabColorMode
@@ -442,6 +457,11 @@
       }
     }
     if (typeof patch?.alwaysAllow === 'boolean') next.llmAlwaysAllow = patch.alwaysAllow;
+    if (patch?.operationResultLimitBytes !== undefined) {
+      const value = Number(patch.operationResultLimitBytes);
+      if (!validOperationResultLimit(value)) throw new Error('操作结果上限应为 1 至 1048576 B 的整数');
+      next.llmOperationResultLimitBytes = value;
+    }
     if (patch?.approvalNotificationMode !== undefined) {
       next.llmApprovalNotificationMode = ['always', 'background', 'never'].includes(patch.approvalNotificationMode)
         ? patch.approvalNotificationMode
@@ -480,6 +500,7 @@
     const text=String(result?.final || result?.text || '').trim();
     if(!text || result?.stoppedByLimit)return;
     await updateAssistantActivity(async(previous,enabled)=>{
+      if(enabled==='hidden')return null;
       if(previous.responseId && previous.responseId===result.responseId)return null;
       let read=enabled!==false;
       for(const [port,state]of chatViews)if(!await llmViewIsInBackground(port,state())){read=true;break;}
@@ -545,13 +566,13 @@
 
   async function notifyLlmBackgroundCompletion(port, uiState, result, {proactive=false}={}) {
     const settings = await getSettings();
-    if (settings.completionNotificationMode === 'never') return;
+    if (settings.entry === 'hidden' || settings.completionNotificationMode === 'never') return;
     if (!proactive && settings.completionNotificationMode === 'background'
       && !await llmViewIsInBackground(port, uiState)) return;
     const responseId = String(result?.responseId || Date.now());
     const tabId = Number(port?.sender?.tab?.id);
     const windowId = Number(port?.sender?.tab?.windowId);
-    const integrated=settings.chatroomAvailable && settings.enabled===false;
+    const integrated=settings.entry==='chatroom';
     const context = integrated?'chatroom':['app', 'standalone', 'sidepanel', 'chatroom'].includes(String(uiState?.context || ''))
       ? String(uiState.context)
       : 'standalone';
@@ -588,7 +609,8 @@
     const parts = id.slice(COMPLETION_NOTIFICATION_PREFIX.length).split(':');
     const context = String(parts[0] || 'standalone');
     const settings=await getSettings();
-    if(settings.chatroomAvailable && (context==='chatroom'||settings.enabled===false)){
+    if(settings.entry==='hidden')return;
+    if(settings.chatroomAvailable && (context==='chatroom'||settings.entry==='chatroom')){
       if(global.BjtuChatroomNavigation?.openConversation){await global.BjtuChatroomNavigation.openConversation('llm');return;}
       const target=await chrome.tabs.create({url:chrome.runtime.getURL('modules/chatroom/chat.html?conversation=llm'),active:true});
       if(target?.windowId!=null){const win=await chrome.windows.get(target.windowId);await chrome.windows.update(target.windowId,{focused:true,...(win.state==='minimized'?{state:'normal'}:{})});}
@@ -814,7 +836,7 @@
             };
             const client = settings.provider === 'local' ? localClient : settings.provider === 'openai' ? global.BjtuLlmCompatibleClient.create() : global.BjtuQwenClient;
             const operations = global.BJTUCA;
-            // llmEnabled controls only the full-page shortcut, not access to chat.
+            // The entry preference controls launchers, not direct access to chat.
             const modelId = settings.provider === 'local' ? 'browser-local' : (settings.provider==='openai'?settings.apiModel:settings.modelId) || await resolveDefaultModel(client);
             const groups = await operations.groups();
             const sourceChatId = String(message.chatId || '');
@@ -854,6 +876,7 @@
               thinking: activeThinkingEnabled,
               getThinking: () => activeThinkingEnabled === true,
               maxIterations: settings.maxIterations,
+              operationResultLimitBytes: settings.operationResultLimitBytes,
               alwaysAllow: settings.alwaysAllow === true,
               alwaysAllowedOperations: settings.alwaysAllowedOperations,
               onAlwaysAllowOperations: async (names) => {
@@ -1078,19 +1101,32 @@
         })();
         return true;
       }
-      if (type === 'LLM_DELETE_CHAT') {
+      if (type === 'LLM_DELETE_CHAT' || type === 'LLM_DELETE_CHATROOM_ASSISTANT') {
         void (async () => {
-          const chatId = String(message?.payload?.chatId || '');
-          const client = clientForChat(chatId);
-          if (!chatId || !client?.deleteChat) {
-            sendResponse({ ok: false, message: '无会话或客户端未就绪' });
-            return;
-          }
           try {
-            await client.deleteChat(chatId);
-            await proactive.clear(chatId);
-            await markAssistantRead();
-            await removeChatPermissionSession(chatId);
+            const hide = type === 'LLM_DELETE_CHATROOM_ASSISTANT';
+            const historyKeys = ['llmLastChatId', 'llmLocalLastChatId', 'llmApiLastChatId', 'qwenCloudLastChatId', 'llmOpeningPendingChatId'];
+            if (hide && String(sender.url || '').split(/[?#]/, 1)[0] !== chrome.runtime.getURL('modules/chatroom/chat.html')) {
+              throw new Error('只能从聊天室删除 AI 助手会话');
+            }
+            if (hide && activeChatPorts.size) throw new Error('请先停止生成，再删除 AI 助手会话');
+            const stored = hide ? await chrome.storage.local.get(historyKeys) : null;
+            const chatId = String((hide ? stored.llmLastChatId : message?.payload?.chatId) || '');
+            if (chatId) {
+              const client = clientForChat(chatId);
+              if (!client?.deleteChat) throw new Error('AI 助手客户端未就绪');
+              await client.deleteChat(chatId);
+              await proactive.clear(chatId);
+              await removeChatPermissionSession(chatId);
+            } else if (!hide) {
+              throw new Error('无会话或客户端未就绪');
+            }
+            if (hide) {
+              await activityQueue;
+              const patch = {llmEnabled:'hidden', llmChatroomActivity:{}};
+              for (const key of historyKeys) if (chatId && stored[key] === chatId) patch[key] = '';
+              await chrome.storage.local.set(patch);
+            } else await markAssistantRead();
             sendResponse({ ok: true });
           } catch (error) {
             sendResponse({ ok: false, message: String(error?.message || error) });

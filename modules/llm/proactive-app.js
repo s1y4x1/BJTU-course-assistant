@@ -3,11 +3,12 @@
   if(!/\/app\/app\.html$/i.test(location.pathname)||new URLSearchParams(location.search).has('autoUpdate')||global.__bjtuLlmProactiveStarted)return;
   global.__bjtuLlmProactiveStarted=true;
   let closed=false,timer=null,busy=false,settings={},started=false;
-  const keys=['llmProactiveEnabled','llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes'];
+  const keys=['llmEnabled','llmProactiveEnabled','llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes'];
+  const inactive=()=>closed||settings.llmEnabled==='hidden'||settings.llmProactiveEnabled===false;
   const pause=()=>new Promise(resolve=>setTimeout(resolve,500));
   function schedule(){
     clearTimeout(timer);timer=null;
-    if(closed||busy||settings.llmProactiveEnabled===false||settings.llmProactiveIntervalEnabled!==true)return;
+    if(inactive()||busy||settings.llmProactiveIntervalEnabled!==true)return;
     const minutes=Number(settings.llmProactiveIntervalMinutes);
     const due=Date.now()+(Number.isFinite(minutes)&&minutes>=1?minutes:30)*60000;
     const wait=()=>{
@@ -19,25 +20,25 @@
     wait();
   }
   async function generate(reason){
-    if(closed||busy||settings.llmProactiveEnabled===false)return;
+    if(inactive()||busy)return;
     busy=true;
     try{
       await global.__bjtuAppInitialization;
       let stable=0;
-      while(!closed&&stable<2){
+      while(!inactive()&&stable<2){
         const pending=Object.entries(global.platformLoadPending||{}).some(([id,value])=>global.platformEnabled?.[id]&&value);
         const checking=Object.entries(global.platformLoginState||{}).some(([id,state])=>global.platformEnabled?.[id]&&state==='checking');
         stable=checking||pending?0:stable+1;
         await pause();
       }
-      if(closed||settings.llmProactiveEnabled===false)return;
+      if(inactive())return;
       if(reason==='startup'&&settings.llmProactiveOnStartup===false)return;
       if(reason==='interval'&&settings.llmProactiveIntervalEnabled!==true)return;
       const snapshot=global.BjtuLlmProactive.sanitize(await global.__bjtuLlmPageSnapshot?.());
       const response=await chrome.runtime.sendMessage({type:'LLM_PROACTIVE',payload:{id:crypto.randomUUID(),snapshot,reason}});
-      if(response?.localPrompt){
+      if(response?.localPrompt&&!inactive()){
         const text=await global.BjtuLlmLocalModel.generateText(response.localPrompt);
-        if(!closed)await chrome.runtime.sendMessage({type:'LLM_PROACTIVE_RESULT',payload:{id:response.requestId,text}});
+        if(!inactive())await chrome.runtime.sendMessage({type:'LLM_PROACTIVE_RESULT',payload:{id:response.requestId,text}});
       }else if(response?.ok===false)throw new Error(response.message);
     }catch(error){if(!closed)console.warn('[llm] 主动消息生成失败：',error);}
     finally{busy=false;schedule();}

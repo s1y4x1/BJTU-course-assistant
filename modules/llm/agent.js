@@ -28,6 +28,17 @@
     return parts.join('\n');
   }
 
+  function limitOperationResult(text, limit) {
+    const bytes = new TextEncoder().encode(text);
+    if (bytes.length <= limit) return { text, notice: '' };
+    let end = limit;
+    while ((bytes[end] & 0xc0) === 0x80) end--;
+    return {
+      text: new TextDecoder().decode(bytes.subarray(0, end)),
+      notice: `操作结果已截断：仅返回前 ${end} 字节（原结果 ${bytes.length} 字节）。未显示的数据不代表不存在。若确实需要，请缩小查询范围或只返回所需字段。`
+    };
+  }
+
   function parseExecutionBlocks(reply) {
     const originalText = String(reply || '');
     const suggestions = /(?:^|\n)[ \t]*```suggestions[ \t]*\n[\s\S]*?```[ \t]*$/i.exec(originalText);
@@ -115,6 +126,7 @@
       signal,
       turnRef,
       maxIterations = 6,
+      operationResultLimitBytes = 4096,
       thinking = false,
       getThinking,
       askUser,
@@ -355,10 +367,12 @@
       hasPendingOperationResult = true;
 
       const { execution, outcome } = outcomes[0];
+      const result = limitOperationResult(outcome.ok ? operations.formatResult(outcome.result) : formatOutcomeError(outcome), operationResultLimitBytes);
       lastResultText = [
         `\`\`\`res: ${execution.mode}`,
-        outcome.ok ? operations.formatResult(outcome.result) : formatOutcomeError(outcome),
+        result.text,
         '```',
+        result.notice,
         outcome.ok ? '' : '若该操作无法成功（例如需要用户先登录、操作不可用，或修正后仍失败），请直接给出最终答复，不要再重复调用。'
       ].filter(Boolean).join('\n');
       iteration += 1;

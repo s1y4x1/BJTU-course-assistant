@@ -154,8 +154,11 @@
       await global.BjtuLlmDefaults?.ensure();
     }
     if (available.llm && available.chatroom) {
-      const state = await chrome.storage.local.get('llmChatroomIntegrated');
-      if (!state.llmChatroomIntegrated) await chrome.storage.local.set({llmEnabled:false,llmChatroomIntegrated:true});
+      const state = await chrome.storage.local.get(['llmChatroomIntegrated', 'llmEnabled']);
+      if (!state.llmChatroomIntegrated) await chrome.storage.local.set({
+        ...(state.llmEnabled === 'hidden' ? {} : {llmEnabled:false}),
+        llmChatroomIntegrated:true
+      });
     } else {
       await chrome.storage.local.remove('llmChatroomIntegrated');
     }

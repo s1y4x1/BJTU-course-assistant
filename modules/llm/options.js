@@ -4,10 +4,12 @@
   let initialized = false;
   let refreshRevision = 0;
   let chatroomAvailable = false;
-  function applyEntryChoice(enabled) {
+  function applyEntryChoice(entry) {
     document.getElementById('llmStandaloneToggle').hidden=chatroomAvailable;
     document.getElementById('llmEntryChoices').hidden=!chatroomAvailable;
-    document.querySelectorAll('input[name="llmEntry"]').forEach(input=>{input.checked=input.value===(enabled?'standalone':'chatroom');});
+    document.querySelectorAll('input[name="llmEntry"]').forEach(input=>{input.checked=input.value===entry;});
+    document.getElementById('llmEnabled').checked=entry==='standalone';
+    applyEnabledState(entry==='standalone');
   }
   let localModelScript;
   function loadLocalModel() {
@@ -81,7 +83,6 @@
       chrome.storage.local.get(['themeMode', 'llmRestyleReminderMode', 'llmRestyleReminderDismissed']).catch(() => ({}))
     ]);
     extensionThemeMode = global.BjtuTheme?.normalizeMode(themeSettings?.themeMode) || 'system';
-    const toggle = document.getElementById('llmEnabled');
     chatroomAvailable=status.chatroomAvailable===true;
     document.getElementById('llmProactiveEnabled').checked=status.proactiveEnabled!==false;
     document.getElementById('llmProactiveOnStartup').checked=status.proactiveOnStartup!==false;
@@ -96,9 +97,7 @@
     document.querySelectorAll('.llm-proactive-sub-options input,.llm-proactive-sub-options select').forEach(input=>{input.disabled=status.proactiveEnabled===false;});
     document.getElementById('llmProactiveIncludeInContext').disabled=status.proactiveEnabled===false;
     for(const id of ['llmProactiveIntervalValue','llmProactiveIntervalUnit'])document.getElementById(id).disabled=status.proactiveEnabled===false || status.proactiveIntervalEnabled!==true;
-    applyEntryChoice(status.enabled!==false);
-    if (toggle instanceof HTMLInputElement) toggle.checked = status.enabled !== false;
-    applyEnabledState(status.enabled !== false);
+    applyEntryChoice(status.entry);
     applyFabColorMode(status.fabColorMode);
     const thinking = document.getElementById('llmThinkingEnabled');
     if (thinking instanceof HTMLInputElement) thinking.checked = status.thinkingEnabled === true;
@@ -125,6 +124,8 @@
     }
     const maxIterations = document.getElementById('llmMaxIterations');
     if (maxIterations instanceof HTMLInputElement && document.activeElement !== maxIterations) maxIterations.value = status.maxIterations === null || status.maxIterations === '' ? '' : String(status.maxIterations ?? 6);
+    const resultLimit = document.getElementById('llmOperationResultLimitBytes');
+    if (document.activeElement !== resultLimit) resultLimit.value = String(status.operationResultLimitBytes ?? 4096);
     applyAlwaysAllowState(status.alwaysAllow === true);
     const approvalNotification = document.getElementById('llmApprovalNotificationMode');
     if (approvalNotification instanceof HTMLSelectElement) {
@@ -180,11 +181,16 @@
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
     document.querySelectorAll('input[name="llmEntry"]').forEach(input=>input.addEventListener('change',async()=>{
       if(!input.checked)return;
-      const enabled=input.value==='standalone';
-      const result=await send('LLM_SETTINGS_SET',{enabled});
-      if(result.ok===false)setMessage(result.message,false);
-      else {applyEntryChoice(enabled);applyEnabledState(enabled);setMessage('已保存');}
+      const result=await send('LLM_SETTINGS_SET',{entry:input.value});
+      if(result.ok===false){setMessage(result.message,false);await refresh();}
+      else {applyEntryChoice(result.entry);setMessage('已保存');}
     }));
+    document.getElementById('llmOperationResultLimitBytes').addEventListener('change', async ({target}) => {
+      if (!target.reportValidity()) { target.value = String((await send('LLM_SETTINGS_GET')).operationResultLimitBytes ?? 4096); return; }
+      const result = await send('LLM_SETTINGS_SET', {operationResultLimitBytes: target.valueAsNumber});
+      if (result.ok === false) setMessage(result.message, false);
+      else setMessage('已保存');
+    });
     for(const [id,field] of Object.entries({llmApiBaseUrl:'apiBaseUrl',llmApiKey:'apiKey',llmApiModel:'apiModel',llmApiTemperature:'apiTemperature',llmApiTopP:'apiTopP',llmApiTopK:'apiTopK',llmApiMaxTokens:'apiMaxTokens',llmApiThinkingProtocol:'apiThinkingProtocol'})) {
       document.getElementById(id)?.addEventListener('change',async event=>{
         if(event.target instanceof HTMLInputElement && !event.target.checkValidity()){
@@ -229,7 +235,7 @@
     if (toggle instanceof HTMLInputElement) {
       toggle.addEventListener('change', () => {
         applyEnabledState(toggle.checked === true);
-        void send('LLM_SETTINGS_SET', { enabled: toggle.checked === true }).then((response) => {
+        void send('LLM_SETTINGS_SET', { entry: toggle.checked ? 'standalone' : 'hidden' }).then((response) => {
           setMessage(response?.ok !== false ? '已保存' : `保存失败：${response?.message || ''}`, response?.ok !== false);
         });
       });
@@ -346,7 +352,7 @@
   }
 
   async function reset() {
-    await send('LLM_SETTINGS_SET',{proactiveOnStartup:true,proactiveIntervalEnabled:false,proactiveIntervalMinutes:30,proactiveIncludeInContext:false});
+    await send('LLM_SETTINGS_SET',{proactiveOnStartup:true,proactiveIntervalEnabled:false,proactiveIntervalMinutes:30,proactiveIncludeInContext:false,operationResultLimitBytes:4096});
     const defaults=global.BjtuLlmDefaults.values;
     await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey,apiModel:defaults.llmApiModel, proactiveEnabled:true,enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });
     void refresh();
@@ -356,11 +362,12 @@
     if (areaName !== 'local') return;
     if (changes.llmProvider || Object.keys(changes).some(key=>key.startsWith('llmProactive')&&key!=='llmProactiveMessages')) void refresh().catch(error => setMessage(error.message,false));
     if (changes.llmEnabled) {
-      const enabled = changes.llmEnabled.newValue !== false;
-      applyEntryChoice(enabled);
-      const toggle = document.getElementById('llmEnabled');
-      if (toggle instanceof HTMLInputElement) toggle.checked = enabled;
-      applyEnabledState(enabled);
+      const value = changes.llmEnabled.newValue;
+      applyEntryChoice(value === 'hidden' ? 'hidden' : value === false ? (chatroomAvailable ? 'chatroom' : 'hidden') : 'standalone');
+    }
+    if (changes.llmOperationResultLimitBytes) {
+      const input = document.getElementById('llmOperationResultLimitBytes');
+      if (document.activeElement !== input) input.value = String(changes.llmOperationResultLimitBytes.newValue ?? 4096);
     }
     if (changes.llmThinkingEnabled) {
       const toggle = document.getElementById('llmThinkingEnabled');

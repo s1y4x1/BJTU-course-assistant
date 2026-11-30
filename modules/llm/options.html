@@ -26,6 +26,7 @@
   <div id="llmEntryChoices" class="llm-toggle-row" hidden>
     <label class="llm-toggle"><input type="radio" name="llmEntry" value="standalone"><span>在扩展全屏页面上显示「AI 助手」按钮</span></label>
     <label class="llm-toggle"><input type="radio" name="llmEntry" value="chatroom"><span>合并入聊天室</span></label>
+    <label class="llm-toggle"><input type="radio" name="llmEntry" value="hidden"><span>不显示</span></label>
   </div>
 
   <div id="llmFabColorOption" class="llm-fab-color-option">
@@ -94,6 +95,12 @@
       <label class="llm-setting-label" for="llmMaxIterations">操作循环上限</label>
       <input type="number" id="llmMaxIterations" class="llm-model-select bjtu-content-sized-input" min="1" step="1" placeholder="∞"><span>次</span>
       <div class="tip">AI 连续调用操作达到该次数后，会询问是否继续；留空表示不设限制。填写次数会取消「始终允许」（发送新消息时生效）。</div>
+    </div>
+
+    <div class="llm-setting-row">
+      <label class="llm-setting-label" for="llmOperationResultLimitBytes">返回给 AI 的操作结果上限</label>
+      <input type="number" id="llmOperationResultLimitBytes" class="llm-model-select bjtu-content-sized-input" min="1" max="1048576" step="1" value="4096" required><span>B</span>
+      <div class="tip">按 UTF-8 字节计算。超出时只向模型发送开头，并注明已截断；不会改变执行历史中的原始结果。</div>
     </div>
 
     <div class="llm-toggle-row">

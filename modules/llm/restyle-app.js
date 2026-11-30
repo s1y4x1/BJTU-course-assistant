@@ -4,6 +4,7 @@
   const pause=()=>new Promise(resolve=>setTimeout(resolve,150));
   async function sendPrompt(text, options){
     const stored=await chrome.storage.local.get('llmEnabled');
+    if(stored.llmEnabled==='hidden')throw new Error('请先在扩展选项中显示 AI 助手');
     const available=await global.BjtuModuleRegistry.ready;
     if(available.chatroom&&stored.llmEnabled===false){
       await global.BjtuModuleRegistry.loadScript('modules/chatroom/launch.js');
@@ -20,8 +21,8 @@
   }
   void(async()=>{
     await global.__bjtuAppInitialization;
-    const reminder=await chrome.storage.local.get(['llmRestyleReminderMode','llmRestyleReminderDismissed']);
-    if(reminder.llmRestyleReminderMode==='never'||reminder.llmRestyleReminderDismissed===true)return;
+    const reminder=await chrome.storage.local.get(['llmEnabled','llmRestyleReminderMode','llmRestyleReminderDismissed']);
+    if(reminder.llmEnabled==='hidden'||reminder.llmRestyleReminderMode==='never'||reminder.llmRestyleReminderDismissed===true)return;
     while([...document.querySelectorAll('.version-modal-mask')].some(node=>node.getClientRects().length))await pause();
     const mask=document.createElement('div');mask.id='llm-restyle-reminder';mask.className='version-modal-mask';mask.style.display='flex';
     mask.innerHTML='<section class="version-modal-card" role="dialog" aria-modal="true" aria-labelledby="llm-restyle-title"><div class="version-modal-header"><h2 id="llm-restyle-title">使用 AI 助手为扩展焕新</h2></div><div class="bjtu-dialog-actions"><button type="button" class="btn bjtu-dialog-primary" data-action="try">尝试圣诞风格</button><button type="button" class="btn bjtu-dialog-danger" data-action="never">不再提醒</button><button type="button" class="btn bjtu-dialog-secondary" data-action="later">稍后再说</button></div></section>';
