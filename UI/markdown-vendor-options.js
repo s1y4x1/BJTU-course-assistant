@@ -5,7 +5,7 @@
   const registry = 'https://registry.npmjs.org/';
   const components = {
     katex:{packageName:'katex',script:'dist/katex.min.js',supports:([major,minor]) => major > 0 || minor >= 16},
-    highlight:{packageName:'@highlightjs/cdn-assets',script:'highlight.min.js',supports:([major]) => major >= 11}
+    highlight:{packageName:'@highlightjs/cdn-assets',script:'highlight.min.js',language:'languages/powershell.min.js',supports:([major]) => major >= 11}
   };
   const decode = new TextDecoder();
   const versionParts = version => /^\d+\.\d+\.\d+$/.test(version) ? version.split('.').map(Number) : null;
@@ -93,10 +93,11 @@
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-512',bytes));
     if ('sha512-' + btoa(String.fromCharCode(...hash)) !== integrity) throw new Error('安装包完整性校验失败');
     const unpacked = await readBytes(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),64 * 1024 * 1024,undefined,signal);
-    const allow = path => path === component.script || /^LICENSE(?:\.[a-z]+)?$/i.test(path)
+    const allow = path => path === component.script || path === component.language || /^LICENSE(?:\.[a-z]+)?$/i.test(path)
       || (id === 'katex' && (path === 'dist/katex.min.css' || /^dist\/fonts\/[A-Za-z0-9_-]+\.(?:woff2?|ttf)$/.test(path)));
     const files = readTar(unpacked,allow);
     if (!files.has(component.script)) throw new Error('官方包中找不到浏览器版脚本');
+    if (component.language && !files.has(component.language)) throw new Error('官方包中找不到 PowerShell 高亮脚本');
     if (id === 'katex') {
       const css = files.get('dist/katex.min.css');
       if (!css) throw new Error('KaTeX 安装包缺少样式文件');

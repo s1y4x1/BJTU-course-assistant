@@ -17,8 +17,19 @@
       document.head.append(script);
     });
   }
+  const hasPowerShell = () => !!global.hljs?.getLanguage('powershell');
+  async function loadPowerShell() {
+    if (!global.hljs || hasPowerShell()) return;
+    // Older installs only contain the core build. Repairing the component
+    // installs the matching language file without replacing a live engine.
+    await loadExtensionScript('UI/vendor/highlight/languages/powershell.min.js').catch(() => {});
+  }
   async function loadVendor(name, directory, file) {
-    if (global[name]) { vendorStatus.set(name, true); return; }
+    if (global[name]) {
+      if (name === 'hljs') await loadPowerShell();
+      vendorStatus.set(name, true);
+      return;
+    }
     if (!global.chrome?.runtime?.getURL) { vendorStatus.set(name,false); return; }
     const css = base => name !== 'katex' ? Promise.resolve() : new Promise((resolve,reject) => {
       const link = document.createElement('link'); link.rel = 'stylesheet';
@@ -30,6 +41,7 @@
     try {
       await css(base);
       await loadExtensionScript(base + file);
+      if (name === 'hljs') await loadPowerShell();
       vendorStatus.set(name,!!global[name]);
     } catch { vendorStatus.set(name,false); }
   }
@@ -52,12 +64,22 @@
     const [name] = entry;
     if (vendorActivations.has(name)) return vendorActivations.get(name);
     const activation = ready.then(async () => {
-      if (vendorStatus.get(name) !== true) await loadVendor(...entry);
+      const wasMissingPowerShell = name === 'hljs' && !hasPowerShell();
+      if (vendorStatus.get(name) !== true || wasMissingPowerShell) await loadVendor(...entry);
       if (vendorStatus.get(name) !== true) return false;
+      if (wasMissingPowerShell && hasPowerShell()) {
+        highlighted.clear();
+        highlightedBytes = 0;
+        for (const node of document.querySelectorAll('.bjtu-md-codeblock-wrap[data-language]')) {
+          if (!/^(powershell|pwsh|ps|ps1)$/i.test(node.dataset.language)) continue;
+          const code = node.querySelector('.bjtu-md-codeblock > code');
+          if (code && !code.querySelector('.llm-chat-cursor')) code.innerHTML = highlightCode(code.textContent, node.dataset.language);
+        }
+      }
       for (const node of document.querySelectorAll(`[data-bjtu-md-vendor="${name}"]`)) {
         if (name === 'hljs') {
           const code = node.querySelector('.bjtu-md-codeblock > code');
-          if (!code) continue;
+          if (!code || code.querySelector('.llm-chat-cursor')) continue;
           code.innerHTML = highlightCode(code.textContent, node.dataset.language || '');
         } else {
           node.innerHTML = renderMath(node.dataset.bjtuMdMath || '', node.dataset.bjtuMdDisplay === 'true');
@@ -140,7 +162,8 @@
       const versions = changes.markdownVendorVersions;
       if (area !== 'local' || !versions) return;
       for (const [name, id] of vendorEntries) {
-        if (versions.newValue?.[id]?.version && versions.newValue[id] !== versions.oldValue?.[id] && vendorStatus.get(name) !== true) {
+        if (versions.newValue?.[id]?.version && versions.newValue[id] !== versions.oldValue?.[id]
+          && (vendorStatus.get(name) !== true || (name === 'hljs' && !hasPowerShell()))) {
           void activateVendor(id).catch(error => console.warn('[bjtu] 无法即时加载 Markdown 组件:', error));
         }
       }
@@ -172,7 +195,7 @@
     if (!engine || text.length > 65536) return escapeHtml(text);
     const key = language + '\0' + text;
     if (highlighted.has(key)) return highlighted.get(key);
-    const hint = String(language).toLowerCase(), alias = {app:'javascript',background:'javascript',sandbox:'javascript'}[hint] || hint;
+    const hint = String(language).toLowerCase(), alias = {app:'javascript',background:'javascript',sandbox:'javascript',pwsh:'powershell'}[hint] || hint;
     const html = alias ? (engine.getLanguage(alias) ? engine.highlight(text, {language:alias,ignoreIllegals:true}).value : escapeHtml(text))
       : engine.highlightAuto(text, ['javascript','python','json','xml','bash','sql'].filter(name => engine.getLanguage(name))).value;
     const size = key.length + html.length;

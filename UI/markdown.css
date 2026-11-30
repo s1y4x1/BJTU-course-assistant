@@ -15,6 +15,21 @@
 .bjtu-markdown h5 { font-size: var(--bjtu-markdown-h5-size, 14.75px); }
 .bjtu-markdown h6 { font-size: var(--bjtu-markdown-h6-size, 14.2374px); }
 
+:where(.bjtu-markdown) table {
+  border-collapse: collapse;
+  margin: .5em 0;
+  font-size: .95em;
+}
+
+:where(.bjtu-markdown) :is(th, td) {
+  border: 1px solid #cbd5e1;
+  padding: 4px 8px;
+}
+
+:where(html[data-color-scheme="dark"] .bjtu-markdown) :is(th, td) {
+  border-color: #475569;
+}
+
 .bjtu-md-inline-code {
   position: relative;
   padding: 1px 4px;

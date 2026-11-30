@@ -995,23 +995,6 @@ html[data-color-scheme="dark"] .llm-chat-md blockquote {
   font-family: Consolas, Monaco, "Courier New", monospace;
 }
 
-.llm-chat-md table {
-  border-collapse: collapse;
-  margin: 0.5em 0;
-  font-size: 0.95em;
-}
-
-.llm-chat-md th,
-.llm-chat-md td {
-  border: 1px solid #cbd5e1;
-  padding: 4px 8px;
-}
-
-html[data-color-scheme="dark"] .llm-chat-md th,
-html[data-color-scheme="dark"] .llm-chat-md td {
-  border-color: #475569;
-}
-
 .llm-chat-md a {
   color: #615ced;
   text-decoration: underline;
