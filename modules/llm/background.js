@@ -486,26 +486,27 @@
   const activeChatPorts = new Set();
   const chatViews = new Map();
   let activityQueue=Promise.resolve();
-  function updateAssistantActivity(operation) {
+  function updateAssistantActivity(operation, {restoreHidden=false}={}) {
     const task=activityQueue.then(async()=>{
       const stored=await chrome.storage.local.get(['llmChatroomActivity','llmEnabled']);
       const previous=stored.llmChatroomActivity || {};
-      const next=await operation(previous,stored.llmEnabled);
-      if(next)await chrome.storage.local.set({llmChatroomActivity:next});
+      const restoring=restoreHidden&&stored.llmEnabled==='hidden';
+      const next=await operation(previous,restoring?false:stored.llmEnabled,restoring);
+      if(next)await chrome.storage.local.set({llmChatroomActivity:next,...(restoring?{llmEnabled:false}:{})});
     });
     activityQueue=task.catch(error=>console.warn('[llm] 无法更新会话提醒',error));return task;
   }
   const markAssistantRead=()=>updateAssistantActivity(previous=>previous.unread?{...previous,unread:0}:null);
-  async function recordAssistantReply(result) {
+  async function recordAssistantReply(result, options) {
     const text=String(result?.final || result?.text || '').trim();
     if(!text || result?.stoppedByLimit)return;
-    await updateAssistantActivity(async(previous,enabled)=>{
+    await updateAssistantActivity(async(previous,enabled,restoring)=>{
       if(enabled==='hidden')return null;
       if(previous.responseId && previous.responseId===result.responseId)return null;
       let read=enabled!==false;
-      for(const [port,state]of chatViews)if(!await llmViewIsInBackground(port,state())){read=true;break;}
+      if(!restoring)for(const [port,state]of chatViews)if(!await llmViewIsInBackground(port,state())){read=true;break;}
       return {unread:read?0:Math.max(0,Number(previous.unread)||0)+1,lastAt:Date.now(),lastText:text.slice(0,160),responseId:result.responseId || ''};
-    });
+    },options);
   }
   const sharedChatCreationPromises = new Map();
   const proactive=global.BjtuLlmProactive.create({getSettings,resolveSharedChatId,recordAssistantReply,isConversationBusy:()=>activeChatPorts.size>0,

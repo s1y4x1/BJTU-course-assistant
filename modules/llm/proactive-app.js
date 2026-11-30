@@ -3,8 +3,9 @@
   if(!/\/app\/app\.html$/i.test(location.pathname)||new URLSearchParams(location.search).has('autoUpdate')||global.__bjtuLlmProactiveStarted)return;
   global.__bjtuLlmProactiveStarted=true;
   let closed=false,timer=null,busy=false,settings={},started=false;
+  const chatroomAvailable=global.__bjtuAvailableModules?.chatroom===true;
   const keys=['llmEnabled','llmProactiveEnabled','llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes'];
-  const inactive=()=>closed||settings.llmEnabled==='hidden'||settings.llmProactiveEnabled===false;
+  const inactive=()=>closed||(!chatroomAvailable&&settings.llmEnabled==='hidden')||settings.llmProactiveEnabled===false;
   const pause=()=>new Promise(resolve=>setTimeout(resolve,500));
   function schedule(){
     clearTimeout(timer);timer=null;
