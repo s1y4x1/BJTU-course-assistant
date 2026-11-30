@@ -2238,7 +2238,6 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
     flex-direction: column;
     overflow: hidden;
     overscroll-behavior: contain;
-    resize: both;
     box-shadow: 0 12px 40px rgba(15, 23, 42, .2);
     scrollbar-width: thin;
 }
@@ -2314,6 +2313,21 @@ html[data-color-scheme="dark"] .chatroom-module-window { border-color:#334155; }
     scrollbar-width:thin;
     padding:0 12px 10px;
 }
+.fullscreen-module-resize-grip {
+    position:absolute;
+    z-index:31;
+    right:0;
+    bottom:0;
+    width:16px;
+    height:16px;
+    touch-action:none;
+    cursor:nwse-resize;
+    background:linear-gradient(135deg, transparent 50%, currentColor 50% 56%, transparent 56% 68%, currentColor 68% 74%, transparent 74%);
+    color:#94a3b8;
+}
+.fullscreen-module-window[data-maximized="1"] > .fullscreen-module-resize-grip,
+.fullscreen-module-portrait-group .fullscreen-module-resize-grip { display:none; }
+.fullscreen-module-window.is-resizing > .fullscreen-module-window-body { overflow-anchor:none; }
 .fullscreen-module-window .fullscreen-module-window-close {
     display:inline-flex;
     flex:0 0 auto;

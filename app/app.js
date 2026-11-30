@@ -468,8 +468,6 @@ async function initFullscreenModuleButtons() {
     }
 
     let drag = null;
-    let resizing = false;
-    let preservedScroll = null;
     if (moduleId !== 'sso' && header) {
       header.title = '双击最大化或恢复';
       header.addEventListener('dblclick', (event) => {
@@ -505,41 +503,36 @@ async function initFullscreenModuleButtons() {
       view.style.top = `${Math.min(Math.max(12, drag.top + event.clientY - drag.y), Math.max(12, window.innerHeight - rect.height - 12))}px`;
     });
     window.addEventListener('pointerup', () => { drag = null; });
-    view.addEventListener('pointerdown', (event) => {
-      if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
+    if (!scrollBody || (moduleId === 'chatroom' && globalThis.BJTU_ANDROID_WEBVIEW)) return;
+    const grip = document.createElement('div');
+    grip.className = 'fullscreen-module-resize-grip';
+    grip.setAttribute('aria-hidden', 'true');
+    view.appendChild(grip);
+    let resize = null;
+    grip.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0 || resize) return;
+      event.preventDefault();
       const rect = view.getBoundingClientRect();
-      resizing = event.clientX >= rect.right - 20 && event.clientY >= rect.bottom - 20;
-      if (!resizing) return;
-      view.style.left = `${rect.left}px`;
-      view.style.top = `${rect.top}px`;
-      view.style.right = 'auto';
-      view.style.bottom = 'auto';
-      view.style.width = `${rect.width}px`;
-      view.style.height = `${rect.height}px`;
-      preservedScroll = { left: scrollBody.scrollLeft, top: scrollBody.scrollTop, windowX: window.scrollX, windowY: window.scrollY };
-    }, true);
-    const restoreScroll = () => {
-      if (!preservedScroll) return;
-      scrollBody.scrollLeft = preservedScroll.left;
-      scrollBody.scrollTop = preservedScroll.top;
-      window.scrollTo(preservedScroll.windowX, preservedScroll.windowY);
-    };
-    const resizeObserver = new ResizeObserver(() => {
-      if (resizing) {
-        clampWindow(view);
-        requestAnimationFrame(restoreScroll);
-      }
+      const style = getComputedStyle(view);
+      resize = {
+        pointer: event.pointerId, x: event.clientX, y: event.clientY, rect,
+        minWidth: parseFloat(style.minWidth) || 0, minHeight: parseFloat(style.minHeight) || 0,
+        left: scrollBody.scrollLeft, top: scrollBody.scrollTop
+      };
+      view.classList.add('is-resizing');
+      grip.setPointerCapture(event.pointerId);
     });
-    resizeObserver.observe(view);
-    window.addEventListener('pointerup', () => {
-      if (!resizing) return;
-      clampWindow(view);
-      restoreScroll();
-      requestAnimationFrame(() => {
-        restoreScroll();
-        resizing = false;
-        preservedScroll = null;
-      });
+    grip.addEventListener('pointermove', (event) => {
+      if (resize?.pointer !== event.pointerId) return;
+      const { rect, x, y, minWidth, minHeight, left, top } = resize;
+      view.style.width = `${Math.max(minWidth, Math.min(rect.width + event.clientX - x, window.innerWidth - rect.left - 12))}px`;
+      view.style.height = `${Math.max(minHeight, Math.min(rect.height + event.clientY - y, window.innerHeight - rect.top - 12))}px`;
+      scrollBody.scrollTo({ left, top, behavior: 'instant' });
+    });
+    grip.addEventListener('lostpointercapture', (event) => {
+      if (resize?.pointer !== event.pointerId) return;
+      resize = null;
+      view.classList.remove('is-resizing');
     });
   };
 
