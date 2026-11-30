@@ -11,6 +11,7 @@
   let socket = null, opening = null, ping, rotate, socketId = '', generation = 0, configuredAddress = '';
   let localIP = '';
   let canRelay=false;
+  let canRefreshPeers = false, peerRefresh = null;
   const engine = () => globalThis.BjtuChatroomTransport;
   const directConnected=peerId=>[...sessions.values()].some(s=>s.authenticated&&s.peerId===peerId&&!s.closed);
   const relay=globalThis.BjtuChatroomRelay?.create({engine,emit,send:signalSend,getLocalId:()=>socketId,isDirectConnected:directConnected});
@@ -163,15 +164,36 @@
     return { alias: info.nickname || localIP || '默认IP', identityId: info.id, ...(relay?{relayVersion:1}:{}), version: '1', deviceModel: VERSION, deviceType: 'WEB', device: info.device || null, accounts:info.accounts || null, extensionVersion:info.version || '', token: crypto.randomUUID() };
   }
   function signalSend(message) { if (socket?.readyState !== 1) throw new Error('请先点击扫描设备，启用在线发现。'); if(socket.bufferedAmount>1048576)throw new Error('服务器发送队列繁忙，请稍后重试');socket.send(JSON.stringify(message)); }
+  const validDiscoveredPeer = peer => peer?.deviceModel === VERSION && typeof peer.id === 'string' && !!peer.id && peer.id.length <= 160 && peer.id !== socketId;
   function remember(peer) {
-    if (peer?.deviceModel !== VERSION || typeof peer.id !== 'string' || !peer.id || peer.id.length > 160 || discovered.size >= 500) return;
+    if (!validDiscoveredPeer(peer) || (!discovered.has(peer.id) && discovered.size >= 500)) return;
     discovered.set(peer.id, peer); emit('discovery', { peers: [...discovered.values()], deviceId: socketId });
+  }
+  function forget(peerId) {
+    discovered.delete(peerId);
+    relay?.closePeer(peerId);
+    for (const session of sessions.values()) if (session.target === peerId && !session.authenticated) drop(session);
+  }
+  async function requestPeerSnapshot() {
+    let timer;
+    const id = crypto.randomUUID();
+    try {
+      await new Promise((resolve, reject) => {
+        peerRefresh = { id, resolve, reject, peers: new Map() };
+        timer = setTimeout(() => reject(new Error('刷新在线用户超时，请重试。')), 5000);
+        signalSend({ type: 'DISCOVER', requestId: id });
+      });
+    } finally {
+      clearTimeout(timer);
+      if (peerRefresh?.id === id) peerRefresh = null;
+    }
   }
   async function onSignal(message) {
     if (message.type === 'HELLO') {
       if (message.service !== 'bjtuca-chatroom') { socket?.close(); throw new Error('请使用 BJTUCA Bridge 聊天室服务器。'); }
       socketId = message.client?.id || '';
       canRelay=message.capabilities?.relay===1;
+      canRefreshPeers = message.capabilities?.peerSnapshot === 1;
       if (typeof message.client?.ip === 'string') {
         localIP = message.client.ip;
         await engine().setLocalIP?.(localIP);
@@ -182,7 +204,20 @@
     }
     else if (message.type === 'CONNECT') { remember(message.peer); await connect(message.peer?.id); }
     else if (message.type === 'JOIN' || message.type === 'UPDATE') remember(message.peer);
-    else if (message.type === 'LEFT') { discovered.delete(message.peerId);relay?.closePeer(message.peerId); for(const s of [...sessions.values()])if(s.target===message.peerId&&!s.authenticated)drop(s);emit('discovery', { peers: [...discovered.values()], deviceId: socketId }); }
+    else if (message.type === 'LEFT') { forget(message.peerId); emit('discovery', { peers: [...discovered.values()], deviceId: socketId }); }
+    else if (message.type === 'PEERS' && peerRefresh?.id === message.requestId && Array.isArray(message.peers)) {
+      const { peers: snapshot, resolve } = peerRefresh;
+      for (const peer of message.peers) {
+        if (snapshot.size >= 500) break;
+        if (validDiscoveredPeer(peer)) snapshot.set(peer.id, peer);
+      }
+      if (message.more === true) return;
+      for (const id of discovered.keys()) if (!snapshot.has(id)) forget(id);
+      discovered.clear();
+      for (const [id, peer] of snapshot) discovered.set(id, peer);
+      emit('discovery', { peers: [...discovered.values()], deviceId: socketId });
+      resolve();
+    }
     else if(message.type==='RELAY'&&canRelay&&message.peer?.relayVersion===1){
       remember(message.peer);
       const direct=sessions.get(message.sessionId);
@@ -220,7 +255,8 @@
       if (epoch !== generation) throw new Error('发现已取消。');
       if (socket?.readyState === 1) {
         if (configuredAddress === url.href) {
-          signalSend({type: 'DISCOVER'});
+          if (options.force && canRefreshPeers) await requestPeerSnapshot();
+          else signalSend({type: 'DISCOVER'});
           return {peers: [...discovered.values()], deviceId: socketId};
         }
         const old = socket; socket = null; old.close();relay?.close();canRelay=false; clearInterval(ping); clearInterval(rotate);
@@ -241,7 +277,7 @@
         const fail = () => { if (!settled) { settled = true; clearTimeout(timer); reject(new Error('在线发现连接失败；仍可使用离线配对。')); } };
         const timer = setTimeout(() => { fail(); ws.close(); }, 15000);
         ws.onerror = fail;
-        ws.onclose = () => { fail(); if (socket === ws) { clearInterval(ping); clearInterval(rotate); socket = null;relay?.close();canRelay=false; socketId = ''; discovered.clear(); emit('scan-closed'); } };
+        ws.onclose = () => { fail(); if (socket === ws) { peerRefresh?.reject(new Error('聊天室服务器已断开。')); clearInterval(ping); clearInterval(rotate); socket = null;relay?.close();canRelay=false; socketId = ''; discovered.clear(); emit('scan-closed'); } };
         ws.onmessage = ({ data }) => {
           if (socket !== ws || typeof data !== 'string' || data.length > MAX) return;
           try {
@@ -360,6 +396,7 @@
   async function close(input) {
     const peerId = typeof input === 'string' ? input : input?.peerId;
     if (!peerId) {
+      peerRefresh?.reject(new Error('发现已取消。'));
       generation++; clearInterval(ping); clearInterval(rotate);
       const old = socket; socket = null; old?.close(); discovered.clear(); socketId = '';canRelay=false; emit('scan-closed');
     }

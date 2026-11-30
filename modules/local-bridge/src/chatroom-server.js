@@ -237,14 +237,22 @@ export async function startChatroomServer({ port = DEFAULT_CHATROOM_PORT, host =
           return;
         }
         if (message.type === 'DISCOVER') {
-          for (const other of [...peers.values(), ...remotePeers.values()]) arrangeConnection(peer, other);
+          const online = [...peers.values(), ...remotePeers.values()];
+          if (typeof message.requestId === 'string' && /^[a-f0-9-]{36}$/i.test(message.requestId)) {
+            const snapshot = online.filter(other => other !== peer).slice(0, 500);
+            for (let offset = 0; offset < Math.max(snapshot.length, 1); offset += 64) {
+              send(peer, { type: 'PEERS', requestId: message.requestId, more: offset + 64 < snapshot.length,
+                peers: snapshot.slice(offset, offset + 64).map(describe) });
+            }
+          }
+          for (const other of online) arrangeConnection(peer, other);
           return;
         }
         if (message.type !== 'OFFER' && message.type !== 'ANSWER') { fail(peer, 'INVALID_TYPE'); return; }
         // Construct a fresh envelope: client-supplied peer/from/id never reaches recipients.
         relay(peer, message);
       });
-      send(peer, { type: 'HELLO', service: 'bjtuca-chatroom', capabilities:{relay:1}, client: describe(peer), peers: existing });
+      send(peer, { type: 'HELLO', service: 'bjtuca-chatroom', capabilities:{relay:1,peerSnapshot:1}, client: describe(peer), peers: existing });
       if (peers.has(peer.id)) broadcast({ type: 'JOIN', peer: describe(peer) }, peer);
       for (const other of [...peers.values(), ...remotePeers.values()]) arrangeConnection(peer, other);
       federation?.publish();
