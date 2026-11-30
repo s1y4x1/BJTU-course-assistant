@@ -350,11 +350,18 @@ async function initFullscreenModuleButtons() {
       const views = [casView, ...['mail', 'academic'].map((id) => moduleWindows.get(id)).filter(Boolean)];
       views.slice(1).forEach((view, index) => view.style.setProperty('--portrait-close-offset', `${index * 36}px`));
       for (const view of views) {
+        if (view.dataset.maximized === '1') {
+          if (view.parentElement === portraitGroup) document.body.appendChild(view);
+          continue;
+        }
         if (view.parentElement === portraitGroup) continue;
         fullscreenWindowLayers.remove(view);
         portraitGroup.appendChild(view);
       }
       fullscreenWindowLayers.bringToFront(portraitGroup);
+      for (const view of views) {
+        if (!view.hidden && view.dataset.maximized === '1') fullscreenWindowLayers.bringToFront(view);
+      }
     } else if (portraitGroup) {
       for (const view of [...portraitGroup.children]) {
         document.body.appendChild(view);
@@ -376,7 +383,7 @@ async function initFullscreenModuleButtons() {
     view.style.top = `${Math.round(window.innerHeight * 0.05)}px`;
   };
   const positionDependentPanel = (view, casView) => {
-    if (view.parentElement === portraitGroup) return;
+    if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
     const rightSpace = window.innerWidth - (casView ? casView.offsetLeft + casView.offsetWidth : 0) - 24;
     const width = Math.max(160, Math.min(parseFloat(view.style.width), rightSpace));
     view.style.width = `${width}px`;
@@ -442,16 +449,18 @@ async function initFullscreenModuleButtons() {
     let drag = null;
     let resizing = false;
     let preservedScroll = null;
-    if (moduleId === 'chatroom' && header) {
+    if (moduleId !== 'sso' && header) {
       header.title = '双击最大化或恢复';
       header.addEventListener('dblclick', (event) => {
         if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
         event.preventDefault();
         if (view.dataset.maximized === '1') {
           delete view.dataset.maximized;
+          syncPortraitGroup();
           clampWindow(view);
         } else {
           view.dataset.maximized = '1';
+          if (view.parentElement === portraitGroup) document.body.appendChild(view);
           bringToFront(view);
         }
       });
