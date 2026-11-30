@@ -169,18 +169,22 @@
     <div data-options-section="platforms" data-options-label="平台显示与加载"
       style="padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:#f9fafb;">
       <div class="section-title" id="platform-options-title">平台显示与加载</div>
-      <label for="platformButtonTextAction" class="platform-text-action-option"><span>点击平台按钮文字时</span>
-        <select id="platformButtonTextAction">
-          <option value="open">打开该平台页面</option>
-          <option value="load" selected>加载该平台课程</option>
-        </select>
-      </label>
+      <div id="platformButtonTextAction" class="options-radio-row" role="group" aria-labelledby="platform-button-text-label">
+        <span id="platform-button-text-label">点击平台按钮文字时：</span>
+        <label><input type="radio" name="platformButtonTextAction" value="open">打开该平台页面</label>
+        <label><input type="radio" name="platformButtonTextAction" value="load" checked>加载该平台课程</label>
+      </div>
       <div class="platform-option" data-module="ve" hidden>
         <label><input type="checkbox" id="showVe" style="width:auto;" checked />智慧课程平台</label>
       </div>
       <div id="vePlatformDetail" class="platform-option-detail" data-module="ve" hidden>
         <label><input type="checkbox" id="enableVe" style="width:auto;" checked />启用</label>
         <label><input type="checkbox" id="veAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <div id="veHomeworkTitleLink" class="options-radio-row" role="group" aria-labelledby="ve-homework-title-link-label">
+          <span id="ve-homework-title-link-label">作业标题链接：</span>
+          <label><input type="radio" name="veHomeworkTitleLink" value="detail" checked>作业详情页</label>
+          <label><input type="radio" name="veHomeworkTitleLink" value="course">课程考核页</label>
+        </div>
         <label><input type="checkbox" id="veDecimalAddressEnabled" style="width:auto;" />使用十进制 IP 地址</label>
         <div class="tip">将智慧课程平台的链接和请求中的 123.121.147.7 替换为 2071565063。浏览器可能自动将地址还原为标准 IPv4 写法。</div>
         <label><input type="checkbox" id="veOnlinePreviewEnabled" style="width:auto;" checked />在线预览</label>
@@ -465,14 +469,12 @@
     <div data-options-section="reminders" data-options-label="作业截止提醒"
       style="padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:#f9fafb;">
       <div class="section-title" id="homework-reminder-title">作业截止提醒</div>
-      <label class="countdown-style-option">
-        <span>剩余时间倒计时</span>
-        <select id="deadlineCountdownStyle" aria-label="剩余时间倒计时">
-          <option value="normal">正常字体</option>
-          <option value="seven-seg">七段数码管</option>
-          <option value="none">不显示</option>
-        </select>
-      </label>
+      <div id="deadlineCountdownStyle" class="options-radio-row countdown-style-option" role="group" aria-labelledby="deadline-countdown-style-label">
+        <span id="deadline-countdown-style-label">剩余时间倒计时：</span>
+        <label><input type="radio" name="deadlineCountdownStyle" value="normal">正常字体</label>
+        <label><input type="radio" name="deadlineCountdownStyle" value="seven-seg" checked>七段数码管</label>
+        <label><input type="radio" name="deadlineCountdownStyle" value="none">不显示</label>
+      </div>
       <label style="display:flex; align-items:center; gap:8px; margin:0;">
         <input type="checkbox" id="homeworkReminderEnabled" style="width:auto;" checked />
         后台监控未交作业并发送系统通知
@@ -650,7 +652,15 @@
     <div class="account-progress-card reset-confirm-card">
       <button id="reset-confirm-close" class="reset-confirm-close" type="button" title="关闭" aria-label="关闭">×</button>
       <div id="reset-confirm-title" class="account-progress-title">恢复默认设置</div>
-      <div class="reset-confirm-message">确定要将所有扩展选项恢复为默认值吗？此操作不会删除账号列表、已保存的数据和已下载的模型。</div>
+      <div class="reset-confirm-message">确定要将所有扩展选项恢复为默认值吗？只删除下方勾选的数据。</div>
+      <div id="reset-delete-options" class="options-radio-row reset-delete-options" role="group" aria-labelledby="reset-delete-label">
+        <span id="reset-delete-label">同时删除：</span>
+        <label><input type="checkbox" value="cache">缓存数据</label>
+        <label title="删除本扩展保存的账号，不退出网站当前会话"><input type="checkbox" value="accounts">账号列表</label>
+        <label><input type="checkbox" value="models">已下载的模型</label>
+        <label title="只删除记录，不删除平台上的文件"><input type="checkbox" value="uploads">已上传文件链接</label>
+        <label><input type="checkbox" value="executionHistory">AI 执行历史</label>
+      </div>
       <div class="reset-confirm-actions">
         <button id="reset-confirm-cancel" type="button" style="background:#64748b;">取消</button>
         <button id="reset-confirm-submit" type="button" style="background:#dc2626;">恢复默认</button>

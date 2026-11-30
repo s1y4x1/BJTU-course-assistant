@@ -11,10 +11,9 @@
 .academic-option-check { display:flex; align-items:center; gap:8px; margin:6px 0; }
 .academic-option-check:first-of-type { margin-top:12px; }
 .academic-option-check input { width:auto; }
-.academic-fullscreen-button-icon-option { display:grid; grid-template-columns:max-content minmax(120px,220px); align-items:center; justify-content:start; gap:8px; margin:4px 0 8px 22px; }
+.academic-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px 22px; }
 .academic-fullscreen-button-icon-option > label { margin:0; color:#475569; font-size:13px; }
 .academic-fullscreen-button-icon-option.is-disabled { opacity:.5; }
-.academic-fullscreen-button-icon-select { width:100%; min-width:0; }
 #academicScoreMonitorIntervalEditor { padding-left:0; }
 .academic-score-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 7px; }
 .academic-score-header > strong { font-size:15px; }

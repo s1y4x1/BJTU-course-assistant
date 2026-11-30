@@ -1978,12 +1978,7 @@
   let examsCache = null;
   let scoresCache = null;
 
-  function invalidateAcademicCaches({ removeStored = false } = {}) {
-    const studentId = String(context?.studentId || '').trim();
-    if (removeStored && studentId) {
-      academicCacheWritePromise = academicCacheWritePromise.catch(() => {})
-        .then(() => academicCacheStore.remove(studentId));
-    }
+  function invalidateAcademicCaches() {
     scheduleCache = null;
     scheduleData = null;
     examsCache = null;
@@ -3048,7 +3043,6 @@
     await chrome.storage.local.set(DEFAULTS);
     void queueExternalScripts({ synchronize: true });
     if (!initialized || functionalPage) return;
-    invalidateAcademicCaches({ removeStored: true });
     element('academicScoreMonitorEnabled').checked = true;
     element(ACADEMIC_FULLSCREEN_BUTTON_KEY).checked = true;
     element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY).value = 'graduation';

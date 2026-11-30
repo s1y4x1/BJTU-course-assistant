@@ -964,6 +964,7 @@ const DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY = Object.freeze({
 window.platformEnabled = { ...DEFAULT_PLATFORM_ENABLED };
 window.platformVisible = { ...DEFAULT_PLATFORM_VISIBLE };
 let platformButtonTextAction = 'load';
+let veHomeworkTitleLink = 'detail';
 function applyPlatformButtonTextAction(value) {
   platformButtonTextAction = value === 'open' ? 'open' : 'load';
   document.querySelectorAll('.platform-status-btn').forEach((button) => {
@@ -1852,6 +1853,10 @@ function setupOptionsStorageLiveSync() {
     }
     if (changes.swapPageColumns) applyPageColumnsSwapped(changes.swapPageColumns.newValue);
     if (changes.platformButtonTextAction) applyPlatformButtonTextAction(changes.platformButtonTextAction.newValue);
+    if (changes.veHomeworkTitleLink) {
+      veHomeworkTitleLink = changes.veHomeworkTitleLink.newValue === 'course' ? 'course' : 'detail';
+      rerenderAllHomeworkAreas();
+    }
     if (!popupMode && (changes[FULLSCREEN_TOP_BAR_FULL_WIDTH_KEY] || changes[STICKY_COURSE_HEADER_KEY])) {
       applyFullscreenHeaderLayout(
         changes[FULLSCREEN_TOP_BAR_FULL_WIDTH_KEY]
@@ -1872,6 +1877,10 @@ function setupOptionsStorageLiveSync() {
         : !!changes.saveUploadedFilesEnabled.newValue;
       const cb = document.getElementById('save-uploads-enabled');
       if (cb instanceof HTMLInputElement) cb.checked = !!window.saveUploadedFilesEnabled;
+    }
+    if (changes.savedUploadedFiles && changes.savedUploadedFiles.newValue === undefined
+        && typeof loadSavedUploadsFromStorage === 'function') {
+      void loadSavedUploadsFromStorage().then(renderSavedUploadsSection);
     }
 
     if (changes.popupUseFullscreenCacheEnabled) {
@@ -6274,6 +6283,10 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
     const homeworkTypeLabel = ({ 0: '作业', 1: '课程报告', 2: '实验' })[homeworkSubType] || '作业';
     const homeworkCourseToPage = ({ 0: 10460, 1: 10461, 2: 10462 })[homeworkSubType] || 10460;
     const homeworkPageUrl = `${BASE_VE}back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=${homeworkCourseToPage}&courseId=${encodeURIComponent(homeworkCourseNum)}&cId=${encodeURIComponent(courseId)}&xknId=${encodeURIComponent(homeworkFzId)}&xkhId=${encodeURIComponent(homeworkFzId)}&xqCode=${encodeURIComponent(homeworkXqCode)}`;
+    const detailUrl = veHomeworkTitleLink === 'detail' && globalThis.BjtuVeHomeworkCore.homeworkDetailUrl(hw, {
+      courseId, courseNum: homeworkCourseNum, fzId: homeworkFzId, xqCode: homeworkXqCode,
+      teacherId: nativeCourse?.teacher_id ?? nativeCourse?.teacherId
+    });
     const sub = hw.subStatus || (isDone ? '已提交' : '未提交');
     const time = hw.subTime || '';
     const deadline = hw.end_time || hw.endTime || '';
@@ -6370,7 +6383,7 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
       deadline,
       background: bgColor,
       border: borderColor,
-      titleHtml: globalThis.BjtuHomeworkUi.titleHtml({ typeLabel: homeworkTypeLabel, typeHref: homeworkPageUrl, title, color: titleColor, href: homeworkPageUrl, escape: escapeHtml }),
+      titleHtml: globalThis.BjtuHomeworkUi.titleHtml({ typeLabel: homeworkTypeLabel, typeHref: homeworkPageUrl, title, color: titleColor, href: detailUrl || homeworkPageUrl, escape: escapeHtml }),
       metaHtml: globalThis.BjtuHomeworkUi.deadlineMetaHtml({
         deadline,
         formatted: deadline,
@@ -7588,6 +7601,7 @@ const appInitializationPromise = (async function init() {
   const autoUpdateMode = autoUpdateParam === '1' || autoUpdateParam === '2';
   await globalThis.BjtuModuleRegistry?.ready;
   await globalThis.__bjtuVeAppReady;
+  veHomeworkTitleLink = await getLocal('veHomeworkTitleLink', 'detail') === 'course' ? 'course' : 'detail';
   await globalThis.__bjtuPlatformModulesReady;
   await globalThis.__bjtuOptionalPlatformAdaptersReady;
   setupRightColumnResizer();

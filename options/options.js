@@ -752,8 +752,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, deadlineCountdownStyle, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry } = await chrome.storage.local.get([
-    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'backgroundAutoUpdateStatus', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'deadlineCountdownStyle', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
+  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry } = await chrome.storage.local.get([
+    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'backgroundAutoUpdateStatus', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
   ]);
   const { xuetangxSecondCsrfToken, xuetangxSecondSessionId } = await chrome.storage.local.get([
     'xuetangxSecondCsrfToken',
@@ -768,8 +768,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   try { await chrome.storage.sync.remove(['platformEnabled']); } catch {}
   const { openMode, preferExistingFullscreenPage } = await chrome.storage.local.get(['openMode', 'preferExistingFullscreenPage']);
   const { autoLoadCourseResourcesEnabled } = await chrome.storage.local.get(['autoLoadCourseResourcesEnabled']);
-  const { platformButtonTextAction } = await chrome.storage.local.get('platformButtonTextAction');
-  document.getElementById('platformButtonTextAction').value = platformButtonTextAction === 'open' ? 'open' : 'load';
+  const radioOptions = {
+    platformButtonTextAction: (value) => value === 'open' ? 'open' : 'load',
+    deadlineCountdownStyle: normalizeDeadlineCountdownStyle,
+    veHomeworkTitleLink: (value) => value === 'course' ? 'course' : 'detail'
+  };
+  const setRadioOption = (key, value) => {
+    const selected = radioOptions[key](value);
+    document.querySelectorAll(`input[name="${key}"]`).forEach((input) => {
+      input.checked = input.value === selected;
+    });
+  };
+  const radioSettings = await chrome.storage.local.get(Object.keys(radioOptions));
+  for (const key of Object.keys(radioOptions)) {
+    setRadioOption(key, radioSettings[key]);
+    document.getElementById(key).addEventListener('change', async ({ target }) => {
+      if (target.name !== key || !target.checked) return;
+      await chrome.storage.local.set({ [key]: radioOptions[key](target.value) });
+      setMsg('已应用更改');
+    });
+  }
   const { saveUploadedFilesEnabled, downloadInExtensionEnabled } = await chrome.storage.local.get(['saveUploadedFilesEnabled', 'downloadInExtensionEnabled']);
   const { linkQrEnabled, headerQrEnabled } = await chrome.storage.local.get(['linkQrEnabled','headerQrEnabled']);
   const { popupUseFullscreenCacheEnabled, sidePanelUseFullscreenCacheEnabled } = await chrome.storage.local.get([
@@ -897,7 +915,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.getElementById('fullscreenTopBarFullWidth').checked = fullscreenTopBarFullWidth === true;
   document.getElementById('stickyCourseHeader').checked = stickyCourseHeader !== false;
   document.getElementById('showCourseListDuringLayoutTransition').checked = showCourseListDuringLayoutTransition === true;
-  document.getElementById('deadlineCountdownStyle').value = normalizeDeadlineCountdownStyle(deadlineCountdownStyle);
   const saveUploadsVal = saveUploadedFilesEnabled === undefined
     ? DEFAULT_SAVE_UPLOADS_ENABLED
     : !!saveUploadedFilesEnabled;
@@ -1619,8 +1636,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           input.checked = values.has(Number(input.value));
         });
       }
-      if (changes.platformButtonTextAction) {
-        document.getElementById('platformButtonTextAction').value = changes.platformButtonTextAction.newValue === 'open' ? 'open' : 'load';
+      for (const key of Object.keys(radioOptions)) {
+        if (changes[key]) setRadioOption(key, changes[key].newValue);
       }
       if (changes.yktActivityTypes) {
         const values = new Set(
@@ -1727,11 +1744,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
           'showCourseListDuringLayoutTransition',
           changes.showCourseListDuringLayoutTransition.newValue,
           DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION
-        );
-      }
-      if (changes.deadlineCountdownStyle) {
-        document.getElementById('deadlineCountdownStyle').value = normalizeDeadlineCountdownStyle(
-          changes.deadlineCountdownStyle.newValue
         );
       }
       if (changes.themeMode) {
@@ -1994,10 +2006,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       setMsg('已应用更改');
     });
   });
-  document.getElementById('platformButtonTextAction').addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ platformButtonTextAction: event.currentTarget.value });
-    setMsg('已应用更改');
-  });
   document.getElementById('openModePopup').addEventListener('change', applyOpenMode);
   document.getElementById('openModePage').addEventListener('change', applyOpenMode);
   document.getElementById('openModeSidePanel').addEventListener('change', applyOpenMode);
@@ -2215,12 +2223,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     setMsg('已应用更改');
   });
 
-  document.getElementById('deadlineCountdownStyle')?.addEventListener('change', async (event) => {
-    await chrome.storage.local.set({
-      deadlineCountdownStyle: normalizeDeadlineCountdownStyle(event.currentTarget.value)
-    });
-    setMsg('已应用更改');
-  });
 
   document.getElementById('showCourseListDuringLayoutTransition')?.addEventListener('change', async (event) => {
     await chrome.storage.local.set({
@@ -2604,12 +2606,41 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   });
 
   // Reset: restore defaults. Platform display/load should only check VE.
-  const restoreDefaultSettings = async () => {
-    await globalThis.BjtuOptionsModules?.resetAll();
+  const restoreDefaultSettings = async (deleteOptions) => {
+    const deleteModels = deleteOptions.has('models');
+    const deleteAccounts = deleteOptions.has('accounts');
+    const storage = chrome.storage.local;
+    if (deleteOptions.has('cache')) {
+      const keys = typeof storage.getKeys === 'function' ? await storage.getKeys() : Object.keys(await storage.get(null));
+      await storage.remove(keys.filter(BjtuSettingsTransfer.isCache));
+    }
+    if (deleteAccounts) {
+      await globalThis.__bjtuVeOptionsReady;
+      await globalThis.BjtuAccountStore?.clear();
+      await storage.remove([
+        'accountList', 'accountListVersion', 'loginAccountHistory', 'username',
+        'casAccounts', 'casLoginName', 'academicSystemAccounts', 'academicSystemStudentId',
+        'mrjzyAccounts', 'citelUsername', 'citelLoginUsername',
+        'xuetangxSecondCsrfToken', 'xuetangxSecondSessionId'
+      ]);
+      await storage.set({ accountListInitializationSkipped: true, accountListRevision: Date.now() });
+    }
+    if (deleteModels) {
+      const misAssets = globalThis.BjtuMisAssets;
+      if (misAssets) await storage.remove(misAssets.MIS_CAPTCHA_ENABLED_KEY);
+      await Promise.all([
+        globalThis.BjtuCaptchaAssets?.deleteDatabases(),
+        misAssets?.deleteMisDatabases()
+      ]);
+    }
+    if (deleteOptions.has('uploads')) await storage.remove(['savedUploads', 'savedUploadedFiles']);
+    if (deleteOptions.has('executionHistory')) await storage.remove('llmExecutionHistory');
+    await globalThis.BjtuOptionsModules?.resetAll({ deleteModels });
     const defaultPlatform = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false };
     await chrome.storage.local.set({
       platformEnabled: defaultPlatform,
       platformButtonTextAction: 'load',
+      veHomeworkTitleLink: 'detail',
       platformVisible: { ...DEFAULT_PLATFORM_VISIBLE },
       optionsSectionOrder: [...FALLBACK_OPTIONS_SECTION_ORDER],
       platformOrder: [...FALLBACK_PLATFORM_ORDER],
@@ -2622,12 +2653,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       moocActivityTypes: [...DEFAULT_MOOC_ACTIVITY_TYPES],
       xuetangxCourseStatuses: [1],
       citelActivityTypes: ['workshop', 'programming'],
-      citelUsername: '',
-      citelLoginUsername: '',
       citelAutoLoginOnExpiry: true,
       xuetangxActivityTypes: [...DEFAULT_XUETANGX_ACTIVITY_TYPES],
-      xuetangxSecondCsrfToken: '',
-      xuetangxSecondSessionId: '',
       collapseHomeworkDetailsDownward: true,
       veDecimalAddressEnabled: false,
       scrollExpandHomeworkLists: false,
@@ -2692,11 +2719,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     document.getElementById('enableMooc').checked = false;
     document.getElementById('enableXuetangx').checked = false;
     document.getElementById('enableCitel').checked = false;
-    document.getElementById('citelUsername').value = '';
+    if (deleteAccounts) document.getElementById('citelUsername').value = '';
     document.getElementById('citelAutoLoginOnExpiry').checked = true;
     document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = ['workshop', 'programming'].includes(input.value); });
-    document.getElementById('xuetangxSecondCsrfToken').value = '';
-    document.getElementById('xuetangxSecondSessionId').value = '';
+    if (deleteAccounts) {
+      document.getElementById('xuetangxSecondCsrfToken').value = '';
+      document.getElementById('xuetangxSecondSessionId').value = '';
+    }
     document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
       setXuetangxSecretVisibility(String(button.dataset.secretInput || ''), button, false);
     });
@@ -2716,7 +2745,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       input.checked = DEFAULT_XUETANGX_ACTIVITY_TYPES.includes(Number(input.value));
     });
     document.getElementById('injectMoocHelperEnabled').checked = true;
-    document.getElementById('platformButtonTextAction').value = 'load';
+    for (const key of Object.keys(radioOptions)) setRadioOption(key);
     document.getElementById('injectMoocPeerReviewEnabled').checked = true;
     document.getElementById('moocPeerReviewCount').value = String(DEFAULT_MOOC_PEER_REVIEW_COUNT);
     updateMoocPeerReviewState();
@@ -2729,7 +2758,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     document.getElementById('homeworkDetailCollapsedLines').value = String(DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES);
     document.getElementById('replayDetailCollapsedLines').value = String(DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES);
     document.getElementById('parallelLimit').value = String(DEFAULT_PARALLEL_LIMIT);
-    document.getElementById('deadlineCountdownStyle').value = DEFAULT_DEADLINE_COUNTDOWN_STYLE;
     document.getElementById('showCourseListDuringLayoutTransition').checked = DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION;
     document.getElementById('homeworkReminderEnabled').checked = DEFAULT_HOMEWORK_REMINDER_ENABLED;
     document.getElementById('toolbarPinReminderEnabled').checked = true;
@@ -2799,6 +2827,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   };
 
   const resetConfirmModal = document.getElementById('reset-confirm-modal');
+  const resetDeleteInputs = [...document.querySelectorAll('#reset-delete-options input')];
   const settingsImportModal = document.getElementById('settings-import-modal');
   const settingsImportInput = document.getElementById('settings-import-input');
   const closeResetConfirmModal = () => {
@@ -2806,14 +2835,20 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   };
   document.getElementById('resetBtn').addEventListener('click', () => {
     if (!(resetConfirmModal instanceof HTMLElement)) return;
+    resetDeleteInputs.forEach((input) => { input.checked = false; });
     resetConfirmModal.style.display = 'flex';
     document.getElementById('reset-confirm-submit')?.focus();
   });
   document.getElementById('reset-confirm-close')?.addEventListener('click', closeResetConfirmModal);
   document.getElementById('reset-confirm-cancel')?.addEventListener('click', closeResetConfirmModal);
   document.getElementById('reset-confirm-submit')?.addEventListener('click', async () => {
+    const resetBtn = document.getElementById('resetBtn');
+    const selected = new Set(resetDeleteInputs.filter((input) => input.checked).map((input) => input.value));
     closeResetConfirmModal();
-    await restoreDefaultSettings();
+    resetBtn.disabled = true;
+    try { await restoreDefaultSettings(selected); }
+    catch (error) { setMsg(`恢复默认失败：${String(error?.message || error)}`, false); }
+    finally { resetBtn.disabled = false; }
   });
   resetConfirmModal?.addEventListener('click', (event) => {
     if (event.target === resetConfirmModal) closeResetConfirmModal();

@@ -19,8 +19,8 @@
         } finally { host?.removeAttribute('aria-busy'); }
       }));
     },
-    async resetAll() {
-      await Promise.all([...controllers.values()].map((controller) => controller.reset?.()));
+    async resetAll(options) {
+      await Promise.all([...controllers.values()].map((controller) => controller.reset?.(options)));
     }
   };
 

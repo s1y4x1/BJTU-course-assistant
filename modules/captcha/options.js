@@ -834,10 +834,19 @@
     })();
   }
 
-  async function reset() {
+  async function reset({ deleteModels = false } = {}) {
     await chrome.storage.local.remove('veCaptchaRecognitionEnabled');
     const assets = global.BjtuCaptchaAssets;
     if (!assets) return;
+    if (deleteModels) {
+      cachedVersions.clear();
+      modelStateMessages.clear();
+      selectedVersion = await assets.setSelectedModelVersion(assets.DEFAULT_MODEL_VERSION);
+      renderModels();
+      await refreshMisCaptchaOptions();
+      await chrome.runtime.sendMessage({ type: 'CAPTCHA_MODEL_VERSION_CHANGED' }).catch(() => {});
+      return;
+    }
     const version = assets.DEFAULT_MODEL_VERSION;
     if (!cachedVersions.has(version)) {
       await prepareModel(version, { interactive: false, notify: false });

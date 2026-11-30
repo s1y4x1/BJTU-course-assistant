@@ -7,6 +7,15 @@
       && !/^(?:llmApiChat:|llmLocalChat:|homeworkReminder(?:Snapshot|Observed|Notified)|homeworkBackgroundKnownAssignments)/.test(key)
       && !/(?:Status|Progress|PendingNotifications|NotificationTargets|Notified|Observed|Events)(?::|$)/.test(key);
   }
+  // These records are excluded from export but are user data, not disposable caches.
+  const retainedDataKeys = new Set([
+    'llmSettingsMigrated1', 'chatroomState', 'llmExecutionHistory',
+    'savedUploads', 'savedUploadedFiles', 'extensionDownloads'
+  ]);
+  function isCache(key){
+    return !isSetting(key) && !retainedDataKeys.has(key)
+      && !/^(?:llmApiChat:|llmLocalChat:|chatroom)/.test(key);
+  }
   function prepare(stored){
     const settings=Object.fromEntries(Object.entries(stored).filter(([key])=>isSetting(key)));
     settings.fontSizeSettings=global.BjtuTypography.normalizeSettings(stored.fontSizeSettings);
@@ -17,5 +26,5 @@
     if(typeof area.getKeys==='function')return prepare(await area.get((await area.getKeys()).filter(isSetting)));
     return prepare(await area.get(null));
   }
-  global.BjtuSettingsTransfer={isSetting,prepare,collect};
+  global.BjtuSettingsTransfer={isSetting,isCache,prepare,collect};
 })(globalThis);

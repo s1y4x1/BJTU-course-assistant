@@ -210,6 +210,21 @@
       ?? homework?.workId ?? homework?.homeworkId ?? '').trim();
   }
 
+  function homeworkDetailUrl(homework, { courseId, courseNum, fzId, xqCode, teacherId }) {
+    const homeworkId = homework.homeworkId ?? homework.homework_id ?? homework.id ?? homework.noteId ?? homework.courseNoteId;
+    if (!String(homeworkId ?? '').trim()) return '';
+    const query = new URLSearchParams({
+      method: 'toCoursePlatform', courseToPage: '10460', subPage: '5',
+      courseId: courseNum, dataSource: '1', cId: courseId, xkhId: fzId, xqCode,
+      teacherId: homework.teacherId ?? homework.teacher_id ?? teacherId ?? '',
+      homeworkId,
+      canEdit: homework.canEdit ?? homework.can_edit ?? '',
+      publishAnswer: homework.publishAnswer ?? homework.publish_answer ?? '',
+      teacherIdNum: homework.teacherIdNum ?? homework.teacher_id_num ?? ''
+    });
+    return `${BASE_VE}back/coursePlatform/coursePlatform.shtml?${query}`;
+  }
+
   async function fetchCourseHomework(courseId, { previousList = [], signal, onTypeLoaded, requireComplete = false } = {}) {
     const cid = String(courseId || '').trim();
     const previousByKey = new Map((Array.isArray(previousList) ? previousList : [])
@@ -549,6 +564,7 @@
     fetchTerms,
     fetchCourses,
     homeworkKey,
+    homeworkDetailUrl,
     fetchCourseHomework,
     fetchCourseTeachers,
     fetchHomeworkAttachments,
