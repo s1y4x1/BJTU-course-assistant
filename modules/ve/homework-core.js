@@ -220,7 +220,7 @@
       homeworkId,
       canEdit: homework.canEdit ?? homework.can_edit ?? '',
       publishAnswer: homework.publishAnswer ?? homework.publish_answer ?? '',
-      teacherIdNum: homework.teacherIdNum ?? homework.teacher_id_num ?? ''
+      teacherIdNum: homework.user_id ?? ''
     });
     return `${BASE_VE}back/coursePlatform/coursePlatform.shtml?${query}`;
   }
