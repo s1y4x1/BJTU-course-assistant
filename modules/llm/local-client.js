@@ -36,7 +36,11 @@
       fetchModels:async()=>[{id:'browser-local',name:'浏览器本地模型（Prompt API）'}],
       newChat:async()=>{const id='local-'+crypto.randomUUID(); await chrome.storage.local.set({[key(id)]:[]}); return id;},
       fetchChatHistory,
-      appendAssistantMessage:(id,message)=>updateHistory(id,history=>[...history,message]),
+      appendAssistantMessage:(id,message,systemPrompt)=>updateHistory(id,history=>{
+        const seed=systemPrompt&&!history.some(row=>row.role==='system'&&row.content===systemPrompt)
+          ? [{id:crypto.randomUUID(),role:'system',content:systemPrompt}] : [];
+        return [...seed,...history,message];
+      }),
       deleteChat:async id=>chrome.storage.local.remove(key(id)),
       buildUserMessage:({content})=>({role:'user',content:String(content),id:crypto.randomUUID(),timestamp:Math.floor(Date.now()/1000)}),
       async streamCompletions({chatId,messages,parentId,onEvent,signal}) {
@@ -47,7 +51,7 @@
           const index = history.findIndex(item => item.id === parentId);
           if (index < 0) throw new Error('本地会话的父消息不存在，请重新打开会话');
           history = [...history.slice(0,index+1),...history.slice(index+1).filter(row=>row.proactive&&row.contextIncluded)];
-        } else history = history.filter(row=>row.proactive&&row.contextIncluded);
+        } else history = history.filter(row=>row.role==='system'||row.proactive&&row.contextIncluded);
         const user = {...messages[0],id:crypto.randomUUID()}, responseId = crypto.randomUUID();
         let text = '';
         const id = crypto.randomUUID();
@@ -66,8 +70,8 @@
           signal?.throwIfAborted();
           await updateHistory(chatId,current=>{
             const ids=new Set(history.map(row=>row.id));
-            const added=current.filter(row=>row.proactive&&row.contextIncluded&&!ids.has(row.id));
-            return [...history,user,{role:'assistant',id:responseId,content:text,timestamp:Math.floor(Date.now()/1000)},...added];
+            const added=current.filter(row=>!ids.has(row.id));
+            return [...added.filter(row=>row.role==='system'),...history,user,{role:'assistant',id:responseId,content:text,timestamp:Math.floor(Date.now()/1000)},...added.filter(row=>row.proactive&&row.contextIncluded)];
           });
           return {text,responseId,responseParentId:user.id};
         } finally { pending.delete(id); signal?.removeEventListener('abort',abort); }

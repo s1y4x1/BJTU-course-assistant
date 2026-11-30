@@ -509,7 +509,14 @@
     },options);
   }
   const sharedChatCreationPromises = new Map();
-  const proactive=global.BjtuLlmProactive.create({getSettings,resolveSharedChatId,recordAssistantReply,isConversationBusy:()=>activeChatPorts.size>0,
+  async function buildAssistantSystemPrompt() {
+    const agent = global.BjtuLlmAgent;
+    if (!agent?.buildSystemPrompt) throw new Error('AI 助手代理未就绪');
+    const llmDocs = ['api.operationList', 'api.getDocs']
+      .map(name => global.BJTUCA?.getDocs?.(name)?.doc).filter(Boolean).join('\n\n');
+    return agent.buildSystemPrompt({llmDocs});
+  }
+  const proactive=global.BjtuLlmProactive.create({getSettings,resolveSharedChatId,recordAssistantReply,buildSystemPrompt:buildAssistantSystemPrompt,isConversationBusy:()=>activeChatPorts.size>0,
     notifyReply:result=>notifyLlmBackgroundCompletion(null,{},result,{proactive:true})});
   let sharedOpeningInFlight = null;
 
@@ -1198,23 +1205,8 @@
         })();return true;
       }
       if (type === 'LLM_BUILD_SYSTEM_PROMPT') {
-        const agent = global.BjtuLlmAgent;
-        const operations = global.BJTUCA;
-        if (!agent?.buildSystemPrompt) {
-          sendResponse({ ok: false, message: 'AI 助手代理未就绪' });
-          return false;
-        }
-        void (async () => {
-          try {
-            const llmDocs = [
-              operations?.getDocs?.('api.operationList')?.doc,
-              operations?.getDocs?.('api.getDocs')?.doc
-            ].filter(Boolean).join('\n\n');
-            sendResponse({ ok: true, text: await agent.buildSystemPrompt({ llmDocs }) });
-          } catch (error) {
-            sendResponse({ ok: false, message: String(error?.message || error) });
-          }
-        })();
+        void buildAssistantSystemPrompt().then(text=>sendResponse({ok:true,text}),
+          error=>sendResponse({ok:false,message:String(error?.message || error)}));
         return true;
       }
       if (type === 'LLM_SETTINGS_GET') {

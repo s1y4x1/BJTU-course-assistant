@@ -78,21 +78,24 @@
       async prepareAttachments(files,{modelId}){return global.BjtuLlmModelInfo.validate(files,await this.getModelInfo(modelId));},
       newChat:async()=>{const id=PREFIX+crypto.randomUUID(),c=await config();await chrome.storage.local.set({[storageKey(id)]:{base:c.base,messages:[]}});return id;},
       fetchChatHistory,
-      async appendAssistantMessage(id,message){
+      async appendAssistantMessage(id,message,systemPrompt){
         const c=await config();
         await updateChat(storageKey(id),stored=>{
           if(stored?.base!==c.base)throw new Error('API 地址已变更，无法加入主动消息');
-          return {...stored,messages:[...(stored.messages||[]),message]};
+          const history=stored.messages||[];
+          const seed=systemPrompt&&!history.some(row=>row.role==='system'&&row.content===systemPrompt)
+            ? [{id:crypto.randomUUID(),role:'system',content:systemPrompt}] : [];
+          return {...stored,messages:[...seed,...history,message]};
         });
       },
       deleteChat:id=>chrome.storage.local.remove(storageKey(id)),
       buildUserMessage:({content,thinking=false,attachments=[]})=>({id:crypto.randomUUID(),role:'user',content:global.BjtuLlmModelInfo.appendText(content,attachments),images:attachments.filter(f=>f.kind==='image').map(f=>f.dataUrl),attachmentNames:attachments.map(f=>f.name),thinking:thinking===true,timestamp:Math.floor(Date.now()/1000)}),
-      async streamCompletions({chatId,modelId,messages,parentId,onEvent,signal}) {
+      async streamCompletions({chatId,modelId,messages,parentId,onEvent,signal,systemPrompt}) {
         signal?.throwIfAborted();
         const c=await config(),k=storageKey(chatId),stored=(await chrome.storage.local.get(k))[k];
         if(stored?.base!==c.base)throw new Error('API 地址已变更，请新建会话，避免把其他服务的历史发送到当前地址');
         let history=stored?.messages || [];
-        if(parentId){const i=history.findIndex(m=>m.id===parentId);if(i<0)throw new Error('父消息不存在，请新建会话');history=[...history.slice(0,i+1),...history.slice(i+1).filter(m=>m.proactive&&m.contextIncluded)];}else history=history.filter(m=>m.proactive&&m.contextIncluded);
+        if(parentId){const i=history.findIndex(m=>m.id===parentId);if(i<0)throw new Error('父消息不存在，请新建会话');history=[...history.slice(0,i+1),...history.slice(i+1).filter(m=>m.proactive&&m.contextIncluded)];}else history=history.filter(m=>m.role==='system'||m.proactive&&m.contextIncluded);
         const model=c.model || modelId;
         if(!model)throw new Error('请先选择或填写 API 模型');
         const user={...messages[0],id:crypto.randomUUID()},responseId=crypto.randomUUID();
@@ -102,7 +105,8 @@
         }
         const thinking=user.thinking===true;
         const native=c.preset==='ollama';
-        let body={model,stream:true,messages:[...history,user].map(({role,content,images=[]})=>native
+        const prompt=systemPrompt?[{role:'system',content:systemPrompt},...history,user]:[...history,user];
+        let body={model,stream:true,messages:prompt.map(({role,content,images=[]})=>native
           ?{role,content,...(images.length?{images:images.map(url=>url.slice(url.indexOf(',')+1))}:{})}
           :{role,content:images.length?[{type:'text',text:content},...images.map(url=>({type:'image_url',image_url:{url}}))]:content})};
         if(native){
@@ -151,8 +155,8 @@
         if(!finished)throw new Error('API 响应流意外中断，请重试');
         await updateChat(k,current=>{
           const ids=new Set(history.map(row=>row.id));
-          const added=(current?.messages||[]).filter(row=>row.proactive&&row.contextIncluded&&!ids.has(row.id));
-          return {base:c.base,messages:[...history,user,{id:responseId,role:'assistant',content:text,timestamp:Math.floor(Date.now()/1000)},...added]};
+          const added=(current?.messages||[]).filter(row=>!ids.has(row.id));
+          return {base:c.base,messages:[...added.filter(row=>row.role==='system'),...history,user,{id:responseId,role:'assistant',content:text,timestamp:Math.floor(Date.now()/1000)},...added.filter(row=>row.proactive&&row.contextIncluded)]};
         });
         return {text,responseId,responseParentId:user.id};
       }

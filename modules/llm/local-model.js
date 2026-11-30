@@ -52,9 +52,9 @@
     })();
     return true;
   }
-  async function generateText(text){
+  async function generateText(text,systemPrompt=''){
     if(await availability()!=='available')throw new Error('本地模型尚未就绪');
-    const session=await api().create();
+    const session=await api().create(systemPrompt?{initialPrompts:[{role:'system',content:systemPrompt}]}:undefined);
     try{return await session.prompt(text);}finally{session.destroy();}
   }
   global.BjtuLlmLocalModel = {availability,prepare,handlePort,settingsUrl,generateText};
