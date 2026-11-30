@@ -272,6 +272,17 @@ async function initFullscreenModuleButtons() {
     return;
   }
   const available = await globalThis.BjtuModuleRegistry.ready;
+  if (available.academic && available.updater && !globalThis.BJTU_ANDROID_WEBVIEW) {
+    const initializeAcademicScripts = async (authorizedDirectory) => {
+      const registry = globalThis.BjtuModuleRegistry;
+      await registry.loadScript('modules/academic/cache-store.js');
+      await registry.loadScript('modules/academic/options.js');
+      await globalThis.BjtuAcademicOptions.initializeExternalScripts({ startup: true, authorizedDirectory });
+    };
+    const refreshAcademicScripts = event => void initializeAcademicScripts(event?.detail).catch(error => console.warn('[bjtu] 初始化教务外部脚本失败：', error));
+    window.addEventListener('bjtu-extension-directory-authorized', refreshAcademicScripts);
+    refreshAcademicScripts();
+  }
   const keys = ['llmEnabled', 'mailMonitorStatus', 'academicUnreadChanges', ...Object.values(FULLSCREEN_MODULE_BUTTONS)
     .flatMap((item) => [item.key, item.iconKey].filter(Boolean))];
   const stored = await chrome.storage.local.get(keys);

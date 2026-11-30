@@ -544,6 +544,16 @@ async function extensionFileExists(path) {
 
 let optionalContentScriptSyncPromise = null;
 async function doSyncOptionalContentScripts() {
+  const academicDefaultsKey = 'academicExternalScriptsEnabledByDefaultV1';
+  if (OPTIONAL_CONTENT_SCRIPTS.some(script => script.module === 'academic' && script.defaultEnabled)
+      && !(await chrome.storage.local.get(academicDefaultsKey))[academicDefaultsKey]
+      && await extensionFileExists('modules/academic/module.json')) {
+    await chrome.storage.local.set({
+      [academicDefaultsKey]: true,
+      academicAssessmentExternalScriptEnabled: true,
+      academicBbCourseAvailabilityExternalScriptEnabled: true
+    });
+  }
   const wanted = [];
   const enabledKeys = OPTIONAL_CONTENT_SCRIPTS.map((script) => script.enabledStorageKey).filter(Boolean);
   const enabledState = enabledKeys.length ? await chrome.storage.local.get(enabledKeys) : {};

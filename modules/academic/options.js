@@ -1,6 +1,6 @@
 (function initAcademicOptionsModule(global) {
   'use strict';
-  const functionalPage = !!document.querySelector('[data-module-page="academic"]');
+  let functionalPage = false;
 
   const DEFAULT_MONITOR_INTERVAL_MINUTES = 1;
   const DEFAULT_CLASS_REMINDER_LEAD_MINUTES = 10;
@@ -34,6 +34,8 @@
     academicScheduleWeek: 'all',
     academicScheduleSemester: '',
     academicScoreSemester: '',
+    [ASSESSMENT_SCRIPT_STORAGE_KEY]: true,
+    [BB_SCRIPT_STORAGE_KEY]: true,
     [BB_WISH_LIST_KEY]: [],
     [BB_REFRESH_DELAY_KEY]: DEFAULT_BB_REFRESH_DELAY_MS
   });
@@ -62,7 +64,7 @@
   let sharedLoadingTerm = '';
   let academicRequestBusyDepth = 0;
   let academicRequestIdleTimer = 0;
-  const academicRequestPort = functionalPage ? chrome.runtime.connect({ name: ACADEMIC_OPTIONS_REQUEST_PORT }) : null;
+  let academicRequestPort = null;
   let setMessage = () => {};
   let assessmentScriptInstalled = false;
   let assessmentScriptEnabled = false;
@@ -890,22 +892,34 @@
       await downloadExternalScript(script, { directory });
       return state.installed && state.enabled;
     }
-    if (!state.localSizeBytes) void prefetchExternalScriptSource(script);
+    if (!state.localSizeBytes && externalScriptElement(script, 'Size')) void prefetchExternalScriptSource(script);
     return false;
   }
 
-  async function initializeExternalScripts() {
+  async function initializeExternalScripts({ synchronize = false, startup = false, authorizedDirectory } = {}) {
+    if (global.BJTU_ANDROID_WEBVIEW) return;
+    if (!(await chrome.storage.local.get('academicExternalScriptsEnabledByDefaultV1')).academicExternalScriptsEnabledByDefaultV1) {
+      await send('SYNC_OPTIONAL_CONTENT_SCRIPTS');
+    }
     const manager = await getUpdaterManager().catch(() => null);
-    const directory = await manager?.getWritableDirectory?.().catch(() => null);
+    const directory = authorizedDirectory || await manager?.getWritableDirectory?.().catch(() => null);
     const installed = [];
     for (const script of EXTERNAL_SCRIPTS) {
       if (await refreshExternalScriptState(script, directory)) installed.push(script);
     }
-    if (!installed.length) return;
+    if (!installed.length && !synchronize) return;
     const result = await send('SYNC_OPTIONAL_CONTENT_SCRIPTS');
+    if (!result?.ok && !installed.length) throw new Error(result?.message || '无法启用教务系统外部脚本');
     if (!result?.ok || installed.some(script => !result.registeredIds?.includes(script.contentScriptId))) {
-      await reloadAcademicOptionsPage(installed[0].id);
+      if (startup) global.showToast?.('已下载教务系统外部脚本，重新加载扩展后生效', 'info');
+      else await reloadAcademicOptionsPage(installed[0].id);
     }
+  }
+
+  function queueExternalScripts(options) {
+    const run = () => initializeExternalScripts(options);
+    const promise = navigator.locks ? navigator.locks.request('bjtu-academic-external-scripts', run) : run();
+    return promise.catch(error => setMessage(`外部脚本初始化失败：${error.message}`, false));
   }
 
   async function fetchExternalScriptSource(script, onProgress) {
@@ -2976,6 +2990,8 @@
   async function init(options = {}) {
     if (initialized) return true;
     initialized = true;
+    functionalPage = !!document.querySelector('[data-module-page="academic"]');
+    if (functionalPage) academicRequestPort = chrome.runtime.connect({ name: ACADEMIC_OPTIONS_REQUEST_PORT });
     setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
     await chrome.storage.local.remove(['academicScheduleType', 'academicExamSemester']);
     const stored = await chrome.storage.local.get([...Object.keys(DEFAULTS), ACADEMIC_STUDENT_ID_KEY]);
@@ -3000,7 +3016,8 @@
     bindMessages();
     updateDisabledState();
     if (!functionalPage) {
-      void initializeExternalScripts().catch(error => setMessage(`外部脚本初始化失败：${error.message}`, false));
+      window.addEventListener('bjtu-extension-directory-authorized', event => void queueExternalScripts({ authorizedDirectory: event.detail }));
+      void queueExternalScripts();
       return true;
     }
     const cachedStudentId = String(stored[ACADEMIC_STUDENT_ID_KEY] || '').trim();
@@ -3029,6 +3046,7 @@
 
   async function reset() {
     await chrome.storage.local.set(DEFAULTS);
+    void queueExternalScripts({ synchronize: true });
     if (!initialized || functionalPage) return;
     invalidateAcademicCaches({ removeStored: true });
     element('academicScoreMonitorEnabled').checked = true;
@@ -3047,6 +3065,6 @@
     updateDisabledState();
   }
 
-  global.BjtuAcademicOptions = { init, reset, loadAll };
+  global.BjtuAcademicOptions = { init, reset, loadAll, initializeExternalScripts: queueExternalScripts };
   global.BjtuOptionsModules?.register('academic', global.BjtuAcademicOptions);
 })(globalThis);

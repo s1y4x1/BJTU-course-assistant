@@ -230,6 +230,8 @@ async function request({ startup = false, audit = false, forUpdate = false, onPr
           if (reload) {
             const result = await chrome.runtime.sendMessage({type:'RELOAD_EXTENSION_AND_OPEN_APP',payload:{reopenApp:true}});
             if (!result?.ok) throw new Error(result?.message || '无法安排重新加载扩展并恢复全屏页面');
+          } else if (!requestForUpdate) {
+            window.dispatchEvent(new CustomEvent('bjtu-extension-directory-authorized', { detail: verified }));
           }
           finish(verified);
         } catch (error) {
