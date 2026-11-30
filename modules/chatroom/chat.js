@@ -1202,7 +1202,7 @@
     const firstEnd = textPreviewEnd(text, 0);
     const partial = firstEnd < text.length;
     const prefix = text.slice(0, firstEnd);
-    const language = CODE_LANGUAGES.get(ext) || (ext === 'html' || ext === 'htm' ? 'xml' : '');
+    const language = CODE_LANGUAGES.get(ext);
     function renderPrefix() {
       if (ext === 'md' && !partial) content.innerHTML = markdown.parse(prefix);
       else if (language) content.innerHTML = BjtuMarkdown.renderCodeBlock(prefix, language);
@@ -1292,7 +1292,7 @@
       // Plain text is never interpreted as HTML or executable code.
       const text = await file.text();
       if (!previewCurrent(s, preview)) return;
-      if ((ext === 'html' || ext === 'htm') && textPreviewEnd(text, 0) === text.length) {
+      if (ext === 'html' || ext === 'htm') {
         const frame = node('iframe', undefined, 'file-html-preview');
         frame.title = s.name;
         frame.setAttribute('sandbox', '');
