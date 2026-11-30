@@ -264,7 +264,7 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
 .options-radio-row > span { user-select:text; }
 .options-radio-row > label { display:inline-flex; align-items:center; gap:6px; }
 .options-radio-row input { width:auto; margin:0; }
-#veHomeworkTitleLink { font-size:var(--bjtu-font-size-body, 13px); }
+:is(#veHomeworkTitleLink, #platform-button-text-label, #deadline-countdown-style-label) { font-size:var(--bjtu-font-size-body, 13px); }
 .countdown-style-option { margin:10px 0 0; }
 .reset-delete-options { margin-bottom:16px; }
 .inline-select-option select { width:auto; min-width:150px; }
