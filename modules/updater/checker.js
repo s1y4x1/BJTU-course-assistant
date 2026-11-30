@@ -2544,6 +2544,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
 
 globalThis.BjtuUpdaterModuleManager = Object.freeze({
   prepare: () => readVersionUpdateDirectoryHandle(),
+  getWritableDirectory: getWritableVersionUpdateDirectory,
   requestDirectory: requestModuleManagementDirectory,
   managedFileExists: async (relativePath, root = null) => {
     const directory = root || await getWritableVersionUpdateDirectory();

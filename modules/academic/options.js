@@ -866,16 +866,16 @@
     }
   }
 
-  async function refreshExternalScriptState(script) {
+  async function refreshExternalScriptState(script, directory = null) {
     const state = getExternalScriptState(script);
     const stored = await chrome.storage.local.get([script.storageKey]);
     let directoryReady = false;
     let directorySize = 0;
     try {
       const manager = await getUpdaterManager();
-      directoryReady = await manager.managedFileExists(script.path);
+      directoryReady = await manager.managedFileExists(script.path, directory);
       if (directoryReady && typeof manager.managedFileSize === 'function') {
-        directorySize = await manager.managedFileSize(script.path);
+        directorySize = await manager.managedFileSize(script.path, directory);
       }
     } catch {}
     const runtimeInfo = await runtimeExternalScriptInfo(script);
@@ -883,15 +883,29 @@
     state.localSizeBytes = directorySize || runtimeInfo.size;
     state.runtimeReady = runtimeInfo.exists;
     state.reloadRequired = false;
-    state.enabled = state.installed && stored[script.storageKey] === true;
-    if (!state.installed && stored[script.storageKey] === true) {
-      state.enabled = false;
-      await chrome.storage.local.set({ [script.storageKey]: false });
-      await send('SYNC_OPTIONAL_CONTENT_SCRIPTS');
-    }
+    state.enabled = state.installed && stored[script.storageKey] !== false;
     state.ready = true;
     renderExternalScriptState(script);
-    if (!state.localSizeBytes) await prefetchExternalScriptSource(script);
+    if (!state.installed && directory && stored[script.storageKey] !== false) {
+      await downloadExternalScript(script, { directory });
+      return state.installed && state.enabled;
+    }
+    if (!state.localSizeBytes) void prefetchExternalScriptSource(script);
+    return false;
+  }
+
+  async function initializeExternalScripts() {
+    const manager = await getUpdaterManager().catch(() => null);
+    const directory = await manager?.getWritableDirectory?.().catch(() => null);
+    const installed = [];
+    for (const script of EXTERNAL_SCRIPTS) {
+      if (await refreshExternalScriptState(script, directory)) installed.push(script);
+    }
+    if (!installed.length) return;
+    const result = await send('SYNC_OPTIONAL_CONTENT_SCRIPTS');
+    if (!result?.ok || installed.some(script => !result.registeredIds?.includes(script.contentScriptId))) {
+      await reloadAcademicOptionsPage(installed[0].id);
+    }
   }
 
   async function fetchExternalScriptSource(script, onProgress) {
@@ -936,16 +950,17 @@
     }
   }
 
-  async function downloadExternalScript(script, { enableAfterDownload = false } = {}) {
+  async function downloadExternalScript(script, { enableAfterDownload, directory = null } = {}) {
     const state = getExternalScriptState(script);
     if (state.busy || state.installed) return;
     state.busy = true;
-    state.enabled = enableAfterDownload;
+    state.enabled = enableAfterDownload === true;
     renderExternalScriptState(script);
-    setExternalScriptStatus(script, '正在请求扩展目录写入权限…');
+    if (!directory) setExternalScriptStatus(script, '正在请求扩展目录写入权限…');
     try {
       const manager = await getUpdaterManager();
-      const root = await manager.requestDirectory();
+      const root = directory || await manager.requestDirectory();
+      enableAfterDownload ??= (await chrome.storage.local.get(script.storageKey))[script.storageKey] !== false;
       setExternalScriptStatus(script, '正在从 GreasyFork 下载…');
       setExternalScriptProgress(script, { visible: true });
       const source = state.prefetchedSource || await fetchExternalScriptSource(script, ({ loaded, total }) => {
@@ -966,7 +981,7 @@
       setExternalScriptProgress(script, { visible: false });
       state.busy = false;
       renderExternalScriptState(script);
-      if (enableAfterDownload) {
+      if (enableAfterDownload && !directory) {
         await setExternalScriptEnabled(script, true);
       } else {
         setMessage(`「${script.name}」已下载`);
@@ -2924,7 +2939,7 @@
       EXTERNAL_SCRIPTS.forEach((script) => {
         const state = getExternalScriptState(script);
         if (changes[script.storageKey] && !state.busy) {
-          state.enabled = state.installed && changes[script.storageKey].newValue === true;
+          state.enabled = state.installed && changes[script.storageKey].newValue !== false;
           renderExternalScriptState(script);
         }
       });
@@ -2985,7 +3000,7 @@
     bindMessages();
     updateDisabledState();
     if (!functionalPage) {
-      EXTERNAL_SCRIPTS.forEach((script) => { void refreshExternalScriptState(script); });
+      void initializeExternalScripts().catch(error => setMessage(`外部脚本初始化失败：${error.message}`, false));
       return true;
     }
     const cachedStudentId = String(stored[ACADEMIC_STUDENT_ID_KEY] || '').trim();

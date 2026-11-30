@@ -465,6 +465,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     id: 'bjtu-academic-assessment-satisfied',
     module: 'academic',
     enabledStorageKey: 'academicAssessmentExternalScriptEnabled',
+    defaultEnabled: true,
     matches: ['https://aa.bjtu.edu.cn/teaching_assessment/stu*'],
     js: ['modules/academic/external/BJTU 北京交通大学 一键评教为“非常满意”并填写主观意见.user.js'],
     runAt: 'document_start'
@@ -473,6 +474,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     id: 'bjtu-academic-bb-course-availability',
     module: 'academic',
     enabledStorageKey: 'academicBbCourseAvailabilityExternalScriptEnabled',
+    defaultEnabled: true,
     matches: ['https://aa.bjtu.edu.cn/course_selection/courseselecttask/selects/*'],
     js: ['modules/academic/external/BB酱帮你查课余量 (2026修复版).user.js'],
     runAt: 'document_start'
@@ -546,7 +548,7 @@ async function doSyncOptionalContentScripts() {
   const enabledKeys = OPTIONAL_CONTENT_SCRIPTS.map((script) => script.enabledStorageKey).filter(Boolean);
   const enabledState = enabledKeys.length ? await chrome.storage.local.get(enabledKeys) : {};
   for (const script of OPTIONAL_CONTENT_SCRIPTS) {
-    if (script.enabledStorageKey && enabledState[script.enabledStorageKey] !== true) continue;
+    if (script.enabledStorageKey && (enabledState[script.enabledStorageKey] ?? script.defaultEnabled) !== true) continue;
     const scriptFilesExist = (await Promise.all(script.js.map(extensionFileExists))).every(Boolean);
     if (await extensionFileExists(`modules/${script.module}/module.json`)
         && scriptFilesExist) wanted.push(script);
@@ -562,7 +564,7 @@ async function doSyncOptionalContentScripts() {
   if (registeredManagedIds.length) {
     await chrome.scripting.unregisterContentScripts({ ids: registeredManagedIds });
   }
-  const registrations = wanted.map(({ module: _module, enabledStorageKey: _enabledStorageKey, ...script }) => script);
+  const registrations = wanted.map(({ module: _module, enabledStorageKey: _enabledStorageKey, defaultEnabled: _defaultEnabled, ...script }) => script);
   if (registrations.length) {
     try {
       await chrome.scripting.registerContentScripts(registrations);
