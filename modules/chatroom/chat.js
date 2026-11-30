@@ -1470,7 +1470,7 @@
   });
   listen('conversation-title','keydown', event => {
     if (event.isComposing) return;
-    if (event.key === 'Escape') { $('conversation-title').value = $('conversation-title').dataset.initialValue || ''; $('conversation-title').blur(); }
+    if (event.key === 'Escape') { event.preventDefault(); $('conversation-title').value = $('conversation-title').dataset.initialValue || ''; $('conversation-title').blur(); }
     else if (event.key === 'Enter') { event.preventDefault(); $('conversation-title').blur(); $('message').focus(); }
   });
   listen('block-peer','click', () => {

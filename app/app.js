@@ -280,6 +280,7 @@ async function initFullscreenModuleButtons() {
   let casPanelOpening = null;
   let casPanelSourceRect = null;
   let portraitGroup = null;
+  let lastFocusedModuleWindow = null;
   const groupAnimations = new WeakMap();
   const hasDependentWindows = () => ['mail', 'academic'].some((id) => moduleWindows.has(id)
     && moduleWindows.get(id).dataset.closing !== '1');
@@ -294,6 +295,7 @@ async function initFullscreenModuleButtons() {
   };
 
   const bringToFront = (view) => {
+    if (view.dataset.module !== 'sso') lastFocusedModuleWindow = view;
     fullscreenWindowLayers.bringToFront(view.parentElement === portraitGroup ? portraitGroup : view);
   };
 
@@ -432,6 +434,25 @@ async function initFullscreenModuleButtons() {
     }
   });
 
+  const closeWindowOnEscape = (event) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
+    const source = event.target?.ownerDocument || document;
+    const hasModal = doc => [...doc.querySelectorAll('dialog[open], [aria-modal="true"]')]
+      .some(element => element.getClientRects().length > 0);
+    if (hasModal(source) || (source !== document && hasModal(document))) return;
+    const layer = view => Number((view.parentElement === portraitGroup ? portraitGroup : view).style.zIndex) || 0;
+    const candidates = [...moduleWindows.entries()].filter(([id, view]) => id !== 'sso' && !view.hidden && view.dataset.closing !== '1');
+    const top = candidates.reduce((best, entry) => {
+      if (!best || layer(entry[1]) > layer(best[1])) return entry;
+      if (layer(entry[1]) < layer(best[1])) return best;
+      return best[1] === lastFocusedModuleWindow ? best : entry;
+    }, null);
+    if (!top) return;
+    event.preventDefault();
+    void closeModuleWindow(top[0]);
+  };
+  window.addEventListener('keydown', closeWindowOnEscape);
+
   const prepareWindowInteractions = (view, moduleId) => {
     const header = view.querySelector(':scope > .section-title');
     const scrollBody = view.querySelector(':scope > .fullscreen-module-window-body');
@@ -540,6 +561,9 @@ async function initFullscreenModuleButtons() {
         frame.title = '局域网聊天室';
         frame.allow = 'display-capture; clipboard-read; clipboard-write';
         frame.src = chrome.runtime.getURL('modules/chatroom/chat.html?embedded=1');
+        frame.addEventListener('load', () => {
+          frame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
+        });
         const syncChatroomVisibility = () => frame.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY',visible:!view.hidden && moduleWindows.has('chatroom')},location.origin);
         window.addEventListener('message', event => {
           if (event.source === frame.contentWindow && event.origin === location.origin && event.data?.type === 'BJTU_CHATROOM_WINDOW_READY') syncChatroomVisibility();
