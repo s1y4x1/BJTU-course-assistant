@@ -49,6 +49,7 @@
   if (SIDE_PANEL_VIEW) document.documentElement.classList.add('llm-side-panel-view');
 
   let port = null;
+  let abandonWaitingRetry = null;
   let historyNeedsInitialScroll = false;
   let activeBubble = null;
   let busy = false;
@@ -244,11 +245,18 @@
 
   function splitSuggestedReplies(text, { allowIncomplete = false } = {}) {
     const source = String(text || '').replace(/\r\n?/g, '\n');
-    const completeMatch = /(?:^|\n)[ \t]*```suggestions[ \t]*\n([\s\S]*?)```[ \t]*$/i.exec(source);
+    const completeMatch = /(?:^|\n)[ \t]*```suggestions[ \t]*\n([\s\S]*?)```[ \t\n]*$/i.exec(source);
     const incompleteMatch = allowIncomplete && !completeMatch
       ? /(?:^|\n)[ \t]*```suggestions[ \t]*(?:\n([\s\S]*)|$)/i.exec(source)
       : null;
-    const match = completeMatch || incompleteMatch;
+    let match = completeMatch || incompleteMatch;
+    if (match && global.marked?.lexer) {
+      // An example inside a code block, or a suggestions block followed by
+      // more prose, is not the streaming tail.
+      const tail = global.marked.lexer(source + '\n').findLast((token) => token.type !== 'space');
+      if (tail?.type !== 'code' || tail.lang?.toLowerCase() !== 'suggestions'
+        || tail.raw.trimEnd() !== match[0].replace(/^\n/, '').trimEnd()) match = null;
+    }
     if (!match) return { text: source, suggestions: [], found: false, complete: false, cursorPlacement: '' };
     const suggestionBody = String(match[1] || '');
     const suggestionLines = suggestionBody.split('\n');
@@ -1176,28 +1184,22 @@
   }
 
   function cursorHost(bubble) {
-    if (!(bubble instanceof HTMLElement)) return bubble;
-    const md = bubble.querySelector(':scope > .llm-chat-md');
-    const container = md instanceof HTMLElement ? md : bubble;
-    let host = container;
-    const last = container.lastElementChild;
-    if (last instanceof HTMLElement) {
-      if (last.matches('ul, ol, table')) {
-        host = last.lastElementChild instanceof HTMLElement ? last.lastElementChild : last;
-      } else {
-        host = last;
+    let host = mdContainer(bubble);
+    while (true) {
+      // The last element can precede ordinary text. Only descend into blocks,
+      // never into inline code, links, emphasis, images or rendered math.
+      let tail = host.lastChild;
+      while (tail && (tail instanceof HTMLBRElement || tail.nodeType === Node.COMMENT_NODE
+        || (tail.nodeType === Node.TEXT_NODE && !tail.data.trim()))) {
+        tail = tail.previousSibling;
       }
-      // 围栏代码块的光标应留在 <code> 内；行内代码后的光标必须成为
-      // 段落的下一个节点，否则看起来会停在 `code` 的底色内部。
-      if (host.matches('.bjtu-md-codeblock-wrap')) {
-        const code = host.querySelector(':scope > .bjtu-md-codeblock > code');
-        if (code instanceof HTMLElement) host = code;
-      } else if (host.matches('pre')) {
-        const code = host.querySelector(':scope > code');
-        if (code instanceof HTMLElement) host = code;
+      if (!(tail instanceof HTMLElement)) return host;
+      if (tail.matches('.bjtu-md-codeblock-wrap, pre')) {
+        return tail.querySelector('pre > code, :scope > code') || tail;
       }
+      if (!tail.matches('p, h1, h2, h3, h4, h5, h6, blockquote, ul, ol, li, table, thead, tbody, tfoot, tr, th, td')) return host;
+      host = tail;
     }
-    return host;
   }
 
   function ensureCursor(bubble) {
@@ -1553,6 +1555,11 @@
     bubble?.classList?.toggle('llm-chat-empty-reply', String(parsed.text || '').trim() === '（无回复）');
     enhanceOperationResultControls(container);
     if (parsed.found) renderSuggestedReplies(bubble, parsed.suggestions);
+    else if (container._llmHadSuggestions) {
+      const suggestions = messageDisplayNode(bubble)?.nextElementSibling;
+      if (suggestions?._llmSuggestionBubble === bubble) suggestions.remove();
+    }
+    container._llmHadSuggestions = parsed.found;
   }
 
   function ensureThinkingBlock(bubble) {
@@ -1748,6 +1755,15 @@
   }
 
   function startStream({ text, editParent = '', isEditSend = false, showUserBubble = true, attachments = [], systemPrompt = '' }) {
+    // A failed stream can still own a port while its Retry button is available.
+    // Sending a new message abandons that suspended turn.
+    if (!busy && port) {
+      const previousPort = port;
+      port = null;
+      abandonWaitingRetry?.();
+      abandonWaitingRetry = null;
+      previousPort.disconnect();
+    }
     clearSuggestedReplies();
     const wasOpeningStream = openingStarted;
     const requestParentId = wasOpeningStream ? '' : (editParent || sessionParentId);
@@ -1775,6 +1791,31 @@
     const functionCallCards = new Map();
     let retryPrompt = null;
     let streamStartAnchor = retryVisibleAnchor;
+
+    const invalidateWaitingRetry = () => {
+      if (!retryPrompt) return;
+      retryPrompt.button.disabled = true;
+      retryPrompt.button.title = '重试连接已失效，请重新发送消息';
+      retryPrompt = null;
+    };
+    const retryTurn = (errorBubble, button) => {
+      if (busy) return false;
+      if (button) button.disabled = true;
+      removeMessageBubble(errorBubble);
+      if (wasOpeningStream) openingStarted = true;
+      startStream({ text, editParent: requestParentId, isEditSend: true, showUserBubble: false, attachments, systemPrompt });
+      return true;
+    };
+    const appendRetryButton = (bubble, title = '重新发送刚才的请求') => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'llm-chat-retry-btn';
+      button.textContent = '重试';
+      button.title = title;
+      button.addEventListener('click', () => retryTurn(bubble, button));
+      bubble.appendChild(button);
+      return button;
+    };
 
     const ensureRequestUserMessageVisible = () => {
       if (!showUserBubble) return requestUserAnchor;
@@ -1819,6 +1860,7 @@
       const chatPort = chrome.runtime.connect({ name: 'bjtu-llm-chat' });
       port = chatPort;
       chatPort.onMessage.addListener((message) => {
+        if (port !== chatPort) return;
         if (global.BjtuLlmLocalModel.handlePort(chatPort,message)) return;
         if (renderStreamEvent(message)) return;
         if (message?.type === 'operation') {
@@ -1996,9 +2038,9 @@
           const waitsForWafWindow = isWafError && !!String(message.validationUrl || '');
           if (isWafError) {
             historyReloadAfterLogin = false;
-            setStatus('风控校验', 'error');
-            setBusy(false);
           }
+          setStatus(isWafError ? '风控校验' : '请求失败', 'error');
+          setBusy(false);
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'llm-chat-retry-btn';
@@ -2010,6 +2052,7 @@
             pendingWafRetryButton = btn;
           }
           btn.addEventListener('click', () => {
+            if (busy || port !== chatPort) return;
             btn.disabled = true;
             btn.textContent = '正在重试…';
             try {
@@ -2027,6 +2070,7 @@
           });
           bubble.appendChild(btn);
           retryPrompt = { id: retryId, bubble, button: btn, retriedBubble };
+          abandonWaitingRetry = invalidateWaitingRetry;
           if (isWafError || activeWafFlowId) {
             pendingWafRetryAction = () => {
               if (retryPrompt?.id !== retryId || !btn.isConnected) return false;
@@ -2045,6 +2089,7 @@
           if (!retryPrompt || (message?.retryId && String(message.retryId) !== retryPrompt.id)) return;
           retryPrompt.bubble.remove();
           retryPrompt = null;
+          abandonWaitingRetry = null;
           pendingWafRetryAction = null;
           pendingWafRetryButton = null;
           activeBubble = null;
@@ -2095,30 +2140,13 @@
             const errorBubble = appendMessage('error', message.message || '请求失败');
             placeMessageAfter(errorBubble, visibleAnchor);
             setStatus('风控校验', 'error');
-            const retryBtn = document.createElement('button');
-            retryBtn.type = 'button';
-            retryBtn.className = 'llm-chat-retry-btn';
-            retryBtn.textContent = '重试';
-            retryBtn.title = '重新发送刚才的请求';
+            const retryBtn = appendRetryButton(errorBubble);
             const waitsForWafWindow = !!String(message.validationUrl || '');
             if (waitsForWafWindow) {
               retryBtn.disabled = true;
               retryBtn.title = '请先在校验窗口中完成验证或关闭窗口';
               pendingWafRetryButton = retryBtn;
             }
-            retryBtn.addEventListener('click', () => {
-              if (busy) return;
-              retryBtn.disabled = true;
-              removeMessageBubble(errorBubble);
-              if (wasOpeningStream) openingStarted = true;
-              startStream({
-                text,
-                editParent: requestParentId,
-                isEditSend: true,
-                showUserBubble: false
-              });
-            });
-            errorBubble.appendChild(retryBtn);
             pendingWafRetryAction = () => {
               if (busy || !retryBtn.isConnected) return false;
               retryBtn.disabled = false;
@@ -2132,18 +2160,9 @@
             if (activeBubble instanceof HTMLElement && !mdRawText(activeBubble)) removeMessageBubble(activeBubble);
             activeBubble = null;
             const errorBubble = appendMessage('error', message.message || '请求失败');
-            pendingWafRetryAction = activeWafFlowId ? () => {
-              if (busy) return false;
-              removeMessageBubble(errorBubble);
-              if (wasOpeningStream) openingStarted = true;
-              startStream({
-                text,
-                editParent: requestParentId,
-                isEditSend: true,
-                showUserBubble: false
-              });
-              return true;
-            } : null;
+            setStatus('请求失败', 'error');
+            const retryBtn = appendRetryButton(errorBubble);
+            pendingWafRetryAction = activeWafFlowId ? () => retryTurn(errorBubble, retryBtn) : null;
           }
           setBusy(false);
           chatPort.disconnect();
@@ -2151,13 +2170,15 @@
         }
       });
       chatPort.onDisconnect.addListener(() => {
+        invalidateWaitingRetry();
+        if (port !== chatPort) return;
+        port = null;
+        abandonWaitingRetry = null;
         hideAsk();
-        if (activeBubble) {
-          activeBubble = null;
-          setBusy(false);
-        }
+        removeCursor(activeBubble);
+        activeBubble = null;
+        setBusy(false);
         if (openingStarted) openingStarted = false;
-        if (port === chatPort) port = null;
       });
       chatPort.postMessage({
         type: 'send',
@@ -2176,8 +2197,16 @@
     try {
       connectPort();
     } catch (error) {
-      appendMessage('error', `无法连接：${String(error?.message || error)}`);
+      const failedPort = port;
+      port = null;
+      failedPort?.disconnect();
+      removeCursor(activeBubble);
+      if (!mdRawText(activeBubble)) removeMessageBubble(activeBubble);
+      activeBubble = null;
+      if (openingStarted) openingStarted = false;
       setBusy(false);
+      setStatus('请求失败', 'error');
+      appendRetryButton(appendMessage('error', `无法连接：${String(error?.message || error)}`));
     }
   }
 
