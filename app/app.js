@@ -322,7 +322,7 @@ async function initFullscreenModuleButtons() {
 
   const clampWindow = (view, edgeGap = 12) => {
     if (!(view instanceof HTMLElement) || view.hidden) return;
-    if (view.parentElement === portraitGroup) return;
+    if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
     const availableWidth = Math.max(240, window.innerWidth - edgeGap * 2);
     const availableHeight = Math.max(200, window.innerHeight - edgeGap * 2);
     const rect = view.getBoundingClientRect();
@@ -442,9 +442,23 @@ async function initFullscreenModuleButtons() {
     let drag = null;
     let resizing = false;
     let preservedScroll = null;
+    if (moduleId === 'chatroom' && header) {
+      header.title = '双击最大化或恢复';
+      header.addEventListener('dblclick', (event) => {
+        if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
+        event.preventDefault();
+        if (view.dataset.maximized === '1') {
+          delete view.dataset.maximized;
+          clampWindow(view);
+        } else {
+          view.dataset.maximized = '1';
+          bringToFront(view);
+        }
+      });
+    }
     view.addEventListener('pointerdown', () => bringToFront(view), true);
     header?.addEventListener('pointerdown', (event) => {
-      if (view.parentElement === portraitGroup) return;
+      if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
       if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
       const rect = view.getBoundingClientRect();
       drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
@@ -462,7 +476,7 @@ async function initFullscreenModuleButtons() {
     });
     window.addEventListener('pointerup', () => { drag = null; });
     view.addEventListener('pointerdown', (event) => {
-      if (view.parentElement === portraitGroup) return;
+      if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
       const rect = view.getBoundingClientRect();
       resizing = event.clientX >= rect.right - 20 && event.clientY >= rect.bottom - 20;
       if (!resizing) return;
