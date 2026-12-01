@@ -299,7 +299,6 @@ let moocLoginAssistOpening = null;
       background: palette.background,
       border: palette.border,
       headClass: 'mooc-task-head',
-      headStyle: '',
       mainClass: 'mooc-task-main',
       actionsClass: 'mooc-task-actions',
       titleHtml: globalThis.BjtuHomeworkUi.titleHtml({ typeLabel: typeText(task.type), typeHref: taskUrl(course, task), title: task.title, color: palette.foreground, href: taskUrl(course, task), escape: env.escape, className: 'mooc-task-title' }),

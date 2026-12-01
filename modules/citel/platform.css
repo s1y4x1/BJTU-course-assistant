@@ -1,4 +1,4 @@
-.citel-course-head, .citel-task-head { display:flex; gap:10px; align-items:flex-start; justify-content:space-between; }
+.citel-course-head { display:flex; gap:10px; align-items:flex-start; justify-content:space-between; }
 .citel-task-main { flex:1; min-width:0; }
 .citel-standalone-card a { text-decoration:none; overflow-wrap:anywhere; }
 .citel-standalone-card .course-card-title a, .citel-task-detail a { color:#F98012; }

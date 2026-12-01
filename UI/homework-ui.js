@@ -241,13 +241,12 @@
     headClass = '',
     mainClass = '',
     actionsClass = '',
-    headStyle = 'display:flex;justify-content:space-between;align-items:start;gap:8px;',
     attributes = ''
   } = {}) {
     const classes = ['hw-card-item', className].filter(Boolean).join(' ');
-    const headClasses = headClass || 'homework-card-head';
-    const mainClasses = mainClass || 'homework-card-main';
-    const actionClasses = actionsClass || 'homework-card-actions';
+    const headClasses = ['homework-card-head', headClass].filter(Boolean).join(' ');
+    const mainClasses = ['homework-card-main', mainClass].filter(Boolean).join(' ');
+    const actionClasses = ['homework-card-actions', actionsClass].filter(Boolean).join(' ');
     const copyMenuId = detailHtml.trim() || copyDescriptionHtml.trim() ? `${copyMenuPrefix}-${++copyMenuCount}` : '';
     const copyControl = copyMenuId ? `
       <div class="homework-copy-control">
@@ -259,13 +258,13 @@
       </div>` : '';
     const deadlineAttribute = String(deadline ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     return `<div class="${classes}" data-homework-done="${done ? '1' : '0'}" data-homework-overdue="${overdue ? '1' : '0'}" data-homework-teacher="${teacher ? '1' : '0'}" data-homework-deadline="${deadlineAttribute}" data-homework-gradient="${deadlineGradient ? '1' : '0'}" data-homework-base-background="${background}" ${attributes} style="--homework-base-background:${background};--homework-base-border:${border};background:var(--homework-card-background, var(--homework-base-background));border:1px solid var(--homework-card-border, var(--homework-base-border));border-radius:6px;padding:8px;margin-top:8px;">
-      <div class="${headClasses}" style="${headStyle}">
+      <div class="${headClasses}">
+        ${actionsHtml || copyControl ? `<div class="${actionClasses}">${actionsHtml}${copyControl}</div>` : ''}
         <div class="${mainClasses}">
           ${titleHtml}
           ${metaHtml || copyDescriptionHtml ? `<div class="homework-card-meta">${metaHtml}${copyDescriptionHtml ? `<div data-homework-copy-description>${copyDescriptionHtml}</div>` : ''}</div>` : ''}
           ${scoreHtml || comment ? `<div class="homework-feedback">${scoreHtml}${comment ? `<span class="homework-feedback-comment">${escape(comment)}</span>` : ''}</div>` : ''}
         </div>
-        ${actionsHtml || copyControl ? `<div class="${actionClasses}" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">${actionsHtml}${copyControl}</div>` : ''}
       </div>
       ${detailHtml ? `<div class="homework-card-detail">${detailHtml}</div>` : ''}
       ${extraHtml}
