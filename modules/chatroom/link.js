@@ -71,7 +71,7 @@
     await new Promise((resolve, reject) => {
       const finish = error => { clearTimeout(timer); s.pc.removeEventListener('icegatheringstatechange', change); s.cancelGather = null; error ? reject(error) : resolve(); };
       const change = () => { if (s.pc.iceGatheringState === 'complete') finish(); };
-      const timer = setTimeout(() => finish(!s.target&&/^a=candidate:/m.test(s.pc.localDescription?.sdp||'')?null:new Error('ICE 候选收集超时，请重新生成配对信息。')), s.target&&canRelay?4000:20000);
+      const timer = setTimeout(() => finish(/^a=candidate:/m.test(s.pc.localDescription?.sdp||'')?null:new Error('ICE 候选收集超时，请重新生成配对信息。')), s.target&&canRelay?4000:20000);
       s.cancelGather = () => finish(new Error('配对已取消。'));
       s.pc.addEventListener('icegatheringstatechange', change); change();
     });
@@ -388,9 +388,12 @@
     try { bind(s, s.pc.createDataChannel(LABEL, { ordered: true })); await s.pc.setLocalDescription(await s.pc.createOffer()); await gather(s); signalSend({ type: 'OFFER', target: id, sessionId: s.id, sdp: await codec(s.pc.localDescription.sdp, true) }); return { sessionId: s.id }; }
     catch (e) { return fallback(s,e); }
   }
-  async function sendPeer(peerId, packet) {
-    const s = [...sessions.values()].find(x => x.authenticated && x.peerId === peerId && !x.closed);
-    if (!s){if(relay?.isConnected(peerId))return relay.sendPeer(peerId,packet);throw new Error('对方未连接，请先配对。');}
+  async function sendPeer(peerId, packet, {directOnly=false}={}) {
+    const s = [...sessions.values()].find(x => x.authenticated && x.peerId === peerId && !x.closed && x.channel?.readyState==='open');
+    if (!s){
+      if(!directOnly&&relay?.isConnected(peerId))return relay.sendPeer(peerId,packet);
+      throw new Error(directOnly?'点对点通道不可用':'对方未连接，请先配对。');
+    }
     send(s, { protocol: VERSION, type: 'packet', packet });
   }
   async function close(input) {

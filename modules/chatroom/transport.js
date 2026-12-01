@@ -12,7 +12,7 @@
  * only domain packet types are consumed by handlePeerPacket(peerId, packet).
  * peerOnline(identity OR {identity, ...metadata}), peerOffline(id).
  * setLink({scan, connect, pairCreate, pairAccept, pairComplete, sendPeer, close});
- * sendPeer(peerId, signedPacket); other adapter methods receive action args.
+ * sendPeer(peerId, signedPacket, options); other adapter methods receive action args.
  * action names: scan/connect/pair-create/pair-accept/pair-complete/close,
  * settings/remark/block/friend-request/friend-response/friend-delete/conversation-read/
  * conversation-mute/conversation-clear/conversation-delete/media-message/group-create/
@@ -262,14 +262,14 @@
     }));
   }
   async function deliver(effects) {
-    const results = await Promise.allSettled(effects.map(async ({ peerId, type, payload }) => {
+    const results = await Promise.allSettled(effects.map(async ({ peerId, type, payload, directOnly }) => {
       if (type === 'message') {
         const active = await serial(() => data.messages.some(m => m.id === payload.id && m.delivery?.[peerId]?.status === 'sending'));
         if (!active) return false;
       }
       try {
         if (!link || typeof link.sendPeer !== 'function') fail('尚未连接点对点引擎。');
-        const result = await link.sendPeer(peerId, await makePacket(type, payload));
+        const result = await link.sendPeer(peerId, await makePacket(type, payload), {directOnly});
         if (result === false || result?.ok === false || result?.error) fail('对方连接不可用。');
       } catch (error) {
         if (type !== 'message') throw error;
@@ -283,8 +283,8 @@
         return false;
       }
     }));
-    const failed = results.filter((r) => r.status === 'rejected');
-    if (failed.length) emit({ type: 'error', error: failed[0].reason?.message || '部分数据未能送达。' });
+    const failure = results.find((r,index) => r.status === 'rejected' && !effects[index].directOnly);
+    if (failure) emit({ type: 'error', error: failure.reason?.message || '部分数据未能送达。' });
     const sent = results.filter(r => r.status === 'fulfilled' && r.value !== false).length;
     return { sent, failed: results.length - sent };
   }
@@ -401,7 +401,7 @@
     if (list.length >= MAX.requests) fail('待处理请求过多，请先处理现有请求。');
     list.push(r);
   }
-  function enqueue(effects, peerId, type, payload) { effects.push({ peerId, type, payload: copy(payload) }); }
+  function enqueue(effects, peerId, type, payload, directOnly = false) { effects.push({ peerId, type, payload: copy(payload), directOnly }); }
   function fanout(effects, ids, type, payload) {
     for (const target of new Set(ids)) if (target !== publicIdentity.id && allowed(target, false) && peer(target).online) enqueue(effects, target, type, payload);
   }
@@ -1028,7 +1028,7 @@
         return {messageId: m.id};
       }
       case 'signal':
-        requirePeer(args.peerId, !sharedGroup(args.peerId)); enqueue(effects, args.peerId, name, { to: args.peerId, signal: args.payload }); return {};
+        requirePeer(args.peerId, !sharedGroup(args.peerId)); enqueue(effects, args.peerId, name, { to: args.peerId, signal: args.payload }, args.directOnly === true); return {};
       default: fail('不支持的聊天室操作：' + String(name).slice(0, 64));
     }
   }
