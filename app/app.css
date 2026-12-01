@@ -2328,6 +2328,7 @@ html[data-color-scheme="dark"] .chatroom-module-window { border-color:#334155; }
     cursor:move;
     user-select:none;
 }
+body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { touch-action:none; }
 .fullscreen-module-window-body {
     flex:1 1 auto;
     min-height:0;

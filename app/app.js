@@ -157,6 +157,7 @@ const fullscreenWindowLayers = globalThis.BjtuFullscreenWindowLayers || (() => {
 })();
 globalThis.BjtuFullscreenWindowLayers = fullscreenWindowLayers;
 
+const openingWindowAnimations = new WeakMap();
 const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Object.freeze({
   measureVisibleButtonRect(button) {
     if (!(button instanceof HTMLButtonElement)) return null;
@@ -226,8 +227,10 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       easing: opening ? 'cubic-bezier(.2,.8,.2,1)' : 'cubic-bezier(.4,0,1,1)',
       fill: 'both'
     });
+    if (opening) openingWindowAnimations.set(view, animation);
     try { animation.updatePlaybackRate(globalThis.BjtuMotion?.getSpeed?.() || 1); } catch {}
     await animation.finished.catch(() => {});
+    if (openingWindowAnimations.get(view) === animation) openingWindowAnimations.delete(view);
     animation.cancel();
   }
 });
@@ -496,24 +499,35 @@ async function initFullscreenModuleButtons() {
       });
     }
     view.addEventListener('pointerdown', () => bringToFront(view), true);
-    header?.addEventListener('pointerdown', (event) => {
-      if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
-      if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
-      const rect = view.getBoundingClientRect();
-      drag = { x: event.clientX, y: event.clientY, left: rect.left, top: rect.top };
-      view.style.left = `${rect.left}px`;
-      view.style.top = `${rect.top}px`;
-      view.style.right = 'auto';
-      view.style.bottom = 'auto';
-      event.preventDefault();
-    });
-    window.addEventListener('pointermove', (event) => {
-      if (!drag) return;
-      const rect = view.getBoundingClientRect();
-      view.style.left = `${Math.min(Math.max(12, drag.left + event.clientX - drag.x), Math.max(12, window.innerWidth - rect.width - 12))}px`;
-      view.style.top = `${Math.min(Math.max(12, drag.top + event.clientY - drag.y), Math.max(12, window.innerHeight - rect.height - 12))}px`;
-    });
-    window.addEventListener('pointerup', () => { drag = null; });
+    if (header) {
+      header.addEventListener('pointerdown', (event) => {
+        if (drag || view.parentElement === portraitGroup || view.dataset.maximized === '1' || view.dataset.closing === '1') return;
+        if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
+        // Finish the opening transition so dragging starts at the window's settled position.
+        openingWindowAnimations.get(view)?.finish();
+        const { left, top, width, height } = view.getBoundingClientRect();
+        drag = { pointer: event.pointerId, x: event.clientX, y: event.clientY, left, top, width, height };
+        header.setPointerCapture(event.pointerId);
+        event.preventDefault();
+      });
+      header.addEventListener('pointermove', (event) => {
+        if (drag?.pointer !== event.pointerId) return;
+        const maxLeft = Math.max(12, window.innerWidth - drag.width - 12);
+        const maxTop = Math.max(12, window.innerHeight - drag.height - 12);
+        // Discard overshoot on each axis independently so a pinned edge never sticks.
+        drag.left = Math.min(maxLeft, Math.max(12, drag.left + event.clientX - drag.x));
+        drag.top = Math.min(maxTop, Math.max(12, drag.top + event.clientY - drag.y));
+        drag.x = event.clientX;
+        drag.y = event.clientY;
+        view.style.left = `${drag.left}px`;
+        view.style.top = `${drag.top}px`;
+        view.style.right = 'auto';
+        view.style.bottom = 'auto';
+      });
+      header.addEventListener('lostpointercapture', (event) => {
+        if (drag?.pointer === event.pointerId) drag = null;
+      });
+    }
     if (!scrollBody || (moduleId === 'chatroom' && globalThis.BJTU_ANDROID_WEBVIEW)) return;
     const grip = document.createElement('div');
     grip.className = 'fullscreen-module-resize-grip';
