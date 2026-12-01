@@ -514,13 +514,10 @@ async function initFullscreenModuleButtons() {
         if (drag?.pointer !== event.pointerId) return;
         const maxLeft = Math.max(12, window.innerWidth - drag.width - 12);
         const maxTop = Math.max(12, window.innerHeight - drag.height - 12);
-        // Discard overshoot on each axis independently so a pinned edge never sticks.
-        drag.left = Math.min(maxLeft, Math.max(12, drag.left + event.clientX - drag.x));
-        drag.top = Math.min(maxTop, Math.max(12, drag.top + event.clientY - drag.y));
-        drag.x = event.clientX;
-        drag.y = event.clientY;
-        view.style.left = `${drag.left}px`;
-        view.style.top = `${drag.top}px`;
+        const left = Math.min(maxLeft, Math.max(12, drag.left + event.clientX - drag.x));
+        const top = Math.min(maxTop, Math.max(12, drag.top + event.clientY - drag.y));
+        view.style.left = `${left}px`;
+        view.style.top = `${top}px`;
         view.style.right = 'auto';
         view.style.bottom = 'auto';
       });
