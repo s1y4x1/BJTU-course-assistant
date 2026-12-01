@@ -341,7 +341,8 @@
               url: normalizeAttachmentUrl(item?.url)
             };
           }).filter((item) => item.url);
-          cache[key] = { loading: false, loaded: true, picList };
+          const content = typeof homework.content === 'string' && homework.content.trim() ? undefined : data?.homeWork?.content;
+          cache[key] = { loading: false, loaded: true, picList, content };
         } catch (error) {
           if (error?.loginRequired) throw error;
           cache[key] = { loading: false, loaded: true, picList: [] };

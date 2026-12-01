@@ -4,7 +4,51 @@
   const tags = new Set('A ABBR B BLOCKQUOTE BR CAPTION CODE DD DEL DIV DL DT EM H1 H2 H3 H4 H5 H6 HR I IMG LI OL P PRE S SMALL SPAN STRONG SUB SUP TABLE TBODY TD TFOOT TH THEAD TR U UL'.split(' '));
   const blockTags = new Set('BLOCKQUOTE DD DIV DL DT H1 H2 H3 H4 H5 H6 HR P PRE TABLE UL OL'.split(' '));
   const mdEscape = text => text.replace(/[\\`*_~\[\]<>]/g, '\\$&');
-  const block = text => text.trim() ? `\n\n${text.trim()}\n\n` : '';
+  // Collapse adjacent block boundaries, not the actual content of code blocks.
+  const boundary = '\u0000';
+  const block = text => text.trim() ? boundary + text.trim() + boundary : '';
+  const joinBlocks = text => text.replace(/[ \t\n]*\u0000[ \t\n\u0000]*/g, '\n\n').trim();
+  const labels = Object.freeze({
+    rich: '复制 HTML',
+    html: '复制 HTML 源码',
+    markdown: '复制为 Markdown',
+    text: '复制纯文本'
+  });
+  const preferenceKey = 'bjtuHomeworkCopyFormat';
+  let selectedFormat = localStorage.getItem(preferenceKey);
+  if (!Object.hasOwn(labels, selectedFormat)) selectedFormat = 'rich';
+
+  function mainButtonHtml() {
+    return `<button type="button" class="btn homework-copy-btn" data-action="copy-homework-details" data-format="${selectedFormat}">${labels[selectedFormat]}</button>`;
+  }
+
+  function menuButtonsHtml() {
+    return Object.entries(labels).map(([format, label]) =>
+      `<button type="button" data-action="copy-homework-details" data-format="${format}"${format === selectedFormat ? ' hidden' : ''}>${label}</button>`
+    ).join('');
+  }
+
+  function updateFormat(format) {
+    selectedFormat = format;
+    for (const control of document.querySelectorAll('.homework-copy-control')) {
+      const button = control.firstElementChild;
+      button.dataset.format = format;
+      button.textContent = labels[format];
+      for (const option of control.querySelectorAll('.homework-copy-menu > button')) {
+        option.hidden = option.dataset.format === format;
+      }
+    }
+  }
+
+  function chooseFormat(format) {
+    if (!Object.hasOwn(labels, format)) return;
+    localStorage.setItem(preferenceKey, format);
+    updateFormat(format);
+  }
+
+  global.addEventListener('storage', event => {
+    if (event.key === preferenceKey) updateFormat(Object.hasOwn(labels, event.newValue) ? event.newValue : 'rich');
+  });
 
   function safeUrl(value, base, image = false) {
     try {
@@ -22,6 +66,9 @@
     const base = card.querySelector('.homework-card-title > a:not(.homework-type-badge)')?.href || document.baseURI;
     const doc = document.implementation.createHTMLDocument('');
     const output = doc.createElement('div');
+    const title = doc.createElement('h1');
+    title.textContent = card.querySelector('[data-homework-title]')?.dataset.homeworkTitle || '';
+    if (title.textContent) output.append(title);
     const description = card.querySelector('[data-homework-copy-description]');
     if (description) output.append(doc.importNode(description, true));
     const attachments = [];
@@ -46,6 +93,7 @@
         el.removeAttribute(attr.name);
       }
     }
+    let attachmentsHtml = '';
     if (attachments.length) {
       const label = doc.createElement('p'), list = doc.createElement('ul');
       label.textContent = '附件：';
@@ -55,10 +103,11 @@
         link.textContent = name;
         li.append(link); list.append(li);
       }
+      attachmentsHtml = label.outerHTML + list.outerHTML;
       output.append(label, list);
     }
     if (!output.textContent.trim() && !output.querySelector('img[src]')) throw new Error('暂无可复制的作业详情');
-    return output;
+    return { output, titleHtml: title.textContent ? title.outerHTML : '', attachmentsHtml };
   }
 
   function serialize(root, markdown) {
@@ -70,16 +119,19 @@
     const linkTarget = url => `<${url.replace(/>/g, '%3E')}>`;
     const children = node => Array.from(node.childNodes, render).join('');
     function render(node) {
-      if (node.nodeType === Node.TEXT_NODE) return markdown ? mdEscape(node.data) : node.data;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const text = node.data.replace(/[\t\n\f\r ]+/g, ' ');
+        return markdown ? mdEscape(text) : text;
+      }
       if (node.nodeType !== Node.ELEMENT_NODE) return '';
       const tag = node.tagName;
       if (tag === 'BR') return markdown ? '  \n' : '\n';
       if (tag === 'HR') return markdown ? block('---') : '\n';
       if (tag === 'PRE') {
         const text = node.textContent;
-        if (!markdown) return `\n\n${text}\n\n`;
+        if (!markdown) return boundary + text + boundary;
         const fence = fenceFor(text, 3);
-        return `\n\n${fence}\n${text}${text.endsWith('\n') ? '' : '\n'}${fence}\n\n`;
+        return block(`${fence}\n${text}${text.endsWith('\n') ? '' : '\n'}${fence}`);
       }
       if (tag === 'IMG') {
         const alt = node.getAttribute('alt') || '图片', url = node.getAttribute('src');
@@ -90,12 +142,12 @@
         let number = Number(node.getAttribute('start')) || 1;
         const items = Array.from(node.children).filter(el => el.tagName === 'LI').map(item => {
           const mark = tag === 'OL' ? `${number++}. ` : '- ';
-          return mark + children(item).trim().replace(/\n/g, '\n' + ' '.repeat(mark.length));
+          return mark + joinBlocks(children(item)).replace(/\n(?=.)/g, '\n' + ' '.repeat(mark.length));
         });
         return block(items.join('\n'));
       }
       if (tag === 'TABLE') {
-        const rows = Array.from(node.rows, row => Array.from(row.cells, cell => children(cell).trim().replace(/\s*\n\s*/g, ' ')));
+        const rows = Array.from(node.rows, row => Array.from(row.cells, cell => joinBlocks(children(cell)).replace(/\s*\n\s*/g, ' ')));
         if (!rows.length) return '';
         if (!markdown) return block(rows.map(row => row.join('\t')).join('\n'));
         const width = Math.max(...rows.map(row => row.length));
@@ -113,17 +165,18 @@
         if (tag === 'EM' || tag === 'I') return `*${text.trim()}*`;
         if (tag === 'DEL' || tag === 'S') return `~~${text.trim()}~~`;
         if (/^H[1-6]$/.test(tag)) return block('#'.repeat(Number(tag[1])) + ' ' + text);
-        if (tag === 'BLOCKQUOTE') return block(text.trim().split('\n').map(line => `> ${line}`).join('\n'));
+        if (tag === 'BLOCKQUOTE') return block(joinBlocks(text).split('\n').map(line => line ? `> ${line}` : '>').join('\n'));
       }
       return blockTags.has(tag) ? block(text) : text;
     }
-    return children(root).trim();
+    return joinBlocks(children(root));
   }
 
-  async function copy(card, format) {
-    const content = collect(card);
+  async function copy(card, format, originalHtml) {
+    const { output: content, titleHtml, attachmentsHtml } = collect(card);
     if (format === 'html') {
-      await navigator.clipboard.writeText(content.innerHTML);
+      const source = originalHtml === undefined ? content.innerHTML : [titleHtml, originalHtml, attachmentsHtml].filter(Boolean).join('\n');
+      await navigator.clipboard.writeText(source);
       return format;
     }
     const text = serialize(content, format === 'markdown');
@@ -151,5 +204,5 @@
     };
   }
 
-  global.BjtuHomeworkCopy = Object.freeze({copy, prepareMenu});
+  global.BjtuHomeworkCopy = Object.freeze({copy, prepareMenu, mainButtonHtml, menuButtonsHtml, chooseFormat});
 })(globalThis);

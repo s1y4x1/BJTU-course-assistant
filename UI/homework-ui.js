@@ -251,13 +251,10 @@
     const copyMenuId = detailHtml.trim() || copyDescriptionHtml.trim() ? `${copyMenuPrefix}-${++copyMenuCount}` : '';
     const copyControl = copyMenuId ? `
       <div class="homework-copy-control">
-        <button type="button" class="btn homework-copy-btn" data-action="copy-homework-details" data-format="rich" title="复制富文本">复制</button>
+        ${global.BjtuHomeworkCopy.mainButtonHtml()}
         <button type="button" class="btn homework-copy-btn homework-copy-more" data-action="toggle-homework-copy" popovertarget="${copyMenuId}" aria-label="选择复制格式">▾</button>
         <div class="homework-copy-menu" id="${copyMenuId}" popover="auto" role="group" aria-label="复制格式">
-          <button type="button" data-action="copy-homework-details" data-format="html">复制 HTML 源码</button>
-          <button type="button" data-action="copy-homework-details" data-format="markdown">复制为 Markdown</button>
-          <button type="button" data-action="copy-homework-details" data-format="rich">复制富文本（默认）</button>
-          <button type="button" data-action="copy-homework-details" data-format="text">复制纯文本</button>
+          ${global.BjtuHomeworkCopy.menuButtonsHtml()}
         </div>
       </div>` : '';
     const deadlineAttribute = String(deadline ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');

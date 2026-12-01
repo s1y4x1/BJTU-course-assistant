@@ -2909,7 +2909,8 @@ async function prefetchHomeworkAttachments(courseId, list, onItemComplete, { sig
             const url = normalizeHomeworkAttachmentUrl(it?.url || '');
             return { fileName: fileNameRaw || fileNameNoExt, fileNameNoExt, sizeBytes, url };
           }).filter((it) => !!it.url);
-          window.homeworkNoteAttachmentCacheByKey[key] = { loading: false, loaded: true, picList };
+          const content = typeof hw.content === 'string' && hw.content.trim() ? undefined : detailData.homeWork?.content;
+          window.homeworkNoteAttachmentCacheByKey[key] = { loading: false, loaded: true, picList, content };
         } catch {
           complete = false;
           if (isCurrent()) {

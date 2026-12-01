@@ -994,7 +994,7 @@ window.veDisabledCourseListCache = [];
 window.homeworkScoreCacheByKey = {}; // {"upId|snId": string}
 window.homeworkScorePendingByCourse = {}; // {courseId: boolean}
 window.homeworkScoreForcePublishStateByCourse = {}; // {courseId:{running,progress,ids:[]}}
-window.homeworkNoteAttachmentCacheByKey = {}; // {"noteId|courseId|teacherId": {loading,loaded,picList}}
+window.homeworkNoteAttachmentCacheByKey = {}; // {"noteId|courseId|teacherId": {loading,loaded,picList,content}}
 window.homeworkAttachmentPendingByCourse = {}; // {courseId: boolean}
 window.uploadedFileMetaById = {}; // {fileId: {fileNameNoExt,fileExtName,fileSize,visitName,pid,ftype}}
 window.savedUploadedFiles = []; // [{id,fileName,fileSize,visitName,url,savedAt}]
@@ -3428,6 +3428,14 @@ function escapeHtml(s) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+function getVeHomeworkOriginalContent(homework) {
+  if (!homework) return undefined;
+  if (typeof homework.content === 'string' && homework.content.trim()) return homework.content;
+  const content = window.homeworkNoteAttachmentCacheByKey[homework.__attachmentKey]?.content;
+  if (typeof content === 'string' && content.trim()) return content;
+  return undefined;
 }
 
 function normalizeHomeworkContent(raw) {
@@ -6315,8 +6323,9 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
       }
     }
 
-    const rawContent = hw.content || hw.content_clean || hw.workContent || '';
-    const contentHtml = normalizeHomeworkContent(rawContent);
+    const listedContent = normalizeHomeworkContent(hw.content || hw.content_clean || hw.workContent);
+    const detailContent = listedContent ? '' : getVeHomeworkOriginalContent(hw);
+    const contentHtml = detailContent ? globalThis.BjtuHomeworkUi.sanitizeRichHtml(detailContent) : listedContent;
     const nativeKeySeed = String(upId || snId || hw.id || hw.upId || hw.noteId || hw.courseNoteId || '').trim();
     const expandKey = `native:${nativeKeySeed || `idx-${idx}`}`;
     const expanded = isHomeworkDetailExpanded(courseId, expandKey);
@@ -6399,6 +6408,7 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
       comment: hw.pigaiContent || '',
       escape: escapeHtml,
       actionsHtml: actionButtonsHtml,
+      attributes: `data-copy-ve-course-id="${escapeHtml(courseId)}" data-copy-ve-hw-index="${idx}"`,
       detailHtml: `${attachmentHtml}${expandable ? `<div style="margin-top:3px;border-top:1px dashed ${borderColor}40;padding-top:0;">${expandable}</div>` : ''}`,
       extraHtml: submitPanelHtml
     });
@@ -6904,13 +6914,21 @@ courseListDiv.addEventListener('click', async (e) => {
   if (action === 'copy-homework-details') {
     e.preventDefault();
     e.stopPropagation();
+    const card = actionEl.closest('.hw-card-item');
+    const format = actionEl.dataset.format;
+    const menu = actionEl.closest('.homework-copy-menu');
+    if (menu) {
+      menu.hidePopover();
+      globalThis.BjtuHomeworkCopy.chooseFormat(format);
+    }
+    const { copyVeCourseId, copyVeHwIndex } = card.dataset;
+    const homework = window.courseHomeworkData[copyVeCourseId]?.list?.[copyVeHwIndex];
     try {
-      const result = await globalThis.BjtuHomeworkCopy.copy(actionEl.closest('.hw-card-item'), actionEl.dataset.format);
-      showToast(result === 'text-fallback' ? '此浏览器无法复制富文本，已复制纯文本' : '已复制作业详情', 'success', 1600);
+      const original = copyVeCourseId === undefined ? undefined : (getVeHomeworkOriginalContent(homework) ?? '');
+      const result = await globalThis.BjtuHomeworkCopy.copy(card, format, original);
+      showToast(result === 'text-fallback' ? '此浏览器无法复制 HTML，已复制纯文本' : '已复制作业详情', 'success', 1600);
     } catch (error) {
       showToast(String(error.message || error), 'error', 2200);
-    } finally {
-      actionEl.closest('.homework-copy-menu')?.hidePopover();
     }
     return;
   }
