@@ -2590,7 +2590,7 @@ function renderHomeworkAttachments(hw, borderColor = '#ff9800', backgroundColor 
     };
     if (register) registerHomeworkAttachmentItem(courseId, item);
     return `
-      <div class="file-item homework-attachment-file" data-resource-id="${escapeHtml(resourceId)}" style="padding:6px 8px; border:1px solid ${borderColor}; border-radius:6px; background:${softBg};">
+      <div class="file-item homework-attachment-file" data-resource-id="${escapeHtml(resourceId)}" data-homework-attachment-name="${escapeHtml(it.fileName || fileNameNoExt)}" style="padding:6px 8px; border:1px solid ${borderColor}; border-radius:6px; background:${softBg};">
         <div class="resource-row-title" style="margin-bottom:4px; cursor:pointer;">
           <input type="checkbox" data-action="resource-check" data-resource-id="${escapeHtml(resourceId)}" ${checked} style="margin:0 4px 0 0;">
           <span style="color:#111827; font-weight:700;">${escapeHtml(fileNameNoExt)}</span>

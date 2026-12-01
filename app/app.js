@@ -6399,7 +6399,8 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
       comment: hw.pigaiContent || '',
       escape: escapeHtml,
       actionsHtml: actionButtonsHtml,
-      detailHtml: `${attachmentHtml}${expandable ? `<div style="margin-top:3px;border-top:1px dashed ${borderColor}40;padding-top:0;">${expandable}</div>` : ''}${submitPanelHtml}`
+      detailHtml: `${attachmentHtml}${expandable ? `<div style="margin-top:3px;border-top:1px dashed ${borderColor}40;padding-top:0;">${expandable}</div>` : ''}`,
+      extraHtml: submitPanelHtml
     });
   }).join('');
 
@@ -6895,6 +6896,24 @@ courseListDiv.addEventListener('click', async (e) => {
   const actionEl = t.closest('[data-action]');
   if (!(actionEl instanceof HTMLElement)) return;
   const action = String(actionEl.dataset.action || '').trim();
+
+  if (action === 'toggle-homework-copy') {
+    globalThis.BjtuHomeworkCopy.prepareMenu(actionEl);
+    return;
+  }
+  if (action === 'copy-homework-details') {
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const result = await globalThis.BjtuHomeworkCopy.copy(actionEl.closest('.hw-card-item'), actionEl.dataset.format);
+      showToast(result === 'text-fallback' ? '此浏览器无法复制富文本，已复制纯文本' : '已复制作业详情', 'success', 1600);
+    } catch (error) {
+      showToast(String(error.message || error), 'error', 2200);
+    } finally {
+      actionEl.closest('.homework-copy-menu')?.hidePopover();
+    }
+    return;
+  }
 
   if (action === 'download-homework-package') {
     e.preventDefault();

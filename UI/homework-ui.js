@@ -17,6 +17,8 @@
     quiz: '测验',
     exam: '考试'
   });
+  const copyMenuPrefix = 'homework-copy-' + Math.random().toString(36).slice(2);
+  let copyMenuCount = 0;
   const text = Object.freeze({
     detailExpand: '查看作业详情',
     detailCollapse: '收起作业详情',
@@ -234,6 +236,8 @@
     escape = (value) => String(value ?? ''),
     actionsHtml = '',
     detailHtml = '',
+    copyDescriptionHtml = '',
+    extraHtml = '',
     headClass = '',
     mainClass = '',
     actionsClass = '',
@@ -244,15 +248,30 @@
     const headClasses = headClass || 'homework-card-head';
     const mainClasses = mainClass || 'homework-card-main';
     const actionClasses = actionsClass || 'homework-card-actions';
+    const copyMenuId = detailHtml.trim() || copyDescriptionHtml.trim() ? `${copyMenuPrefix}-${++copyMenuCount}` : '';
+    const copyControl = copyMenuId ? `
+      <div class="homework-copy-control">
+        <button type="button" class="btn homework-copy-btn" data-action="copy-homework-details" data-format="rich" title="复制富文本">复制</button>
+        <button type="button" class="btn homework-copy-btn homework-copy-more" data-action="toggle-homework-copy" popovertarget="${copyMenuId}" aria-label="选择复制格式">▾</button>
+        <div class="homework-copy-menu" id="${copyMenuId}" popover="auto" role="group" aria-label="复制格式">
+          <button type="button" data-action="copy-homework-details" data-format="html">复制 HTML 源码</button>
+          <button type="button" data-action="copy-homework-details" data-format="markdown">复制为 Markdown</button>
+          <button type="button" data-action="copy-homework-details" data-format="rich">复制富文本（默认）</button>
+          <button type="button" data-action="copy-homework-details" data-format="text">复制纯文本</button>
+        </div>
+      </div>` : '';
     const deadlineAttribute = String(deadline ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     return `<div class="${classes}" data-homework-done="${done ? '1' : '0'}" data-homework-overdue="${overdue ? '1' : '0'}" data-homework-teacher="${teacher ? '1' : '0'}" data-homework-deadline="${deadlineAttribute}" data-homework-gradient="${deadlineGradient ? '1' : '0'}" data-homework-base-background="${background}" ${attributes} style="--homework-base-background:${background};--homework-base-border:${border};background:var(--homework-card-background, var(--homework-base-background));border:1px solid var(--homework-card-border, var(--homework-base-border));border-radius:6px;padding:8px;margin-top:8px;">
       <div class="${headClasses}" style="${headStyle}">
-        <div class="${mainClasses}">${titleHtml}</div>
-        ${actionsHtml ? `<div class="${actionClasses}" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">${actionsHtml}</div>` : ''}
+        <div class="${mainClasses}">
+          ${titleHtml}
+          ${metaHtml || copyDescriptionHtml ? `<div class="homework-card-meta">${metaHtml}${copyDescriptionHtml ? `<div data-homework-copy-description>${copyDescriptionHtml}</div>` : ''}</div>` : ''}
+          ${scoreHtml || comment ? `<div class="homework-feedback">${scoreHtml}${comment ? `<span class="homework-feedback-comment">${escape(comment)}</span>` : ''}</div>` : ''}
+        </div>
+        ${actionsHtml || copyControl ? `<div class="${actionClasses}" style="display:flex;flex-direction:column;align-items:flex-end;gap:4px;">${actionsHtml}${copyControl}</div>` : ''}
       </div>
-      ${metaHtml ? `<div class="homework-card-meta">${metaHtml}</div>` : ''}
-      ${scoreHtml || comment ? `<div class="homework-feedback">${scoreHtml}${comment ? `<span class="homework-feedback-comment">${escape(comment)}</span>` : ''}</div>` : ''}
-      ${detailHtml}
+      ${detailHtml ? `<div class="homework-card-detail">${detailHtml}</div>` : ''}
+      ${extraHtml}
     </div>`;
   }
 

@@ -1545,7 +1545,22 @@ html[data-color-scheme="dark"] :is(.homework-toggle-row--done, .homework-toggle-
 .homework-score-badge { color:#e91e63; font-size:12px; font-weight:700; line-height:1; white-space:nowrap; }
 .homework-card-title { font-size:var(--bjtu-font-size-secondaryTitle, 16px); font-weight:700; overflow-wrap:anywhere; }
 .homework-card-main { min-width:0; flex:1 1 auto; }
+.homework-card-detail { display:contents; }
 .homework-card-actions { flex:0 0 auto; }
+.homework-copy-control { display:inline-flex; align-items:stretch; }
+.homework-copy-control > .homework-copy-btn { padding:2px 8px; font-size:12px; line-height:1.5; }
+.homework-copy-control > .homework-copy-btn:first-child { border-radius:4px 0 0 4px; }
+.homework-copy-control > .homework-copy-more { padding-inline:5px; border-radius:0 4px 4px 0; border-inline-start:1px solid #fff6; }
+.homework-copy-menu:popover-open {
+  position:fixed; inset:auto; margin:0; padding:4px; max-width:calc(100vw - 8px);
+  display:grid; border:1px solid var(--bjtu-select-border,#ccc); border-radius:6px;
+  background:var(--bjtu-select-background,#fff); color:var(--bjtu-select-color,#111827); box-shadow:0 4px 16px #0003;
+}
+.homework-copy-menu > button {
+  border:0; background:transparent; color:inherit; font:inherit; text-align:start;
+  font-size:var(--bjtu-font-size-body,13px); padding:5px 9px; border-radius:4px; cursor:pointer;
+}
+.homework-copy-menu > button:is(:hover,:focus-visible) { background:color-mix(in srgb,currentColor 12%,transparent); }
 .hw-card-item[data-homework-done="1"] .homework-card-actions { align-self:center; }
 .hw-card-item[data-homework-done="1"] .homework-card-actions .btn { display:inline-flex; align-items:center; justify-content:center; }
 .btn:is([data-action="download-homework-package"], [data-action="assessment"], [data-action="archive-batch-download"]):disabled { opacity:.55; cursor:not-allowed; }
@@ -2099,7 +2114,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee::
     border:1px solid var(--homework-card-border,var(--homework-base-border)) !important;
     color:var(--homework-card-foreground,#111827) !important;
 }
-#course-list .hw-card-item :is(.homework-card-actions,.mooc-task-actions,.xuetangx-task-actions) .btn,
+#course-list .hw-card-item :is(.homework-card-actions,.mooc-task-actions,.xuetangx-task-actions) .btn:not(.homework-copy-btn),
 #course-list .hw-card-item .confirm-submit-btn {
     background:var(--homework-card-action) !important;
     border:1px solid var(--homework-card-action) !important;
@@ -2112,7 +2127,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee::
 #course-list button[data-action="videos"] { background:var(--bjtu-color-replay) !important; color:var(--bjtu-color-replay-foreground) !important; }
 #course-list button[data-action="assessment"] { background:var(--bjtu-color-assessment) !important; color:var(--bjtu-color-assessment-foreground) !important; }
 #course-list button[data-action="archive"] { background:var(--bjtu-color-archive) !important; color:var(--bjtu-color-archive-foreground) !important; }
-html:root :is(.resource-copy-btn,.saved-upload-copy,#resource-copy-selected-btn,#copy-all-btn,#extension-download-upload-selected) { background:var(--bjtu-color-copy) !important; color:var(--bjtu-color-copy-foreground) !important; }
+html:root :is(.resource-copy-btn,.saved-upload-copy,.homework-copy-btn,#resource-copy-selected-btn,#copy-all-btn,#extension-download-upload-selected) { background:var(--bjtu-color-copy) !important; color:var(--bjtu-color-copy-foreground) !important; }
 html:root :is(.resource-download-btn:not(.is-cancel),.saved-upload-download:not(.is-cancel),#resource-download-selected-btn,#download-selected-uploads-btn) { background:var(--bjtu-color-download) !important; color:var(--bjtu-color-download-foreground) !important; }
 html[data-custom-color-coursecard] #course-list .file-item[data-course-rankable="1"] { background:var(--bjtu-color-courseCard) !important; color:var(--bjtu-color-courseCard-foreground); }
 html[data-custom-color-coursecard] #course-list .file-item[data-course-rankable="1"] :is(.course-card-title,.course-card-title strong,.course-card-identity > :not(.course-card-title),.mooc-course-identity > :not(.course-card-title),.xuetangx-course-identity > :not(.course-card-title)) { color:var(--bjtu-color-courseCard-foreground) !important; }
