@@ -6379,20 +6379,21 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
         </div>`;
 
     // 提交面板（仅非教师账号显示）
-    const cachedSubmitStuId = getCurrentStudentStuIdCache(courseId);
+    const showSubmitAsTeacher = overdue || isDone;
+    const cachedSubmitStuId = showSubmitAsTeacher ? getCurrentStudentStuIdCache(courseId) : '';
     const submitPanelHtml = isTeacherMode ? '' : `
         <div class="submit-panel" data-submit-panel="1" style="display:none;">
           <textarea data-submit-content="1" placeholder="请输入作业内容（可为空）"></textarea>
           <div class="hint">可勾选已上传文件作为作业附件一并提交；不勾选则仅提交文本内容。</div>
           <div class="actions">
-            <label class="submit-as-teacher-option" data-submit-as-teacher-option="1" title="普通提交出错时可尝试开启此选项">
+            ${showSubmitAsTeacher ? `<label class="submit-as-teacher-option" data-submit-as-teacher-option="1" title="普通提交出错时可尝试开启此选项">
               <input type="checkbox" data-submit-as-teacher="1"${overdue ? ' checked' : ''}${cachedSubmitStuId ? ` data-stu-id="${escapeHtml(cachedSubmitStuId)}"` : ''}>
               <span class="submit-as-teacher-text">以教师身份提交${cachedSubmitStuId ? `（stu_id: ${escapeHtml(cachedSubmitStuId)}）` : ''}</span>
               <span class="submit-as-teacher-loading" style="display:none;">
                 <span class="spinner"></span>
                 <span class="submit-as-teacher-loading-text">正在获取stu_id…</span>
               </span>
-            </label>
+            </label>` : ''}
             <button class="btn confirm-submit-btn" style="background:#2563eb; padding:4px 10px; font-size:12px;" data-action="confirm-submit" data-course-id="${escapeHtml(String(courseId))}" data-hw-index="${idx}">确定</button>
             <button class="btn cancel-submit-btn" style="background:#64748b; padding:4px 10px; font-size:12px;" data-action="cancel-submit">取消</button>
           </div>
