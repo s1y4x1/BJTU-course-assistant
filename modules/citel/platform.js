@@ -255,7 +255,7 @@
     return global.BjtuHomeworkUi.renderHomeworkCard({
       done, overdue, deadline: task.deadline, className: 'citel-task',
       background: palette.background, border: palette.border,
-      headClass: 'citel-task-head', mainClass: 'citel-task-main', actionsClass: 'homework-card-actions citel-task-actions',
+      headClass: 'citel-task-head', mainClass: 'citel-task-main', actionsClass: 'citel-task-actions',
       titleHtml: global.BjtuHomeworkUi.titleHtml({ title: task.title, typeLabel: task.typeLabel, href: task.url, typeHref: task.url, color: palette.foreground, escape }),
       metaHtml: global.BjtuHomeworkUi.deadlineMetaHtml({ deadline: task.deadline, formatted: formatTime(task.deadline), startTime: task.startTime, startFormatted: formatTime(task.startTime), done, overdue,
         showCountdown: task.actionable, escape,
@@ -286,10 +286,17 @@
       container.append(fragment);
       description = global.BjtuHomeworkUi.sanitizeRichHtml(container.innerHTML);
     }
+    if (description && global.BjtuMarkdown) {
+      const fragment = global.BjtuInertHtml.parseFragment(description);
+      global.BjtuMarkdown.renderHtmlMath(fragment);
+      const container = fragment.ownerDocument.createElement('div');
+      container.append(fragment);
+      description = container.innerHTML;
+    }
     const detail = `${description ? `<div class="citel-task-detail${task.descriptionHtml ? '' : ' citel-task-detail-text'}">${description}</div>` : ''}${task.loadError ? `<div class="citel-error">详情加载失败：${escape(task.loadError)}</div>` : ''}`;
     const courseId = `citel-${course.id}`;
     const expandKey = `citel:${task.type}:${task.id}`;
-    return env?.renderExpandable ? env.renderExpandable(detail, { courseId, expandKey, expanded: env.isDetailExpanded?.(courseId, expandKey), hideWhenEmpty: true }) : detail;
+    return env?.renderExpandable ? env.renderExpandable(detail, { courseId, expandKey, expanded: env.isDetailExpanded?.(courseId, expandKey), hideWhenEmpty: true, flatDisplay: true }) : detail;
   }
 
   function renderCourses() {
@@ -341,6 +348,7 @@
       const stored = await chrome.storage.local.get(['citelActivityTypes', 'citelUsername', 'citelLoginUsername', 'citelAutoLoginOnExpiry']);
       const types = new Set(Array.isArray(stored.citelActivityTypes) ? stored.citelActivityTypes : DEFAULT_TYPES);
       const result = await enrolledCourses(version, stored);
+      await global.BjtuMarkdown.ready;
       assertCurrent(version); courses = result;
       const selectedTypes = Object.keys(TYPES).filter((type) => types.has(type));
       const progress = new Map(courses.map((course) => [course.id, 0]));

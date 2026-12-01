@@ -58,6 +58,38 @@
     });
   }
 
+  function renderMathToken(token) {
+    if (global.katex && vendorStatus.get('katex') !== false) return renderMath(token.text, token.display);
+    const tag = token.type === 'bjtuMathBlock' ? 'div' : 'span';
+    return `<${tag} class="bjtu-md-math-source" data-bjtu-md-vendor="katex" data-bjtu-md-math="${escapeHtml(token.text)}" data-bjtu-md-display="${token.display}">${escapeHtml(token.raw)}</${tag}>`;
+  }
+
+  function renderHtmlMath(root) {
+    const doc = root.ownerDocument;
+    const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.data.includes('$') && !node.parentElement?.closest('pre,code,script,style,textarea,math,.katex,.bjtu-md-math-source')) nodes.push(node);
+    }
+    for (const node of nodes) {
+      const parts = doc.createDocumentFragment();
+      let offset = 0;
+      for (const match of node.data.matchAll(/\\.|\$\$([\s\S]+?)\$\$|\$(?!\$)((?:\\.|[^$\\\n])+?)\$(?!\$)/g)) {
+        const text = match[1] ?? match[2];
+        if (text === undefined || !text.trim()) continue;
+        parts.append(node.data.slice(offset, match.index));
+        const template = doc.createElement('template');
+        template.innerHTML = renderMathToken({raw:match[0], text, display:match[1] !== undefined});
+        parts.append(template.content);
+        offset = match.index + match[0].length;
+      }
+      if (!offset) continue;
+      parts.append(node.data.slice(offset));
+      node.replaceWith(parts);
+    }
+  }
+
   function activateVendor(id) {
     const entry = vendorEntries.find(([, directory]) => directory === id);
     if (!entry || typeof document === 'undefined') return Promise.resolve(false);
@@ -286,11 +318,6 @@
       }
     }});
     if (math) {
-      const renderMathToken = token => {
-        if (global.katex && vendorStatus.get('katex') !== false) return renderMath(token.text, token.display);
-        const tag = token.type === 'bjtuMathBlock' ? 'div' : 'span';
-        return `<${tag} class="bjtu-md-math-source" data-bjtu-md-vendor="katex" data-bjtu-md-math="${escapeHtml(token.text)}" data-bjtu-md-display="${token.display}">${escapeHtml(token.raw)}</${tag}>`;
-      };
       parser.use({extensions:[{
         name:'bjtuMathBlock', level:'block',
         start:source => source.search(/(?:^|\n) {0,3}(?:\$\$|\\\[)/),
@@ -370,5 +397,5 @@
   }
 
   const createChatParser = (options={}) => createParser({...options,preserveWhitespace:true});
-  global.BjtuMarkdown = Object.freeze({ ready, activateVendor, escapeHtml, renderCodeBlock, highlightCode, createRenderer, createParser, createChatParser, copyText, bindCopy, missingVendors });
+  global.BjtuMarkdown = Object.freeze({ ready, activateVendor, escapeHtml, renderCodeBlock, highlightCode, renderHtmlMath, createRenderer, createParser, createChatParser, copyText, bindCopy, missingVendors });
 })(globalThis);
