@@ -9,14 +9,15 @@
   const block = text => text.trim() ? boundary + text.trim() + boundary : '';
   const joinBlocks = text => text.replace(/[ \t\n]*\u0000[ \t\n\u0000]*/g, '\n\n').trim();
   const labels = Object.freeze({
-    rich: '复制 HTML',
+    rendered: '复制 HTML',
+    rich: '复制富文本',
     html: '复制 HTML 源码',
     markdown: '复制为 Markdown',
     text: '复制纯文本'
   });
   const preferenceKey = 'bjtuHomeworkCopyFormat';
   let selectedFormat = localStorage.getItem(preferenceKey);
-  if (!Object.hasOwn(labels, selectedFormat)) selectedFormat = 'rich';
+  if (!Object.hasOwn(labels, selectedFormat)) selectedFormat = 'rendered';
 
   function mainButtonHtml() {
     return `<button type="button" class="btn homework-copy-btn" data-action="copy-homework-details" data-format="${selectedFormat}">${labels[selectedFormat]}</button>`;
@@ -47,7 +48,7 @@
   }
 
   global.addEventListener('storage', event => {
-    if (event.key === preferenceKey) updateFormat(Object.hasOwn(labels, event.newValue) ? event.newValue : 'rich');
+    if (event.key === preferenceKey) updateFormat(Object.hasOwn(labels, event.newValue) ? event.newValue : 'rendered');
   });
 
   function safeUrl(value, base, image = false) {
@@ -60,7 +61,7 @@
     return '';
   }
 
-  function collect(card) {
+  function collect(card, rendered) {
     const detail = card.querySelector(':scope > .homework-card-detail');
     if (detail?.querySelector('.homework-attachment-loading')) throw new Error('作业附件仍在加载，请稍后再复制');
     const base = card.querySelector('.homework-card-title > a:not(.homework-type-badge)')?.href || document.baseURI;
@@ -83,6 +84,16 @@
       output.append(...copy.childNodes);
     }
     output.querySelectorAll('.expandable-toggle,.expandable-fade,.spinner,.citel-error,script,style,iframe,object,embed,form,button,input,textarea,select,template').forEach(node => node.remove());
+    const formulas = [];
+    for (const formula of output.querySelectorAll('.katex-display, .katex')) {
+      const tex = formula.querySelector('annotation[encoding="application/x-tex"]')?.textContent;
+      if (!output.contains(formula) || !tex) continue;
+      const marker = doc.createElement('span');
+      const delimiter = formula.classList.contains('katex-display') ? '$$' : '$';
+      marker.textContent = delimiter + tex + delimiter;
+      formula.replaceWith(marker);
+      formulas.push(marker);
+    }
     for (const el of output.querySelectorAll('*')) {
       if (!tags.has(el.tagName)) { el.replaceWith(...el.childNodes); continue; }
       for (const attr of [...el.attributes]) {
@@ -90,6 +101,14 @@
           const url = safeUrl(attr.value, base, el.tagName === 'IMG');
           if (url) { el.setAttribute(attr.name, url); continue; }
         } else if (['alt', 'start', 'colspan', 'rowspan', 'title'].includes(attr.name)) continue;
+        else if (rendered && attr.name === 'style') {
+          const styles = ['color', 'background-color', 'font-family', 'font-size', 'font-style', 'font-weight', 'text-align', 'text-decoration', 'white-space'];
+          el.setAttribute('style', styles.map(name => {
+            const value = el.style.getPropertyValue(name);
+            return value ? `${name}:${value}` : '';
+          }).filter(Boolean).join(';'));
+          continue;
+        }
         el.removeAttribute(attr.name);
       }
     }
@@ -107,6 +126,7 @@
       output.append(label, list);
     }
     if (!output.textContent.trim() && !output.querySelector('img[src]')) throw new Error('暂无可复制的作业详情');
+    if (rendered) for (const formula of formulas) global.BjtuMarkdown?.renderHtmlMath(formula);
     return { output, titleHtml: title.textContent ? title.outerHTML : '', attachmentsHtml };
   }
 
@@ -172,15 +192,42 @@
     return joinBlocks(children(root));
   }
 
+  function copySelection(content, width) {
+    const selection = document.getSelection();
+    if (!selection || !document.execCommand) return false;
+    const saved = Array.from({length:selection.rangeCount}, (_, i) => selection.getRangeAt(i).cloneRange());
+    const stage = document.createElement('div');
+    stage.setAttribute('aria-hidden', 'true');
+    stage.style.cssText = `position:fixed;top:0;right:100%;width:${width}px;user-select:text;pointer-events:none`;
+    stage.append(content);
+    document.body.append(stage);
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(content);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      return document.execCommand('copy');
+    } catch {
+      return false;
+    } finally {
+      selection.removeAllRanges();
+      stage.remove();
+      for (const range of saved) selection.addRange(range);
+    }
+  }
+
   async function copy(card, format, originalHtml) {
-    const { output: content, titleHtml, attachmentsHtml } = collect(card);
+    const rendered = format === 'rendered';
+    const { output: content, titleHtml, attachmentsHtml } = collect(card, rendered);
     if (format === 'html') {
       const source = originalHtml === undefined ? content.innerHTML : [titleHtml, originalHtml, attachmentsHtml].filter(Boolean).join('\n');
       await navigator.clipboard.writeText(source);
       return format;
     }
+    if (rendered && copySelection(content, card.clientWidth)) return format;
+    const formatted = rendered || format === 'rich';
     const text = serialize(content, format === 'markdown');
-    if (format === 'rich' && typeof ClipboardItem === 'function' && navigator.clipboard.write) {
+    if (formatted && typeof ClipboardItem === 'function' && navigator.clipboard.write) {
       try {
         await navigator.clipboard.write([new ClipboardItem({
           'text/html': new Blob([content.innerHTML], {type:'text/html'}),
@@ -190,7 +237,7 @@
       } catch { /* Fall back to text on browsers without HTML clipboard support. */ }
     }
     await navigator.clipboard.writeText(text);
-    return format === 'rich' ? 'text-fallback' : format;
+    return formatted ? 'text-fallback' : format;
   }
 
   function prepareMenu(trigger) {
