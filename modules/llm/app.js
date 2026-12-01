@@ -2375,6 +2375,14 @@
         title.addEventListener('blur',save);title.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.isComposing){event.preventDefault();save();title.blur();}});
         oldTitle.replaceWith(title);
       }
+      if(header){
+        const heading=document.createElement('div'),actions=document.createElement('div');
+        heading.className='llm-chat-heading conversation-heading';
+        actions.className='conversation-header-actions';
+        heading.append(...header.querySelectorAll('.llm-chat-title,.llm-chat-model,.llm-chat-id'));
+        actions.append(...header.querySelectorAll('.llm-chat-new,.llm-chat-close'));
+        header.append(heading,actions);
+      }
     }
     if (new URLSearchParams(global.location?.search || '').get('popup') === '1') {
       const fab = el(FAB_ID);

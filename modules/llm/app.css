@@ -71,7 +71,7 @@ html[data-color-scheme="dark"] .llm-chat-panel {
 .llm-chat-header {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   padding: 10px 12px 8px;
   background: inherit;
   flex: 0 0 auto;
