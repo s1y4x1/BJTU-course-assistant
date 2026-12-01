@@ -1753,7 +1753,7 @@ name: 've.teachers_of_',
         blocks: [
           '获取统一身份认证当前偏好账号与当前平台；已保存账号请调用 `sso.accounts`。',
           ['example', '`sso.currentAccount()`'],
-          ['returnExample', '`{"loginName":"24281271","platform":"SSO"}`']
+          ['returnExample', '`{"loginName":"2428000","platform":"SSO"}`']
         ]
       },
       async run() {
@@ -1775,7 +1775,7 @@ name: 've.teachers_of_',
         blocks: [
           '获取统一身份认证已保存的账号列表，包含登录名、姓名与是否保存密码。',
           ['example', '`sso.accounts()`'],
-          ['returnExample', '`{"platform":"SSO","accounts":[{"loginName":"24281271","userName":"苏义新","hasPassword":true}]}`']
+          ['returnExample', '`{"platform":"SSO","accounts":[{"loginName":"2428000","userName":"姓名","hasPassword":true}]}`']
         ]
       },
       async run() {
@@ -1804,7 +1804,7 @@ name: 've.teachers_of_',
           '按 `sso.platform` 当前选择读取个人信息。两平台共同返回 `userName`；旧 CAS 额外返回 `email`，新 SSO 额外返回 `loginName` 且没有 `email`。需要对应平台已登录；未登录时返回 `LOGIN_REQUIRED`。',
           ['平台差异', 'CAS 读取 `https://cas.bjtu.edu.cn/profile/`；SSO 读取 UC 用户信息接口 `https://uc.bjtu.edu.cn/api/uc/userinfo`。'],
           ['example', '`sso.profile()`'],
-          ['returnExample', '`{"platform":"CAS","userName":"苏义新","email":"24281271@bjtu.edu.cn"}`；`{"platform":"SSO","loginName":"24281271","userName":"苏义新"}`']
+          ['returnExample', '`{"platform":"CAS","userName":"姓名","email":"2428000@bjtu.edu.cn"}`；`{"platform":"SSO","loginName":"2428000","userName":"姓名"}`']
         ]
       },
       async run() {
@@ -1872,7 +1872,7 @@ name: 've.teachers_of_',
           ['平台差异', '三种服务的 ve/academic 入口本身由学校统一身份认证决定跳转平台；mail 的无头兜底严格按 `sso.platform` 选择：SSO 调用新 SSO 登录，CAS 调用旧 CAS 登录。'],
           ['parameters', '`{"service":"ve（智慧课程平台）| academic（教务系统）| mail（邮箱），必填"}`'],
           ['example', '`sso.loginService({"service": "ve"})`；`sso.loginService({"service": "academic"})`；`sso.loginService({"service": "mail"})`'],
-          ['returnExample', '`{"ok":true,"service":"ve","platform":"SSO","loginName":"z24281271","userName":"苏义新"}`；`{"ok":true,"service":"academic","platform":"SSO","studentId":"24281271"}`；`{"ok":true,"service":"mail","platform":"SSO","sid":"…","viaSavedPassword":true}`']
+          ['returnExample', '`{"ok":true,"service":"ve","platform":"SSO","loginName":"z2428000","userName":"姓名"}`；`{"ok":true,"service":"academic","platform":"SSO","studentId":"2428000"}`；`{"ok":true,"service":"mail","platform":"SSO","sid":"…","viaSavedPassword":true}`']
         ]
       },
       async run(args) {
@@ -1964,7 +1964,7 @@ name: 've.teachers_of_',
         blocks: [
           '通过 user:getAttrs 接口获取当前邮箱账号的邮箱地址（email）与姓名（true_name）。未登录时会自动通过 CAS 使用已保存的账号密码登录邮箱。',
           ['example', '`mail.user()`'],
-          ['returnExample', '`{"email":"24281271@bjtu.edu.cn","trueName":"苏义新","ou":"student"}`']
+          ['returnExample', '`{"email":"2428000@bjtu.edu.cn","trueName":"姓名","ou":"student"}`']
         ]
       },
       async run() {

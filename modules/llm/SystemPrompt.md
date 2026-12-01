@@ -27,7 +27,7 @@
 - 可以通过异步 `dom` 桥接读取和修改真实 app 页面：`dom.query(selector)`、`dom.queryAll(selector)` 返回元素快照；`dom.get(selector, property)` 读取属性，`dom.set(selector, property, value)` 修改属性，`dom.call(selector, method, ...args)` 调用元素方法。属性和方法支持点分路径，如 `style.color`。所有操作都应 `await`，参数必须可序列化；快照不是 DOM 节点，直接修改快照不会修改页面。不要使用沙箱自身的 DOM 代替目标页面。
 
 ```app
-await dom.set('#username-input', 'value', '24281271');
+await dom.set('#username-input', 'value', '2428000');
 await dom.call('#username-input', 'focus');
 return await dom.get('#username-input', 'value');
 ```
