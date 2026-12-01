@@ -10,8 +10,8 @@
   const joinBlocks = text => text.replace(/[ \t\n]*\u0000[ \t\n\u0000]*/g, '\n\n').trim();
   const labels = Object.freeze({
     rendered: '复制 HTML',
-    rich: '复制富文本',
     html: '复制 HTML 源码',
+    rich: '复制富文本',
     markdown: '复制为 Markdown',
     text: '复制纯文本'
   });
@@ -126,8 +126,7 @@
       output.append(label, list);
     }
     if (!output.textContent.trim() && !output.querySelector('img[src]')) throw new Error('暂无可复制的作业详情');
-    if (rendered) for (const formula of formulas) global.BjtuMarkdown?.renderHtmlMath(formula);
-    return { output, titleHtml: title.textContent ? title.outerHTML : '', attachmentsHtml };
+    return { output, titleHtml: title.textContent ? title.outerHTML : '', attachmentsHtml, formulas };
   }
 
   function serialize(root, markdown) {
@@ -192,42 +191,26 @@
     return joinBlocks(children(root));
   }
 
-  function copySelection(content, width) {
-    const selection = document.getSelection();
-    if (!selection || !document.execCommand) return false;
-    const saved = Array.from({length:selection.rangeCount}, (_, i) => selection.getRangeAt(i).cloneRange());
-    const stage = document.createElement('div');
-    stage.setAttribute('aria-hidden', 'true');
-    stage.style.cssText = `position:fixed;top:0;right:100%;width:${width}px;user-select:text;pointer-events:none`;
-    stage.append(content);
-    document.body.append(stage);
-    try {
-      const range = document.createRange();
-      range.selectNodeContents(content);
-      selection.removeAllRanges();
-      selection.addRange(range);
-      return document.execCommand('copy');
-    } catch {
-      return false;
-    } finally {
-      selection.removeAllRanges();
-      stage.remove();
-      for (const range of saved) selection.addRange(range);
-    }
-  }
-
   async function copy(card, format, originalHtml) {
     const rendered = format === 'rendered';
-    const { output: content, titleHtml, attachmentsHtml } = collect(card, rendered);
+    const { output: content, titleHtml, attachmentsHtml, formulas } = collect(card, rendered);
     if (format === 'html') {
       const source = originalHtml === undefined ? content.innerHTML : [titleHtml, originalHtml, attachmentsHtml].filter(Boolean).join('\n');
       await navigator.clipboard.writeText(source);
       return format;
     }
-    if (rendered && copySelection(content, card.clientWidth)) return format;
     const formatted = rendered || format === 'rich';
     const text = serialize(content, format === 'markdown');
     if (formatted && typeof ClipboardItem === 'function' && navigator.clipboard.write) {
+      if (rendered) {
+        // Write only the fragment, not a browser selection that may carry the
+        // extension page's background. MathML works without the KaTeX stylesheet.
+        for (const formula of formulas) {
+          global.BjtuMarkdown?.renderHtmlMath(formula);
+          const math = formula.querySelector('math');
+          if (math) formula.replaceWith(math);
+        }
+      }
       try {
         await navigator.clipboard.write([new ClipboardItem({
           'text/html': new Blob([content.innerHTML], {type:'text/html'}),
