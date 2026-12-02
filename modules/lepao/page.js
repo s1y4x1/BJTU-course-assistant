@@ -35,10 +35,12 @@
     try {
       await task(current.signal,revision);
       current.signal.throwIfAborted();
-      setState(kind,'passed','已通过'); status('验证通过');
+      setState(kind,'passed',kind==='Login'?'已登录':'已通过'); status('验证通过');
       return true;
     } catch (error) {
-      if(error.message==='乐跑登录已失效，请重新扫码')await chrome.storage.local.remove('lepaoReminderCache');
+      if(error.message==='乐跑登录已失效，请重新扫码'){
+        await chrome.storage.local.remove('lepaoReminderCache');setState('Login','failed','登录已失效');
+      }
       const cancelled = current.signal.aborted;
       setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
       status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);
@@ -52,6 +54,8 @@
     account=next;
   }
   function showAccount() {
+    const loggedIn=!!(account?.uid&&account.access_token);
+    setState('Login',loggedIn?'passed':'unverified',loggedIn?'已登录':'未登录');
     $('Account').textContent=account ? JSON.stringify({姓名:account.name||account.nickname,UID:account.uid,学校ID:account.school_id||'待读取',学号:account.student_num||'待读取',协议设备:account.device_profile?.device_name},null,2) : '未登录';
   }
   function showRecords() {
