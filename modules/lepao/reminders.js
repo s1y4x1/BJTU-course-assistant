@@ -2,6 +2,19 @@
   'use strict';
   const cacheKey='lepaoReminderCache',enabledKey='lepaoHomeworkReminderEnabled';
   const dayStart=t=>Math.floor((t+28800)/86400)*86400-28800;
+  function startTime(policy,at=Date.now()/1000){
+    if(!policy?.windows?.length||!policy.layers?.length)return '';
+    const day=dayStart(at);
+    const ranges=windows=>[-1,0,1].flatMap(off=>windows.map(w=>[day+off*86400+w.start,day+off*86400+w.end+(w.end<w.start?86400:0)]));
+    let intervals=ranges(policy.windows);
+    for(const layer of policy.layers)intervals=intervals.flatMap(([a,b])=>ranges(layer).map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>x<y));
+    intervals=intervals.map(([a,b])=>[Math.max(a,day),Math.min(b,day+86400)]).filter(([a,b])=>a<b);
+    const termIntervals=intervals.map(([a,b])=>[Math.max(a,policy.term_start),Math.min(b,policy.term_end)]).filter(([a,b])=>a<b);
+    if(termIntervals.length)intervals=termIntervals;
+    if(!intervals.length)return '';
+    const seconds=Math.floor(Math.min(...intervals.map(([start])=>start))-day);
+    return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+  }
   function available(account,cache){
     const p=cache?.policy;
     return !!(account?.uid&&account.access_token&&cache?.uid===account.uid&&p
@@ -78,5 +91,5 @@
       await Promise.all(Object.keys(active).filter(id=>global.BjtuHomeworkReminders.notificationTarget(id)?.platform==='lepao').map(id=>chrome.notifications.clear(id)));
     }
   }
-  global.BjtuLepaoReminders={available,rememberPolicy,assignment,refresh,cacheKey,enabledKey};
+  global.BjtuLepaoReminders={available,rememberPolicy,assignment,refresh,cacheKey,enabledKey,startTime};
 })(globalThis);

@@ -20,7 +20,7 @@
   <label class="lepao-option-check" title="按作业截止提醒的节点提醒当天跑步有效时段结束；仅在学期内、目标未完成且当天没有有效跑步记录时提醒"><input id="lepaoHomeworkReminderEnabled" type="checkbox" disabled><span>乐跑作为作业提醒</span></label>
   <p id="lepaoReminderUnavailable" class="lepao-reminder-status" role="status">请先登录步道乐跑并读取跑区有效时段</p>
   <label class="lepao-option-check" title="使用当前账号和跑区的已保存路线，每天按北京时间开始。已有记录或完成学期目标则跳过；异常暂停并通知。须保持浏览器运行，关闭此选项只停止以后的每日任务，不取消进行中的任务"><input id="lepaoHostingEnabled" type="checkbox" disabled><span>每日后台托管</span></label>
-  <div class="lepao-hosting-time bjtu-content-sized-controls"><label for="lepaoHostingTime">每日开始时间</label><input id="lepaoHostingTime" class="bjtu-content-sized-input" type="time" value="18:00" disabled><span>北京时间</span></div>
+  <div id="lepaoHostingTimeOption" class="lepao-hosting-time bjtu-content-sized-controls" hidden><label for="lepaoHostingTime">每日开始时间</label><input id="lepaoHostingTime" class="bjtu-content-sized-input" type="time" step="1" readonly><span>北京时间，按有效时段自动设置</span></div>
   <p id="lepaoHostingStatus" class="lepao-reminder-status" role="status">请先登录、读取规则并保存路线</p>
   <p>扫码登录、查询记录、地图画线与后台单次 / 每日任务。</p>
   <a id="lepaoOpenPage" class="option-action-link" data-module-page-link="lepao">打开步道乐跑</a>

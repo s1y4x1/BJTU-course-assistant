@@ -36,21 +36,21 @@
         const route=stored.lepaoRoutes?.[`${stored.lepaoSession?.uid}:${stored[reminders.cacheKey]?.policy?.game_id}`];
         host.disabled=hostBusy||!available||!(route?.points?.length>=2);
         host.checked=stored.lepaoHostingSettings?.enabled===true;
-        hostTime.disabled=hostBusy||!available;
-        if(document.activeElement!==hostTime)hostTime.value=stored.lepaoHostingSettings?.time||'18:00';
         const config=stored.lepaoHostingSettings;
+        hostTime.value=config?.enabled?config.time:reminders.startTime(stored[reminders.cacheKey]?.policy);
+        root.querySelector('#lepaoHostingTimeOption').hidden=!stored.lepaoHostingSettings?.enabled;
         const binding=config?.enabled?` · ${config.accountName||config.uid} · ${config.zoneName||config.gameId}`:'';
         const statusMessage=!config?.enabled&&stored.lepaoHostStatus?.phase==='scheduled'?'每日托管未开启':stored.lepaoHostStatus?.message;
-        hostStatus.textContent=(statusMessage||(available&&route?.points?.length>=2?'每日托管未开启':'请先登录、读取规则并保存路线'))+binding;
+        hostStatus.textContent=(statusMessage||(!available||!(route?.points?.length>=2)?'请先登录、读取规则并保存路线':''))+binding;
+        hostStatus.hidden=!hostStatus.textContent||!config?.enabled&&['scheduled','disabled'].includes(stored.lepaoHostStatus?.phase);
       }
       async function saveHosting(){
-        if(hostBusy)return;hostBusy=true;host.disabled=true;hostTime.disabled=true;
-        try{await global.BjtuLepaoHost.request('configure',{enabled:host.checked,time:hostTime.value});}
-        catch(error){hostTime.value=(await chrome.storage.local.get('lepaoHostingSettings')).lepaoHostingSettings?.time||'18:00';setMessage(error.message,false);}
+        if(hostBusy)return;hostBusy=true;host.disabled=true;
+        try{await global.BjtuLepaoHost.request('configure',{enabled:host.checked});}
+        catch(error){setMessage(error.message,false);}
         finally{hostBusy=false;await refreshReminder();}
       }
       host.addEventListener('change',()=>void saveHosting());
-      hostTime.addEventListener('change',()=>void saveHosting());
       reminder.addEventListener('change',()=>void chrome.storage.local.set({[reminders.enabledKey]:reminder.checked}).catch(error=>setMessage(error.message,false)));
       await refreshReminder();
       const changed=(changes,area)=>{
@@ -66,7 +66,7 @@
     instances.set(root,ready);
     return ready;
   }
-  async function reset() { await chrome.storage.local.set({[key]:true,[iconKey]:'running',lepaoHomeworkReminderEnabled:false,lepaoHostingSettings:{enabled:false,time:'18:00'}}); }
+  async function reset() { await chrome.storage.local.set({[key]:true,[iconKey]:'running',lepaoHomeworkReminderEnabled:false,lepaoHostingSettings:{enabled:false}}); }
   global.BjtuLepaoOptions = {init,reset};
   global.BjtuOptionsModules?.register('lepao',global.BjtuLepaoOptions);
 })(globalThis);

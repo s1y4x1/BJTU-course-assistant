@@ -4,6 +4,7 @@
   const settingsKey='lepaoHostingSettings',dailyKey='lepaoHostingDailyState',statusKey='lepaoHostStatus';
   const finishAlarm='bjtu-lepao-finish',watchAlarm='bjtu-lepao-watch',dailyAlarm='bjtu-lepao-daily';
   const requests=new Map();let queue=Promise.resolve();
+  const timeSeconds=time=>{const [h,m,s=0]=time.split(':').map(Number);return h*3600+m*60+s;};
   const enqueue=fn=>{const result=queue.then(fn);queue=result.catch(error=>{if(error.name!=='AbortError'&&!String(error.code||'').startsWith('CONFIRM_'))console.warn('[bjtu] lepao host:',error.message);});return result;};
   const signal=()=>AbortSignal.timeout(120000);
   async function status(message,phase,task=null,notify=false){
@@ -14,7 +15,7 @@
       type:'basic',iconUrl:'icons/128.png',title:'步道乐跑 · 后台托管',message,priority:1
     },'lepao-host');
   }
-  async function settings(){return (await chrome.storage.local.get(settingsKey))[settingsKey]||{enabled:false,time:'18:00'};}
+  async function settings(){return (await chrome.storage.local.get(settingsKey))[settingsKey]||{enabled:false};}
   async function syncAlarms(){
     const task=await T.read(),config=await settings();
     if(task?.background&&task.phase==='running'){
@@ -26,8 +27,8 @@
       if(!await chrome.alarms.get(watchAlarm))await chrome.alarms.create(watchAlarm,{periodInMinutes:1});
     }else await chrome.alarms.clear(watchAlarm);
     if(config.enabled){
-      const now=P.now(),day=P.midnight(now),[h,m]=config.time.split(':').map(Number);
-      let at=day+h*3600+m*60;if(at<=now)at+=86400;
+      const now=P.now(),day=P.midnight(now);
+      let at=day+timeSeconds(config.time);if(at<=now)at+=86400;
       const existing=await chrome.alarms.get(dailyAlarm);
       if(!existing||Math.abs(existing.scheduledTime-at*1000)>2000)await chrome.alarms.create(dailyAlarm,{when:at*1000});
     }else await chrome.alarms.clear(dailyAlarm);
@@ -57,16 +58,17 @@
     }
   }
   async function configure(input){
-    const previous=await settings(),time=String(input.time??previous.time??'18:00');
-    if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))throw new Error('请输入有效的每日开始时间');
+    const previous=await settings();
     if(input.enabled!==true){
-      const next={...previous,enabled:false,time};await chrome.storage.local.set({[settingsKey]:next});
+      const next={...previous,enabled:false};await chrome.storage.local.set({[settingsKey]:next});
       const task=await T.read();await status(T.active(task)?'每日托管已关闭；进行中的任务仍由后台处理':'每日托管已关闭','disabled',task);
       return next;
     }
     const stored=await chrome.storage.local.get(['lepaoSession','lepaoReminderCache','lepaoRoutes']);
     const account=stored.lepaoSession,cache=stored.lepaoReminderCache;
     if(!global.BjtuLepaoReminders.available(account,cache))throw new Error('请先登录并读取跑区规则');
+    const time=global.BjtuLepaoReminders.startTime(cache.policy);
+    if(!time)throw new Error('没有可用的跑步有效时段');
     const drawn=stored.lepaoRoutes?.[`${account.uid}:${cache.policy.game_id}`];
     if(!drawn)throw new Error('请先在乐跑页面生成并保存路线');R.normalize(drawn);
     const next={enabled:true,uid:account.uid,accountName:account.name||account.student_num||account.uid,gameId:cache.policy.game_id,zoneName:cache.policy.zone_name,termId:cache.policy.term_id,time,ip:T.ipv4(input.ip??previous.ip??'')};
@@ -75,10 +77,10 @@
   }
   async function daily(){
     const config=await settings();if(!config.enabled||T.active(await T.read()))return;
-    const now=P.now(),day=P.midnight(now),[h,m]=config.time.split(':').map(Number);
-    if(now<day+h*3600+m*60)return;
+    const now=P.now(),day=P.midnight(now);
+    if(now<day+timeSeconds(config.time))return;
     const stored=await chrome.storage.local.get(['lepaoSession','lepaoRoutes',dailyKey]);
-    if(stored[dailyKey]?.day===day&&stored[dailyKey]?.uid===config.uid){
+    if(stored[dailyKey]?.day===day&&stored[dailyKey]?.uid===config.uid&&stored[dailyKey]?.phase!=='waiting'){
       if(stored[dailyKey].phase==='checking'){
         const message='上次每日启动中断，已暂停托管，请先核对任务与远端记录';
         await chrome.storage.local.set({[settingsKey]:{...config,enabled:false},[dailyKey]:{...stored[dailyKey],phase:'paused',message}});
@@ -95,6 +97,13 @@
       const current=await api.accountInfo(account,signal()),policy=await P.fetchPolicy(current,config.gameId,signal());
       if(policy.term_id!==config.termId)throw new Error('学期已变化，请重新确认托管设置');
       if(!Number.isFinite(policy.count)||!Number.isFinite(policy.target))throw new Error('学期目标或完成次数不明确，请重新读取规则');
+      const time=global.BjtuLepaoReminders.startTime(policy);
+      if(!time)throw new Error('没有可用的跑步有效时段');
+      await global.BjtuLepaoReminders.rememberPolicy(current,policy);
+      if(time!==config.time){config.time=time;await chrome.storage.local.set({[settingsKey]:config});}
+      if(P.now()<day+timeSeconds(time)){
+        await chrome.storage.local.set({[dailyKey]:{day,uid:config.uid,phase:'waiting'}});return;
+      }
       const skip=now<policy.term_start||now>=policy.term_end||!policy.weekdays.includes(new Date((day+28800)*1000).getUTCDay())?'今天不在允许跑步的学期或星期内'
         :policy.target>0&&policy.count>=policy.target?'本学期目标已完成'
         :(await T.recent(current,day,signal())).length?'今天已有乐跑记录':null;
@@ -122,6 +131,12 @@
         if(account?.uid!==config.uid){
           await chrome.storage.local.set({[settingsKey]:{...config,enabled:false}});
           await status('账号已切换或退出，每日托管已暂停，请重新配置','paused',await T.read(),true);
+        }else{
+          const cache=(await chrome.storage.local.get('lepaoReminderCache')).lepaoReminderCache;
+          if(cache?.uid===config.uid&&cache.policy?.game_id===config.gameId){
+            const time=global.BjtuLepaoReminders.startTime(cache.policy);
+            if(time&&time!==config.time)await chrome.storage.local.set({[settingsKey]:{...config,time}});
+          }
         }
       }
       await recover();await daily();
@@ -153,7 +168,7 @@
   });
   chrome.alarms.onAlarm.addListener(alarm=>{if([finishAlarm,watchAlarm,dailyAlarm].includes(alarm.name))void enqueue(tick);});
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&(changes.lepaoTask||changes[settingsKey]||changes.lepaoSession))void enqueue(tick);
+    if(area==='local'&&(changes.lepaoTask||changes[settingsKey]||changes.lepaoSession||changes.lepaoReminderCache))void enqueue(tick);
   });
   chrome.notifications.onClicked.addListener(id=>{if(id==='bjtu-lepao-host')void global.BjtuTabs.create({url:chrome.runtime.getURL('modules/lepao/page.html')});});
   chrome.runtime.onStartup.addListener(()=>void enqueue(tick));

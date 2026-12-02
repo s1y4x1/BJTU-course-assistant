@@ -52,3 +52,4 @@ html[data-color-scheme=dark] #lepaoRunStatus[data-error=true] { color:#fca5a5; }
 .lepao-hosting-time { margin:4px 0 8px 22px; flex-wrap:wrap; }
 .lepao-hosting-time > label { margin:0; }
 .lepao-hosting-time > input { width:auto; }
+.lepao-hosting-time[hidden] { display:none !important; }
