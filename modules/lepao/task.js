@@ -43,14 +43,19 @@
     if(parts.length!==4||parts.some(p=>!/^\d{1,3}$/.test(p)||Number(p)>255)||[0,127].includes(Number(parts[0]))||Number(parts[0])>=224)throw new Error('请填写本机实际联网 IPv4 地址（不能使用回环地址）');
     return parts.map(Number).join('.');
   }
-  async function start(drawn,ip,signal,onStage=()=>{},confirmTarget=()=>false){
+  async function start(drawn,ip,signal,onStage=()=>{},confirmTarget=()=>false,confirmToday=()=>false){
     return locked(async()=>{
       if(active(await read()))throw new Error('仍有未完成或待核对任务，请先恢复、核对或放弃');
       ip=ipv4(ip);onStage('刷新账号与今日记录…');
       let current=await account(null,signal);current=await api.accountInfo(current,signal);
       if((await account(null,signal)).access_token!==current.access_token)throw new Error('登录状态已改变，请重试');
       await chrome.storage.local.set({lepaoSession:current});
-      if((await recent(current,P.midnight(P.now()),signal)).length)throw new Error('今天已有乐跑记录，不再重复提交');
+      const today=await recent(current,P.midnight(P.now()),signal);
+      if(today.length){
+        const confirmed=await confirmToday(today);
+        signal?.throwIfAborted();
+        if(!confirmed)throw new DOMException('已取消开始任务','AbortError');
+      }
       onStage('重新读取所选跑区规则…');
       const config=R.normalize(drawn),policy=await P.fetchPolicy(current,config.game_id,signal);
       if(policy.target>0&&policy.count>=policy.target){

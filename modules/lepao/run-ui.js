@@ -86,7 +86,7 @@
   $('StartTask').onclick=()=>operation(async signal=>{
     const input=drawn();R.normalize(input);T.ipv4($('LocalIp').value);
     await changingRoute;
-    task=await T.start(input,$('LocalIp').value,signal,text=>message(text),policy=>global.confirm(`本学期目标已完成（${policy.count}/${policy.target} 次），是否仍要继续开始本次任务？`));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
+    task=await T.start(input,$('LocalIp').value,signal,text=>message(text),policy=>global.confirm(`本学期目标已完成（${policy.count}/${policy.target} 次），是否仍要继续开始本次任务？`),rows=>global.confirm(`今天已有 ${rows.length} 条乐跑记录，是否仍要继续开始本次任务？`));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
   });
   $('ResumeTask').onclick=()=>operation(async signal=>{
     task=await T.read();if(!task)return;
