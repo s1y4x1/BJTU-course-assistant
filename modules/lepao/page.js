@@ -2,6 +2,9 @@
   'use strict';
   const api = globalThis.BjtuLepaoProtocol;
   const $ = id => document.getElementById('lepao'+id);
+  const application = Object.freeze({appId:"wx5a2e1ff396785475",secret:"cdb20f1be2d3cac7f46664c742937a54"});
+  $('AppId').value = application.appId;
+  $('Secret').value = application.secret;
   let account,device,controller,qrUrl,page = 0,recordYear;
   let records = [];
   let disposed = false;
@@ -36,7 +39,7 @@
       const cancelled = current.signal.aborted;
       setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
       status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);
-    } finally { if (controller===current) controller=null; if (kind==='Login') { clearQr(); $('Secret').value=''; } sync(); }
+    } finally { if (controller===current) controller=null; if (kind==='Login') clearQr(); sync(); }
   }
   async function saveAccount(next,signal,revision) {
     signal.throwIfAborted();

@@ -20,11 +20,11 @@
   <div class="lepao-actions"><button id="lepaoCancel" disabled>取消当前验证</button><button id="lepaoForget">清除本模块登录状态</button></div>
   <section class="lepao-card">
     <h2>① 扫码登录 <span id="lepaoLoginState" class="lepao-state">未验证</span></h2>
-    <label>登录方式 <select id="lepaoProvider"><option value="qq">QQ</option><option value="wechat">微信</option></select></label>
-    <div id="lepaoWechat" hidden>
+    <label>登录方式 <select id="lepaoProvider"><option value="wechat">微信</option><option value="qq">QQ</option></select></label>
+    <div id="lepaoWechat">
       <label for="lepaoAppId">微信 App ID</label><input id="lepaoAppId" type="text" autocomplete="off" spellcheck="false" placeholder="请输入获准使用的 App ID">
-      <label for="lepaoSecret">微信 App Secret（仅本页内存，不保存）</label><input id="lepaoSecret" type="password" autocomplete="off">
-      <p class="tip">上游公开源码未包含应用配置。缺少有效配置时不能完成微信验证，Bridge 也不会自动解决这一点。</p>
+      <label for="lepaoSecret">微信 App Secret</label><input id="lepaoSecret" type="password" autocomplete="off">
+      <p class="tip">已自动填入便携版的应用配置。可临时修改，重新打开页面时恢复内置值。</p>
     </div>
     <div class="lepao-actions"><button id="lepaoLogin" disabled>获取二维码并验证登录</button></div>
     <img id="lepaoQr" alt="登录二维码" hidden>
