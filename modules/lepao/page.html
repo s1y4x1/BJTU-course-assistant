@@ -44,7 +44,7 @@
   </section>
   <section class="lepao-card">
     <h2>③ 浏览器 OSS 上传 <span id="lepaoUploadState" class="lepao-state">未验证</span></h2>
-    <p>使用当前账号获取临时授权，上传不足 200 B 的测试文本；使用浏览器可设置的 <code>x-oss-date</code> 签名，不设置受限的 <code>Date</code> 请求头。成功仅证明上传链路可用。</p>
+    <p>使用当前账号获取临时授权，上传不足 200 B 的测试文本；使用浏览器可设置的 <code>x-oss-date</code> 签名，不设置受限的 <code>Date</code> 请求头。测试不携带回调参数；若服务器要求回调，验证会失败而不会自动重试带回调的请求。成功仅证明上传链路可用。</p>
     <label><input id="lepaoUploadConsent" type="checkbox">允许上传一个测试对象（可能保留在服务器，不自动删除；不会被用于成绩提交）</label>
     <div class="lepao-actions"><button id="lepaoUpload" disabled>验证 OSS 上传</button></div>
     <pre id="lepaoUploadResult">尚未上传</pre>

@@ -123,14 +123,14 @@
   }
   async function uploadProbe(account, signal) {
     const sts = checked(await call('report/getOssSts',account,{},signal),'获取临时上传授权');
-    if (sts?.callback) throw new Error('此授权附带服务端回调，验证阶段不会触发回调；OSS 上传尚未验证');
+    // Probe only the OSS PUT path; never forward callback/callback-var fields.
     const day = new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'});
     const key = `Public/Upload/file/run_record/${day}/1/${crypto.randomUUID()}.txt`;
     // A harmless test object, not a generated track; never referenced by stopRun.
     const body = 'BJTUCA browser upload probe\n' + crypto.randomUUID();
     const headers = await ossHeaders(sts,key,body);
     const {response} = await request(`https://${sts.bucket}.oss-cn-hangzhou.aliyuncs.com/${key}`,{method:'PUT',headers,body,credentials:'omit',redirect:'error'},signal);
-    return {status:response.status,key,bytes:encoder.encode(body).length,note:'仅上传测试文本，没有调用跑步提交接口；测试对象可能留在远端，未自动删除'};
+    return {status:response.status,key,bytes:encoder.encode(body).length,callbackOmitted:!!sts?.callback,note:'仅上传测试文本，未携带服务端回调参数，没有调用跑步提交接口；测试对象可能留在远端，未自动删除'};
   }
   global.BjtuLepaoProtocol = Object.freeze({aes,sign,digest,request,json,checked,profile,parameters,call,login,accountInfo,records,ossHeaders,uploadProbe,base64,envelopes,loginKeys});
 })(globalThis);
