@@ -23,6 +23,8 @@ html[data-color-scheme=dark] .lepao-page .tip { color:var(--bjtu-text-secondary,
 .lepao-page #lepaoWechat > input { margin:0; }
 #lepaoCancel,#lepaoForget { background:#64748b; }
 #lepaoQr { width:200px; height:200px; object-fit:contain; background:white; margin-top:12px; }
+#lepaoQrStatus { margin:4px 0; }
+.lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
 .lepao-state { font-size:var(--bjtu-font-size-body,13px); font-weight:400; color:#64748b; }
 .lepao-state[data-result=passed] { color:#15803d; }
 .lepao-state[data-result=failed],#lepaoStatus[data-error=true] { color:#dc2626; }

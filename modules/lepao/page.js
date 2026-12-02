@@ -6,7 +6,7 @@
   const application = Object.freeze({appId:"wx5a2e1ff396785475",secret:"cdb20f1be2d3cac7f46664c742937a54"});
   $('AppId').value = application.appId;
   $('Secret').value = application.secret;
-  let account,device,controller,qrUrl,page = 0,recordYear;
+  let account,device,controller,qrUrl,disposeQrArt,page = 0,recordYear;
   let records = [];
   let disposed = false;
   let sessionRevision = 0;
@@ -23,10 +23,14 @@
     $('Cancel').disabled=!busy;
   }
   function clearQr() {
+    disposeQrArt?.();disposeQrArt=null;
     $('Qr').hidden=true; $('Qr').removeAttribute('src');
     if (qrUrl) URL.revokeObjectURL(qrUrl); qrUrl=null;
   }
-  function showQr(blob) { clearQr(); qrUrl=URL.createObjectURL(blob); $('Qr').src=qrUrl; $('Qr').hidden=false; }
+  function showQr(blob) {
+    clearQr();qrUrl=URL.createObjectURL(blob);$('Qr').src=qrUrl;$('Qr').hidden=false;$('QrStatus').textContent='等待扫码…';
+    disposeQrArt=globalThis.BjtuLepaoQrArt.enhance($('Qr'),blob,$('Provider').value);
+  }
   async function run(kind,task) {
     if (controller || disposed) return;
     const current = new AbortController(); controller=current;
@@ -42,6 +46,7 @@
         await chrome.storage.local.remove('lepaoReminderCache');setState('Login','failed','登录已失效');
       }
       const cancelled = current.signal.aborted;
+      if(kind==='Login')$('QrStatus').textContent=cancelled?'扫码登录已取消':String(error.message||error);
       setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
       status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);
       return false;
@@ -71,8 +76,12 @@
   }
   async function login(){const success=await run('Login',async(signal,revision)=>{
     const provider=$('Provider').value;
-    const state=value=>{ $('QrStatus').textContent=value==='scanned'?'已扫码，请在手机确认':value==='ok'?'授权成功，正在建立乐跑会话…':'等待扫码…'; };
-    $('QrStatus').textContent='正在获取二维码…';
+    const state=value=>{
+      const text={fetching:'正在获取二维码…',waiting:'等待扫码…',scanned:'已扫码，请在手机确认',ok:'授权成功，正在建立乐跑会话…',expired:'二维码已失效，请重新获取',cancelled:'已取消扫码授权，请重新获取'}[value];
+      if(!text)return;
+      $('QrStatus').textContent=text;setState('Login','running',text);
+    };
+    state('fetching');
     const grant=provider==='qq' ? await BjtuLepaoLogin.qq(signal,showQr,state) : await BjtuLepaoLogin.wechat({appId:$('AppId').value.trim(),secret:$('Secret').value.trim()},signal,showQr,state);
     await BjtuLepaoTask.locked(async()=>{
       if (BjtuLepaoTask.active(await BjtuLepaoTask.read())) throw new Error('请先处理当前任务，再切换登录账号');

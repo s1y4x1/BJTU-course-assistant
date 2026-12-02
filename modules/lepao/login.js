@@ -96,6 +96,7 @@
       : magic.startsWith('ffd8') ? 'image/jpeg' : magic.startsWith('47494638') ? 'image/gif' : '';
     if (!imageType) throw new Error('QQ 未返回二维码图片');
     onQr(new Blob([image.bytes],{type:imageType}));
+    onState('waiting');
     let token = 0; for (const char of qrSig) token = (Math.imul(token,33)+char.codePointAt(0)) & 0x7fffffff;
     const expires = Date.now()+150000;
     while (Date.now()<expires) {
@@ -130,7 +131,9 @@
     }),{credentials:'omit',redirect:'error'},signal)).text);
     if (!qr.uuid || !qr.qrcode?.qrcodebase64) throw new Error('微信未返回二维码');
     onQr(new Blob([Uint8Array.from(atob(qr.qrcode.qrcodebase64),c=>c.charCodeAt(0))],{type:'image/png'}));
+    onState('waiting');
     const expires = Date.now()+300000;
+    let scanned=false;
     while (Date.now()<expires) {
       signal.throwIfAborted();
       let data;
@@ -138,13 +141,16 @@
       catch (error) { if (error.code === 'TIMEOUT') continue; throw error; }
       const code = String(data.wx_errcode);
       if (code === '405' && data.wx_code) {
+        onState('ok');
         const grant = await get('sns/oauth2/access_token',{appid:config.appId,secret:config.secret,code:data.wx_code,grant_type:'authorization_code'});
         if (!grant.openid || !grant.access_token) throw new Error('微信返回的授权不完整');
         return {...grant,provider:'wechat'};
       }
-      if (['402','403'].includes(code)) break;
+      if(code==='403'){onState('cancelled');throw new Error('已取消微信扫码授权，请重新获取');}
+      if(code==='402'){onState('expired');break;}
       if (!['404','408'].includes(code)) throw new Error(`微信扫码状态异常（${/^\d+$/.test(code)?code:'unknown'}）`);
-      onState(code === '404' ? 'scanned' : 'waiting');
+      if(code==='404')scanned=true;
+      onState(scanned?'scanned':'waiting');
       await wait(1000,signal);
     }
     throw new Error('二维码已失效，请重新获取');

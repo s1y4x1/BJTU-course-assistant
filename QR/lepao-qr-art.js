@@ -1,0 +1,70 @@
+/* Authorization QR presentation only. QR-Art code stays in its own origin. */
+(function(global){
+  'use strict';
+  const origin='https://s1y4x1.github.io';
+  const glyphs={
+    wechat:['10001','10001','10001','10001','01010','01010','00100'],
+    qq:['01110','10001','10001','10001','10101','10010','01101']
+  };
+  async function decode(blob){
+    if(blob.size>2*1024*1024)throw new Error('二维码图片过大');
+    const bitmap=await createImageBitmap(blob);
+    try{
+      if(bitmap.width>2048||bitmap.height>2048)throw new Error('二维码图片尺寸过大');
+      const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);
+      const image=ctx.getImageData(0,0,canvas.width,canvas.height);
+      const code=global.jsQR(image.data,image.width,image.height,{inversionAttempts:'attemptBoth'});
+      if(!code?.data)throw new Error('无法识别二维码');
+      return code.data;
+    }finally{bitmap.close();}
+  }
+  function config(text,provider){
+    const glyph=glyphs[provider];if(!glyph)throw new Error('未知扫码方式');
+    let pixels='';
+    for(let y=0;y<9;y++)for(let x=0;x<9;x++)pixels+=x>=2&&x<7&&y>=1&&y<8?glyph[y-1][x-2]:'0';
+    return {text,version:0,ecc:'H',encoding:'Byte',moduleSize:8,margin:32,
+      foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
+      overlay:{x:'center',y:'center',width:9,height:9,pixels}};
+  }
+  function enhance(image,blob,provider){
+    const requestId=crypto.randomUUID(),original=image.src;
+    let alive=true,text='',frame=null,timeout=null,verifying=false;
+    image.dataset.qrArt='loading';
+    const dispose=()=>{
+      alive=false;clearTimeout(timeout);window.removeEventListener('message',message);frame?.remove();frame=null;
+    };
+    const fail=()=>{if(alive){image.dataset.qrArt='original';dispose();}};
+    const message=async event=>{
+      if(!alive||event.origin!==origin||event.source!==frame?.contentWindow||event.data?.protocol!==2)return;
+      if(event.data.type==='QR_ART_READY'){
+        if(!['bitmap-overlay','image-export'].every(cap=>event.data.capabilities?.includes(cap))){fail();return;}
+        frame.contentWindow.postMessage({protocol:2,requestId,type:'QR_ART_RENDER',config:config(text,provider)},origin);
+      }else if(event.data.requestId===requestId&&event.data.type==='QR_ART_ERROR')fail();
+      else if(event.data.requestId===requestId&&event.data.type==='QR_ART_RENDERED'&&!verifying){
+        verifying=true;
+        try{
+          const png=event.data.image;
+          if(typeof png!=='string'||png.length>3*1024*1024||!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(png))throw new Error('导出图片无效');
+          const result=await decode(await (await fetch(png)).blob());
+          if(alive&&image.isConnected&&image.src===original){
+            if(result!==text)throw new Error('二维码内容校验失败');
+            image.src=png;image.dataset.qrArt='ready';dispose();
+          }else dispose();
+        }catch{fail();}
+      }
+    };
+    timeout=setTimeout(fail,12000);
+    void (async()=>{
+      try{
+        text=await decode(blob);if(!alive)return;
+        frame=document.createElement('iframe');frame.title='QR-Art 二维码绘制';frame.className='lepao-qr-art-renderer';
+        frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox','allow-scripts allow-same-origin');
+        frame.addEventListener('error',fail,{once:true});window.addEventListener('message',message);
+        frame.src=origin+'/QR-Art/embed.html';image.parentElement.appendChild(frame);
+      }catch{fail();}
+    })();
+    return dispose;
+  }
+  global.BjtuLepaoQrArt=Object.freeze({decode,config,enhance});
+})(globalThis);
