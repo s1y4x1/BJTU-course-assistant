@@ -263,6 +263,11 @@ const FULLSCREEN_MODULE_BUTTONS = Object.freeze({
     id: 'chatroom-fullscreen-button',
     key: 'chatroomFullscreenButtonEnabled',
     label: '局域网聊天室'
+  },
+  lepao: {
+    id: 'lepao-fullscreen-button',
+    key: 'lepaoFullscreenButtonEnabled',
+    label: '步道乐跑'
   }
 });
 
@@ -412,6 +417,8 @@ async function initFullscreenModuleButtons() {
     const view = moduleWindows.get(moduleId);
     if (!(view instanceof HTMLElement) || view.dataset.closing === '1') return;
     view.dataset.closing = '1';
+    // Closing the task UI must stop its timers/requests, not leave an invisible runner.
+    if (moduleId === 'lepao') view.querySelector('iframe').src = 'about:blank';
     if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:false}, location.origin);
     const config = FULLSCREEN_MODULE_BUTTONS[moduleId];
     const button = config && document.getElementById(config.id);
@@ -561,28 +568,31 @@ async function initFullscreenModuleButtons() {
   const loadModuleView = (moduleId) => {
     if (moduleViewPromises.has(moduleId)) return moduleViewPromises.get(moduleId);
     const promise = (async () => {
-      if (moduleId === 'chatroom') {
+      if (moduleId === 'chatroom' || moduleId === 'lepao') {
+        const config = FULLSCREEN_MODULE_BUTTONS[moduleId];
         const view = document.createElement('section');
-        view.id = 'chatroom-module-window';
-        view.className = 'fullscreen-module-window floating-launcher-window chatroom-module-window';
+        view.id = `${moduleId}-module-window`;
+        view.className = `fullscreen-module-window floating-launcher-window iframe-module-window ${moduleId}-module-window`;
         view.dataset.module = moduleId;
         view.hidden = true;
         const header = document.createElement('div');
         header.className = 'section-title';
-        header.textContent = '局域网聊天室';
+        header.textContent = config.label;
         const body = document.createElement('div');
         body.className = 'fullscreen-module-window-body';
         const frame = document.createElement('iframe');
-        frame.title = '局域网聊天室';
-        frame.allow = 'display-capture; clipboard-read; clipboard-write';
-        frame.src = chrome.runtime.getURL('modules/chatroom/chat.html?embedded=1');
+        frame.title = config.label;
+        if (moduleId === 'chatroom') frame.allow = 'display-capture; clipboard-read; clipboard-write';
+        frame.src = chrome.runtime.getURL(`modules/${moduleId}/${moduleId === 'chatroom' ? 'chat' : 'page'}.html?embedded=1`);
         frame.addEventListener('load', () => {
           frame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
         });
-        const syncChatroomVisibility = () => frame.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY',visible:!view.hidden && moduleWindows.has('chatroom')},location.origin);
-        window.addEventListener('message', event => {
-          if (event.source === frame.contentWindow && event.origin === location.origin && event.data?.type === 'BJTU_CHATROOM_WINDOW_READY') syncChatroomVisibility();
-        });
+        if (moduleId === 'chatroom') {
+          const syncChatroomVisibility = () => frame.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY',visible:!view.hidden && moduleWindows.has('chatroom')},location.origin);
+          window.addEventListener('message', event => {
+            if (event.source === frame.contentWindow && event.origin === location.origin && event.data?.type === 'BJTU_CHATROOM_WINDOW_READY') syncChatroomVisibility();
+          });
+        }
         body.append(frame);
         view.append(header, body);
         document.body.append(view);
@@ -686,6 +696,11 @@ async function initFullscreenModuleButtons() {
       }
       const casPanel = usesCas ? await openCasPanel(sourceRect) : null;
       if (view.dataset.closing === '1' || !moduleWindows.has(moduleId)) return;
+      if (moduleId === 'lepao') {
+        const frame = view.querySelector('iframe');
+        const page = chrome.runtime.getURL('modules/lepao/page.html?embedded=1');
+        if (frame.src !== page) frame.src = page;
+      }
       syncPortraitGroup();
       if (usesCas) positionDependentPanel(view, casPanel?.view);
       view.hidden = false;

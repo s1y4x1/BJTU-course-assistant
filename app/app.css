@@ -2232,6 +2232,8 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
 .mail-fullscreen-button-icon[hidden] { display:none !important; }
 .academic-fullscreen-button { background:#438EB9; box-shadow:0 4px 14px rgba(67,142,185,.35); }
 .academic-fullscreen-button:hover { background:#36799e; }
+.lepao-fullscreen-button { background:#15803d; box-shadow:0 4px 14px rgb(21 128 61 / .35); }
+.lepao-fullscreen-button:hover { background:#166534; }
 .academic-fullscreen-button.use-system-icon { background:#EE4036; box-shadow:0 4px 14px rgba(238,64,54,.35); }
 .academic-fullscreen-button.use-system-icon:hover { background:#d9362d; }
 .academic-fullscreen-button img { display:block; width:26px; height:26px; object-fit:contain; }
@@ -2266,9 +2268,9 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
     scrollbar-width: thin;
 }
 .fullscreen-module-window[hidden] { display:none !important; }
-.chatroom-module-window { border:1px solid #dce3eb; border-radius:8px; background:var(--bjtu-card-background,#fff); }
-.chatroom-module-window > .fullscreen-module-window-body { overflow:hidden; padding:0; }
-.chatroom-module-window iframe { display:block; border:0; width:100%; height:100%; }
+.iframe-module-window { border:1px solid #dce3eb; border-radius:8px; background:var(--bjtu-card-background,#fff); }
+.iframe-module-window > .fullscreen-module-window-body { overflow:hidden; padding:0; }
+.iframe-module-window iframe { display:block; border:0; width:100%; height:100%; }
 .fullscreen-module-window[data-maximized="1"] {
     inset:0 !important;
     width:100vw !important;
@@ -2280,7 +2282,7 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
     resize:none;
 }
 .fullscreen-module-window[data-maximized="1"] > .section-title { cursor:default; }
-html[data-color-scheme="dark"] .chatroom-module-window { border-color:#334155; }
+html[data-color-scheme="dark"] .iframe-module-window { border-color:#334155; }
 .fullscreen-module-portrait-group {
     position:fixed;
     inset:0;

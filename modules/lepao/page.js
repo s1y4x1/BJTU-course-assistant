@@ -2,6 +2,7 @@
   'use strict';
   const api = globalThis.BjtuLepaoProtocol;
   const $ = id => document.getElementById('lepao'+id);
+  if (new URLSearchParams(location.search).get('embedded') === '1') document.body.classList.add('lepao-page-embedded');
   const application = Object.freeze({appId:"wx5a2e1ff396785475",secret:"cdb20f1be2d3cac7f46664c742937a54"});
   $('AppId').value = application.appId;
   $('Secret').value = application.secret;
