@@ -143,6 +143,15 @@ html[data-color-scheme="dark"] body {
   color: #e5e7eb;
 }
 
+/* Ordinary text follows its theme-specific setting. Semantic colors (links,
+   buttons and homework cards) keep their component-specific foregrounds. */
+html[data-custom-text] { --bjtu-select-color:var(--bjtu-text-color); }
+html[data-custom-text],
+html[data-custom-text] body,
+html[data-custom-text] :is(input:not([type="button"], [type="submit"], [type="reset"]), textarea):not(.hw-card-item *):not(.result-area *) {
+  color:var(--bjtu-text-color) !important;
+}
+
 html[data-color-scheme="dark"] .page-top-config {
   background: #0f172a;
 }

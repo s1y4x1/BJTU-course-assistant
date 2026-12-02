@@ -36,6 +36,7 @@
   const DEFAULT_MODE = 'system';
   const BACKGROUND_DEFAULTS = Object.freeze({ light: '#f9f9f9', dark: '#0f172a' });
   const CARD_DEFAULTS = Object.freeze({ light: '#ffffff', dark: '#000000' });
+  const TEXT_DEFAULTS = Object.freeze({ light: '#000000', dark: '#e5e7eb' });
   let backgroundColors = {};
   const media = globalThis.matchMedia?.('(prefers-color-scheme: dark)');
   const ANIMATION_STORAGE_KEY = 'animationMode';
@@ -50,7 +51,7 @@
     auxiliary: 11
   });
   if(typeof document==='undefined'){
-    globalThis.BjtuTheme=Object.freeze({backgroundDefaults:BACKGROUND_DEFAULTS,cardDefaults:CARD_DEFAULTS,normalizeMode});
+    globalThis.BjtuTheme=Object.freeze({backgroundDefaults:BACKGROUND_DEFAULTS,cardDefaults:CARD_DEFAULTS,textDefaults:TEXT_DEFAULTS,normalizeMode});
     globalThis.BjtuTypography=Object.freeze({storageKey:FONT_SIZE_STORAGE_KEY,defaults:FONT_SIZE_DEFAULTS,normalizeSettings:normalizeFontSizeSettings});
     return;
   }
@@ -81,6 +82,10 @@
   function applyBackgroundColors(value = backgroundColors) {
     backgroundColors = value || {};
     const scheme = document.documentElement.dataset.colorScheme === 'dark' ? 'dark' : 'light';
+    const text=backgroundColors[scheme==='dark'?'textDark':'textLight'];
+    const customText=/^#[0-9a-f]{6}$/i.test(String(text||''));
+    document.documentElement.toggleAttribute('data-custom-text',customText);
+    document.documentElement.style.setProperty('--bjtu-text-color',customText?text:TEXT_DEFAULTS[scheme]);
     const key = scheme === 'dark' ? 'backgroundDark' : 'backgroundLight';
     const color = backgroundColors[key];
     const custom = /^#[0-9a-f]{6}$/i.test(String(color || ''));
@@ -409,6 +414,7 @@
     applyBackgroundColors,
     backgroundDefaults: BACKGROUND_DEFAULTS,
     cardDefaults: CARD_DEFAULTS,
+    textDefaults: TEXT_DEFAULTS,
     getMode: () => mode
   });
 

@@ -6,6 +6,7 @@
   const marqueeKey = 'homeworkMarqueeEnabled';
   const defaults = Object.freeze({
     backgroundLight: global.BjtuTheme.backgroundDefaults.light, backgroundDark: global.BjtuTheme.backgroundDefaults.dark,
+    textLight:global.BjtuTheme.textDefaults.light,textDark:global.BjtuTheme.textDefaults.dark,
     cardLight: global.BjtuTheme.cardDefaults.light, cardDark: global.BjtuTheme.cardDefaults.dark,
     courseCardLight:global.BjtuTheme.cardDefaults.light,courseCardDark:global.BjtuTheme.cardDefaults.dark,
     fileCardLight:global.BjtuTheme.cardDefaults.light,fileCardDark:global.BjtuTheme.cardDefaults.dark,
@@ -22,6 +23,7 @@
   }
   const labels = {
     background: '背景',
+    text: '文本',
     card: '卡片',
     courseCard:'课程卡片',fileCard:'文件卡片',
     platformVe:'智慧课程平台', platformYkt:'雨课堂', platformMrjzy:'每日交作业',
@@ -302,7 +304,7 @@
   function refreshEditor() {
     document.querySelectorAll('[data-component-color]').forEach((input) => {
       const previousKey = input.dataset.componentColor;
-      const surface = previousKey.match(/^(background|card|courseCard|fileCard)(Light|Dark)$/);
+      const surface = previousKey.match(/^(background|text|card|courseCard|fileCard)(Light|Dark)$/);
       const key = surface ? currentSurfaceKey(surface[1]) : previousKey;
       input.dataset.componentColor = key;
       const inheritsCard = surface && ['courseCard','fileCard'].includes(surface[1]) && (!settings[key] || settings[key]===defaults[key]);
@@ -358,7 +360,7 @@
     const grid = document.getElementById('componentColorGrid');
     if (grid) {
       grid.innerHTML = Object.keys(labels).map((name) => {
-        const key = ['background','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
+        const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
         return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="font-size-default" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
       }).join('');
       grid.addEventListener('input', (event) => {

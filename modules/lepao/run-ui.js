@@ -44,7 +44,7 @@
     if(map.points.length)map.fit();else map.draw();
   }
   function showPolicy(){
-    $('Policy').textContent=policy?`${policy.zone_name} · 本学期 ${policy.count}/${policy.target||'未设目标'} 次\n`+policy.windows.map(w=>`${formatSeconds(w.start)}—${formatSeconds(w.end)} · ${w.min_distance}—${w.max_distance} km · ${w.fastest_pace}—${w.slowest_pace} 秒/km · 在线 ${w.online} / 现场扫码 ${w.offline} 个打卡点`).join('\n'):'请先读取跑区规则';
+    $('Policy').textContent=policy?`${policy.zone_name} · 本学期 ${policy.count}/${policy.target||'未设目标'} 次\n`+policy.windows.map(w=>`${formatSeconds(w.start)}—${formatSeconds(w.end)} · ${w.min_distance}—${w.max_distance} km · ${w.fastest_pace}—${w.slowest_pace} 秒/km · 在线 ${w.online} / 现场扫码 ${w.offline} 个打卡点`).join('\n'):'正在读取跑区规则…';
     map.checkpoints=policy?.points||[];map.assigned=[];map.current=null;
     if(!map.points.length&&map.checkpoints.length)map.fit();else map.draw();
   }
