@@ -1,6 +1,6 @@
 (function(global){
   'use strict';
-  const dataKeys=new Set(['llmSettingsMigrated1','chatroomState','llmProactiveMessages','llmExecutionHistory','homeworkBackgroundKnownAssignments','versionAutoReloadCompleted','savedUploads','savedUploadedFiles','extensionDownloads']);
+  const dataKeys=new Set(['llmSettingsMigrated1','chatroomState','llmProactiveMessages','llmExecutionHistory','homeworkBackgroundKnownAssignments','versionAutoReloadCompleted','savedUploads','savedUploadedFiles','extensionDownloads','lepaoSession','lepaoDevice']);
   function isSetting(key){
     return !dataKeys.has(key)
       && !/(?:cache|snapshots?)(?::|$)/i.test(key)
@@ -10,7 +10,7 @@
   // These records are excluded from export but are user data, not disposable caches.
   const retainedDataKeys = new Set([
     'llmSettingsMigrated1', 'chatroomState', 'llmExecutionHistory',
-    'savedUploads', 'savedUploadedFiles', 'extensionDownloads'
+    'savedUploads', 'savedUploadedFiles', 'extensionDownloads', 'lepaoSession', 'lepaoDevice'
   ]);
   function isCache(key){
     return !isSetting(key) && !retainedDataKeys.has(key)

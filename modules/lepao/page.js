@@ -1,0 +1,110 @@
+(async function () {
+  'use strict';
+  const api = globalThis.BjtuLepaoProtocol;
+  const $ = id => document.getElementById('lepao'+id);
+  let account,device,controller,qrUrl,page = 0,recordYear;
+  let records = [];
+  let disposed = false;
+  let sessionRevision = 0;
+  const year = new Intl.DateTimeFormat('en',{year:'numeric',timeZone:'Asia/Shanghai'}).format(new Date());
+  $('Year').value = year;
+  const setState = (id,result,text) => { $(id+'State').dataset.result=result; $(id+'State').textContent=text; };
+  function status(text,error = false) { $('Status').textContent=text; $('Status').dataset.error=String(error); }
+  function sync() {
+    const busy = !!controller;
+    for (const id of ['Login','Forget','Provider','AppId','Secret','Year']) $(id).disabled=busy;
+    $('Read').disabled=busy || !account;
+    $('More').disabled=busy || !account || !page || !records.length;
+    $('Upload').disabled=busy || !account || !$('UploadConsent').checked;
+    $('Cancel').disabled=!busy;
+  }
+  function clearQr() {
+    $('Qr').hidden=true; $('Qr').removeAttribute('src');
+    if (qrUrl) URL.revokeObjectURL(qrUrl); qrUrl=null;
+  }
+  function showQr(blob) { clearQr(); qrUrl=URL.createObjectURL(blob); $('Qr').src=qrUrl; $('Qr').hidden=false; }
+  async function run(kind,task) {
+    if (controller || disposed) return;
+    const current = new AbortController(); controller=current;
+    const revision = sessionRevision;
+    sync(); status('正在验证…'); setState(kind,'running','正在验证…');
+    try {
+      await task(current.signal,revision);
+      current.signal.throwIfAborted();
+      setState(kind,'passed','已通过'); status('验证通过');
+    } catch (error) {
+      const cancelled = current.signal.aborted;
+      setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
+      status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);
+    } finally { if (controller===current) controller=null; if (kind==='Login') { clearQr(); $('Secret').value=''; } sync(); }
+  }
+  async function saveAccount(next,signal,revision) {
+    signal.throwIfAborted();
+    if (revision!==sessionRevision || disposed) throw new DOMException('已取消','AbortError');
+    await chrome.storage.local.set({lepaoSession:next});
+    account=next;
+  }
+  function showAccount() {
+    $('Account').textContent=account ? JSON.stringify({姓名:account.name||account.nickname,UID:account.uid,学校ID:account.school_id||'待读取',学号:account.student_num||'待读取',协议设备:account.device_profile?.device_name},null,2) : '未登录';
+  }
+  function showRecords() {
+    $('Records').replaceChildren();
+    for (const row of records) {
+      const tr=document.createElement('tr');
+      const time=Number(row.start_time);
+      for (const value of [Number.isFinite(time)&&time>0?new Date(time*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'—',row.distance??'—',row.used_time??'—',row.record_status??'待判定']) {
+        const td=document.createElement('td'); td.textContent=String(value); tr.append(td);
+      }
+      $('Records').append(tr);
+    }
+  }
+  $('Login').onclick=()=>run('Login',async(signal,revision)=>{
+    const provider=$('Provider').value;
+    const state=value=>{ $('QrStatus').textContent=value==='scanned'?'已扫码，请在手机确认':value==='ok'?'授权成功，正在建立乐跑会话…':'等待扫码…'; };
+    $('QrStatus').textContent='正在获取二维码…';
+    const grant=provider==='qq' ? await BjtuLepaoLogin.qq(signal,showQr,state) : await BjtuLepaoLogin.wechat({appId:$('AppId').value.trim(),secret:$('Secret').value.trim()},signal,showQr,state);
+    const next=await api.login(grant,device,signal);
+    await saveAccount(next,signal,revision);
+    $('QrStatus').textContent='扫码授权与乐跑登录均成功'; showAccount();
+    records=[];page=0;showRecords(); setState('Read','unverified','未验证');setState('Upload','unverified','未验证');
+  });
+  async function read(nextPage) {
+    return run('Read',async(signal,revision)=>{
+      const selected=Number($('Year').value);
+      if (!Number.isInteger(selected)||selected<2000||selected>2200) throw new Error('请输入 2000—2200 的年份');
+      if (!nextPage || selected!==recordYear) {
+        page=0;records=[];showRecords();
+        const next=await api.accountInfo(account,signal);
+        await saveAccount(next,signal,revision); showAccount(); recordYear=selected;
+      }
+      const rows=await api.records(account,selected,page+1,signal);
+      signal.throwIfAborted();
+      if (rows.some(row=>row.uid!=null&&String(row.uid)!==account.uid)) throw new Error('记录与当前账号不一致');
+      records.push(...rows); page++; showRecords();
+      $('RecordStatus').textContent=`已读取第 ${page} 页，共 ${records.length} 条${rows.length?'':'；已到末尾'}`;
+      if (!rows.length) page=0;
+    });
+  }
+  $('Read').onclick=()=>read(false);$('More').onclick=()=>read(true);
+  $('Upload').onclick=()=>run('Upload',async(signal)=>{
+    if (!$('UploadConsent').checked) throw new Error('请先确认允许上传测试对象');
+    const result=await api.uploadProbe(account,signal);
+    $('UploadResult').textContent=JSON.stringify(result,null,2);
+  });
+  $('Cancel').onclick=()=>controller?.abort();
+  $('UploadConsent').onchange=sync;
+  $('Provider').onchange=()=>{clearQr();$('Wechat').hidden=$('Provider').value!=='wechat';};
+  $('Forget').onclick=async()=>{
+    sessionRevision++;account=null;records=[];page=0;clearQr();showAccount();showRecords();
+    for (const id of ['Login','Read','Upload']) setState(id,'unverified','未验证');
+    await chrome.storage.local.remove('lepaoSession');status('已清除本模块登录状态，未更改其他平台或 QQ 网站的 Cookie');sync();
+  };
+  window.addEventListener('pagehide',()=>{disposed=true;sessionRevision++;controller?.abort();clearQr();$('Secret').value='';});
+  try {
+    const stored=await chrome.storage.local.get(['lepaoSession','lepaoDevice']);
+    account=stored.lepaoSession || null;
+    device=account?.device_profile || stored.lepaoDevice || api.profile();
+    if (!stored.lepaoDevice) await chrome.storage.local.set({lepaoDevice:device});
+    showAccount();sync();
+  } catch {status('读取本地会话失败，请重新加载页面',true);}
+})();

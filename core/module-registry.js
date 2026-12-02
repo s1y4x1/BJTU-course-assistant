@@ -23,6 +23,12 @@
     mooc: { label: '中国大学MOOC', styles: ['platform.css'], files: ['platform.js', 'background.js', 'inject.js'] },
     xuetangx: { label: '学堂在线', styles: ['platform.css'], files: ['platform.js'] },
     citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js'] },
+    lepao: {
+      label: '步道乐跑',
+      files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','README.md','LICENSE-autolepao.txt'],
+      options: { fragment:'options.html', style:'options.css', script:'options.js' },
+      page: { fragment:'page.html', style:'options.css', script:'page.js' }
+    },
     campusnet: {
       label: '校园网自动重连',
       styles: ['options.css'],

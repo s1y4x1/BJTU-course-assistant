@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>步道乐跑 · 纯扩展验证</title>
+  <script src="../../UI/theme.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+  <link rel="stylesheet" href="options.css">
+  <script src="../../core/md5.js" defer></script>
+  <script src="protocol.js" defer></script>
+  <script src="login.js" defer></script>
+  <script src="page.js" defer></script>
+</head>
+<body class="lepao-page">
+<main>
+  <h1>步道乐跑</h1>
+  <p>纯扩展验证，不依赖 Bridge 或 Python。此阶段不生成轨迹，不开始跑步，也不提交成绩。关闭此页会停止验证。</p>
+  <div class="lepao-actions"><button id="lepaoCancel" disabled>取消当前验证</button><button id="lepaoForget">清除本模块登录状态</button></div>
+  <section class="lepao-card">
+    <h2>① 扫码登录 <span id="lepaoLoginState" class="lepao-state">未验证</span></h2>
+    <label>登录方式 <select id="lepaoProvider"><option value="qq">QQ</option><option value="wechat">微信</option></select></label>
+    <div id="lepaoWechat" hidden>
+      <label for="lepaoAppId">微信 App ID</label><input id="lepaoAppId" type="text" autocomplete="off" spellcheck="false" placeholder="请输入获准使用的 App ID">
+      <label for="lepaoSecret">微信 App Secret（仅本页内存，不保存）</label><input id="lepaoSecret" type="password" autocomplete="off">
+      <p class="tip">上游公开源码未包含应用配置。缺少有效配置时不能完成微信验证，Bridge 也不会自动解决这一点。</p>
+    </div>
+    <div class="lepao-actions"><button id="lepaoLogin" disabled>获取二维码并验证登录</button></div>
+    <img id="lepaoQr" alt="登录二维码" hidden>
+    <p id="lepaoQrStatus" role="status"></p>
+    <p class="tip">首次登录会生成并保存固定的协议设备资料，以后沿用。QQ 授权使用浏览器 Cookie，可能与其他 QQ 扫码页互相影响。授权成功不等于乐跑会话已登录，只有乐跑返回完整会话后才标记通过。</p>
+  </section>
+  <section class="lepao-card">
+    <h2>② 账号与运动记录 <span id="lepaoReadState" class="lepao-state">未验证</span></h2>
+    <div class="lepao-actions">
+      <button id="lepaoRead" disabled>读取账号与记录</button>
+      <label>年份 <input id="lepaoYear" type="number" min="2000" max="2200" step="1"></label>
+      <button id="lepaoMore" disabled>读取下一页</button>
+    </div>
+    <pre id="lepaoAccount">未登录</pre>
+    <div class="lepao-table-wrap"><table><thead><tr><th>开始时间</th><th>距离</th><th>用时</th><th>状态</th></tr></thead><tbody id="lepaoRecords"></tbody></table></div>
+    <p id="lepaoRecordStatus" role="status"></p>
+  </section>
+  <section class="lepao-card">
+    <h2>③ 浏览器 OSS 上传 <span id="lepaoUploadState" class="lepao-state">未验证</span></h2>
+    <p>使用当前账号获取临时授权，上传不足 200 B 的测试文本；使用浏览器可设置的 <code>x-oss-date</code> 签名，不设置受限的 <code>Date</code> 请求头。成功仅证明上传链路可用。</p>
+    <label><input id="lepaoUploadConsent" type="checkbox">允许上传一个测试对象（可能保留在服务器，不自动删除；不会被用于成绩提交）</label>
+    <div class="lepao-actions"><button id="lepaoUpload" disabled>验证 OSS 上传</button></div>
+    <pre id="lepaoUploadResult">尚未上传</pre>
+  </section>
+  <p id="lepaoStatus" role="status" aria-live="polite"></p>
+  <p class="tip">协议参考 <a href="https://github.com/10086mea/autolepao" target="_blank" rel="noopener noreferrer">10086mea/autolepao</a>（MIT）。尚未实现跑步任务；不可将模拟测试通过视为真实账号验证通过。</p>
+</main>
+</body>
+</html>

@@ -38,6 +38,7 @@
     await global.__bjtuApiReady;
     const controllers = {
       academic: global.BjtuAcademicOptions,
+      lepao: global.BjtuLepaoOptions,
       api: global.BjtuApiOptions,
       campusnet: global.BjtuCampusnetOptions,
       captcha: global.BjtuCaptchaOptions,

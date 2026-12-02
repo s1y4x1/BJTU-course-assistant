@@ -1,0 +1,27 @@
+.lepao-options-card { margin:0; padding:12px; border:1px solid var(--bjtu-select-border,#ddd); border-radius:8px; background:var(--bjtu-card-background,#fff); }
+.lepao-options-card .option-action-link { font-size:var(--bjtu-font-size-body,13px); color:#1976d2; text-decoration:none; }
+.lepao-page { margin:0; padding:20px; background:var(--bjtu-page-background,#f9f9f9); color:var(--bjtu-text-color,inherit); font-size:var(--bjtu-font-size-body,13px); }
+.lepao-page main { max-width:1000px; margin:auto; }
+.lepao-page h1 { font-size:var(--bjtu-font-size-primaryTitle,20px); }
+.lepao-page h2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:var(--bjtu-font-size-secondaryTitle,16px); margin:0 0 12px; }
+.lepao-card { margin:16px 0; padding:16px; border:1px solid #ccc; border-radius:8px; background:var(--bjtu-card-background,#fff); }
+.lepao-page p { line-height:1.6; }
+.lepao-page label { display:block; margin:10px 0; }
+.lepao-page input:not([type=checkbox]) { box-sizing:border-box; max-width:100%; padding:6px 8px; font:inherit; }
+.lepao-page button { border:0; border-radius:6px; padding:8px 12px; background:var(--bjtu-color-button,#1976d2); color:#fff; font:inherit; cursor:pointer; }
+.lepao-page button:disabled { opacity:.5; cursor:not-allowed; }
+.lepao-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+#lepaoCancel,#lepaoForget { background:#64748b; }
+#lepaoYear { width:6em; }
+#lepaoQr { width:200px; height:200px; object-fit:contain; background:white; margin-top:12px; }
+.lepao-state { font-size:var(--bjtu-font-size-body,13px); font-weight:400; color:#64748b; }
+.lepao-state[data-result=passed] { color:#15803d; }
+.lepao-state[data-result=failed],#lepaoStatus[data-error=true] { color:#dc2626; }
+.lepao-page pre { white-space:pre-wrap; overflow-wrap:anywhere; font-size:inherit; }
+.lepao-table-wrap { overflow:auto; }
+.lepao-page table { border-collapse:collapse; width:100%; }
+.lepao-page th,.lepao-page td { border:1px solid #aaa; padding:5px 8px; text-align:left; }
+html[data-color-scheme=dark] .lepao-card { border-color:#475569; }
+html[data-color-scheme=dark] .lepao-state[data-result=passed] { color:#86efac; }
+html[data-color-scheme=dark] .lepao-state[data-result=failed],html[data-color-scheme=dark] #lepaoStatus[data-error=true] { color:#fca5a5; }
+.lepao-page [hidden] { display:none !important; }
