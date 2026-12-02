@@ -72,6 +72,13 @@ html :is(body.options-page, .module-options-standalone, [data-options-fragment])
     inline-size: var(--bjtu-options-control-width, auto) !important;
   }
 }
+/* Inline controls fit their content; a field on its own row fills that row. */
+html :is(body.options-page, .module-options-standalone, [data-options-fragment]) input.bjtu-full-row-input {
+  display: block;
+  field-sizing: fixed;
+  width: 100% !important;
+  inline-size: 100% !important;
+}
 html :is(body.options-page, .module-options-standalone, [data-options-fragment]) #localBridgePairCode {
   field-sizing: fixed;
   width: calc(6ch + 18px) !important;
