@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>步道乐跑 · 纯扩展验证</title>
+  <title>步道乐跑</title>
   <script src="../../UI/theme.js"></script>
   <link rel="stylesheet" href="../../options/options.css">
   <link rel="stylesheet" href="../../UI/theme.css">
@@ -11,22 +11,27 @@
   <script src="../../core/md5.js" defer></script>
   <script src="protocol.js" defer></script>
   <script src="login.js" defer></script>
+  <script src="route.js" defer></script>
+  <script src="plan.js" defer></script>
+  <script src="task.js" defer></script>
+  <script src="map.js" defer></script>
   <script src="page.js" defer></script>
+  <script src="run-ui.js" defer></script>
 </head>
 <body class="lepao-page">
 <main>
   <h1>步道乐跑</h1>
-  <p>纯扩展验证，不依赖 Bridge 或 Python。此阶段不生成轨迹，不开始跑步，也不提交成绩。关闭此页会停止验证。</p>
+  <p>纯扩展单次任务，不依赖 Bridge 或 Python，不提供每日托管或预约。地图位置是按绘制路线计算的模拟值，不是设备真实 GPS；是否有效以乐跑判定为准。</p>
   <div class="lepao-actions"><button id="lepaoCancel" disabled>取消当前验证</button><button id="lepaoForget">清除本模块登录状态</button></div>
   <section class="lepao-card">
-    <h2>① 扫码登录 <span id="lepaoLoginState" class="lepao-state">未验证</span></h2>
+    <h2>① 扫码登录 <span id="lepaoLoginState" class="lepao-state">未登录</span></h2>
     <label>登录方式 <select id="lepaoProvider"><option value="wechat">微信</option><option value="qq">QQ</option></select></label>
     <div id="lepaoWechat">
       <label for="lepaoAppId">微信 App ID</label><input id="lepaoAppId" type="text" autocomplete="off" spellcheck="false" placeholder="请输入获准使用的 App ID">
       <label for="lepaoSecret">微信 App Secret</label><input id="lepaoSecret" type="password" autocomplete="off">
       <p class="tip">已自动填入便携版的应用配置。可临时修改，重新打开页面时恢复内置值。</p>
     </div>
-    <div class="lepao-actions"><button id="lepaoLogin" disabled>获取二维码并验证登录</button></div>
+    <div class="lepao-actions"><button id="lepaoLogin" disabled>获取登录二维码</button></div>
     <img id="lepaoQr" alt="登录二维码" hidden>
     <p id="lepaoQrStatus" role="status"></p>
     <p class="tip">首次登录会生成并保存固定的协议设备资料，以后沿用。QQ 授权使用浏览器 Cookie，可能与其他 QQ 扫码页互相影响。授权成功不等于乐跑会话已登录，只有乐跑返回完整会话后才标记通过。</p>
@@ -43,14 +48,48 @@
     <p id="lepaoRecordStatus" role="status"></p>
   </section>
   <section class="lepao-card">
-    <h2>③ 浏览器 OSS 上传 <span id="lepaoUploadState" class="lepao-state">未验证</span></h2>
+    <h2>③ 地图与单次任务</h2>
+    <div class="lepao-actions">
+      <button id="lepaoLoadZones" disabled>读取跑区</button>
+      <label class="lepao-inline">跑区 <select id="lepaoZone" disabled></select></label>
+      <button id="lepaoLoadPolicy" disabled>读取所选跑区规则</button>
+    </div>
+    <pre id="lepaoPolicy">请先读取跑区规则</pre>
+    <div class="lepao-actions lepao-map-tools">
+      <button id="lepaoMapZoomIn" aria-label="放大地图">＋</button><button id="lepaoMapZoomOut" aria-label="缩小地图">－</button><button id="lepaoMapFit">查看整条路线 / 打卡点</button>
+      <label class="lepao-inline">纬度 <input id="lepaoLatitude" type="number" step="any" value="39.952"></label>
+      <label class="lepao-inline">经度 <input id="lepaoLongitude" type="number" step="any" value="116.339"></label><button id="lepaoMapLocate">定位坐标</button>
+    </div>
+    <div id="lepaoMap" class="lepao-map"></div>
+    <p class="tip">点击添加路线点，拖动平移。坐标输入与画线使用 WGS84，协议轨迹转换为 GCJ02。底图：© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap contributors</a>。绿点是起点，蓝线是绘制路线，橙点是候选打卡点，红点是本次分配点，紫点是模拟当前位置。</p>
+    <div class="lepao-actions">
+      <button id="lepaoUndoPoint" disabled>撤回一点</button><button id="lepaoClearPoints" disabled>清空路线</button>
+      <label class="lepao-inline"><input id="lepaoClosed" type="checkbox" disabled>首尾相连（未勾选时沿原路折返）</label>
+      <label class="lepao-inline">里程 <input id="lepaoDistance" type="number" min="0.2" max="100" step="0.01" placeholder="读取规则后填写" disabled> km</label>
+      <label class="lepao-inline">配速 <input id="lepaoPace" type="number" min="60" max="3600" step="1" placeholder="读取规则后填写" disabled> 秒/km</label>
+    </div>
+    <p id="lepaoRouteSummary">已画 0 个点</p>
+    <p class="tip">新路线默认取当前时段规则的最短里程 + 0.1 km、最快配速 + 10 秒/km（不超过规则上限）；已有路线保留手动设置。</p>
+    <label class="lepao-inline">本机联网 IPv4 <input id="lepaoLocalIp" type="text" placeholder="例如 192.168.1.10" autocomplete="off"></label>
+    <p class="tip">浏览器无法可靠读取实际出站连接的本机地址，请填写当前联网接口地址；有 VPN 时应核对实际使用的接口。不会自动使用虚构 IP。</p>
+    <label><input id="lepaoRunConsent" type="checkbox">确认立即开始此单次任务，并在时长结束后提交本次结果（正常上传可能附带平台提供的回调）</label>
+    <div class="lepao-actions"><button id="lepaoStartTask" disabled>开始单次任务</button><button id="lepaoResumeTask" disabled>恢复 / 核对当前任务</button><button id="lepaoAbandonTask" disabled>放弃本地任务</button><button id="lepaoCancelRun" disabled>取消当前请求</button></div>
+    <p class="tip">请保持此页面打开。关闭页面会停止本页的自动提交；重新打开后须点击“恢复 / 核对”。提交超时或取消时先核对远端，不自动重复提交。现场扫码等尚不支持的校验会阻止任务开始。</p>
+    <div id="lepaoTaskInfo" hidden>
+      <h3 id="lepaoTaskPhase"></h3><progress id="lepaoTaskProgress" max="1" value="0"></progress>
+      <p id="lepaoTaskProgressText"></p><p id="lepaoCurrentPosition"></p><p id="lepaoTaskResult"></p>
+    </div>
+    <p id="lepaoRunStatus" role="status" aria-live="polite"></p>
+  </section>
+  <section class="lepao-card">
+    <h2>④ 独立 OSS 测试 <span id="lepaoUploadState" class="lepao-state">未验证</span></h2>
     <p>使用当前账号获取临时授权，上传不足 200 B 的测试文本；使用浏览器可设置的 <code>x-oss-date</code> 签名，不设置受限的 <code>Date</code> 请求头。测试不携带回调参数；若服务器要求回调，验证会失败而不会自动重试带回调的请求。成功仅证明上传链路可用。</p>
     <label><input id="lepaoUploadConsent" type="checkbox">允许上传一个测试对象（可能保留在服务器，不自动删除；不会被用于成绩提交）</label>
     <div class="lepao-actions"><button id="lepaoUpload" disabled>验证 OSS 上传</button></div>
     <pre id="lepaoUploadResult">尚未上传</pre>
   </section>
   <p id="lepaoStatus" role="status" aria-live="polite"></p>
-  <p class="tip">协议参考 <a href="https://github.com/10086mea/autolepao" target="_blank" rel="noopener noreferrer">10086mea/autolepao</a>（MIT）。尚未实现跑步任务；不可将模拟测试通过视为真实账号验证通过。</p>
+  <p class="tip">协议参考 <a href="https://github.com/10086mea/autolepao" target="_blank" rel="noopener noreferrer">10086mea/autolepao</a>（MIT）。本扩展尚未实测提交你的单次任务；请先核对学校规则、路线和最终结果。</p>
 </main>
 </body>
 </html>

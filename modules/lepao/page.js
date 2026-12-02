@@ -16,6 +16,7 @@
   function sync() {
     const busy = !!controller;
     for (const id of ['Login','Forget','Provider','AppId','Secret','Year']) $(id).disabled=busy;
+    if (globalThis.BjtuLepaoTaskUi?.blocksAccountChange()) for (const id of ['Login','Forget']) $(id).disabled=true;
     $('Read').disabled=busy || !account;
     $('More').disabled=busy || !account || !page || !records.length;
     $('Upload').disabled=busy || !account || !$('UploadConsent').checked;
@@ -66,8 +67,11 @@
     const state=value=>{ $('QrStatus').textContent=value==='scanned'?'已扫码，请在手机确认':value==='ok'?'授权成功，正在建立乐跑会话…':'等待扫码…'; };
     $('QrStatus').textContent='正在获取二维码…';
     const grant=provider==='qq' ? await BjtuLepaoLogin.qq(signal,showQr,state) : await BjtuLepaoLogin.wechat({appId:$('AppId').value.trim(),secret:$('Secret').value.trim()},signal,showQr,state);
-    const next=await api.login(grant,device,signal);
-    await saveAccount(next,signal,revision);
+    await BjtuLepaoTask.locked(async()=>{
+      if (BjtuLepaoTask.active(await BjtuLepaoTask.read())) throw new Error('请先处理当前任务，再切换登录账号');
+      const next=await api.login(grant,device,signal);
+      await saveAccount(next,signal,revision);
+    });
     $('QrStatus').textContent='扫码授权与乐跑登录均成功'; showAccount();
     records=[];page=0;showRecords(); setState('Read','unverified','未验证');setState('Upload','unverified','未验证');
   });
@@ -98,11 +102,26 @@
   $('UploadConsent').onchange=sync;
   $('Provider').onchange=()=>{clearQr();$('Wechat').hidden=$('Provider').value!=='wechat';};
   $('Forget').onclick=async()=>{
-    sessionRevision++;account=null;records=[];page=0;clearQr();showAccount();showRecords();
-    for (const id of ['Login','Read','Upload']) setState(id,'unverified','未验证');
-    await chrome.storage.local.remove('lepaoSession');status('已清除本模块登录状态，未更改其他平台或 QQ 网站的 Cookie');sync();
+    try {
+      await BjtuLepaoTask.locked(async()=>{
+        if (BjtuLepaoTask.active(await BjtuLepaoTask.read())) throw new Error('请先处理当前任务，再清除登录状态');
+        sessionRevision++;account=null;records=[];page=0;clearQr();showAccount();showRecords();
+        for (const id of ['Login','Read','Upload']) setState(id,'unverified','未验证');
+        await chrome.storage.local.remove('lepaoSession');status('已清除本模块登录状态，未更改其他平台或 QQ 网站的 Cookie');
+      });
+    } catch(error) { status(error.message,true); }
+    sync();
   };
-  window.addEventListener('pagehide',()=>{disposed=true;sessionRevision++;controller?.abort();clearQr();$('Secret').value='';});
+  globalThis.addEventListener('lepao-task-state-changed',sync);
+  const onStorage=(changes,area)=>{
+    if(area==='local'&&changes.lepaoSession){
+      const next=changes.lepaoSession.newValue||null;
+      if(account?.uid!==next?.uid){records=[];page=0;showRecords();}
+      account=next;showAccount();sync();
+    }
+  };
+  chrome.storage.onChanged.addListener(onStorage);
+  window.addEventListener('pagehide',()=>{disposed=true;sessionRevision++;controller?.abort();clearQr();$('Secret').value='';chrome.storage.onChanged.removeListener(onStorage);globalThis.removeEventListener('lepao-task-state-changed',sync);});
   try {
     const stored=await chrome.storage.local.get(['lepaoSession','lepaoDevice']);
     account=stored.lepaoSession || null;

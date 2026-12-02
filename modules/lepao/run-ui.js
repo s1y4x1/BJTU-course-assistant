@@ -1,0 +1,129 @@
+(function(global){
+  'use strict';
+  const api=global.BjtuLepaoProtocol,R=global.BjtuLepaoRoute,P=global.BjtuLepaoPlan,T=global.BjtuLepaoTask;
+  const $=id=>document.getElementById('lepao'+id);
+  let task=null,account=null,policy=null,controller=null,armed=false,disposed=false,routeKey='',routes={},timer;
+  let changingRoute=Promise.resolve();
+  const formatSeconds=value=>{const s=Math.max(0,Math.ceil(value));return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
+  const map=new global.BjtuLepaoMap($('Map'),points=>{saveRoute();$('RouteSummary').textContent=`已画 ${points.length} 个点`;});
+  function message(text,error=false){$('RunStatus').textContent=text;$('RunStatus').dataset.error=String(error);}
+  const blocked=()=>T.active(task);
+  function sync(){
+    const busy=!!controller,active=blocked();
+    for(const id of ['LoadZones','Zone','LoadPolicy','Distance','Pace','Closed','UndoPoint','ClearPoints'])$(id).disabled=busy||active||!account;
+    $('StartTask').disabled=busy||active||!account||!policy||!$('RunConsent').checked;
+    $('ResumeTask').disabled=busy||!active;
+    $('AbandonTask').disabled=busy||!active;
+    $('CancelRun').disabled=!busy;
+    $('LocalIp').disabled=busy||active;$('RunConsent').disabled=busy||active;
+    map.readonly=busy||active||!account;
+    global.dispatchEvent(new Event('lepao-task-state-changed'));
+  }
+  function drawn(){return {points:map.points.map(p=>[...p]),closed:$('Closed').checked,distance_km:$('Distance').value,pace_s_per_km:$('Pace').value,game_id:$('Zone').value};}
+  function saveRoute(){
+    if(!routeKey||blocked())return;
+    const value=drawn(),key=routeKey;
+    routes[key]=value;
+    changingRoute=changingRoute.catch(()=>{}).then(async()=>{
+      const current=(await chrome.storage.local.get('lepaoRoutes')).lepaoRoutes||{};
+      await chrome.storage.local.set({lepaoRoutes:{...current,[key]:value}});
+    }).catch(()=>message('路线保存失败',true));
+  }
+  function restoreRoute(){
+    routeKey=account?.uid&&$('Zone').value?`${account.uid}:${$('Zone').value}`:'';
+    const value=routes[routeKey]||{};map.points=value.points||[];map.closed=!!value.closed;
+    const at=P.now(),seconds=at-P.midnight(at);
+    const rule=policy?.windows.find(window=>P.inside(window,seconds))||policy?.windows[0];
+    $('Closed').checked=map.closed;
+    $('Distance').value=value.distance_km??(rule?Math.min(rule.max_distance,Number((rule.min_distance+.1).toFixed(2))):'');
+    $('Pace').value=value.pace_s_per_km??(rule?Math.min(rule.slowest_pace,rule.fastest_pace+10):'');
+    $('RouteSummary').textContent=`已画 ${map.points.length} 个点`;
+    if(map.points.length)map.fit();else map.draw();
+  }
+  function showPolicy(){
+    $('Policy').textContent=policy?`${policy.zone_name} · 本学期 ${policy.count}/${policy.target||'未设目标'} 次\n`+policy.windows.map(w=>`${formatSeconds(w.start)}—${formatSeconds(w.end)} · ${w.min_distance}—${w.max_distance} km · ${w.fastest_pace}—${w.slowest_pace} 秒/km · 在线 ${w.online} / 现场扫码 ${w.offline} 个打卡点`).join('\n'):'请先读取跑区规则';
+    map.checkpoints=policy?.points||[];map.assigned=[];map.current=null;
+    if(!map.points.length&&map.checkpoints.length)map.fit();else map.draw();
+  }
+  async function operation(fn){
+    if(controller||disposed)return;const current=new AbortController();controller=current;sync();
+    try{await fn(current.signal);current.signal.throwIfAborted();}catch(error){armed=false;message(current.signal.aborted?'操作已取消；已发出的远端请求可能已完成':error.message,true);}
+    finally{controller=null;task=await T.read();renderTask();sync();}
+  }
+  async function loadPolicy(signal){
+    if(!$('Zone').value)throw new Error('没有可选跑区');message('读取所选跑区规则…');
+    policy=await P.fetchPolicy(account,$('Zone').value,signal);restoreRoute();showPolicy();message('点击地图画线，拖动平移；橙点为候选打卡点，分配结果将在任务开始后显示');
+  }
+  $('LoadZones').onclick=()=>operation(async signal=>{
+    account=await api.accountInfo(await T.account(null,signal),signal);
+    await chrome.storage.local.set({lepaoSession:account});
+    const d=api.checked(await P.overview(account,signal),'读取跑区');
+    const zones=d.run_zone_list?.length?d.run_zone_list:[{id:d.run_zone_id??d.game_id,name:d.run_zone_name||'当前跑区'}];
+    if(zones.some(z=>!/^\d+$/.test(String(z.id))))throw new Error('服务器没有返回有效跑区');
+    const previous=$('Zone').value;$('Zone').replaceChildren(...zones.map(z=>new Option(z.name||z.id,String(z.id))));
+    $('Zone').value=zones.some(z=>String(z.id)===previous)?previous:String(d.run_zone_id??d.game_id??zones[0].id);
+    await loadPolicy(signal);
+  });
+  $('LoadPolicy').onclick=()=>operation(loadPolicy);
+  $('Zone').onchange=()=>{policy=null;restoreRoute();showPolicy();sync();};
+  for(const id of ['Distance','Pace'])$(id).onchange=saveRoute;
+  $('Closed').onchange=()=>{map.closed=$('Closed').checked;map.draw();saveRoute();};
+  $('UndoPoint').onclick=()=>{map.points.pop();map.draw();saveRoute();$('RouteSummary').textContent=`已画 ${map.points.length} 个点`;};
+  $('ClearPoints').onclick=()=>{map.points=[];map.draw();saveRoute();$('RouteSummary').textContent='已画 0 个点';};
+  $('MapZoomIn').onclick=()=>map.setZoom(1);$('MapZoomOut').onclick=()=>map.setZoom(-1);$('MapFit').onclick=()=>map.fit();
+  $('MapLocate').onclick=()=>{try{map.setCenter($('Latitude').value,$('Longitude').value);}catch(error){message(error.message,true);}};
+  $('RunConsent').onchange=sync;
+  $('StartTask').onclick=()=>operation(async signal=>{
+    if(!$('RunConsent').checked)throw new Error('请先确认开始并提交单次任务');
+    const input=drawn();R.normalize(input);T.ipv4($('LocalIp').value);
+    await changingRoute;
+    task=await T.start(input,$('LocalIp').value,signal,text=>message(text));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
+  });
+  $('ResumeTask').onclick=()=>operation(async signal=>{
+    task=await T.read();if(!task)return;
+    if(task.phase==='running'&&P.now()<task.resume_at){await T.account(task,signal);armed=true;message('已恢复显示，将在本次时长结束后提交');return;}
+    task=await T.finish(signal);armed=false;message(task?.message||'已核对');
+  });
+  $('AbandonTask').onclick=()=>{
+    if(!global.confirm('放弃本地任务并停止自动提交？这不会撤销远端已完成的请求，也不会删除已上传的轨迹文件。'))return;
+    return operation(async()=>{armed=false;task=await T.abandon();message(task?.message||'已放弃');});
+  };
+  $('CancelRun').onclick=()=>controller?.abort();
+  function renderTask(){
+    $('TaskInfo').hidden=!task;
+    if(!task)return;
+    const labels={preparing:'正在准备',running:'进行中',submitting:'提交中',uncertain:'结果待核对',completed:'已完成',interrupted:'准备中断',expired:'已错过提交时段',abandoned:'已放弃'};
+    $('TaskPhase').textContent=labels[task.phase]||task.phase;
+    if(task.result)$('TaskResult').textContent=`记录：${task.result.record_id??'待查询'} · ${String(task.result.record_status)==='1'?'有效':String(task.result.record_status)==='0'?'无效':'等待乐跑判定'}`;
+    else $('TaskResult').textContent=task.message||'';
+    if(T.active(task)&&task.points?.length){
+      map.points=task.drawn.points;map.closed=task.config.closed;map.assigned=task.assigned;map.checkpoints=task.assigned;
+      if(!map.taskId||map.taskId!==task.id){map.taskId=task.id;map.fit();}
+    }
+    tickProgress();
+  }
+  function tickProgress(){
+    if(!task?.points?.length)return;
+    const elapsed=Math.max(0,Math.min(task.duration,P.now()-task.start)),position=R.progress(task.points,elapsed);
+    $('TaskProgress').value=elapsed;$('TaskProgress').max=task.duration;
+    $('TaskProgressText').textContent=`${(position.distance_m/1000).toFixed(3)} / ${task.config.distance_km.toFixed(2)} km · ${(elapsed/task.duration*100).toFixed(1)}% · 剩余 ${formatSeconds(task.resume_at-P.now())}`;
+    const wgs=R.wgs(position.a,position.o);
+    $('CurrentPosition').textContent=`模拟坐标 GCJ02：${position.a.toFixed(7)}, ${position.o.toFixed(7)} · WGS84：${wgs[0].toFixed(7)}, ${wgs[1].toFixed(7)}`;
+    map.current=position;map.draw();
+  }
+  async function refresh(){
+    const stored=await chrome.storage.local.get(['lepaoSession','lepaoTask','lepaoRoutes']);
+    const next=stored.lepaoSession||null;
+    if(account?.uid!==next?.uid){policy=null;$('Zone').replaceChildren();map.points=[];map.checkpoints=[];routeKey='';showPolicy();}
+    account=next;routes=stored.lepaoRoutes||{};task=stored.lepaoTask||null;renderTask();sync();
+  }
+  const onStorage=(changes,area)=>{if(area==='local'&&(changes.lepaoSession||changes.lepaoTask))void refresh();};
+  chrome.storage.onChanged.addListener(onStorage);
+  timer=setInterval(()=>{
+    if(disposed)return;tickProgress();
+    if(armed&&task?.phase==='running'&&P.now()>=task.resume_at&&!controller){armed=false;void operation(async signal=>{task=await T.finish(signal);message(task?.message||'任务已处理');});}
+  },500);
+  global.BjtuLepaoTaskUi=Object.freeze({blocksAccountChange:blocked,refresh});
+  window.addEventListener('pagehide',()=>{disposed=true;armed=false;controller?.abort();clearInterval(timer);chrome.storage.onChanged.removeListener(onStorage);map.destroy();},{once:true});
+  void refresh().catch(error=>message(error.message,true));
+})(globalThis);

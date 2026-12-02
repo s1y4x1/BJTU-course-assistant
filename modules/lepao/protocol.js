@@ -13,8 +13,8 @@
     ['B5vN8cM3xZ6dF2gJ','H7kL4jP9mQ2rT5sW'],['N6mK3lJ7pO2iU5yT','G8hF4dS2fA6gH9jK'],
     ['V2bC7nM3vX6cZ9dF','J5kL8jH3gD7fS2dA'],['H9jG4fD7sA2dF5gH','K3lJ6pO9iU2yT5rE']
   ];
-  const allowed = new Set(['Login/quickLoginV339', 'Student/InfoV14', 'Run2/allRecordList', 'report/getOssSts']);
-  const encrypted = new Set(['Login/quickLoginV339', 'report/getOssSts']);
+  const allowed = new Set(['Login/quickLoginV339', 'Student/InfoV14', 'Run2/allRecordList', 'report/getOssSts', 'Run2/beforeRunV260', 'Run/setRunZone', 'Run/getTimestampV278', 'Run/stopRunV278']);
+  const encrypted = new Set(['Login/quickLoginV339', 'report/getOssSts', 'Run2/beforeRunV260', 'Run/stopRunV278']);
   const base64 = bytes => btoa(Array.from(new Uint8Array(bytes), byte => String.fromCharCode(byte)).join(''));
   const unbase64 = text => Uint8Array.from(atob(text), char => char.charCodeAt(0));
   const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -110,16 +110,25 @@
     if (!Array.isArray(data?.list)) throw new Error('记录列表格式无效');
     return data.list;
   }
-  async function ossHeaders(sts, key, body, date = new Date().toUTCString()) {
+  async function ossHeaders(sts, key, body, date = new Date().toUTCString(), callback = false) {
     if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(sts?.bucket || '') || ['AccessKeyId','AccessKeySecret','SecurityToken'].some(k=>!sts[k] || /[\r\n]/.test(sts[k]))) throw new Error('OSS 临时授权不完整');
     const contentMd5 = base64(Uint8Array.from(global.md5(body).match(/../g),byte=>parseInt(byte,16)));
     const headers = {'x-oss-date':date,'x-oss-security-token':sts.SecurityToken};
+    if (callback && sts.callback) {
+      if (typeof sts.callback !== 'string' || /[\r\n]/.test(sts.callback)) throw new Error('OSS 回调参数无效');
+      headers['x-oss-callback'] = sts.callback;
+    }
     // OSS V1 signs x-oss-date both as Date and as a canonical OSS header.
     const canonical = Object.keys(headers).sort().map(k=>`${k}:${headers[k]}\n`).join('');
     const signing = `PUT\n${contentMd5}\ntext/plain\n${date}\n${canonical}/${sts.bucket}/${key}`;
     const hmac = await crypto.subtle.importKey('raw',encoder.encode(sts.AccessKeySecret),{name:'HMAC',hash:'SHA-1'},false,['sign']);
     const signature = base64(await crypto.subtle.sign('HMAC',hmac,encoder.encode(signing)));
     return {...headers,'Content-MD5':contentMd5,'Content-Type':'text/plain','Authorization':`OSS ${sts.AccessKeyId}:${signature}`};
+  }
+  async function uploadObject(sts,key,body,signal) {
+    const headers=await ossHeaders(sts,key,body,new Date().toUTCString(),true);
+    const {response}=await request(`https://${sts.bucket}.oss-cn-hangzhou.aliyuncs.com/${key}`,{method:'PUT',headers,body,credentials:'omit',redirect:'error'},signal);
+    return response.status;
   }
   async function uploadProbe(account, signal) {
     const sts = checked(await call('report/getOssSts',account,{},signal),'获取临时上传授权');
@@ -132,5 +141,5 @@
     const {response} = await request(`https://${sts.bucket}.oss-cn-hangzhou.aliyuncs.com/${key}`,{method:'PUT',headers,body,credentials:'omit',redirect:'error'},signal);
     return {status:response.status,key,bytes:encoder.encode(body).length,callbackOmitted:!!sts?.callback,note:'仅上传测试文本，未携带服务端回调参数，没有调用跑步提交接口；测试对象可能留在远端，未自动删除'};
   }
-  global.BjtuLepaoProtocol = Object.freeze({aes,sign,digest,request,json,checked,profile,parameters,call,login,accountInfo,records,ossHeaders,uploadProbe,base64,envelopes,loginKeys});
+  global.BjtuLepaoProtocol = Object.freeze({aes,sign,digest,request,json,checked,profile,parameters,call,login,accountInfo,records,ossHeaders,uploadObject,uploadProbe,base64,envelopes,loginKeys});
 })(globalThis);
