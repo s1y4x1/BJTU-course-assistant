@@ -1,5 +1,7 @@
 .lepao-options-card { margin:0; padding:12px; border:1px solid var(--bjtu-select-border,#ddd); border-radius:8px; background:var(--bjtu-card-background,#fff); }
 .lepao-options-card .option-action-link { font-size:var(--bjtu-font-size-body,13px); color:#1976d2; text-decoration:none; }
+.lepao-reminder-status { color:#666; font-size:var(--bjtu-font-size-body,13px); font-weight:400; }
+html[data-color-scheme=dark] .lepao-reminder-status { color:#aaa; }
 .lepao-page { background:var(--bjtu-page-background,#f9f9f9); color:var(--bjtu-text-color,inherit); font-size:var(--bjtu-font-size-body,13px); }
 body.lepao-page-embedded { box-sizing:border-box; max-width:none; margin:0; padding:0 12px; }
 .lepao-page-embedded h1 { display:none; }
