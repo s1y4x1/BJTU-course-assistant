@@ -10,12 +10,12 @@
   const blocked=()=>T.active(task);
   function sync(){
     const busy=!!controller,active=blocked();
-    for(const id of ['LoadZones','Zone','LoadPolicy','Distance','Pace','Closed','UndoPoint','ClearPoints'])$(id).disabled=busy||active||!account;
-    $('StartTask').disabled=busy||active||!account||!policy||!$('RunConsent').checked;
+    for(const id of ['Zone','Distance','Pace','Closed','UndoPoint','ClearPoints'])$(id).disabled=busy||active||!account;
+    $('StartTask').disabled=busy||active||!account||!policy;
     $('ResumeTask').disabled=busy||!active;
     $('AbandonTask').disabled=busy||!active;
     $('CancelRun').disabled=!busy;
-    $('LocalIp').disabled=busy||active;$('RunConsent').disabled=busy||active;
+    $('LocalIp').disabled=busy||active;
     map.readonly=busy||active||!account;
     global.dispatchEvent(new Event('lepao-task-state-changed'));
   }
@@ -55,11 +55,20 @@
   }
   async function loadPolicy(signal){
     if(!$('Zone').value)throw new Error('没有可选跑区');message('读取所选跑区规则…');
-    policy=await P.fetchPolicy(account,$('Zone').value,signal);restoreRoute();showPolicy();message('点击地图画线，拖动平移；橙点为候选打卡点，分配结果将在任务开始后显示');
+    policy=null;showPolicy();
+    policy=await P.fetchPolicy(account,$('Zone').value,signal);restoreRoute();showPolicy();
+    if(!map.points.length&&policy.points.length){
+      message('正在计算经过打卡点的最小周长路线…');
+      const points=await R.shortestPolygon(policy.points.map(p=>R.wgs(p.a,p.o)),signal);
+      signal.throwIfAborted();
+      map.points=points;map.closed=points.length>=3;$('Closed').checked=map.closed;
+      map.fit();saveRoute();$('RouteSummary').textContent=`已自动生成 ${points.length} 个点的${map.closed?'最小周长简单多边形':'往返路线'}`;
+    }
+    message('点击地图可调整路线，拖动平移；请核对路线与规则后点击「开始单次任务」，到时将自动提交');
   }
-  $('LoadZones').onclick=()=>operation(async signal=>{
-    account=await api.accountInfo(await T.account(null,signal),signal);
-    await chrome.storage.local.set({lepaoSession:account});
+  const loadZones=()=>operation(async signal=>{
+    if(blocked())return;
+    account=await T.account(null,signal);
     const d=api.checked(await P.overview(account,signal),'读取跑区');
     const zones=d.run_zone_list?.length?d.run_zone_list:[{id:d.run_zone_id??d.game_id,name:d.run_zone_name||'当前跑区'}];
     if(zones.some(z=>!/^\d+$/.test(String(z.id))))throw new Error('服务器没有返回有效跑区');
@@ -67,17 +76,14 @@
     $('Zone').value=zones.some(z=>String(z.id)===previous)?previous:String(d.run_zone_id??d.game_id??zones[0].id);
     await loadPolicy(signal);
   });
-  $('LoadPolicy').onclick=()=>operation(loadPolicy);
-  $('Zone').onchange=()=>{policy=null;restoreRoute();showPolicy();sync();};
+  $('Zone').onchange=()=>{policy=null;restoreRoute();showPolicy();return operation(loadPolicy);};
   for(const id of ['Distance','Pace'])$(id).onchange=saveRoute;
   $('Closed').onchange=()=>{map.closed=$('Closed').checked;map.draw();saveRoute();};
   $('UndoPoint').onclick=()=>{map.points.pop();map.draw();saveRoute();$('RouteSummary').textContent=`已画 ${map.points.length} 个点`;};
   $('ClearPoints').onclick=()=>{map.points=[];map.draw();saveRoute();$('RouteSummary').textContent='已画 0 个点';};
   $('MapZoomIn').onclick=()=>map.setZoom(1);$('MapZoomOut').onclick=()=>map.setZoom(-1);$('MapFit').onclick=()=>map.fit();
   $('MapLocate').onclick=()=>{try{map.setCenter($('Latitude').value,$('Longitude').value);}catch(error){message(error.message,true);}};
-  $('RunConsent').onchange=sync;
   $('StartTask').onclick=()=>operation(async signal=>{
-    if(!$('RunConsent').checked)throw new Error('请先确认开始并提交单次任务');
     const input=drawn();R.normalize(input);T.ipv4($('LocalIp').value);
     await changingRoute;
     task=await T.start(input,$('LocalIp').value,signal,text=>message(text),policy=>global.confirm(`本学期目标已完成（${policy.count}/${policy.target} 次），是否仍要继续开始本次任务？`));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
@@ -126,7 +132,7 @@
     if(disposed)return;tickProgress();
     if(armed&&task?.phase==='running'&&P.now()>=task.resume_at&&!controller){armed=false;void operation(async signal=>{task=await T.finish(signal);message(task?.message||'任务已处理');});}
   },500);
-  global.BjtuLepaoTaskUi=Object.freeze({blocksAccountChange:blocked,refresh});
+  const ready=refresh().catch(error=>message(error.message,true));
+  global.BjtuLepaoTaskUi=Object.freeze({blocksAccountChange:blocked,refresh,ready,loadZones});
   window.addEventListener('pagehide',()=>{disposed=true;armed=false;controller?.abort();clearInterval(timer);chrome.storage.onChanged.removeListener(onStorage);map.destroy();},{once:true});
-  void refresh().catch(error=>message(error.message,true));
 })(globalThis);

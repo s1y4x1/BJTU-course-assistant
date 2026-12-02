@@ -7,6 +7,8 @@ body.lepao-page-embedded { box-sizing:border-box; max-width:none; margin:0; padd
 .lepao-page h2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:var(--bjtu-font-size-secondaryTitle,16px); margin:0 0 12px; }
 .lepao-card { margin:16px 0; padding:16px; border:1px solid #ccc; border-radius:8px; background:var(--bjtu-card-background,#fff); }
 .lepao-page p { line-height:1.6; }
+.lepao-page .tip { color:var(--bjtu-text-secondary,#666); font-size:var(--bjtu-font-size-body,13px); font-weight:400; }
+html[data-color-scheme=dark] .lepao-page .tip { color:var(--bjtu-text-secondary,#aaa); }
 .lepao-page label { display:block; margin:10px 0; }
 .lepao-page input[type=checkbox] { display:inline-block; width:auto; margin:0 6px 0 0; padding:0; vertical-align:middle; }
 .lepao-page input:not([type=checkbox]) { box-sizing:border-box; max-width:100%; padding:6px 8px; font:inherit; }

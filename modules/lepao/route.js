@@ -101,5 +101,36 @@
     const a=points[lo],b=points[Math.min(lo+1,points.length-1)],f=Math.max(0,Math.min(1,(elapsed-a.elapsed)/Math.max(1e-9,b.elapsed-a.elapsed)));
     return {a:a.a+(b.a-a.a)*f,o:a.o+(b.o-a.o)*f,distance_m:a.distance_m+(b.distance_m-a.distance_m)*f};
   }
-  global.BjtuLepaoRoute=Object.freeze({number,distance,gcj,wgs,normalize,circuit,track,progress});
+  // Exact Euclidean travelling-salesman cycle: uncrossing any crossing shortens
+  // the cycle, so a non-degenerate minimum is a simple polygon (not a hull).
+  async function shortestPolygon(input,signal){
+    const points=[...new Map(input.map(p=>[p.join(','),[...p]])).values()];
+    if(points.length<3)return points;
+    if(points.length>18)throw new Error('打卡点超过 18 个，精确计算最小周长路线开销过大，请手动画线');
+    const scale=Math.cos(points.reduce((s,p)=>s+p[0],0)/points.length*Math.PI/180);
+    const xy=points.map(p=>[(p[1]-points[0][1])*scale,p[0]-points[0][0]]);
+    if(!xy.some(p=>Math.abs(xy[1][0]*p[1]-xy[1][1]*p[0])>1e-12))throw new Error('打卡点共线，无法构成简单多边形，请手动画线');
+    const n=points.length,m=n-1,size=1<<m;
+    const dist=xy.map(a=>xy.map(b=>Math.hypot(a[0]-b[0],a[1]-b[1])));
+    const cost=new Float64Array(size*m);cost.fill(Infinity);
+    const parent=new Int8Array(size*m);parent.fill(-1);
+    for(let j=0;j<m;j++)cost[(1<<j)*m+j]=dist[0][j+1];
+    for(let mask=1;mask<size;mask++){
+      if(mask%1024===1){await new Promise(resolve=>setTimeout(resolve,0));signal?.throwIfAborted();}
+      for(let j=0;j<m;j++)if(mask&(1<<j)){
+        const prev=mask^(1<<j);if(!prev)continue;
+        const at=mask*m+j;
+        for(let k=0;k<m;k++)if(prev&(1<<k)){
+          const candidate=cost[prev*m+k]+dist[k+1][j+1];
+          if(candidate<cost[at]){cost[at]=candidate;parent[at]=k;}
+        }
+      }
+    }
+    let mask=size-1,last=0;
+    for(let j=1;j<m;j++)if(cost[mask*m+j]+dist[j+1][0]<cost[mask*m+last]+dist[last+1][0])last=j;
+    const order=[];
+    while(mask){order.push(last+1);const next=parent[mask*m+last];mask^=1<<last;last=next;}
+    signal?.throwIfAborted();return [points[0],...order.reverse().map(i=>points[i])];
+  }
+  global.BjtuLepaoRoute=Object.freeze({number,distance,gcj,wgs,normalize,circuit,track,progress,shortestPolygon});
 })(globalThis);

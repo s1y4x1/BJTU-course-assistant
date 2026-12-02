@@ -18,7 +18,6 @@
     const busy = !!controller;
     for (const id of ['Login','Forget','Provider','AppId','Secret','Year']) $(id).disabled=busy;
     if (globalThis.BjtuLepaoTaskUi?.blocksAccountChange()) for (const id of ['Login','Forget']) $(id).disabled=true;
-    $('Read').disabled=busy || !account;
     $('More').disabled=busy || !account || !page || !records.length;
     $('Upload').disabled=busy || !account || !$('UploadConsent').checked;
     $('Cancel').disabled=!busy;
@@ -37,10 +36,12 @@
       await task(current.signal,revision);
       current.signal.throwIfAborted();
       setState(kind,'passed','已通过'); status('验证通过');
+      return true;
     } catch (error) {
       const cancelled = current.signal.aborted;
       setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
       status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);
+      return false;
     } finally { if (controller===current) controller=null; if (kind==='Login') clearQr(); sync(); }
   }
   async function saveAccount(next,signal,revision) {
@@ -63,7 +64,7 @@
       $('Records').append(tr);
     }
   }
-  $('Login').onclick=()=>run('Login',async(signal,revision)=>{
+  async function login(){const success=await run('Login',async(signal,revision)=>{
     const provider=$('Provider').value;
     const state=value=>{ $('QrStatus').textContent=value==='scanned'?'已扫码，请在手机确认':value==='ok'?'授权成功，正在建立乐跑会话…':'等待扫码…'; };
     $('QrStatus').textContent='正在获取二维码…';
@@ -75,7 +76,8 @@
     });
     $('QrStatus').textContent='扫码授权与乐跑登录均成功'; showAccount();
     records=[];page=0;showRecords(); setState('Read','unverified','未验证');setState('Upload','unverified','未验证');
-  });
+  });if(success&&account&&!disposed)await loadAccount();}
+  $('Login').onclick=login;
   async function read(nextPage) {
     return run('Read',async(signal,revision)=>{
       const selected=Number($('Year').value);
@@ -93,7 +95,13 @@
       if (!rows.length) page=0;
     });
   }
-  $('Read').onclick=()=>read(false);$('More').onclick=()=>read(true);
+  async function loadAccount(){
+    if(!await read(false))return;
+    if(account&&!disposed)await globalThis.BjtuLepaoTaskUi.ready;
+    if(account&&!disposed)await globalThis.BjtuLepaoTaskUi.loadZones();
+  }
+  $('More').onclick=()=>read(true);
+  $('Year').onchange=()=>read(false);
   $('Upload').onclick=()=>run('Upload',async(signal)=>{
     if (!$('UploadConsent').checked) throw new Error('请先确认允许上传测试对象');
     const result=await api.uploadProbe(account,signal);
@@ -101,7 +109,7 @@
   });
   $('Cancel').onclick=()=>controller?.abort();
   $('UploadConsent').onchange=sync;
-  $('Provider').onchange=()=>{clearQr();$('Wechat').hidden=$('Provider').value!=='wechat';};
+  $('Provider').onchange=()=>{clearQr();$('Wechat').hidden=$('Provider').value!=='wechat';if(!account)void login();};
   $('Forget').onclick=async()=>{
     try {
       await BjtuLepaoTask.locked(async()=>{
@@ -112,6 +120,7 @@
       });
     } catch(error) { status(error.message,true); }
     sync();
+    if(!account&&!disposed)void login();
   };
   globalThis.addEventListener('lepao-task-state-changed',sync);
   const onStorage=(changes,area)=>{
@@ -129,5 +138,6 @@
     device=account?.device_profile || stored.lepaoDevice || api.profile();
     if (!stored.lepaoDevice) await chrome.storage.local.set({lepaoDevice:device});
     showAccount();sync();
+    if(account)await loadAccount();else await login();
   } catch {status('读取本地会话失败，请重新加载页面',true);}
 })();
