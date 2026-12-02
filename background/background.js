@@ -350,8 +350,17 @@ const veBackgroundReady = tryImportModuleScripts(
 tryImportModuleScripts('../core/captcha-assets.js');
 tryImportModuleScripts('../core/page-toast.js');
 tryImportModuleScripts('../core/homework-reminders.js');
-tryImportModuleScripts('../core/md5.js','../modules/lepao/protocol.js','../modules/lepao/route.js','../modules/lepao/plan.js','../modules/lepao/reminders.js');
-tryImportModuleScripts('../modules/lepao/task.js','../modules/lepao/background.js');
+// Keep dependencies and host in one ordered batch: a failed import must not
+// register the host with permanently captured undefined dependencies.
+tryImportModuleScripts(
+  '../core/md5.js',
+  '../modules/lepao/protocol.js',
+  '../modules/lepao/route.js',
+  '../modules/lepao/plan.js',
+  '../modules/lepao/reminders.js',
+  '../modules/lepao/task.js',
+  '../modules/lepao/background.js'
+);
 tryImportModuleScripts('../UI/theme.js','../UI/colors.js');
 tryImportModuleScripts('../modules/captcha/mis-assets.js');
 tryImportModuleScripts('../modules/captcha/recognizer.js');
