@@ -3,7 +3,7 @@
 .mail-option-check:first-of-type { margin-top:12px; }
 .mail-option-check input { width:auto; }
 .mail-fullscreen-button-icon-option { display:grid; grid-template-columns:max-content minmax(120px,220px); align-items:center; justify-content:start; gap:8px; margin:4px 0 8px 22px; }
-.mail-fullscreen-button-icon-option > label { margin:0; color:#475569; font-size:13px; }
+.mail-fullscreen-button-icon-option > label { margin:0; color:inherit; font-size:13px; }
 .mail-fullscreen-button-icon-option.is-disabled { opacity:.5; }
 .mail-fullscreen-button-icon-select { width:100%; min-width:0; }
 #mailMonitorIntervalEditor { padding-left:20px; }
@@ -11,7 +11,6 @@
 #bindMailSystemBtn { background:#16a34a; }
 .mail-user-info { color:#64748b; font-size:12px; overflow-wrap:anywhere; }
 html[data-color-scheme="dark"] .mail-user-info { color:#cbd5e1; }
-html[data-color-scheme="dark"] .mail-fullscreen-button-icon-option > label { color:#cbd5e1; }
 .mail-schedule-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 7px; flex-wrap:wrap; }
 .mail-schedule-header > strong { font-size:15px; }
 .mail-schedule-controls { display:flex; align-items:center; flex-wrap:wrap; justify-content:flex-end; gap:6px; }

@@ -12,7 +12,7 @@
 .academic-option-check:first-of-type { margin-top:12px; }
 .academic-option-check input { width:auto; }
 .academic-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px 22px; }
-.academic-fullscreen-button-icon-option > label { margin:0; color:#475569; font-size:13px; }
+.academic-fullscreen-button-icon-option > label { margin:0; color:inherit; font-size:13px; }
 .academic-fullscreen-button-icon-option.is-disabled { opacity:.5; }
 #academicScoreMonitorIntervalEditor { padding-left:0; }
 .academic-score-header { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:14px 0 7px; }
@@ -91,7 +91,6 @@
 .academic-course-hover-value { min-width:0; overflow-wrap:anywhere; }
 .academic-course-hover-field.is-multiline .academic-course-hover-value { white-space:pre-line; }
 html[data-color-scheme="dark"] .academic-options-card { border-color:#334155; background:#0f172a; }
-html[data-color-scheme="dark"] .academic-fullscreen-button-icon-option > label { color:#cbd5e1; }
 html[data-color-scheme="dark"] .academic-score-header-meta,
 html[data-color-scheme="dark"] .academic-score-statistics,
 html[data-color-scheme="dark"] .academic-schedule-controls label,
