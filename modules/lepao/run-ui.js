@@ -2,7 +2,7 @@
   'use strict';
   const api=global.BjtuLepaoProtocol,R=global.BjtuLepaoRoute,P=global.BjtuLepaoPlan,T=global.BjtuLepaoTask;
   const $=id=>document.getElementById('lepao'+id);
-  let task=null,account=null,policy=null,controller=null,armed=false,disposed=false,routeKey='',routes={},timer;
+  let task=null,account=null,policy=null,controller=null,disposed=false,routeKey='',routes={},timer;
   let changingRoute=Promise.resolve();
   const formatSeconds=value=>{const s=Math.max(0,Math.ceil(value));return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
   const map=new global.BjtuLepaoMap($('Map'),points=>{saveRoute();$('RouteSummary').textContent=`已画 ${points.length} 个点`;});
@@ -50,7 +50,7 @@
   }
   async function operation(fn){
     if(controller||disposed)return;const current=new AbortController();controller=current;sync();
-    try{await fn(current.signal);current.signal.throwIfAborted();}catch(error){armed=false;const cancelled=current.signal.aborted||error.name==='AbortError';message(cancelled?'操作已取消；已发出的远端请求可能已完成':error.message,!cancelled);}
+    try{await fn(current.signal);current.signal.throwIfAborted();}catch(error){const cancelled=current.signal.aborted||error.name==='AbortError';message(cancelled?'操作已取消；已发出的远端请求可能已完成':error.message,!cancelled);}
     finally{controller=null;task=await T.read();renderTask();sync();}
   }
   async function loadPolicy(signal){
@@ -88,16 +88,14 @@
   $('StartTask').onclick=()=>operation(async signal=>{
     const input=drawn();R.normalize(input);T.ipv4($('LocalIp').value);
     await changingRoute;
-    task=await T.start(input,$('LocalIp').value,signal,text=>message(text),policy=>global.confirm(`本学期目标已完成（${policy.count}/${policy.target} 次），是否仍要继续开始本次任务？`),rows=>global.confirm(`今天已有 ${rows.length} 条乐跑记录，是否仍要继续开始本次任务？`));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
+    task=await global.BjtuLepaoHost.start(input,$('LocalIp').value,signal);message('单次任务已交给后台，关闭页面不影响调度；请保持浏览器运行');
   });
   $('ResumeTask').onclick=()=>operation(async signal=>{
-    task=await T.read();if(!task)return;
-    if(task.phase==='running'&&P.now()<task.resume_at){await T.account(task,signal);armed=true;message('已恢复显示，将在本次时长结束后提交');return;}
-    task=await T.finish(signal);armed=false;message(task?.message||'已核对');
+    task=await global.BjtuLepaoHost.request('resume',{},signal);message(task?.message||'已恢复后台调度');
   });
   $('AbandonTask').onclick=()=>{
     if(!global.confirm('放弃本地任务并停止自动提交？这不会撤销远端已完成的请求，也不会删除已上传的轨迹文件。'))return;
-    return operation(async()=>{armed=false;task=await T.abandon();message(task?.message||'已放弃');});
+    return operation(async signal=>{task=await global.BjtuLepaoHost.request('abandon',{},signal);message(task?.message||'已放弃');});
   };
   $('CancelRun').onclick=()=>controller?.abort();
   function renderTask(){
@@ -132,9 +130,8 @@
   chrome.storage.onChanged.addListener(onStorage);
   timer=setInterval(()=>{
     if(disposed)return;tickProgress();
-    if(armed&&task?.phase==='running'&&P.now()>=task.resume_at&&!controller){armed=false;void operation(async signal=>{task=await T.finish(signal);message(task?.message||'任务已处理');});}
   },500);
   const ready=refresh().catch(error=>message(error.message,true));
   global.BjtuLepaoTaskUi=Object.freeze({blocksAccountChange:blocked,refresh,ready,loadZones});
-  window.addEventListener('pagehide',()=>{disposed=true;armed=false;controller?.abort();clearInterval(timer);chrome.storage.onChanged.removeListener(onStorage);map.destroy();},{once:true});
+  window.addEventListener('pagehide',()=>{disposed=true;controller?.abort();clearInterval(timer);chrome.storage.onChanged.removeListener(onStorage);map.destroy();},{once:true});
 })(globalThis);

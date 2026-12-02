@@ -1,4 +1,4 @@
-// Single-task state machine; no background scheduling, one-shot submissions only.
+// Persistent single-task state machine, shared by pages and the background host.
 // Protocol fields ported from 10086mea/autolepao (MIT).
 (function(global){
   'use strict';
@@ -43,11 +43,12 @@
     if(parts.length!==4||parts.some(p=>!/^\d{1,3}$/.test(p)||Number(p)>255)||[0,127].includes(Number(parts[0]))||Number(parts[0])>=224)throw new Error('请填写本机实际联网 IPv4 地址（不能使用回环地址）');
     return parts.map(Number).join('.');
   }
-  async function start(drawn,ip,signal,onStage=()=>{},confirmTarget=()=>false,confirmToday=()=>false){
+  async function start(drawn,ip,signal,onStage=()=>{},confirmTarget=()=>false,confirmToday=()=>false,options={}){
     return locked(async()=>{
       if(active(await read()))throw new Error('仍有未完成或待核对任务，请先恢复、核对或放弃');
       ip=ipv4(ip);onStage('刷新账号与今日记录…');
       let current=await account(null,signal);current=await api.accountInfo(current,signal);
+      if(options.expectedUid&&current.uid!==options.expectedUid)throw new Error('当前账号与托管绑定账号不同');
       if((await account(null,signal)).access_token!==current.access_token)throw new Error('登录状态已改变，请重试');
       await chrome.storage.local.set({lepaoSession:current});
       const today=await recent(current,P.midnight(P.now()),signal);
@@ -58,6 +59,7 @@
       }
       onStage('重新读取所选跑区规则…');
       const config=R.normalize(drawn),policy=await P.fetchPolicy(current,config.game_id,signal);
+      if(options.expectedTermId&&policy.term_id!==options.expectedTermId)throw new Error('学期已变化，请重新确认托管设置');
       if(policy.target>0&&policy.count>=policy.target){
         const confirmed=await confirmTarget(policy);
         signal?.throwIfAborted();
@@ -68,7 +70,7 @@
       const points=await R.track(config,slot.duration),logs=P.logs(points,config,policy,assigned,at,slot.duration);
       signal?.throwIfAborted();
       // Geometry is a snapshot. It is never changed when the editor changes.
-      let task={id:crypto.randomUUID(),phase:'preparing',uid:current.uid,fingerprint:await api.digest(current.access_token,'SHA-256'),start:at,resume_at:slot.end+1,window_end:slot.window_end,duration:slot.duration,config,drawn,assigned,points,zone_name:policy.zone_name};
+      let task={id:crypto.randomUUID(),phase:'preparing',uid:current.uid,fingerprint:await api.digest(current.access_token,'SHA-256'),start:at,resume_at:slot.end+1,window_end:slot.window_end,duration:slot.duration,config,drawn,assigned,points,zone_name:policy.zone_name,background:options.background===true,daily:options.daily===true};
       await save(task);
       try{
         await account(task,signal);onStage('获取服务器时间与上传授权…');
@@ -107,6 +109,7 @@
       }
       const current=await account(task,signal);
       if(P.now()<task.resume_at)throw new Error('尚未到提交时间');
+      if(task.background&&P.now()-task.resume_at>300)return save({...task,phase:'expired',params:undefined,message:'后台唤醒迟到超过 5 分钟，已停止本次提交，请核对远端记录'});
       if(P.now()+30>=task.window_end)return save({...task,phase:'expired',params:undefined,message:'错过有效提交时段，不再发送成绩'});
       // Persist before sending. Any uncertainty stays sticky, including cancellation.
       task=await save({...task,phase:'submitting'});

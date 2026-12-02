@@ -16,6 +16,7 @@
   <script src="task.js" defer></script>
   <script src="map.js" defer></script>
   <script src="reminders.js" defer></script>
+  <script src="hosting-client.js" defer></script>
   <script src="run-ui.js" defer></script>
   <script src="page.js" defer></script>
 </head>
@@ -71,7 +72,7 @@
     <label class="lepao-inline">本机联网 IPv4（选填）<input id="lepaoLocalIp" type="text" placeholder="留空不发送 ip 字段" autocomplete="off"></label>
     <p class="tip">浏览器无法可靠读取实际出站连接的本机地址。可留空，不发送 ip 字段；如填写，请使用实际联网接口的地址，不会自动使用虚构 IP。</p>
     <div class="lepao-actions"><button id="lepaoStartTask" disabled>开始单次任务</button><button id="lepaoResumeTask" disabled>恢复 / 核对当前任务</button><button id="lepaoAbandonTask" disabled>放弃本地任务</button><button id="lepaoCancelRun" disabled>取消当前请求</button></div>
-    <p class="tip">请保持此页面打开。关闭页面会停止本页的自动提交；重新打开后须点击“恢复 / 核对”。提交超时或取消时先核对远端，不自动重复提交。现场扫码等尚不支持的校验会阻止任务开始。</p>
+    <p class="tip">开始后由扩展后台调度，关闭页面不影响任务。浏览器须保持运行；设备休眠不会被唤醒，恢复迟到超过 5 分钟或错过有效时段会停止提交。结果不确定时须恢复 / 核对，不自动重发。</p>
     <div id="lepaoTaskInfo" hidden>
       <h3 id="lepaoTaskPhase"></h3><progress id="lepaoTaskProgress" max="1" value="0"></progress>
       <p id="lepaoTaskProgressText"></p><p id="lepaoCurrentPosition"></p><p id="lepaoTaskResult"></p>

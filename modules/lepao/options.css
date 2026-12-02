@@ -49,3 +49,6 @@ html[data-color-scheme=dark] #lepaoRunStatus[data-error=true] { color:#fca5a5; }
 .lepao-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px 22px; }
 .lepao-fullscreen-button-icon-option > label { margin:0; color:inherit; font-size:var(--bjtu-font-size-body,13px); }
 .lepao-fullscreen-button-icon-option.is-disabled { opacity:.5; }
+.lepao-hosting-time { margin:4px 0 8px 22px; flex-wrap:wrap; }
+.lepao-hosting-time > label { margin:0; }
+.lepao-hosting-time > input { width:auto; }
