@@ -34,9 +34,12 @@
     const value=routes[routeKey]||{};map.points=value.points||[];map.closed=!!value.closed;
     const at=P.now(),seconds=at-P.midnight(at);
     const rule=policy?.windows.find(window=>P.inside(window,seconds))||policy?.windows[0];
+    // Drawing/switching zones can save empty fields before rules are available.
+    // Empty saved values are not user overrides of the rule-derived defaults.
+    const savedNumber=(value,fallback)=>String(value??'').trim()!==''&&Number.isFinite(Number(value))&&Number(value)>0?value:fallback;
     $('Closed').checked=map.closed;
-    $('Distance').value=value.distance_km??(rule?Math.min(rule.max_distance,Number((rule.min_distance+.1).toFixed(2))):'');
-    $('Pace').value=value.pace_s_per_km??(rule?Math.min(rule.slowest_pace,rule.fastest_pace+10):'');
+    $('Distance').value=savedNumber(value.distance_km,rule?Math.min(rule.max_distance,Number((rule.min_distance+.1).toFixed(2))):'');
+    $('Pace').value=savedNumber(value.pace_s_per_km,rule?Math.min(rule.slowest_pace,rule.fastest_pace+10):'');
     $('RouteSummary').textContent=`已画 ${map.points.length} 个点`;
     if(map.points.length)map.fit();else map.draw();
   }
