@@ -46,3 +46,7 @@ html[data-color-scheme=dark] #lepaoRunStatus[data-error=true] { color:#fca5a5; }
 @media(max-width:600px) { .lepao-map { height:340px; } }
 .lepao-options-card .lepao-option-check { display:flex; align-items:center; gap:6px; }
 .lepao-option-check input[type=checkbox] { width:auto; margin:0; padding:0; }
+.lepao-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px 22px; }
+.lepao-fullscreen-button-icon-option > label { margin:0; color:#475569; font-size:var(--bjtu-font-size-body,13px); }
+.lepao-fullscreen-button-icon-option.is-disabled { opacity:.5; }
+html[data-color-scheme=dark] .lepao-fullscreen-button-icon-option > label { color:#cbd5e1; }

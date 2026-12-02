@@ -267,6 +267,7 @@ const FULLSCREEN_MODULE_BUTTONS = Object.freeze({
   lepao: {
     id: 'lepao-fullscreen-button',
     key: 'lepaoFullscreenButtonEnabled',
+    iconKey: 'lepaoFullscreenButtonIcon',
     label: '步道乐跑'
   }
 });
@@ -723,6 +724,12 @@ async function initFullscreenModuleButtons() {
   };
 
   const apply = (values) => {
+    const lepaoButton=document.getElementById(FULLSCREEN_MODULE_BUTTONS.lepao.id);
+    if(lepaoButton instanceof HTMLButtonElement){
+      const useSystemIcon=values.lepaoFullscreenButtonIcon==='system';
+      lepaoButton.querySelector('.lepao-fullscreen-button-icon-running').toggleAttribute('hidden',useSystemIcon);
+      lepaoButton.querySelector('.lepao-fullscreen-button-icon-system').toggleAttribute('hidden',!useSystemIcon);
+    }
     const mailButton = document.getElementById(FULLSCREEN_MODULE_BUTTONS.mail.id);
     if (mailButton instanceof HTMLButtonElement) {
       const useSystemIcon = values.mailFullscreenButtonIcon === 'system';
