@@ -11,6 +11,7 @@
   function sync(){
     const busy=!!controller,active=blocked();
     for(const id of ['Zone','Distance','Pace','Closed','UndoPoint','ClearPoints'])$(id).disabled=busy||active||!account;
+    $('AutoConnect').disabled=busy||active||!account||!policy||policy.points.length<2;
     $('StartTask').disabled=busy||active||!account||!policy;
     $('ResumeTask').disabled=busy||!active;
     $('AbandonTask').disabled=busy||!active;
@@ -60,13 +61,21 @@
     await global.BjtuLepaoReminders.rememberPolicy(account,policy);
     restoreRoute();showPolicy();
     if(!map.points.length&&policy.points.length){
-      message('正在计算经过打卡点的最小周长路线…');
-      const points=await R.shortestPolygon(policy.points.map(p=>R.wgs(p.a,p.o)),signal);
-      signal.throwIfAborted();
-      map.points=points;map.closed=points.length>=3;$('Closed').checked=map.closed;
-      map.fit();saveRoute();$('RouteSummary').textContent=`已自动生成 ${points.length} 个点的${map.closed?'最小周长简单多边形':'往返路线'}`;
+      await autoConnect(signal);
     }
     message('点击地图可调整路线，拖动平移；请核对路线与规则后点击「开始单次任务」，到时将自动提交');
+  }
+  async function autoConnect(signal){
+    const source=policy,uid=account?.uid;
+    if(!source||source.points.length<2)throw new Error('至少需要两个打卡点才能自动连线');
+    message('正在计算经过打卡点的最小周长路线…');
+    const points=await R.shortestPolygon(source.points.map(p=>R.wgs(p.a,p.o)),signal);
+    signal.throwIfAborted();
+    if(points.length<2)throw new Error('打卡点坐标重合，无法生成路线');
+    if(policy!==source||account?.uid!==uid||blocked())throw new Error('账号、跑区或任务状态已变化，请重新自动连线');
+    map.points=points;map.closed=points.length>=3;$('Closed').checked=map.closed;
+    map.fit();saveRoute();$('RouteSummary').textContent=`已自动生成 ${points.length} 个点的${map.closed?'最小周长简单多边形':'往返路线'}`;
+    message('已按打卡点重新生成并保存路线');
   }
   const loadZones=()=>operation(async signal=>{
     if(blocked())return;
@@ -83,6 +92,7 @@
   $('Closed').onchange=()=>{map.closed=$('Closed').checked;map.draw();saveRoute();};
   $('UndoPoint').onclick=()=>{map.points.pop();map.draw();saveRoute();$('RouteSummary').textContent=`已画 ${map.points.length} 个点`;};
   $('ClearPoints').onclick=()=>{map.points=[];map.draw();saveRoute();$('RouteSummary').textContent='已画 0 个点';};
+  $('AutoConnect').onclick=()=>operation(autoConnect);
   $('MapZoomIn').onclick=()=>map.setZoom(1);$('MapZoomOut').onclick=()=>map.setZoom(-1);$('MapFit').onclick=()=>map.fit();
   $('MapLocate').onclick=()=>{try{map.setCenter($('Latitude').value,$('Longitude').value);}catch(error){message(error.message,true);}};
   $('StartTask').onclick=()=>operation(async signal=>{

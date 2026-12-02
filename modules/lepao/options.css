@@ -17,6 +17,7 @@ html[data-color-scheme=dark] .lepao-page .tip { color:var(--bjtu-text-secondary,
 .lepao-page button { border:0; border-radius:6px; padding:8px 12px; background:var(--bjtu-color-button,#1976d2); color:#fff; font:inherit; cursor:pointer; }
 .lepao-page button:disabled { opacity:.5; cursor:not-allowed; }
 .lepao-actions { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.lepao-control-with-tip { display:inline-flex; align-items:center; gap:6px; }
 .lepao-login-actions { margin-top:10px; }
 .lepao-page #lepaoWechat > label { margin:4px 0; }
 .lepao-page #lepaoWechat > input { margin:0; }
