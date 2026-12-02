@@ -47,7 +47,7 @@
   }
   async function operation(fn){
     if(controller||disposed)return;const current=new AbortController();controller=current;sync();
-    try{await fn(current.signal);current.signal.throwIfAborted();}catch(error){armed=false;message(current.signal.aborted?'操作已取消；已发出的远端请求可能已完成':error.message,true);}
+    try{await fn(current.signal);current.signal.throwIfAborted();}catch(error){armed=false;const cancelled=current.signal.aborted||error.name==='AbortError';message(cancelled?'操作已取消；已发出的远端请求可能已完成':error.message,!cancelled);}
     finally{controller=null;task=await T.read();renderTask();sync();}
   }
   async function loadPolicy(signal){
@@ -77,7 +77,7 @@
     if(!$('RunConsent').checked)throw new Error('请先确认开始并提交单次任务');
     const input=drawn();R.normalize(input);T.ipv4($('LocalIp').value);
     await changingRoute;
-    task=await T.start(input,$('LocalIp').value,signal,text=>message(text));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
+    task=await T.start(input,$('LocalIp').value,signal,text=>message(text),policy=>global.confirm(`本学期目标已完成（${policy.count}/${policy.target} 次），是否仍要继续开始本次任务？`));armed=true;message('单次任务进行中，请保持页面打开；进度与地图位置均为绘制路线的模拟值');
   });
   $('ResumeTask').onclick=()=>operation(async signal=>{
     task=await T.read();if(!task)return;

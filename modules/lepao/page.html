@@ -70,8 +70,8 @@
     </div>
     <p id="lepaoRouteSummary">已画 0 个点</p>
     <p class="tip">新路线默认取当前时段规则的最短里程 + 0.1 km、最快配速 + 10 秒/km（不超过规则上限）；已有路线保留手动设置。</p>
-    <label class="lepao-inline">本机联网 IPv4 <input id="lepaoLocalIp" type="text" placeholder="例如 192.168.1.10" autocomplete="off"></label>
-    <p class="tip">浏览器无法可靠读取实际出站连接的本机地址，请填写当前联网接口地址；有 VPN 时应核对实际使用的接口。不会自动使用虚构 IP。</p>
+    <label class="lepao-inline">本机联网 IPv4（选填）<input id="lepaoLocalIp" type="text" placeholder="留空不发送 ip 字段" autocomplete="off"></label>
+    <p class="tip">浏览器无法可靠读取实际出站连接的本机地址。可留空，不发送 ip 字段；如填写，请使用实际联网接口的地址，不会自动使用虚构 IP。</p>
     <label><input id="lepaoRunConsent" type="checkbox">确认立即开始此单次任务，并在时长结束后提交本次结果（正常上传可能附带平台提供的回调）</label>
     <div class="lepao-actions"><button id="lepaoStartTask" disabled>开始单次任务</button><button id="lepaoResumeTask" disabled>恢复 / 核对当前任务</button><button id="lepaoAbandonTask" disabled>放弃本地任务</button><button id="lepaoCancelRun" disabled>取消当前请求</button></div>
     <p class="tip">请保持此页面打开。关闭页面会停止本页的自动提交；重新打开后须点击“恢复 / 核对”。提交超时或取消时先核对远端，不自动重复提交。现场扫码等尚不支持的校验会阻止任务开始。</p>

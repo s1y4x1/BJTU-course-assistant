@@ -37,11 +37,13 @@
     list[list.length-1]+=count-list.reduce((a,b)=>a+b,0);return {interval:60,list};
   }
   function ipv4(value){
-    const parts=String(value).trim().split('.');
+    const text=String(value??'').trim();
+    if(!text)return '';
+    const parts=text.split('.');
     if(parts.length!==4||parts.some(p=>!/^\d{1,3}$/.test(p)||Number(p)>255)||[0,127].includes(Number(parts[0]))||Number(parts[0])>=224)throw new Error('请填写本机实际联网 IPv4 地址（不能使用回环地址）');
     return parts.map(Number).join('.');
   }
-  async function start(drawn,ip,signal,onStage=()=>{}){
+  async function start(drawn,ip,signal,onStage=()=>{},confirmTarget=()=>false){
     return locked(async()=>{
       if(active(await read()))throw new Error('仍有未完成或待核对任务，请先恢复、核对或放弃');
       ip=ipv4(ip);onStage('刷新账号与今日记录…');
@@ -51,7 +53,11 @@
       if((await recent(current,P.midnight(P.now()),signal)).length)throw new Error('今天已有乐跑记录，不再重复提交');
       onStage('重新读取所选跑区规则…');
       const config=R.normalize(drawn),policy=await P.fetchPolicy(current,config.game_id,signal);
-      if(policy.target>0&&policy.count>=policy.target)throw new Error('本学期目标已完成');
+      if(policy.target>0&&policy.count>=policy.target){
+        const confirmed=await confirmTarget(policy);
+        signal?.throwIfAborted();
+        if(!confirmed)throw new DOMException('已取消开始任务','AbortError');
+      }
       const at=P.now(),slot=P.choose(policy,config,at),assigned=P.checkpoints(policy,config,at);
       onStage('生成并校验路线…');
       const points=await R.track(config,slot.duration),logs=P.logs(points,config,policy,assigned,at,slot.duration);
@@ -72,6 +78,7 @@
         const count=Math.floor(config.distance_km*1000/.947),uid=Number(current.uid);
         if(!Number.isSafeInteger(uid)||uid<0)throw new Error('账号 UID 无效');
         const params={school_id:current.school_id,term_id:policy.term_id,game_id:config.game_id,is_running_area_valid:'1',log_data:JSON.stringify(logs),file_img:'1',used_time:String(slot.duration),start_time:String(at),end_time:String(slot.end),distance:config.distance_km.toFixed(2),step_num:String(count),record_file:objectKey,record_img:'',newMobileDeviceId:'',step_info:JSON.stringify(stepInfo(slot.duration,count)),record_str:global.md5(`${current.school_id}${uid}${timestamp.str}${recordKeys[uid%10]}`),pass_total:String(points.length),pass_effective_num:String(points.length),ip,gee_token:'',run_check_res:JSON.stringify([{uid:String(uid),plan:0,inteval_result:'0',inteval_value:'0',is_stop:0,is_cheat:0}]),run_face_verify_id:'1231231231231',is_timeout_zfb:'0',timestamp:String(slot.end)};
+        if(!ip)delete params.ip;
         await account(task,signal);
         if(P.now()>=slot.end)throw new Error('准备耗时超过本次任务时长，请重新开始');
         task={...task,phase:'running',params};return save(task);
