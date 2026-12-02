@@ -265,7 +265,7 @@
         report('正在上传 ZIP…',0);
         const text = await uploadZip(common.uploadUrl(user.roleName),zip,report);
         let data; try { data = JSON.parse(text); } catch { throw new Error(text || '上传接口返回非 JSON'); }
-        if (!data.visitName) throw new Error(data.ERRMSG || data.message || '上传接口未返回文件地址');
+        if (!data.visitName) throw new Error(data.MSG || data.ERRMSG || data.message || '上传接口未返回文件地址');
         report('正在后台准备在线预览…');
         const preview = await chrome.runtime.sendMessage({
           type:'VE_PREPARE_HEADER_QR_PREVIEW',

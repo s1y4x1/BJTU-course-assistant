@@ -136,7 +136,7 @@
         try { data = JSON.parse(xhr.responseText || '{}'); }
         catch { reject(new Error(String(xhr.responseText || '上传接口返回非 JSON').trim())); return; }
         if (!data.visitName) {
-          reject(new Error(String(data.ERRMSG || data.message || '上传接口未返回文件地址')));
+          reject(new Error(String(data.MSG || data.ERRMSG || data.message || '上传接口未返回文件地址')));
           return;
         }
         ui.bar.style.width = '100%';

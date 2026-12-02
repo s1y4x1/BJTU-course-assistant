@@ -804,7 +804,7 @@ function uploadFile(file, fileId, job) {
               visitName: String(data.visitName || '')
             });
           } else {
-            const msg = data.ERRMSG || '未知错误';
+            const msg = data.MSG || data.ERRMSG || data.message || '未知错误';
             setInlineStatus(`上传失败：${msg}`, 'error');
             progressBar.style.backgroundColor = '#f44336';
             if (String(msg).includes('不合法') || String(msg).includes('登录')) {
