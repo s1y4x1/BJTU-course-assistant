@@ -618,6 +618,7 @@ async function saveHomeworkReminderSnapshotNow() {
     const account = String(window.currentAccountLoginName || '').trim();
     const currentItems = collectHomeworkReminderSnapshot();
     for (const [platform, label] of Object.entries(reminders.labels)) {
+      if (platform === 'lepao') continue; // Managed by the rule/record reminder source, not course DOM.
       const loaded = window.platformLoadedOnce?.[platform] === true;
       if (window.platformLoginState?.[platform] !== 'online' || !loaded) continue;
       if (platform === 've') {
@@ -649,6 +650,7 @@ async function notifyForegroundNewHomework() {
     }
   }
   for (const [platform, label] of Object.entries(window.BjtuHomeworkReminders.labels)) {
+    if (platform === 'lepao') continue;
     if (!isPlatformEnabled(platform) || !getEnabledPlatformLoginResult(platform).ready) continue;
     if(platform==='ve'&&!fullscreenCourseCacheComplete.has('ve'))continue;
     if (platform === 've' && !account) continue;

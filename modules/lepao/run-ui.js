@@ -56,7 +56,9 @@
   async function loadPolicy(signal){
     if(!$('Zone').value)throw new Error('没有可选跑区');message('读取所选跑区规则…');
     policy=null;showPolicy();
-    policy=await P.fetchPolicy(account,$('Zone').value,signal);restoreRoute();showPolicy();
+    policy=await P.fetchPolicy(account,$('Zone').value,signal);
+    await global.BjtuLepaoReminders.rememberPolicy(account,policy);
+    restoreRoute();showPolicy();
     if(!map.points.length&&policy.points.length){
       message('正在计算经过打卡点的最小周长路线…');
       const points=await R.shortestPolygon(policy.points.map(p=>R.wgs(p.a,p.o)),signal);

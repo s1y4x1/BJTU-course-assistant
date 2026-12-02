@@ -38,6 +38,7 @@
       setState(kind,'passed','已通过'); status('验证通过');
       return true;
     } catch (error) {
+      if(error.message==='乐跑登录已失效，请重新扫码')await chrome.storage.local.remove('lepaoReminderCache');
       const cancelled = current.signal.aborted;
       setState(kind,cancelled?'unverified':'failed',cancelled?'已取消，未验证':'未通过');
       status(cancelled?'验证已取消；已发出的远端请求可能已经完成':String(error.message || error),!cancelled);

@@ -350,6 +350,7 @@ const veBackgroundReady = tryImportModuleScripts(
 tryImportModuleScripts('../core/captcha-assets.js');
 tryImportModuleScripts('../core/page-toast.js');
 tryImportModuleScripts('../core/homework-reminders.js');
+tryImportModuleScripts('../core/md5.js','../modules/lepao/protocol.js','../modules/lepao/route.js','../modules/lepao/plan.js','../modules/lepao/reminders.js');
 tryImportModuleScripts('../UI/theme.js','../UI/colors.js');
 tryImportModuleScripts('../modules/captcha/mis-assets.js');
 tryImportModuleScripts('../modules/captcha/recognizer.js');
@@ -1098,6 +1099,7 @@ function formatReminderDeadline(timestamp) {
 
 async function checkHomeworkDeadlineReminders() {
   const reminders = globalThis.BjtuHomeworkReminders;
+  if(globalThis.BjtuLepaoReminders)await globalThis.BjtuLepaoReminders.refresh();
   return reminders.update(async (state) => {
     const data = await chrome.storage.local.get(['homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkBackgroundRefreshPlatforms', 'homeworkReminderAccount', 'homeworkReminderOnlySelectedAccount', 'loginAccountHistory']);
     const nodes = normalizeHomeworkReminderMinutes(data.homeworkReminderMinutes);
@@ -1349,6 +1351,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
     refreshActionPopupFromStorage().catch(() => {});
   }
   if (changes.homeworkReminderSnapshot || changes.homeworkReminderEnabled || changes.homeworkReminderMinutes
+      || changes.lepaoHomeworkReminderEnabled || changes.lepaoSession || changes.lepaoTask
       || changes.homeworkReminderAccount || changes.homeworkReminderOnlySelectedAccount || changes.loginAccountHistory) {
     scheduleHomeworkReminderCheck();
   }

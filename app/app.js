@@ -7638,6 +7638,11 @@ function consumePendingHomeworkReminder() {
     await chrome.storage.session.remove(key);
     const platform = target.platform;
     if (!globalThis.BjtuModuleRegistry.has(platform)) throw new Error(`请先安装${globalThis.BjtuHomeworkReminders.labels[platform] || platform}模块`);
+    if (platform === 'lepao') {
+      if(!window.BjtuFullscreenModuleWindows)await new Promise(resolve=>window.addEventListener('bjtu-fullscreen-module-windows-ready',resolve,{once:true}));
+      await window.BjtuFullscreenModuleWindows.open('lepao');
+      return;
+    }
     if (platform === 've') {
       const account = String(target.account || '');
       if (!account) return;

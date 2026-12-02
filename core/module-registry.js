@@ -25,7 +25,7 @@
     citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js'] },
     lepao: {
       label: '步道乐跑',
-      files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','README.md','LICENSE-autolepao.txt'],
+      files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','reminders.js','README.md','LICENSE-autolepao.txt'],
       options: { fragment:'options.html', style:'options.css', script:'options.js' },
       page: { fragment:'page.html', style:'options.css', script:'page.js' }
     },
