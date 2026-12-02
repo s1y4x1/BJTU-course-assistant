@@ -10,7 +10,7 @@ html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { colo
 /* Shared sidebar styles: used by standalone/dynamic options and chat.html. */
 :is(.chatroom-options-card,#sidebar-host) {
   --chat-line:#dce3eb; --chat-muted:#64748b; --chat-soft:#f1f5f9; --chat-accent:#1976d2;
-  box-sizing:border-box; min-width:0; color:#172033;
+  box-sizing:border-box; min-width:0; color:inherit;
   font-size:var(--bjtu-font-size-body,13px);
 }
 :is(.chatroom-options-card,#sidebar-host) #chatroomSignalingLabel { display:flex; align-items:center; gap:0; }
@@ -93,7 +93,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) .editor-accounts[hidden] { display:none; }
 :is(.chatroom-options-card,#sidebar-host) #editor-fields { display:grid; gap:12px; margin:10px 0; max-height:55dvh; overflow:auto; }
 #editor-fields .check { margin:0; }
-html[data-color-scheme="dark"] :is(.chatroom-options-card,#sidebar-host) { --chat-line:#334155; --chat-muted:#94a3b8; --chat-soft:#1e293b; --chat-accent:#60a5fa; color:#e5e7eb; }
+html[data-color-scheme="dark"] :is(.chatroom-options-card,#sidebar-host) { --chat-line:#334155; --chat-muted:#94a3b8; --chat-soft:#1e293b; --chat-accent:#60a5fa; color:inherit; }
 .chatroom-server-status { color:#b45309; font-size:var(--bjtu-font-size-auxiliary,11px); }
 .chatroom-server-status[data-state="connected"] { color:#15803d; }
 .chatroom-server-status[data-state="connecting"] { color:#2563eb; }
