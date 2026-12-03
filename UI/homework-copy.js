@@ -223,18 +223,44 @@
     return formatted ? 'text-fallback' : format;
   }
 
+  let stopFollowingMenu;
+
   function prepareMenu(trigger) {
     const menu = trigger.nextElementSibling;
     if (menu.matches(':popover-open')) { menu.hidePopover(); return; }
+    stopFollowingMenu?.();
+    const controller = new AbortController();
+    const stop = () => {
+      controller.abort();
+      if (stopFollowingMenu === stop) stopFollowingMenu = undefined;
+    };
+    const position = () => {
+      if (!trigger.isConnected || !menu.matches(':popover-open')) {
+        if (menu.matches(':popover-open')) menu.hidePopover();
+        stop();
+        return;
+      }
+      const rect = trigger.parentElement.getBoundingClientRect();
+      const {width, height} = menu.getBoundingClientRect();
+      menu.style.left = `${Math.max(4, Math.min(innerWidth - width - 4, rect.right - width))}px`;
+      menu.style.top = `${rect.bottom + height + 4 <= innerHeight ? rect.bottom + 4 : Math.max(4, rect.top - height - 4)}px`;
+    };
     // toggle events are asynchronous and may arrive after the first paint.
     // Measure in the top layer while hidden, then reveal at the final position.
     menu.style.visibility = 'hidden';
     try {
       menu.showPopover({source:trigger});
-      const rect = trigger.parentElement.getBoundingClientRect();
-      const {width, height} = menu.getBoundingClientRect();
-      menu.style.left = `${Math.max(4, Math.min(innerWidth - width - 4, rect.right - width))}px`;
-      menu.style.top = `${rect.bottom + height + 4 <= innerHeight ? rect.bottom + 4 : Math.max(4, rect.top - height - 4)}px`;
+      position();
+      stopFollowingMenu = stop;
+      // Capture scrolling in either column and in nested homework containers.
+      document.addEventListener('scroll', position, {capture:true, passive:true, signal:controller.signal});
+      global.addEventListener('resize', position, {signal:controller.signal});
+      menu.addEventListener('beforetoggle', event => {
+        if (event.newState === 'closed') stop();
+      }, {signal:controller.signal});
+    } catch (error) {
+      stop();
+      throw error;
     } finally { menu.style.removeProperty('visibility'); }
   }
 
