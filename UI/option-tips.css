@@ -1,0 +1,103 @@
+/* Shared option tips for app, standalone and nested options pages. */
+.option-tip-trigger {
+  position:relative;
+  z-index:20;
+  display:inline-flex;
+  flex:0 0 20px;
+  align-items:center;
+  justify-content:center;
+  width:20px;
+  height:20px;
+  margin:2px 0 2px 6px;
+  border-radius:50%;
+  font-size:14px;
+  line-height:1;
+  vertical-align:middle;
+  cursor:pointer;
+  user-select:none;
+}
+.option-tip-popover {
+  position:fixed;
+  z-index:2147483646;
+  width:max-content;
+  max-width:min(340px, calc(100vw - 48px));
+  box-sizing:border-box;
+  padding:7px 9px;
+  border:1px solid #cbd5e1;
+  border-radius:6px;
+  background:#fff;
+  color:#334155;
+  box-shadow:0 8px 24px rgba(15,23,42,.18);
+  font-size:12px;
+  font-weight:400;
+  line-height:1.5;
+  white-space:normal;
+  pointer-events:none;
+}
+.option-tip-popover.is-markdown {
+  width:min(460px, calc(100vw - 48px));
+  max-width:min(460px, calc(100vw - 48px));
+  max-height:min(60vh, 460px);
+  overflow:auto;
+  padding:10px 12px;
+  pointer-events:auto;
+}
+.option-tip-markdown > :first-child { margin-top:0; }
+.option-tip-markdown > :last-child { margin-bottom:0; }
+.option-tip-markdown p,
+.option-tip-markdown ul,
+.option-tip-markdown ol,
+.option-tip-markdown pre,
+.option-tip-markdown table,
+.option-tip-markdown blockquote { margin:6px 0; }
+.option-tip-markdown h1,
+.option-tip-markdown h2,
+.option-tip-markdown h3,
+.option-tip-markdown h4 { margin:8px 0 4px; font-size:13px; line-height:1.35; }
+.option-tip-markdown ul,
+.option-tip-markdown ol { padding-left:18px; }
+.option-tip-markdown li + li { margin-top:2px; }
+.option-tip-markdown code {
+  padding:1px 4px;
+  border-radius:4px;
+  background:#f1f5f9;
+  font-family:ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size:11px;
+}
+.option-tip-markdown pre {
+  padding:7px 9px;
+  border-radius:5px;
+  background:#f1f5f9;
+  overflow:auto;
+}
+.option-tip-markdown pre code { padding:0; background:transparent; }
+.option-tip-markdown a { color:#2563eb; text-decoration:underline; }
+.option-tip-markdown table { border-collapse:collapse; width:100%; }
+.option-tip-markdown th,
+.option-tip-markdown td { padding:3px 6px; border:1px solid #cbd5e1; text-align:left; }
+.option-tip-markdown blockquote {
+  padding-left:8px;
+  border-left:2px solid #cbd5e1;
+  color:#64748b;
+}
+html[data-color-scheme="dark"] .option-tip-markdown code,
+html[data-color-scheme="dark"] .option-tip-markdown pre { background:#0f172a; }
+html[data-color-scheme="dark"] .option-tip-markdown a { color:#93c5fd; }
+html[data-color-scheme="dark"] .option-tip-markdown th,
+html[data-color-scheme="dark"] .option-tip-markdown td { border-color:#475569; }
+html[data-color-scheme="dark"] .option-tip-markdown blockquote { border-left-color:#475569; color:#94a3b8; }
+.option-tip-trigger:hover,
+.option-tip-trigger:focus-visible {
+  z-index:1001;
+}
+.is-disabled .option-tip-trigger {
+  pointer-events:auto;
+  cursor:pointer;
+}
+/* Preserve the final dark palette previously supplied by theme.css. */
+html[data-color-scheme="dark"] .option-tip-popover {
+  border-color:#475569;
+  background:#172033;
+  color:#dbe5f1;
+  box-shadow:0 10px 28px rgba(0,0,0,.38);
+}

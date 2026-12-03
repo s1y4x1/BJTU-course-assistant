@@ -1,6 +1,19 @@
 (function initBjtuOptionTips(global) {
   'use strict';
 
+  // Use an extension-root URL so standalone and nested options share one sheet.
+  function ensureStyles() {
+    const href = chrome.runtime.getURL('UI/option-tips.css');
+    if (Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .some((link) => link.href === href)) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    (document.head || document.documentElement).appendChild(link);
+  }
+
+  ensureStyles();
+
   const POPOVER_ID = 'option-tip-popover';
   let popover = null;
   let activeTrigger = null;
