@@ -65,14 +65,14 @@
     </div>
     <div id="lepaoMap" class="lepao-map"></div>
     <span class="tip" data-tip-target="#lepaoMapFitAction">点击添加路线点，拖动平移。坐标输入与画线使用 WGS84，协议轨迹转换为 GCJ02。绿点是起点，蓝线是绘制路线，橙点是候选打卡点，红点是本次分配点，紫点是模拟当前位置。</span>
-    <div class="lepao-actions">
+    <div class="lepao-actions" id="lepaoRouteControls">
       <span id="lepaoRouteSummary">已画 0 个点</span>
       <button id="lepaoUndoPoint" disabled>撤回一点</button><button id="lepaoClearPoints" disabled>清空路线</button><button id="lepaoAutoConnect" disabled>自动连线</button>
       <label class="lepao-inline"><input id="lepaoClosed" type="checkbox" disabled>首尾相连（未勾选时沿原路折返）</label>
       <span id="lepaoDistanceControl" class="lepao-control-with-tip"><label id="lepaoDistanceOption" class="lepao-inline">里程 <input id="lepaoDistance" type="number" min="0.2" max="100" step="0.01" placeholder="读取规则后填写" disabled> km</label></span>
       <label class="lepao-inline">配速 <input id="lepaoPace" type="number" min="60" max="3600" step="1" placeholder="读取规则后填写" disabled> 秒/km</label>
     </div>
-    <span class="tip" data-tip-target="#lepaoDistanceControl">新路线默认取当前时段规则的最短里程 + 0.1 km、最快配速 + 10 秒/km（不超过规则上限）；已有路线保留手动设置。</span>
+    <span class="tip" data-tip-target="#lepaoRouteControls">新路线默认取当前时段规则的最短里程 + 0.1 km、最快配速 + 10 秒/km（不超过规则上限）；已有路线保留手动设置。</span>
     <label id="lepaoLocalIpOption" class="lepao-inline">本机联网 IPv4（选填）<input id="lepaoLocalIp" type="text" placeholder="留空不发送 ip 字段" autocomplete="off"></label>
     <span class="tip" data-tip-target="#lepaoLocalIpOption">浏览器无法可靠读取实际出站连接的本机地址。可留空，不发送 ip 字段；如填写，请使用实际联网接口的地址，不会自动使用虚构 IP。</span>
     <div class="lepao-actions"><span id="lepaoStartAction" class="lepao-actions"><button id="lepaoStartTask" disabled>开始单次任务</button></span><button id="lepaoResumeTask" disabled>恢复 / 核对当前任务</button><button id="lepaoAbandonTask" disabled>放弃本地任务</button><button id="lepaoCancelRun" disabled>取消当前请求</button></div>
