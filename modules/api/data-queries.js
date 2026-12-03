@@ -20,8 +20,9 @@
   async function veCoursesCache() {
     const stored = await chrome.storage.local.get('popupFullscreenCourseCache');
     const cache = stored.popupFullscreenCourseCache;
-    if (!Array.isArray(cache?.currentVeCourseList)) return null;
-    if (!cache.currentVeCourseList.length && cache.platformLoadedOnce?.ve !== true && cache.backgroundStructuredVe !== true) return null;
+    // UI completion flags and old background markers can survive data resets.
+    // An empty array alone cannot short-circuit a live read or a fresh request.
+    if (!Array.isArray(cache?.currentVeCourseList) || !cache.currentVeCourseList.length) return null;
     // Queries read the saved snapshot's own account/semester. Editing the login
     // input or selecting another term does not invalidate data already saved.
     return cache;

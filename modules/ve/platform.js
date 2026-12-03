@@ -3468,6 +3468,13 @@ globalThis.BjtuVePageApi = Object.freeze({
   archiveItems: (args) => veArchiveItemsWithLinks(String(args?.courseId || '').trim()),
   uploadedFiles: (args) => vePageUploadedFiles(args),
   assignmentSnapshot: () => vePageAssignmentSnapshot(),
+  cachedSnapshot: () => {
+    const courses = window.currentVeCourseList?.length ? window.currentVeCourseList : window.veDisabledCourseListCache || [];
+    return { courses: courses.map(course => ({ course,
+      homework: window.courseHomeworkData?.[globalThis.BjtuVeHomeworkCore.getCourseId(course)]?.list })),
+      xqCode: typeof getCurrentXqCode === 'function' ? getCurrentXqCode() : '',
+      attachmentCache: window.homeworkNoteAttachmentCacheByKey || {} };
+  },
   confirmHomeworkSubmission: (args) => {
     const core = globalThis.BjtuVeHomeworkCore;
     if (!core?.requiresNonRepeatSubmissionConfirmation?.(args)) return true;

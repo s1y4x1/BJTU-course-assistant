@@ -187,6 +187,28 @@
     return requireGlobal('BjtuVeHomeworkCore');
   }
 
+  async function readVeCache(courseId = '', homework = true) {
+    const queries = requireGlobal('BjtuApiDataQueries');
+    const core = await veHomework();
+    let saved;
+    if (homework) saved = await queries.veAssignmentCache(courseId);
+    else {
+      const cache = await queries.veCoursesCache();
+      if (cache) saved = { courses: cache.currentVeCourseList.map(course => ({ course })), xqCode: cache.xqSelectValue || '' };
+    }
+    if (saved?.courses.length && (!homework || saved.courses.some(entry => entry.homework.length))) return saved;
+    // Read already-loaded page memory without enabling the platform, waiting
+    // for login or making any network requests. An empty persisted UI snapshot
+    // must not hide courses/homework currently visible on app.html.
+    const response = await tryPageInvoke('ve', 'cachedSnapshot', { courseId }).catch(() => null);
+    if (response?.ok && Array.isArray(response.value?.courses)) {
+      const entries = response.value.courses.filter(entry => (!courseId || core.getCourseId(entry.course) === courseId)
+        && (!homework || Array.isArray(entry.homework)));
+      if (entries.length && (!saved || !homework || entries.some(entry => entry.homework.length))) return { ...response.value, courses: entries };
+    }
+    return saved || null;
+  }
+
   async function getEnabledOperationSet() {
     try {
       await global.__bjtuApiSettingsReady;
@@ -762,6 +784,11 @@
 
   async function findVeCourseById(courseId) {
     const core = await veHomework();
+    const cached = await readVeCache('', false);
+    if (cached?.courses.length) {
+      const courses = cached.courses.map(entry => entry.course);
+      return { core, xqCode: cached.xqCode, courses, course: courses.find(course => core.getCourseId(course) === String(courseId).trim()) || null };
+    }
     const xqCode = await preferredVeTermCode(core);
     const courses = await core.fetchCourses(xqCode);
     const target = String(courseId || '').trim();
@@ -854,7 +881,7 @@
     return { doc, operation: { ...operation, async run(args = {}) {
       if (args.detail !== undefined && typeof args.detail !== 'boolean') throw new TypeError('detail 必须是布尔值');
       if (single) return (await run(args)).map(item => assignmentResult(item, args.detail === true));
-      const cached = operation.module === 've' ? await global.BjtuApiDataQueries?.veAssignmentCache() : null;
+      const cached = operation.module === 've' ? await readVeCache() : null;
       const courses = cached ? cached.courses.map(entry => entry.course) : await findOperation(`${operation.module}.courseList`).run({});
       const items = [];
       // Use the single-course implementation for both modes, keeping details,
@@ -1064,8 +1091,8 @@ name: 've.accounts',
       },
       async run(args) {
         const core = await veHomework();
-        const cached = await global.BjtuApiDataQueries?.veCoursesCache();
-        if (cached && (!args?.xqCode || String(args.xqCode).trim() === cached.xqSelectValue)) return cached.currentVeCourseList.map(course => ({ id: core.getCourseId(course), name: core.getCourseName(course) }));
+        const cached = await readVeCache('', false);
+        if (cached && (!args?.xqCode || String(args.xqCode).trim() === cached.xqCode)) return cached.courses.map(({ course }) => ({ id: core.getCourseId(course), name: core.getCourseName(course) }));
         let xqCode = String(args?.xqCode || '').trim();
         if (!xqCode) {
           xqCode = await preferredVeTermCode(core);
@@ -1137,7 +1164,7 @@ name: 've.accounts',
       async run(args) {
         const courseId = String(args?.courseId || '').trim();
         if (!courseId) throw new Error('缺少参数 courseId，请先调用 ve.courseList 获取有效ID');
-        const cached = await global.BjtuApiDataQueries?.veAssignmentCache(courseId);
+        const cached = await readVeCache(courseId);
         const core = await veHomework();
         const course = cached ? cached.courses[0].course : (await findVeCourseById(courseId)).course;
         if (!course) throw new Error(`课程ID无效：${courseId} 不在当前学期课程列表中，请先调用 ve.courseList 获取有效ID`);
@@ -3290,6 +3317,7 @@ name: 've.teachers_of_',
     const enabled = typeof configured === 'boolean' ? configured : PLATFORM_ENABLED_DEFAULTS[platform];
     if (enabled) return;
     if (await global.BjtuApiDataQueries?.hasCached(platform, shortName, args)) return;
+    if (platform === 've' && await readVeCache(shortName === 'assignments_of_' ? String(args?.courseId || '') : '', shortName !== 'courseList')) return;
     throw Object.assign(
       new Error(`${PLATFORM_LABELS[platform] || platform}未启用，请先调用 ${platform}.login()`),
       { code: 'LOGIN_REQUIRED' }
