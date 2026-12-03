@@ -443,6 +443,15 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     runAt: 'document_idle'
   },
   {
+    id: 'bjtu-ve-course-menu',
+    module: 've',
+    matches: ['http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml*', 'http://2071565063:88/ve/back/coursePlatform/coursePlatform.shtml*'],
+    js: ['modules/ve/course-menu-main.js'],
+    runAt: 'document_start',
+    world: 'MAIN',
+    allFrames: true
+  },
+  {
     id: 'bjtu-ve-video-native-layout',
     module: 've',
     matches: ['http://123.121.147.7:88/*', 'http://2071565063:88/*'],

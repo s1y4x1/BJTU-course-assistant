@@ -8,7 +8,7 @@
       files: [
         'vendor/main2.min.js', 'password-cipher.js', 'login-utils.js',
         'login-credentials-dialog.js', 'login-overlay.js', 'account-store.js',
-        'video-page.js', 'video-page.css', 'video-native-layout.js',
+        'video-page.js', 'video-page.css', 'video-native-layout.js', 'course-menu-main.js',
         'account-login.js', 'homework-core.js', 'platform.js', 'session.js',
         'resource-download.js', 'file-preview.js', 'header-qr.js', 'login-service.js', 'anti-debug.js', 'background-homework.js', 'external-script-options.js', 'external-script-compat.js',
         'uploader/duplicate-dialog-loader.js', 'uploader/duplicate-dialog.css',
