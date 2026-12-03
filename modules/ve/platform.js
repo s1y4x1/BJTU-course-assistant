@@ -2103,13 +2103,21 @@ async function loadCourses({ knownUserInfo } = {}) {
         teacherSkipped: !teacherAccount
       };
     if (!isPlatformEnabled('ve') || courseLoadVersion !== window.courseListLoadVersion) return;
+    // Loading through an existing website session does not necessarily run the
+    // login UI's account synchronization. Bind the cache to the verified user,
+    // not to a stale/empty account field left by that UI.
+    const account = String(userInfo.loginName || userInfo.userId || '').trim();
+    window.currentAccountLoginName = account;
+    const accountWasStored = !!await globalThis.BjtuAccountStore.get(account);
+    if (!isPlatformEnabled('ve') || courseLoadVersion !== window.courseListLoadVersion) return;
     window.currentVeCourseList = Array.isArray(list) ? list : [];
     window.veDisabledCourseListCache = window.currentVeCourseList.slice();
     window.platformLoadedOnce.ve = true;
     setPlatformLoginState('ve', 'online');
     const cacheSource = window.veCacheCourseSource = {
       version:courseLoadVersion,
-      account:String(userInfo.loginName || userInfo.userId || window.currentAccountLoginName || '').trim(),
+      account,
+      accountWasStored,
       homeworkCourseIds:new Set(),
       homeworkListFailures:new Set()
     };
@@ -2117,11 +2125,16 @@ async function loadCourses({ knownUserInfo } = {}) {
     renderCourseList(list, { progressGroups: directProgressGroups });
     rerenderAllHomeworkAreas();
     renderEnabledExternalStandaloneCourses();
-    void window.veHomeworkLoadPromise.then((homeworkResults) => {
-      if (window.veCacheCourseSource === cacheSource && courseLoadVersion === window.courseListLoadVersion
-          && homeworkResults.every(result => result.status === 'fulfilled' && result.value === true)) {
-        markFullscreenCourseCacheComplete('ve');
+    window.veHomeworkLoadPromise = window.veHomeworkLoadPromise.then(async (homeworkResults) => {
+      if (window.veCacheCourseSource === cacheSource && courseLoadVersion === window.courseListLoadVersion) {
+        if (homeworkResults.every(result => result.status === 'fulfilled' && result.value === true)) {
+          markFullscreenCourseCacheComplete('ve');
+        }
+        // Keep persistence in the load promise. Closing the page after the
+        // completed load must not discard a still-debounced save.
+        await saveFullscreenCourseCache();
       }
+      return homeworkResults;
     });
   } catch (e) {
     if (courseLoadVersion !== window.courseListLoadVersion) return;

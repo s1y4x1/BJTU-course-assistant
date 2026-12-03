@@ -540,9 +540,13 @@ async function writeFullscreenCourseCache({ force = false } = {}) {
       const previous = (await chrome.storage.local.get(key))[key] || {};
       const veSource = window.veCacheCourseSource;
       const account = String(window.currentAccountLoginName || '');
-      const hasAccount = !account || !window.BjtuAccountStore || !!await window.BjtuAccountStore.get(account);
+      // A verified session may never have been imported into the account list.
+      // Only require the row to still exist if it existed when this load began;
+      // this preserves deletion protection without rejecting unsaved sessions.
+      const hasAccount = veSource?.accountWasStored === false || !account || !window.BjtuAccountStore || !!await window.BjtuAccountStore.get(account);
       const currentVeSource = hasAccount && veSource === window.veCacheCourseSource
-        && account === String(window.currentAccountLoginName || '') && veSource?.account === account && veSource;
+        && account === String(window.currentAccountLoginName || '') && veSource?.account === account
+        && veSource.version === window.courseListLoadVersion && veSource;
       const complete = new Set(fullscreenCourseCacheComplete);
       if (!currentVeSource) complete.delete('ve');
       const cache = collectFullscreenCourseCache();
