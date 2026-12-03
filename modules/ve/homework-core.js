@@ -44,6 +44,13 @@
       || /会话结束[\s\S]*重新登录/i.test(source);
   }
 
+  function isEmptyListResponse(data, list, requireTotal = false) {
+    const message = String(data?.ERRMSG || data?.message || data?.MSG || '').trim();
+    const emptyList = list == null || list === '' || Array.isArray(list) && list.length === 0;
+    const noTotal = data?.total == null || data.total === '';
+    return message === '没有数据' && emptyList && (noTotal ? !requireTotal : Number(data.total) === 0);
+  }
+
   async function requestText(url, options = {}) {
     const controller = new AbortController();
     const externalSignal = options.signal;
@@ -187,12 +194,14 @@
         throw error;
       }
       if (isLoginResponse(text, response)) throw loginError();
+      if (!response.ok) throw new Error(`课程列表加载失败：HTTP ${response.status}`);
       let data;
       try { data = parseJson(text); } catch { throw loginError(); }
+      if (isEmptyListResponse(data, data?.courseList, true)) return { ...data, STATUS: '0', total: 0, courseList: [] };
       if (String(data?.STATUS) !== '0') {
-        const message = String(data?.ERRMSG || data?.message || '课程接口返回异常');
+        const message = String(data?.ERRMSG || data?.message || data?.MSG || '课程接口返回异常');
         if (/登录|不合法/.test(message)) throw loginError();
-        throw new Error(message);
+        throw new Error(`课程列表获取失败：${message}`);
       }
       return data;
     };
@@ -202,6 +211,21 @@
     if (Array.isArray(data?.courseList) && data.courseList.length >= total) return data.courseList;
     if (data?.total != null && Number(data.total) === 0) return [];
     throw new Error('课程列表响应缺少完整数据');
+  }
+
+  async function fetchAccountCourses(xqCode, userInfo, options = {}) {
+    const teacher = String(userInfo?.roleName || '').trim() !== '学生';
+    const [base, related] = await Promise.all([
+      fetchCourses(xqCode, options),
+      teacher ? fetchCourses(xqCode, { ...options, boy: '2' }) : []
+    ]);
+    const merged = new Map();
+    for (const course of [...base, ...related]) {
+      const id = getCourseId(course);
+      if (!id) throw new Error('课程列表包含缺少课程ID的条目');
+      merged.set(id, { ...merged.get(id), ...course });
+    }
+    return [...merged.values()];
   }
 
   function homeworkKey(homework) {
@@ -247,7 +271,8 @@
         let data = await fetchPage(10);
         const total = Number(data?.total || 0);
         if (Number.isFinite(total) && total > 10) data = await fetchPage(total);
-        if (String(data?.STATUS) !== '0') throw new Error(data?.message || '作业列表加载失败');
+        if (isEmptyListResponse(data, data?.courseNoteList ?? data?.list)) data = { ...data, STATUS: '0', total: 0, courseNoteList: [] };
+        if (String(data?.STATUS) !== '0') throw new Error(data?.ERRMSG || data?.message || data?.MSG || '作业列表加载失败');
         const list = data?.courseNoteList ?? data?.list;
         if (!Array.isArray(list) && !(data?.total != null && Number(data.total) === 0)) throw new Error('作业列表响应无效');
         if (Array.isArray(list) && list.length < total) throw new Error('作业列表响应不完整');
@@ -264,7 +289,11 @@
         });
         succeeded = true;
       } catch (error) {
-        if (requireComplete || error?.loginRequired || error?.message === 'LOGIN_REQUIRED') throw error;
+        if (error?.loginRequired || error?.message === 'LOGIN_REQUIRED') throw error;
+        if (requireComplete) {
+          error.message = `${['作业', '课程报告', '实验'][subType]}列表获取失败：${error.message}`;
+          throw error;
+        }
       } finally {
         if (typeof onTypeLoaded === 'function') {
           await onTypeLoaded({
@@ -564,6 +593,7 @@
     chooseTermCode,
     fetchTerms,
     fetchCourses,
+    fetchAccountCourses,
     homeworkKey,
     homeworkDetailUrl,
     fetchCourseHomework,

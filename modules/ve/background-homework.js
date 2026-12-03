@@ -151,10 +151,11 @@
 
     const core = globalThis.BjtuVeHomeworkCore;
     if (!core) throw new Error('智慧课程平台后台核心未加载');
+    if (!maintainLogin) await core.initializePlatformSession(core.BASE_VE + 'back/core/main/index.shtml?method=index&type=qxkt');
     const terms = await core.fetchTerms({ signal: controller.signal });
     const xqCode = core.chooseTermCode(terms, stored?.[XQ_CODE_KEY]);
     if (!xqCode) throw new Error('未获取到当前学期');
-    const courses = await core.fetchCourses(xqCode, { signal: controller.signal });
+    const courses = await core.fetchAccountCourses(xqCode, userInfo, { signal: controller.signal });
     const latestCache = await chrome.storage.local.get(CACHE_KEY);
     const previousCache = latestCache[CACHE_KEY] || {};
     const previousHomework = previousCache.courseHomeworkData || {};

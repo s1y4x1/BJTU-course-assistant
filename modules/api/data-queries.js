@@ -279,7 +279,10 @@
       if (cached) return cached;
       const { selectedXqCode } = await chrome.storage.local.get('selectedXqCode');
       const term = core.chooseTermCode(await core.fetchTerms(), selectedXqCode);
-      const courses = await core.fetchCourses(term);
+      if (!term) throw new Error('未获取到有效学期，无法刷新智慧课程平台课程');
+      const user = args.userInfo || await core.fetchCurrentUserInfo();
+      if (!user) throw failure('智慧课程平台未登录，请先调用 ve.login()', 'LOGIN_REQUIRED');
+      const courses = await core.fetchAccountCourses(term, user);
       const results = new Array(courses.length);
       let index = 0;
       await Promise.all(Array.from({ length: Math.min(6, courses.length) }, async () => {
@@ -327,12 +330,15 @@
     const user = await service.fetchCurrentUserInfo();
     const account = text(user?.loginName).trim();
     if (!account) throw failure('智慧课程平台未登录，请先调用 ve.login()', 'LOGIN_REQUIRED');
-    const snapshot = await direct('ve', 'assignmentSnapshot', { forceRefresh: true });
+    const core = global.BjtuVeHomeworkCore;
+    // Reusing authenticated cookies does not restore the navigation permission
+    // header after a worker restart. Read it from the real course homepage first.
+    await core.initializePlatformSession(core.BASE_VE + 'back/core/main/index.shtml?method=index&type=qxkt');
+    const snapshot = await direct('ve', 'assignmentSnapshot', { forceRefresh: true, userInfo: user });
     // A concurrent account switch must never label another session's results
     // as this account's cache.
     const verified = await service.fetchCurrentUserInfo();
     if (text(verified?.loginName).trim() !== account) throw failure('刷新期间智慧课程平台账号已切换，请重试', 'ACCOUNT_CHANGED');
-    const core = global.BjtuVeHomeworkCore;
     const update = async state => {
       const stored = await chrome.storage.local.get(['popupFullscreenCourseCache', 'username', 'selectedXqCode']);
       if (text(stored.username).trim() !== account) throw failure('刷新期间所选账号已切换，请重试', 'ACCOUNT_CHANGED');
