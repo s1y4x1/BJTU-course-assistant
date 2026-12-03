@@ -17,6 +17,22 @@
   const text = value => String(value ?? '');
   const failure = (message, code = 'DATA_NOT_READY') => Object.assign(new Error(message), { code });
 
+  async function veAssignmentCache(courseId = '') {
+    const stored = await chrome.storage.local.get(['popupFullscreenCourseCache', 'username', 'selectedXqCode']);
+    const cache = stored.popupFullscreenCourseCache;
+    if (!Array.isArray(cache?.currentVeCourseList)) return null;
+    const account = text(stored.username).trim(), term = text(stored.selectedXqCode).trim();
+    if (account && account !== text(cache.currentAccountLoginName).trim()) return null;
+    if (term && term !== text(cache.xqSelectValue).trim()) return null;
+    const core = global.BjtuVeHomeworkCore;
+    const courses = courseId ? cache.currentVeCourseList.filter(c => core.getCourseId(c) === courseId) : cache.currentVeCourseList;
+    if (courseId && !courses.length) return null;
+    if (!courses.length && cache.platformLoadedOnce?.ve !== true && cache.backgroundStructuredVe !== true) return null;
+    const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }));
+    if (entries.some(entry => !Array.isArray(entry.homework))) return null;
+    return { courses: entries, attachmentCache: cache.homeworkNoteAttachmentCacheByKey || {} };
+  }
+
   async function readCourses(module) {
     const { popupFullscreenCourseCache: cache = {} } = await chrome.storage.local.get('popupFullscreenCourseCache');
     const field = cacheFields[module];
@@ -215,6 +231,8 @@
       return { loginRequired: false, items: await withResourceLinks(items) };
     }
     if (fn === 'assignmentSnapshot') {
+      const cached = await veAssignmentCache();
+      if (cached) return cached;
       const { selectedXqCode } = await chrome.storage.local.get('selectedXqCode');
       const term = core.chooseTermCode(await core.fetchTerms(), selectedXqCode);
       const courses = await core.fetchCourses(term);
@@ -261,6 +279,7 @@
   }
 
   global.BjtuApiDataQueries = Object.freeze({
+    veAssignmentCache,
     kind: (module, fn) => directMethods[module]?.includes(fn) ? 'direct' : cachedMethods[module]?.includes(fn) ? 'cache' : '',
     invoke: (module, fn, args = {}) => directMethods[module]?.includes(fn) ? direct(module, fn, args) : cached(module, fn, args)
   });

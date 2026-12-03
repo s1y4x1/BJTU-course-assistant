@@ -1041,7 +1041,7 @@ name: 've.accounts',
       doc: {
         title: '课程作业',
         blocks: [
-          '获取指定课程的作业列表（含已交/未交及详情）。courseId 为课程ID，可先调用 ve.courseList 获取。status、type 与 ve.assignments 使用相同筛选规则，省略时均为 all。',
+          '获取指定课程的作业列表（含已交/未交及详情）。优先读取当前账号、所选学期对应的已保存缓存（含附件），命中缓存时不请求平台；没有对应缓存时才重新获取。courseId 为课程ID，可先调用 ve.courseList 获取。status、type 与 ve.assignments 使用相同筛选规则，省略时均为 all。',
           ['parameters', '`{"courseId":"课程ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments_of_({"courseId": "xxx", "status": "pending", "type": "实验"})`；也可直接按课程名组合调用：`ve.courseList().then(courses => ve.assignments_of_({"courseId": courses.find(item => item.name === "高等数学").id}))`'],
           ['returnExample', '`[{"id":"…","title":"作业标题","content":"作业要求","type":"作业","status":"pending","startTime":0,"deadline":1767225600000,"submittedAt":0,"score":"","attachments":[],"submittedCount":0}]`。id 为平台原始作业 id；content 为作业正文，attachments 为详情接口返回的附件。']
@@ -1050,10 +1050,12 @@ name: 've.accounts',
       async run(args) {
         const courseId = String(args?.courseId || '').trim();
         if (!courseId) throw new Error('缺少参数 courseId，请先调用 ve.courseList 获取有效ID');
-        const { core, course } = await findVeCourseById(courseId);
+        const cached = await global.BjtuApiDataQueries?.veAssignmentCache(courseId);
+        const core = await veHomework();
+        const course = cached ? cached.courses[0].course : (await findVeCourseById(courseId)).course;
         if (!course) throw new Error(`课程ID无效：${courseId} 不在当前学期课程列表中，请先调用 ve.courseList 获取有效ID`);
-        let list = await core.fetchCourseHomework(courseId);
-        const unpublishedIds = typeof core.getUnpublishedDoneScoreHomeworkIds === 'function'
+        let list = cached ? cached.courses[0].homework : await core.fetchCourseHomework(courseId);
+        const unpublishedIds = !cached && typeof core.getUnpublishedDoneScoreHomeworkIds === 'function'
           ? core.getUnpublishedDoneScoreHomeworkIds(list)
           : [];
         if (unpublishedIds.length && typeof core.setHomeworkScoreDisplayStatus === 'function') {
@@ -1078,7 +1080,7 @@ name: 've.accounts',
           if (primaryError) throw primaryError;
           if (closeError) throw new Error(`取消公布作业成绩失败：${String(closeError?.message || closeError)}`);
         }
-        const attachmentCache = typeof core.fetchHomeworkAttachments === 'function'
+        const attachmentCache = cached ? cached.attachmentCache : typeof core.fetchHomeworkAttachments === 'function'
           ? await core.fetchHomeworkAttachments(course, list)
           : {};
         const now = Date.now();
@@ -1222,7 +1224,7 @@ name: 've.accounts',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '在扩展后台重新获取当前选择学期的课程与作业，无需打开课程助手页面。平台未启用或未完成登录时，请先调用 ve.login()。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
+          '优先读取当前账号、所选学期对应的已保存课程与作业缓存，命中缓存时不请求平台；无可用缓存时在后台获取，无需打开课程助手页面。平台未启用时请先调用 ve.login()；重新加载可用 ve.login({refresh:true})。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments({"status": "pending", "type": "作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"id":"…","courseName":"课程名","title":"作业标题","type":"作业","status":"pending","deadline":1234567890000}]}`'],
