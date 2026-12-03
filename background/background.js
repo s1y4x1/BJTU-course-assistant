@@ -347,6 +347,7 @@ const veBackgroundReady = tryImportModuleScripts(
   '../modules/ve/account-store.js',
   '../modules/ve/homework-core.js'
 );
+tryImportModuleScripts('../core/asset-store.js');
 tryImportModuleScripts('../core/captcha-assets.js');
 tryImportModuleScripts('../core/page-toast.js');
 tryImportModuleScripts('../core/homework-reminders.js');
