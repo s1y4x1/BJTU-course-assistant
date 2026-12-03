@@ -78,7 +78,7 @@
         if (!installed.api) throw new Error('请先安装「扩展接口」模块');
         const id = crypto.randomUUID();
         await chrome.storage.session.set({ [`omniboxOperation:${id}`]: code });
-        url = chrome.runtime.getURL(`modules/api/run.html?request=${id}`);
+        url = chrome.runtime.getURL(`modules/api/page.html?request=${id}`);
       } else url = safeUrl(text) || (await search(text.trim()))[0]?.url || pages[0].url;
       if (disposition === 'currentTab') {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });

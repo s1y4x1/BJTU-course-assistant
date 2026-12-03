@@ -118,6 +118,7 @@
   document.querySelectorAll('[data-command]').forEach((button) => button.addEventListener('click', () => {
     input.value = button.dataset.command;
     input.focus();
+    if (button.hasAttribute('data-execute')) void run(input.value);
   }));
   input.addEventListener('keydown', (event) => {
     if (event.isComposing) return;
