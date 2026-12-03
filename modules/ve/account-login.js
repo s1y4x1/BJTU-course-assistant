@@ -30,7 +30,6 @@
   const STUDENT_URL = BASE_VE + 'back/jw/student/student.shtml?method=studentList&ref=ch';
   const QUICK_USERNAME_CONCURRENCY = 5;
   const accountCache = new Map();
-  const gbkEncodeCache = new Map();
   const currentAccountImportPromises = new Map();
   let initializationPromise = null;
 
@@ -125,40 +124,7 @@
     return raw;
   }
 
-  function gbkBytesForChar(ch) {
-    if (gbkEncodeCache.has(ch)) return gbkEncodeCache.get(ch);
-    const code = ch.codePointAt(0);
-    if (code <= 0x7f) {
-      const bytes = [code];
-      gbkEncodeCache.set(ch, bytes);
-      return bytes;
-    }
-    for (let hi = 0x81; hi <= 0xfe; hi += 1) {
-      for (let lo = 0x40; lo <= 0xfe; lo += 1) {
-        if (lo === 0x7f) continue;
-        try {
-          if (new TextDecoder('gbk').decode(new Uint8Array([hi, lo])) === ch) {
-            const bytes = [hi, lo];
-            gbkEncodeCache.set(ch, bytes);
-            return bytes;
-          }
-        } catch {
-          // try next code point
-        }
-      }
-    }
-    const fallback = Array.from(unescape(encodeURIComponent(ch))).map((c) => c.charCodeAt(0));
-    gbkEncodeCache.set(ch, fallback);
-    return fallback;
-  }
 
-  function gbkUrlEncode(value) {
-    const safe = /^[A-Za-z0-9_.~-]$/;
-    return Array.from(String(value || '')).map((ch) => {
-      if (safe.test(ch)) return ch;
-      return gbkBytesForChar(ch).map((b) => '%' + b.toString(16).toUpperCase().padStart(2, '0')).join('');
-    }).join('');
-  }
 
   function decodeBuffer(buf, contentType = '') {
     const type = String(contentType || '').toLowerCase();
@@ -374,7 +340,7 @@
 
   async function fetchQuickUsername(loginName, { signal } = {}) {
     const account = String(loginName || '').trim();
-    const encodedAccount = gbkUrlEncode(account);
+    const encodedAccount = global.BjtuVeLoginUtils.gbkUrlEncode(account);
     if (decodePercentBytes(encodedAccount, 'gbk') !== account) {
       throw new Error('账号包含 GBK 无法表示的字符，无法准确获取极速登录用户名');
     }
@@ -1587,7 +1553,7 @@
       if (normalizedId && normalizedId !== id) record = await global.BjtuAccountStore.get(normalizedId);
     }
     if (!record && /[^\x00-\x7f]/.test(id)) {
-      const encodedId = gbkUrlEncode(id);
+      const encodedId = global.BjtuVeLoginUtils.gbkUrlEncode(id);
       if (encodedId && encodedId !== id) record = await global.BjtuAccountStore.get(encodedId);
     }
     if (record) accountCache.set(id, record);

@@ -14,6 +14,7 @@
     });
     await global.BjtuModuleRegistry.loadScript('core/inert-html.js');
     await global.BjtuModuleRegistry.loadScript('modules/ve/account-store.js');
+    await global.BjtuModuleRegistry.loadScript('modules/ve/login-utils.js');
     await global.BjtuModuleRegistry.loadScript('modules/ve/account-login.js');
     return true;
   })().catch((error) => {
