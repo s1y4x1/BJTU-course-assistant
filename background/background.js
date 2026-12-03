@@ -388,7 +388,7 @@ tryImportModuleScripts('../modules/xuetangx/platform.js');
 tryImportModuleScripts('../modules/citel/background.js');
 tryImportModuleScripts('../core/background-homework-platforms.js');
 tryImportModuleScripts('../core/module-registry.js');
-tryImportModuleScripts('../modules/api/data-queries.js', '../modules/api/operations.js', '../modules/api/background.js');
+tryImportModuleScripts('../core/format-result.js', '../modules/api/data-queries.js', '../modules/api/operations.js', '../modules/api/background.js');
 tryImportModuleScripts(
   '../modules/llm/defaults.js',
   '../modules/llm/proactive.js',

@@ -47,32 +47,7 @@
   // 将操作结果格式化为给大模型看的内容：仅输出 result 本身；
   // 顶层字符串直接原样返回（非 JSON 更直观）；结构化数据用 JSON 风格输出，
   // 但字符串内的特殊字符不转义，含换行符的字符串用三引号包裹。
-  function formatResult(value, depth = 0) {
-    if (value === null || value === undefined) return 'null';
-    const type = typeof value;
-    if (type === 'string') {
-      const text = String(value);
-      if (depth === 0) return text;
-      return /[\r\n]/.test(text) ? `"""${text}"""` : `"${text}"`;
-    }
-    if (type === 'number' || type === 'boolean') return String(value);
-    const indent = '  '.repeat(depth);
-    const childIndent = '  '.repeat(depth + 1);
-    if (Array.isArray(value)) {
-      if (!value.length) return '[]';
-      const items = value.map((item) => `${childIndent}${formatResult(item, depth + 1)}`);
-      return `[\n${items.join(',\n')}\n${indent}]`;
-    }
-    const keys = Object.keys(value);
-    if (!keys.length) return '{}';
-    const entries = keys.map((key) => {
-      const keyText = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key)
-        ? key
-        : formatResult(key, depth + 1);
-      return `${childIndent}${keyText}: ${formatResult(value[key], depth + 1)}`;
-    });
-    return `{\n${entries.join(',\n')}\n${indent}}`;
-  }
+  const formatResult = global.BjtuFormatResult;
 
   // 去掉结果中冗余的 ok 字段（识别器等底层结果常带 ok 标记）。
   function withoutOk(value) {
