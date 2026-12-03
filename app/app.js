@@ -6942,6 +6942,7 @@ courseListDiv.addEventListener('click', async (e) => {
   const action = String(actionEl.dataset.action || '').trim();
 
   if (action === 'toggle-homework-copy') {
+    e.preventDefault();
     globalThis.BjtuHomeworkCopy.prepareMenu(actionEl);
     return;
   }
