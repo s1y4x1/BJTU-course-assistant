@@ -5217,6 +5217,19 @@ function setPlatformContentLoadProgress(platform, completed, total) {
 }
 window.setPlatformContentLoadProgress = setPlatformContentLoadProgress;
 
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.type !== 'API_PLATFORM_STATUS') return false;
+  const platform = normalizePlatformId(message.platform);
+  if (!['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].includes(platform)) return false;
+  const state = window.platformLoginState?.[platform];
+  const progress = window.platformContentLoadProgress?.[platform];
+  const loadingProgress = Number(progress?.total) > 0
+    ? Math.max(0, Math.min(1, Number(progress.completed || 0) / Number(progress.total)))
+    : window.platformLoadPending?.[platform] === true || state === 'checking' ? 0 : window.platformLoadedOnce?.[platform] === true ? 1 : null;
+  respond({ loggedIn: state === 'online' ? true : state === 'offline' ? false : null, loadingProgress });
+  return false;
+});
+
 function refreshPlatformLoginTip({ scheduleLayout = true } = {}) {
   const apply = (btn, state, label) => {
     if (!btn) return;

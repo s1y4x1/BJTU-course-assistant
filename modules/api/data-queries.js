@@ -1,33 +1,39 @@
-/* Page-independent, read-only API queries. Never create tabs or bypass confirmation. */
+/* Page-independent API data/cache operations. Never create tabs or bypass confirmation. */
 (function (global) {
   'use strict';
 
   const cacheFields = {
     mrjzy: 'mrjzyCourseGroupsSnapshot', jlgj: 'jlgjCourseGroupsSnapshot',
-    mooc: 'moocCourses', xuetangx: 'xuetangxCourses', ykt: 'yktCourseGroupsSnapshot'
+    mooc: 'moocCourses', xuetangx: 'xuetangxCourses', ykt: 'yktCourseGroupsSnapshot', citel: 'citelCourses'
   };
   const cachedMethods = {
     mrjzy: ['courseList', 'homework_of_'], jlgj: ['courseList', 'homework_of_'],
     xuetangx: ['courseList', 'homework_of_'],
     mooc: ['courseList', 'assignments', 'assignments_of_', 'teachers_of_'],
-    ykt: ['courseHomework', 'assignmentSnapshot']
+    ykt: ['courseHomework', 'assignmentSnapshot'], citel: ['courseList', 'homework_of_']
   };
   const directMethods = { ve: ['students', 'resourceSpaceList', 'assignmentSnapshot', 'coursewareItems', 'archiveItems'], ykt: ['courseList'], mooc: ['status'] };
   const list = value => Array.isArray(value) ? value : [];
   const text = value => String(value ?? '');
   const failure = (message, code = 'DATA_NOT_READY') => Object.assign(new Error(message), { code });
 
-  async function veAssignmentCache(courseId = '') {
+  async function veCoursesCache() {
     const stored = await chrome.storage.local.get(['popupFullscreenCourseCache', 'username', 'selectedXqCode']);
     const cache = stored.popupFullscreenCourseCache;
     if (!Array.isArray(cache?.currentVeCourseList)) return null;
+    if (!cache.currentVeCourseList.length && cache.platformLoadedOnce?.ve !== true && cache.backgroundStructuredVe !== true) return null;
     const account = text(stored.username).trim(), term = text(stored.selectedXqCode).trim();
     if (account && account !== text(cache.currentAccountLoginName).trim()) return null;
     if (term && term !== text(cache.xqSelectValue).trim()) return null;
+    return cache;
+  }
+
+  async function veAssignmentCache(courseId = '') {
+    const cache = await veCoursesCache();
+    if (!cache) return null;
     const core = global.BjtuVeHomeworkCore;
     const courses = courseId ? cache.currentVeCourseList.filter(c => core.getCourseId(c) === courseId) : cache.currentVeCourseList;
     if (courseId && !courses.length) return null;
-    if (!courses.length && cache.platformLoadedOnce?.ve !== true && cache.backgroundStructuredVe !== true) return null;
     const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }));
     if (entries.some(entry => !Array.isArray(entry.homework))) return null;
     return { courses: entries, attachmentCache: cache.homeworkNoteAttachmentCacheByKey || {} };
@@ -36,12 +42,34 @@
   async function readCourses(module) {
     const { popupFullscreenCourseCache: cache = {} } = await chrome.storage.local.get('popupFullscreenCourseCache');
     const field = cacheFields[module];
-    if (cache.platformLoginState?.[module] !== 'online' || cache.platformLoadedOnce?.[module] !== true || !Array.isArray(cache[field])) {
+    if (!Array.isArray(cache[field]) || (!cache[field].length && cache.platformLoadedOnce?.[module] !== true)) {
       throw failure(`没有可用的 ${module} 课程缓存，请先调用 ${module}.login({refresh:true}) 加载课程和作业`);
     }
     // This is the same persisted snapshot restored by app.html, not a fabricated
     // successful empty result when the platform has never been loaded.
     return cache[field];
+  }
+
+  async function hasCached(module, fn, args = {}) {
+    if (module === 've') {
+      if (fn === 'courseList') {
+        const cache = await veCoursesCache();
+        return !!cache && (!args?.xqCode || text(args.xqCode).trim() === cache.xqSelectValue);
+      }
+      if (['assignments', 'assignments_of_'].includes(fn)) return !!await veAssignmentCache(fn === 'assignments_of_' ? text(args.courseId) : '');
+      return false;
+    }
+    if (!cacheFields[module] || (!['courseList', 'assignments', 'assignments_of_', 'teachers_of_'].includes(fn) && !cachedMethods[module]?.includes(fn))) return false;
+    try { await readCourses(module); return true; } catch { return false; }
+  }
+
+  async function cacheInfo(module) {
+    const stored = await chrome.storage.local.get('popupFullscreenCourseCache');
+    const cache = module === 've' ? await veCoursesCache() : stored.popupFullscreenCourseCache;
+    const courses = module === 've' ? cache?.currentVeCourseList : cache?.[cacheFields[module]];
+    const present = Array.isArray(courses) && (courses.length > 0 || cache.platformLoadedOnce?.[module] === true);
+    return { cacheUpdatedAt: present ? Number(cache[`${module}SnapshotUpdatedAt`] || cache.savedAt) || null : null,
+      complete: present && cache.platformLoadedOnce?.[module] === true };
   }
 
   function findCourse(courses, key, getKey) {
@@ -73,6 +101,15 @@
 
   async function cached(module, fn, args) {
     const courses = await readCourses(module);
+    if (module === 'citel') {
+      if (fn === 'courseList') return courses.map(c => ({ courseId: c.id, name: c.name, url: c.url, taskCount: list(c.tasks).length, loadError: c.loadError }));
+      const course = findCourse(courses, args.courseId, c => [c.id]);
+      return { courseId: course.id, name: course.name, loadError: course.loadError, homework: list(course.tasks).map(task => {
+        const status = !task.actionable ? 'resource' : !task.statusKnown ? 'unknown' : task.done ? 'submitted'
+          : task.deadline && task.deadline <= Date.now() ? 'overdue' : 'pending';
+        return { ...task, status, overdue: status === 'overdue', actionUrl: task.url };
+      }) };
+    }
     if (module === 'ykt') {
       if (typeof isYktHomeworkDone !== 'function') throw failure('雨课堂模块未就绪', 'MODULE_UNAVAILABLE');
       const strip = value => {
@@ -187,6 +224,11 @@
       return { ...status, loaded: status.loggedIn === true && cache.platformLoadedOnce?.mooc === true };
     }
     if (module === 'ykt') {
+      if (await hasCached('ykt', 'courseList')) {
+        const courses = await readCourses('ykt');
+        return { ok: true, loggedIn: true, courses: courses.map(c => ({ classroomId: text(c.classroom_id), name: text(c.name),
+          courseName: text(c.course_name || c.name), teacher: text(c.teacher_name), universityId: c.university_id || '' })) };
+      }
       if (typeof fetchYktJson !== 'function') throw failure('雨课堂模块未就绪', 'MODULE_UNAVAILABLE');
       await ensureYktDirectRequestHeaders();
       const data = await fetchYktJson(YKT_COURSE_LIST_API);
@@ -321,6 +363,9 @@
 
   global.BjtuApiDataQueries = Object.freeze({
     veAssignmentCache,
+    veCoursesCache,
+    hasCached,
+    cacheInfo,
     refreshVe,
     kind: (module, fn) => directMethods[module]?.includes(fn) ? 'direct' : cachedMethods[module]?.includes(fn) ? 'cache' : '',
     invoke: (module, fn, args = {}) => directMethods[module]?.includes(fn) ? direct(module, fn, args) : cached(module, fn, args)

@@ -584,9 +584,10 @@
       // Prefer the live page's current in-memory snapshot, but never open one
       // merely to read the same persisted data that it restores at startup.
       const current = await tryPageInvoke(module, fn, args).catch(() => null);
-      if (!current) return queries.invoke(module, fn, args || {});
-      if (!current.ok) throw Object.assign(new Error(current.error || `${module}.${fn} 调用失败`), { code: current.code || '' });
-      return current.value;
+      if (current?.ok && current.value?.loggedIn !== false) return current.value;
+      if (await queries.hasCached(module, fn, args || {})) return queries.invoke(module, fn, args || {});
+      if (current && !current.ok) throw Object.assign(new Error(current.error || `${module}.${fn} 调用失败`), { code: current.code || '' });
+      return queries.invoke(module, fn, args || {});
     }
     let response;
     try {
@@ -813,15 +814,39 @@
   const docJson = (value) => '`' + JSON.stringify(value) + '`';
 
   const COURSE_LOGIN_PLATFORMS=new Set(['ve','ykt','mrjzy','jlgj','mooc','xuetangx','citel']);
+  async function platformStatus(platform) {
+    const stored = await chrome.storage.local.get('platformEnabled');
+    const configured = stored.platformEnabled?.[platform];
+    const enabled = typeof configured === 'boolean' ? configured : PLATFORM_ENABLED_DEFAULTS[platform];
+    const cache = await requireGlobal('BjtuApiDataQueries').cacheInfo(platform);
+    const live = await sendRuntimeMessage({ type: 'API_PLATFORM_STATUS', platform }).catch(() => null);
+    let loggedIn = typeof live?.loggedIn === 'boolean' ? live.loggedIn : null;
+    if (loggedIn === null) {
+      try {
+        if (platform === 've') loggedIn = !!(await requireGlobal('BjtuVeHomeworkCore').fetchCurrentUserInfo())?.loginName;
+        else if (platform === 'mooc') loggedIn = (await requireGlobal('BjtuMoocBackground').status()).loggedIn;
+      } catch (error) { if (isLoginRequiredError(error)) loggedIn = false; }
+    }
+    const progress = live?.loadingProgress;
+    return { cacheUpdatedAt: cache.cacheUpdatedAt, enabled, loggedIn,
+      loadingProgress: typeof progress === 'number' && Number.isFinite(progress) ? Math.max(0, Math.min(1, progress)) : cache.complete ? 1 : null };
+  }
+
   function withLoginOptions(operation,doc){
     if(operation.name.endsWith('.status')&&COURSE_LOGIN_PLATFORMS.has(operation.module)){
-      const run=operation.run;
-      const blocks=[['enabled','无参数查询状态；传入 false 关闭 app.html 中的该平台，不登录、不刷新。再次获取课程或作业前需调用 login()。'],['example','`'+operation.name+'()`；`'+operation.name+'(false)`']];
-      doc=typeof doc==='string'?doc+'\n\n'+blocks.map(([title,text])=>title+'：'+text).join('\n\n'):{...doc,blocks:[...(doc?.blocks||[]),...blocks]};
+      doc={title:'平台状态',blocks:[
+        '所有课程平台统一返回 cacheUpdatedAt（缓存保存时间，Unix 毫秒；无缓存为 null）、enabled（是否启用）、loggedIn（是否已登录；无法确认时为 null）、loadingProgress（0～1，完成为 1；无可用进度时为 null）。不把旧缓存的登录状态当作当前已登录。',
+        '传入 false 关闭平台，不退出网站账号、不清除缓存，也不要求打开课程助手页面；关闭后仍可查询已有缓存，无缓存时需先登录或加载。',
+        ['example','`'+operation.name+'()`；`'+operation.name+'(false)`'],
+        ['returnExample','`{"cacheUpdatedAt":1796313600000,"enabled":false,"loggedIn":null,"loadingProgress":1}`']
+      ]};
       return {doc,operation:{...operation,async run(args){
-        if(args===false)return compactLoginResult(await pageInvoke(operation.module,'loginOptions',{status:false},Number.POSITIVE_INFINITY));
+        if(args===false){
+          const stored=await chrome.storage.local.get('platformEnabled');
+          await chrome.storage.local.set({platformEnabled:{...stored.platformEnabled,[operation.module]:false}});
+        }
         if(args===true)throw new Error('启用平台请调用 '+operation.module+'.login()');
-        return run(args);
+        return platformStatus(operation.module);
       }}};
     }
     if(!operation.name.endsWith('.login'))return {operation,doc};
@@ -974,7 +999,7 @@ name: 've.accounts',
       doc: {
         title: '课程列表',
         blocks: [
-          '在扩展后台获取智慧课程平台的课程列表。若不传 xqCode 则使用 ve.semester 当前选择的学期。课程接口首次使用 pagesize=100；若返回 total>100，则使用 pagesize=total 重新获取完整列表，不传 page 参数。',
+          '优先读取当前账号、学期的课程缓存，平台未启用或未打开页面时也可读取；无缓存时在后台获取。若不传 xqCode 则使用 ve.semester 当前选择的学期。课程接口首次使用 pagesize=100；若返回 total>100，则使用 pagesize=total 重新获取完整列表，不传 page 参数。',
           ['parameters', '`{"xqCode":"可选，学期代码，如 2025-2026-1"}`'],
           ['example', '`ve.courseList()`'],
           ['returnExample', '`[{"id":"…","name":"高等数学"}]`'],
@@ -983,6 +1008,8 @@ name: 've.accounts',
       },
       async run(args) {
         const core = await veHomework();
+        const cached = await global.BjtuApiDataQueries?.veCoursesCache();
+        if (cached && (!args?.xqCode || String(args.xqCode).trim() === cached.xqSelectValue)) return cached.currentVeCourseList.map(course => ({ id: core.getCourseId(course), name: core.getCourseName(course) }));
         let xqCode = String(args?.xqCode || '').trim();
         if (!xqCode) {
           xqCode = await preferredVeTermCode(core);
@@ -1228,7 +1255,7 @@ name: 've.accounts',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '优先读取当前账号、所选学期对应的已保存课程与作业缓存，命中缓存时不请求平台；无可用缓存时在后台获取，无需打开课程助手页面。平台未启用时请先调用 ve.login()；重新加载可用 ve.login({refresh:true})。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
+          '优先读取当前账号、所选学期对应的已保存课程与作业缓存，命中缓存时不请求平台；无可用缓存时在后台获取，无需打开课程助手页面。无缓存且平台未启用时请先调用 ve.login()；重新加载可用 ve.login({refresh:true})。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments({"status": "pending", "type": "作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"id":"…","courseName":"课程名","title":"作业标题","type":"作业","status":"pending","deadline":1234567890000}]}`'],
@@ -1484,7 +1511,7 @@ name: 've.teachers_of_',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '筛选已加载的雨课堂作业；没有课程助手页面时读取最近保存的缓存，不会重新请求课程或作业。平台未启用或未完成登录时，请先调用 ykt.login()。课堂（actype=14）依据 attend_status 判断是否已交，不使用进度；未交且 is_finished 为 true 时为 overdue。考试（actype=5）的已作答题数按 total - unfinished 计算，不使用原始 progress；is_finished 为 true 或超过截止时间后只依据 unfinished 判断是否已交，0 为已交。线上学习任务优先依据扩展获取的 0~1 进度判断。非课堂任务仅未完成且超过截止时间时才是 overdue。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 课堂 / 线上学习 / 考试 / 公告。',
+          '筛选已加载的雨课堂作业；没有课程助手页面时读取最近保存的缓存，不会重新请求课程或作业。无可用缓存时，请先调用 ykt.login()。课堂（actype=14）依据 attend_status 判断是否已交，不使用进度；未交且 is_finished 为 true 时为 overdue。考试（actype=5）的已作答题数按 total - unfinished 计算，不使用原始 progress；is_finished 为 true 或超过截止时间后只依据 unfinished 判断是否已交，0 为已交。线上学习任务优先依据扩展获取的 0~1 进度判断。非课堂任务仅未完成且超过截止时间时才是 overdue。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 课堂 / 线上学习 / 考试 / 公告。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|课堂|线上学习|考试|公告，默认 all"}`'],
           ['example', '`ykt.assignments({"status": "pending", "type": "考试"})`'],
           ['returnExample', '`{"total":1,"items":[{"key":"ykt:…:…","courseName":"课程名","title":"作业名","type":"考试","status":"pending","deadline":1234567890000,"actionUrl":"https://…"}]}`']
@@ -2021,7 +2048,7 @@ name: 've.teachers_of_',
       doc: {
         title: 'MOOC 课程列表',
         blocks: [
-          '读取中国大学MOOC课程缓存；没有课程助手页面时读取最近保存的同一份缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。',
+          '读取中国大学MOOC课程缓存；没有课程助手页面时读取最近保存的同一份缓存，不会打开或请求 MOOC 页面。无可用缓存时，请先调用 mooc.login()。',
           ['example', '`mooc.courseList()`'],
           ['returnExample', '`[{"id":"…","name":"课程名","schoolName":"学校","url":"https://…","taskCount":3,"loaded":true}]`']
         ]
@@ -2053,7 +2080,7 @@ name: 've.teachers_of_',
       doc: {
         title: 'MOOC 课程作业',
         blocks: [
-          '筛选指定课程作业缓存；没有课程助手页面时读取最近保存的缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。status、type 与 mooc.assignments 使用相同筛选规则，省略时均为 all；返回结果保留详情。',
+          '筛选指定课程作业缓存；没有课程助手页面时读取最近保存的缓存，不会打开或请求 MOOC 页面。无可用缓存时，请先调用 mooc.login()。status、type 与 mooc.assignments 使用相同筛选规则，省略时均为 all；返回结果保留详情。',
           ['parameters', '`{"courseId":"课程ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|单元作业|单元测试|考试|视频|文档|讨论，默认 all"}`'],
           ['example', '`mooc.assignments_of_({"courseId": "xxx", "status": "pending"})`'],
           ['returnExample', '`[{"id":"…","title":"作业名","type":"单元作业","startTime":0,"deadline":1234567890000,"status":"pending","details":{"questions":[]},"actionUrl":"https://…"}]`。details 为已加载的试卷或作业题目详情。']
@@ -2095,7 +2122,7 @@ name: 've.teachers_of_',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '筛选中国大学MOOC作业及课件缓存；没有课程助手页面时读取最近保存的缓存，不会为查询作业自动打开或请求 MOOC 页面。平台未启用或未完成登录时，请先调用 mooc.login()。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 单元作业 / 单元测试 / 考试 / 视频 / 文档 / 讨论。',
+          '筛选中国大学MOOC作业及课件缓存；没有课程助手页面时读取最近保存的缓存，不会为查询作业自动打开或请求 MOOC 页面。无可用缓存时，请先调用 mooc.login()。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 单元作业 / 单元测试 / 考试 / 视频 / 文档 / 讨论。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|单元作业|单元测试|考试|视频|文档|讨论，默认 all"}`'],
           ['example', '`mooc.assignments({"status": "pending", "type": "单元作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"key":"mooc:…:…","courseName":"课程名","title":"作业名","type":"单元作业","status":"pending","deadline":1234567890000,"actionUrl":"https://…"}]}`']
@@ -3192,7 +3219,7 @@ name: 've.teachers_of_',
     citel: 'CITEL'
   });
 
-  async function assertPlatformEnabledForOperation(op) {
+  async function assertPlatformEnabledForOperation(op, args) {
     const platform = String(op?.module || '');
     const shortName = String(op?.name || '').split('.').slice(1).join('.');
     const requiresEnabledPlatform = /^(courseList|assignments|assignments_of_|homework_of_|courseHomework|assignmentSnapshot)$/.test(shortName);
@@ -3201,6 +3228,7 @@ name: 've.teachers_of_',
     const configured = stored?.platformEnabled?.[platform];
     const enabled = typeof configured === 'boolean' ? configured : PLATFORM_ENABLED_DEFAULTS[platform];
     if (enabled) return;
+    if (await global.BjtuApiDataQueries?.hasCached(platform, shortName, args)) return;
     throw Object.assign(
       new Error(`${PLATFORM_LABELS[platform] || platform}未启用，请先调用 ${platform}.login()`),
       { code: 'LOGIN_REQUIRED' }
@@ -3278,7 +3306,7 @@ name: 've.teachers_of_',
       }
     }
     try {
-      await assertPlatformEnabledForOperation(op);
+      await assertPlatformEnabledForOperation(op, args);
       const result = await op.run(args ?? {});
       if (operationNeedsPlatformLogin(op)) {
         if (isLoginRequiredValue(result)) {
