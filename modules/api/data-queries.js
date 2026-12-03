@@ -231,7 +231,7 @@
       return { loginRequired: false, items: await withResourceLinks(items) };
     }
     if (fn === 'assignmentSnapshot') {
-      const cached = await veAssignmentCache();
+      const cached = args.forceRefresh === true ? null : await veAssignmentCache();
       if (cached) return cached;
       const { selectedXqCode } = await chrome.storage.local.get('selectedXqCode');
       const term = core.chooseTermCode(await core.fetchTerms(), selectedXqCode);
@@ -244,7 +244,7 @@
           results[position] = { course, homework: await core.fetchCourseHomework(core.getCourseId(course), { requireComplete: true }) };
         }
       }));
-      return { courses: results };
+      return { courses: results, xqCode: term };
     }
     if (fn === 'students') {
       const cid = text(args.courseId).trim();
@@ -278,8 +278,50 @@
     return { items, total: items.length };
   }
 
+  async function refreshVe() {
+    const service = global.BjtuVeLoginService;
+    const user = await service.fetchCurrentUserInfo();
+    const account = text(user?.loginName).trim();
+    if (!account) throw failure('智慧课程平台未登录，请先调用 ve.login()', 'LOGIN_REQUIRED');
+    const snapshot = await direct('ve', 'assignmentSnapshot', { forceRefresh: true });
+    // A concurrent account switch must never label another session's results
+    // as this account's cache.
+    const verified = await service.fetchCurrentUserInfo();
+    if (text(verified?.loginName).trim() !== account) throw failure('刷新期间智慧课程平台账号已切换，请重试', 'ACCOUNT_CHANGED');
+    const core = global.BjtuVeHomeworkCore;
+    const update = async state => {
+      const stored = await chrome.storage.local.get(['popupFullscreenCourseCache', 'username', 'selectedXqCode']);
+      if (text(stored.username).trim() !== account) throw failure('刷新期间所选账号已切换，请重试', 'ACCOUNT_CHANGED');
+      const previous = stored.popupFullscreenCourseCache || {};
+      const sameAccount = text(previous.currentAccountLoginName).trim() === account;
+      const data = Object.fromEntries(snapshot.courses.map(entry => [core.getCourseId(entry.course), { list: entry.homework, showOverdue: false, showDone: false }]));
+      await chrome.storage.local.set({ popupFullscreenCourseCache: {
+        ...previous, version: 1, structuredCourseCache: true, backgroundStructuredVe: true, savedAt: Date.now(),
+        currentAccountLoginName: account, isTeacherAccount: user.roleName !== '学生',
+        currentVeCourseList: snapshot.courses.map(entry => entry.course), courseHomeworkData: data,
+        homeworkNoteAttachmentCacheByKey: sameAccount ? previous.homeworkNoteAttachmentCacheByKey || {} : {},
+        homeworkScoreCacheByKey: sameAccount ? previous.homeworkScoreCacheByKey || {} : {},
+        veTeacherMetaByCourseId: {}, veCourseTeachersMetaByCourseId: {}, courseCardStateById: {},
+        videoReplayCacheByCourseId: {}, coursewareCacheByCourseId: {}, courseListHtml: '', xqSelectHtml: '',
+        xqSelectValue: snapshot.xqCode,
+        platformLoginState: { ...previous.platformLoginState, ve: 'online' },
+        platformLoadedOnce: { ...previous.platformLoadedOnce, ve: true },
+        platformLoginChecked: { ...previous.platformLoginChecked, ve: true },
+        platformNeedLogin: { ...previous.platformNeedLogin, ve: false }
+      }, selectedXqCode: snapshot.xqCode });
+      if (state && typeof core.collectPendingAssignments === 'function') {
+        global.BjtuHomeworkReminders.replaceSnapshot(state.snapshot, 've', account,
+          core.collectPendingAssignments(snapshot.courses.map(entry => entry.course), data, { futureOnly: true }), Date.now());
+      }
+    };
+    if (global.BjtuHomeworkReminders?.update) await global.BjtuHomeworkReminders.update(update);
+    else await update();
+    return { ok: true };
+  }
+
   global.BjtuApiDataQueries = Object.freeze({
     veAssignmentCache,
+    refreshVe,
     kind: (module, fn) => directMethods[module]?.includes(fn) ? 'direct' : cachedMethods[module]?.includes(fn) ? 'cache' : '',
     invoke: (module, fn, args = {}) => directMethods[module]?.includes(fn) ? direct(module, fn, args) : cached(module, fn, args)
   });

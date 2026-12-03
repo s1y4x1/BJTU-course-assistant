@@ -840,6 +840,10 @@
       const result=await run(args);
       if(args.refresh!==true||result?.ok===false)return result;
       if(coursePlatform){
+        if(operation.module==='ve'&&!await isAppPageOpen()){
+          await requireGlobal('BjtuApiDataQueries').refreshVe();
+          return result;
+        }
         const refreshed=compactLoginResult(await pageInvoke(operation.module,'loginOptions',{refresh:true,status:true},Number.POSITIVE_INFINITY));
         return refreshed.ok?result:refreshed;
       }
@@ -1268,17 +1272,35 @@ name: 've.accounts',
       doc: {
         title: '智慧课程平台登录',
         blocks: [
-          '平台尚未启用时会启用并触发登录；平台已经启用时不会重复启用或登录。省略账号时使用当前账号；指定账号与当前会话账号不同时仍会切换账号。操作会等待密码/验证码/错误恢复弹窗关闭，并等待智慧课程平台的作业全部加载完毕后再返回。',
-          ['parameters', '`{"username":"可选，账号；省略时使用当前填写的账号"}`'],
+          '已有课程助手页面时沿用页面登录流程；没有页面时直接在后台复用已有会话，或使用本地保存的极速登录信息、密码及本地验证码识别登录，不会要求打开课程助手。省略 username 时优先使用当前会话账号，其次使用保存的账号或最近登录账号。默认 refresh:false 只完成登录；refresh:true 在后台重新获取并保存课程和作业缓存后才返回成功。',
+          ['parameters', '`{"username":"可选，目标账号","refresh":false}`'],
           ['example', '`ve.login()` 使用当前账号；`ve.login({"username": "2428xxxx"})` 切换到指定账号并登录'],
-          '指定账号时会等待密码/验证码弹窗关闭，并返回该目标账号本次是否登录成功；已有的其他账号会话不会被当作成功。',
+          '指定账号时严格核对实际登录账号；已有其他账号会话不会被当作成功。后台缺少账号、可用凭据或验证码识别资源时，才询问是否打开课程助手，通过页面补充信息继续登录；网络错误或账号锁定不会因此自动打开页面。',
           ['returnExample', '`{"ok":true}`']
         ]
       },
       async run(args) {
         const username = String(args?.username || '').trim();
-        const result = await pageInvoke('ve', 'login', { username, auto: true });
-        return compactLoginResult(result);
+        if (await isAppPageOpen()) return compactLoginResult(await pageInvoke('ve', 'login', { username, auto: true }));
+        const service = requireGlobal('BjtuVeLoginService');
+        const current = await service.fetchCurrentUserInfo();
+        const stored = await chrome.storage.local.get(['username', 'loginAccountHistory']);
+        const history = Array.isArray(stored.loginAccountHistory) ? stored.loginAccountHistory : [];
+        const latest = history.reduce((best, item) => Number(item?.lastLoginAt || 0) > Number(best?.lastLoginAt || 0) ? item : best, history[0]);
+        const target = username || String(current?.loginName || stored.username || latest?.loginName || latest?.userId || '').trim();
+        if (!target) return compactLoginResult(await pageInvoke('ve', 'login', { username, auto: true }));
+        const result = String(current?.loginName || '').trim() === target
+          ? { ok: true, userInfo: current } : await service.login({ loginName: target });
+        if (!result?.ok) {
+          if (['empty', 'needs-password', 'account-not-found', 'credential', 'password-reset', 'captcha-module-missing', 'captcha-resources-missing', 'captcha-required'].includes(result?.reason)) {
+            return compactLoginResult(await pageInvoke('ve', 'login', { username: target, auto: true }));
+          }
+          return compactLoginResult(result);
+        }
+        if (String(result.userInfo?.loginName || '').trim() !== target) return { ok: false, message: '实际登录账号与目标账号不一致，请重试' };
+        const { platformEnabled = {} } = await chrome.storage.local.get('platformEnabled');
+        await chrome.storage.local.set({ username: target, platformEnabled: { ...platformEnabled, ve: true } });
+        return { ok: true };
       }
     },
     {
