@@ -275,43 +275,6 @@ async function renderPopupCachedCoursesProgressively({
   }
 }
 
-function restoreFullscreenCacheStateForBackground(cache) {
-  if (!cache || typeof cache !== 'object') return;
-  window.platformLoginState = { ...window.platformLoginState, ...(cache.platformLoginState || {}) };
-  window.platformLoginChecked = { ...window.platformLoginChecked, ...(cache.platformLoginChecked || {}) };
-  window.platformLoadedOnce = { ...window.platformLoadedOnce, ...(cache.platformLoadedOnce || {}) };
-  window.platformNeedLogin = { ...window.platformNeedLogin, ...(cache.platformNeedLogin || {}) };
-  window.courseHomeworkData = cache.courseHomeworkData || {};
-  window.yktMatchedHomeworkByCourseId = cache.yktMatchedHomeworkByCourseId || {};
-  window.yktMatchedCourseLinkByCourseId = cache.yktMatchedCourseLinkByCourseId || {};
-  window.yktStandaloneCourses = Array.isArray(cache.yktStandaloneCourses) ? cache.yktStandaloneCourses : [];
-  window.yktCourseGroupsSnapshot = Array.isArray(cache.yktCourseGroupsSnapshot) ? cache.yktCourseGroupsSnapshot : [];
-  window.mrjzyMatchedHomeworkByCourseId = cache.mrjzyMatchedHomeworkByCourseId || {};
-  window.mrjzyStandaloneCourses = Array.isArray(cache.mrjzyStandaloneCourses) ? cache.mrjzyStandaloneCourses : [];
-  window.mrjzyCourseGroupsSnapshot = Array.isArray(cache.mrjzyCourseGroupsSnapshot) ? cache.mrjzyCourseGroupsSnapshot : [];
-  window.mrjzySnapshotUpdatedAt = Number(cache.mrjzySnapshotUpdatedAt || 0);
-  window.jlgjMatchedHomeworkByCourseId = cache.jlgjMatchedHomeworkByCourseId || {};
-  window.jlgjStandaloneCourses = Array.isArray(cache.jlgjStandaloneCourses) ? cache.jlgjStandaloneCourses : [];
-  window.jlgjCourseGroupsSnapshot = Array.isArray(cache.jlgjCourseGroupsSnapshot) ? cache.jlgjCourseGroupsSnapshot : [];
-  window.BjtuMoocPlatform?.restore(cache.moocCourses || []);
-  window.BjtuXuetangxPlatform?.restore(cache.xuetangxCourses || []);
-  window.BjtuCitelPlatform?.restore(cache.citelCourses || []);
-  window.courseCardStateById = cache.courseCardStateById || {};
-  window.videoReplayCacheByCourseId = cache.videoReplayCacheByCourseId || {};
-  window.coursewareCacheByCourseId = cache.coursewareCacheByCourseId || {};
-  window.homeworkScoreCacheByKey = cache.homeworkScoreCacheByKey || {};
-  window.homeworkNoteAttachmentCacheByKey = cache.homeworkNoteAttachmentCacheByKey || {};
-  window.veTeacherMetaByCourseId = cache.veTeacherMetaByCourseId || {};
-  window.veCourseTeachersMetaByCourseId = cache.veCourseTeachersMetaByCourseId || {};
-  window.resourceSpaceItems = Array.isArray(cache.resourceSpaceItems) ? cache.resourceSpaceItems : [];
-  if (resourceSpaceList) resourceSpaceList.innerHTML = String(cache.resourceSpaceHtml || '');
-  if (resourceSpaceStatus) resourceSpaceStatus.textContent = String(cache.resourceSpaceStatusText || '');
-  if (resourceSpaceCount) resourceSpaceCount.textContent = String(cache.resourceSpaceCountText || '');
-  if (xqSelect && cache.xqSelectHtml) {
-    xqSelect.innerHTML = String(cache.xqSelectHtml || '');
-    xqSelect.value = String(cache.xqSelectValue || '');
-  }
-}
 
 function collectOmniboxSearchIndex() {
   const courses = [...courseListDiv.querySelectorAll('.file-item[data-course-rankable="1"]')].flatMap((card) => {

@@ -341,7 +341,7 @@ importScripts('../core/omnibox.js');
 
 const veBackgroundReady = tryImportModuleScripts(
   '../modules/ve/address.js',
-  '../modules/ve/vendor/main2.min.js',
+  '../modules/ve/vendor/des.js',
   '../core/md5.js',
   '../modules/ve/login-utils.js',
   '../modules/ve/account-store.js',
@@ -437,7 +437,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     module: 've',
     matches: ['http://123.121.147.7:88/ve/*'],
     js: [
-      'modules/ve/vendor/main2.min.js',
+      'modules/ve/vendor/des.js',
       'modules/ve/login-credentials-dialog.js',
       'modules/ve/login-overlay.js'
     ],
@@ -2373,18 +2373,7 @@ function isLoginResponse(details) {
   return (method === 'GET' || method === 'POST') && /\/ve\/s\.shtml(?:[?#]|$)/i.test(url);
 }
 
-function extractJsessionidFromCookieHeader(value) {
-  const raw = String(value || '');
-  if (!raw) return '';
-  const m = raw.match(/(?:^|;\s*)JSESSIONID=([^;\s]+)/i);
-  return (m?.[1] || '').trim();
-}
 
-function findHeaderValue(headers, name) {
-  const target = String(name || '').toLowerCase();
-  const h = (headers || []).find((it) => String(it?.name || '').toLowerCase() === target);
-  return String(h?.value || '').trim();
-}
 
 chrome.webRequest.onHeadersReceived.addListener(
   async (details) => {

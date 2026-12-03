@@ -328,36 +328,7 @@ function enqueueResourceDownload(item) {
   return promise;
 }
 
-function startResourceDownloadBatch(items) {
-  const list = Array.isArray(items) ? items : [];
-  let totalBytes = 0;
-  let knownTotal = true;
-  list.forEach((it) => {
-    const b = getResourceItemSizeBytes(it);
-    if (b > 0) totalBytes += b;
-    else knownTotal = false;
-  });
-  window.resourceDownloadBatch = {
-    active: true,
-    totalFiles: list.length,
-    totalBytes,
-    knownTotal,
-    completedFiles: 0,
-    completedBytes: 0
-  };
-  updateResourceDownloadTotals();
-}
 
-function markResourceDownloadBatchDone(item, success = true) {
-  const batch = window.resourceDownloadBatch;
-  if (!batch || !batch.active) return;
-  batch.completedFiles += 1;
-  if (success) {
-    const guess = getResourceItemSizeBytes(item);
-    if (guess > 0) batch.completedBytes += guess;
-  }
-  updateResourceDownloadTotals();
-}
 
 function getResourceDownloadTask(resourceId) {
   const rid = String(resourceId || '').trim();

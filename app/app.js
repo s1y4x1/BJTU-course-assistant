@@ -1667,12 +1667,6 @@ function renderEnabledExternalStandaloneCoursesNow() {
 }
 globalThis.renderEnabledExternalStandaloneCourses = renderEnabledExternalStandaloneCourses;
 
-function hasMatchedExternalHomework(courseId) {
-  const id = String(courseId || '');
-  return ((window.yktMatchedHomeworkByCourseId?.[id] || []).length > 0)
-    || ((window.mrjzyMatchedHomeworkByCourseId?.[id] || []).length > 0)
-    || ((window.jlgjMatchedHomeworkByCourseId?.[id] || []).length > 0);
-}
 
 function isPlatformChecking(platform) {
   const p = normalizePlatformId(platform);
@@ -3219,38 +3213,7 @@ function renderAppToast(message, type = 'success', duration = 3000, allowHtml = 
   return toast;
 }
 
-function showBackgroundPortalLoginPendingToast() {
-  const container = document.getElementById('toast-container');
-  if (!(container instanceof HTMLElement)) return;
 
-  const existed = container.querySelector('.toast[data-sticky-toast="bg-login"]');
-  if (existed instanceof HTMLElement) return;
-
-  const toast = document.createElement('div');
-  toast.className = 'toast info';
-  toast.dataset.sticky = '1';
-  toast.dataset.stickyToast = 'bg-login';
-  toast.title = '点击复制通知内容并关闭';
-  toast.style.whiteSpace = 'pre-line';
-  toast.textContent = '正在后台登录中…';
-  const spinner = document.createElement('span');
-  spinner.className = 'toast-spinner';
-  toast.appendChild(spinner);
-  container.appendChild(toast);
-
-  // Click to copy and dismiss sticky toast too.
-  toast.addEventListener('click', () => {
-    dismissToastAfterCopy(toast);
-  });
-}
-
-function hideBackgroundPortalLoginPendingToast() {
-  const container = document.getElementById('toast-container');
-  if (!(container instanceof HTMLElement)) return;
-  container.querySelectorAll('.toast[data-sticky-toast="bg-login"]').forEach((el) => {
-    if (el instanceof HTMLElement) el.remove();
-  });
-}
 
 function formatSize(bytes) {
   return globalThis.BjtuFileSizeEmphasis.formatBytes(bytes);
@@ -3293,9 +3256,6 @@ window.addEventListener('bjtu-theme-change', () => {
   });
 });
 
-function applyEmphasisStyle(element, styleText) {
-  globalThis.BjtuFileSizeEmphasis.applyStyle(element, styleText);
-}
 
 function renderFileSizeText(bytes, text = '') {
   const n = Math.max(0, Number(bytes) || 0);
@@ -3389,27 +3349,6 @@ function startBrowserPackageDownload(url) {
   });
 }
 
-function triggerHomeworkAttachmentDownload(url, fileName) {
-  const safeUrl = String(url || '').trim();
-  if (!safeUrl) return;
-  const safeName = sanitizeDownloadFileName(fileName || '作业附件');
-  if (chrome?.downloads?.download) {
-    chrome.downloads.download(
-      { url: safeUrl, filename: safeName, conflictAction: 'uniquify', saveAs: false },
-      () => {
-        if (chrome.runtime?.lastError) {
-          chrome.tabs.create({ url: safeUrl, active: true })
-            .then((tab) => groupBjtuOpenedTab(tab?.id))
-            .catch(() => {});
-        }
-      }
-    );
-    return;
-  }
-  chrome.tabs.create({ url: safeUrl, active: true })
-    .then((tab) => groupBjtuOpenedTab(tab?.id))
-    .catch(() => {});
-}
 
 function syncHomeworkAttachmentItemsIndex(courseId, items) {
   const cid = String(courseId || '').trim();
@@ -4029,15 +3968,6 @@ if (xqSelect instanceof HTMLSelectElement) {
   });
 }
 
-function getAccountDisplayName(userId) {
-  const uid = String(userId || '').trim();
-  if (!uid) return '';
-  const hit = loginAccountHistory.find((it) => String(it?.userId || '').trim() === uid);
-  if (!hit) return '';
-  const userName = String(hit.userName || uid).trim();
-  const roleName = String(hit.roleName || '').trim();
-  return `${roleName}${userName}`;
-}
 
 function findLoginAccountRecord(userId) {
   const uid = String(userId || '').trim();
@@ -4768,23 +4698,6 @@ function normalizeCourseNameToken(v) {
     .toUpperCase();
 }
 
-function findCourseMatch(tokenMap, nameMap, token, nameToken) {
-  const t = String(token || '').trim();
-  const nt = String(nameToken || '').trim();
-  if (t) {
-    const direct = tokenMap.get(t);
-    if (direct) return direct;
-  }
-  if (nt) {
-    const directName = nameMap.get(nt);
-    if (directName) return directName;
-    for (const [k, v] of nameMap.entries()) {
-      if (!k || k.length < 4 || nt.length < 4) continue;
-      if (k.includes(nt) || nt.includes(k)) return v;
-    }
-  }
-  return null;
-}
 
 function todayEndDateTimeString() {
   const now = new Date();
@@ -4981,11 +4894,6 @@ function isAnyExternalPlatformChecking() {
   );
 }
 
-function suffixAfterDash(v) {
-  const s = String(v || '').trim();
-  const idx = s.indexOf('-');
-  return (idx >= 0 ? s.slice(idx + 1) : s).trim();
-}
 
 function completeExternalLoginAssist(platform, forceReload = true) {
   const p = normalizePlatformId(platform);
@@ -6147,43 +6055,7 @@ window.toggleHomeworkView = function (courseId) {
   window.toggleDoneView(courseId);
 };
 
-function collectCourseMatchMap(courses) {
-  const m = new Map();
-  (courses || []).forEach((course) => {
-    const courseId = course.id || course.cId || course.courseId || course.course_id;
-    const fzId = course.fz_id || course.fzId || course.xkhId || course.xkh_id || '';
-    const seq10 = getVeCourseSeq10(course);
-    const meta = { courseId, fzId };
-    const tokenSources = [
-      seq10,
-      fzId,
-      course.course_num,
-      course.courseNum,
-      course.courseNo,
-      course.course_id,
-      course.courseId,
-      course.id,
-      course.cId
-    ];
-    tokenSources.forEach((src) => {
-      const token = normalizeTail10Token(src);
-      if (token) m.set(token, meta);
-    });
-  });
-  return m;
-}
 
-function collectCourseNameMap(courses) {
-  const m = new Map();
-  (courses || []).forEach((course) => {
-    const courseId = course.id || course.cId || course.courseId || course.course_id;
-    const fzId = course.fz_id || course.fzId || course.xkhId || course.xkh_id || '';
-    const courseName = course.name || course.NAME || course.courseName || course.title || '';
-    const token = normalizeCourseNameToken(courseName);
-    if (token && courseId) m.set(token, { courseId, fzId, courseName });
-  });
-  return m;
-}
 
 function collectCourseNameMatchMap(courses) {
   const m = new Map();

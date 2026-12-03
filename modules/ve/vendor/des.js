@@ -1,4 +1,4 @@
-// Restored from the obfuscated character concatenations used by the portal.
+// Portal DES cipher restored from the original obfuscated implementation.
 var y = "JyD@2026";
 var w = "Ve5.4Sec";
 var A = "Log!nEnc";

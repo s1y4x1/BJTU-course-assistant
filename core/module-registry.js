@@ -6,7 +6,7 @@
       label: '智慧课程平台',
       styles: ['platform.css', 'uploader/saved-uploads.css'],
       files: [
-        'vendor/main2.min.js', 'password-cipher.js', 'login-utils.js',
+        'vendor/des.js', 'login-utils.js',
         'login-credentials-dialog.js', 'login-overlay.js', 'account-store.js',
         'video-page.js', 'video-page.css', 'video-native-layout.js', 'course-menu-main.js', 'course-teacher-switch.js', 'course-teacher-switch-background.js',
         'account-login.js', 'homework-core.js', 'platform.js', 'session.js',

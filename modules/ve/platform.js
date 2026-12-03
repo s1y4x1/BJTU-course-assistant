@@ -136,13 +136,6 @@ async function syncAccountInfoAndReloadVeCourses({
   return { userId: finalUser, info, accountMismatch: false };
 }
 
-function startVeStartupAccountInfoLoad() {
-  if (!isPlatformEnabled('ve')) return Promise.resolve(null);
-  return refreshCurrentVeAccountFromSession({
-    reloadCourses: false,
-    reloadResourceSpace: false
-  }).catch(() => null);
-}
 
 async function restartVePlatformForLoginExpired(reason = '登录状态已失效，正在重新登录…') {
   if (globalThis.shouldAutoLoginAfterExpiry?.('ve') !== true) return false;
@@ -768,47 +761,6 @@ async function fetchVeCourseTeachersByCourseNum(courseNum, fzId, onUpdate = null
   return { rows: visibleRows(), error: !!firstError, permissionDenied, noReplay };
 }
 
-function renderVeCourseTeachersPopHtml(meta) {
-  const rows = Array.isArray(meta.rows) ? meta.rows : [];
-  const tableHtml = rows.length
-    ? (() => {
-      const body = renderVeCourseTeacherRowsHtml(rows);
-      return `
-        <table class="ve-popover-table">
-          <thead><tr><th>教师姓名</th><th>工号</th><th>教室</th><th>课程号</th></tr></thead>
-          <tbody>${body}</tbody>
-        </table>
-      `;
-    })()
-    : '';
-
-  if (meta.loading) {
-    if (tableHtml) {
-      return `${tableHtml}<div class="ve-course-teacher-loading"><span class="spinner" style="width:10px; height:10px; border-width:1px; border-color:#2563eb; border-top-color:transparent;"></span><span>正在获取更多同课教师…</span></div>`;
-    }
-    return '<div class="ve-course-teacher-loading"><span class="spinner" style="width:10px; height:10px; border-width:1px; border-color:#2563eb; border-top-color:transparent;"></span><span>正在获取同课教师…</span></div>';
-  }
-
-  if (meta.permissionDenied) {
-    return '<div class="ve-course-teacher-loading warning">学生账号无权限</div>';
-  }
-
-  if (meta.error) {
-    if (tableHtml) {
-      return `${tableHtml}<div class="ve-course-teacher-loading warning">获取同课教师失败，已显示部分结果</div>`;
-    }
-    return '<div class="ve-course-teacher-loading warning">获取同课教师失败，请稍后重试</div>';
-  }
-
-  if (meta.noReplay && !tableHtml) {
-    return '<div style="font-size:12px; color:#64748b;">无法查询无回放课程其他教师</div>';
-  }
-
-  if (!tableHtml) {
-    return '<div style="font-size:12px; color:#64748b;">未查询到同课其他教师</div>';
-  }
-  return tableHtml;
-}
 
 function renderVeCourseTeacherRowsHtml(rows) {
   const list = Array.isArray(rows) ? rows : [];
