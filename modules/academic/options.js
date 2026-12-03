@@ -348,16 +348,16 @@
     if (!result?.ok) throw new Error(result?.message || '无法重新加载扩展');
   }
 
-  async function fetchAssessmentScript(onProgress) {
-    const response = await fetch(ASSESSMENT_SCRIPT_URL, { cache: 'no-store', redirect: 'follow' });
+  async function downloadTextWithProgress(url, onProgress) {
+    const response = await fetch(url, { cache: 'no-store', redirect: 'follow' });
     if (!response.ok) throw new Error(`GreasyFork 下载失败：HTTP ${response.status}`);
     const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    if (!response.body?.getReader) {
+    const reader = response.body?.getReader?.();
+    if (!reader) {
       const text = await response.text();
       onProgress?.({ loaded: new TextEncoder().encode(text).byteLength, total });
-      return validateAssessmentScript(text);
+      return text;
     }
-    const reader = response.body.getReader();
     const chunks = [];
     let loaded = 0;
     while (true) {
@@ -374,7 +374,11 @@
       bytes.set(chunk, offset);
       offset += chunk.byteLength;
     }
-    return validateAssessmentScript(new TextDecoder().decode(bytes));
+    return new TextDecoder().decode(bytes);
+  }
+
+  async function fetchAssessmentScript(onProgress) {
+    return validateAssessmentScript(await downloadTextWithProgress(ASSESSMENT_SCRIPT_URL, onProgress));
   }
 
   async function downloadAssessmentScript({ enableAfterDownload = false } = {}) {
@@ -923,32 +927,7 @@
   }
 
   async function fetchExternalScriptSource(script, onProgress) {
-    const response = await fetch(script.url, { cache: 'no-store', redirect: 'follow' });
-    if (!response.ok) throw new Error(`GreasyFork 下载失败：HTTP ${response.status}`);
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    const reader = response.body?.getReader?.();
-    if (!reader) {
-      const text = await response.text();
-      onProgress?.({ loaded: new TextEncoder().encode(text).byteLength, total });
-      return script.prepare(text);
-    }
-    const chunks = [];
-    let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return script.prepare(new TextDecoder().decode(bytes));
+    return script.prepare(await downloadTextWithProgress(script.url, onProgress));
   }
 
   async function prefetchExternalScriptSource(script) {
@@ -1132,32 +1111,7 @@
   }
 
   async function fetchBbScript(onProgress) {
-    const response = await fetch(BB_SCRIPT_URL, { cache: 'no-store', redirect: 'follow' });
-    if (!response.ok) throw new Error(`GreasyFork 下载失败：HTTP ${response.status}`);
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    const reader = response.body?.getReader?.();
-    if (!reader) {
-      const text = await response.text();
-      onProgress?.({ loaded: new TextEncoder().encode(text).byteLength, total });
-      return transformBbScript(text);
-    }
-    const chunks = [];
-    let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return transformBbScript(new TextDecoder().decode(bytes));
+    return transformBbScript(await downloadTextWithProgress(BB_SCRIPT_URL, onProgress));
   }
 
   async function downloadBbScript({ enableAfterDownload = false } = {}) {

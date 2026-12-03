@@ -79,8 +79,7 @@
   }
 
   function formatSize(bytes) {
-    const n = Math.max(0, Number(bytes) || 0);
-    return n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(2)} MB`;
+    return globalThis.BjtuFileSizeEmphasis.formatBytes(bytes);
   }
 
   function setSizePair(element, loaded, total, parentheses = false) {
