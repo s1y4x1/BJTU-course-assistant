@@ -577,6 +577,17 @@
 
   // 经扩展 app 页面的消息桥调用平台页面级接口（学生列表/资源/回放/归档/雨课堂等）。
   async function pageInvoke(module, fn, args, timeoutMs = 90000) {
+    const queries = global.BjtuApiDataQueries;
+    const kind = queries?.kind(module, fn);
+    if (kind === 'direct') return queries.invoke(module, fn, args || {});
+    if (kind === 'cache') {
+      // Prefer the live page's current in-memory snapshot, but never open one
+      // merely to read the same persisted data that it restores at startup.
+      const current = await tryPageInvoke(module, fn, args).catch(() => null);
+      if (!current) return queries.invoke(module, fn, args || {});
+      if (!current.ok) throw Object.assign(new Error(current.error || `${module}.${fn} 调用失败`), { code: current.code || '' });
+      return current.value;
+    }
     let response;
     try {
       // 边栏初次打开时，给常驻 app iframe 一小段加载模块脚本的时间。
@@ -1146,7 +1157,8 @@ name: 've.accounts',
         ]
       },
       async run() {
-        const current = await pageInvoke('ve', 'uploadedFiles', { includePrivate: true }).catch(() => []);
+        const response = await tryPageInvoke('ve', 'uploadedFiles', { includePrivate: true }).catch(() => null);
+        const current = response?.ok ? response.value : [];
         if (Array.isArray(current) && current.length) return veUploadedFilesPayload(current);
         const stored = await chrome.storage.local.get('savedUploadedFiles').catch(() => ({}));
         return veUploadedFilesPayload((Array.isArray(stored?.savedUploadedFiles) ? stored.savedUploadedFiles : []).map((item) => ({
@@ -1210,7 +1222,7 @@ name: 've.accounts',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '直接筛选 ve.login 完成后 app.html 已加载的当前学期作业，不会重新请求课程或作业。平台未启用或未完成登录时，请先调用 ve.login()。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
+          '在扩展后台重新获取当前选择学期的课程与作业，无需打开课程助手页面。平台未启用或未完成登录时，请先调用 ve.login()。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments({"status": "pending", "type": "作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"id":"…","courseName":"课程名","title":"作业标题","type":"作业","status":"pending","deadline":1234567890000}]}`'],
@@ -1295,7 +1307,7 @@ name: 've.teachers_of_',
       doc: {
         title: '课程学生列表',
         blocks: [
-          '获取指定课程的学生列表。courseId 可先调用 ve.courseList 获取。需要已打开助手页面并登录智慧课程平台。',
+          '获取指定课程的学生列表。courseId 可先调用 ve.courseList 获取。需要登录智慧课程平台，无需打开课程助手页面。',
           ['parameters', '`{"courseId":"课程ID，必填"}`'],
           ['example', '`ve.students_of_({"courseId": "xxx"})`'],
           ['returnExample', '`[{"groupName":"组名","stuNo":"学号","stuName":"姓名","className":"班级"}]`']
@@ -1315,7 +1327,7 @@ name: 've.teachers_of_',
       doc: {
         title: '课程资源列表',
         blocks: [
-          '并行获取指定课程的电子课件、教案设计、实验、教材教辅、MOOC资源，每项均直接附带真实下载链接（无需再单独获取）。courseId 可先调用 ve.courseList 获取。需要已打开助手页面并登录。',
+          '并行获取指定课程的电子课件、教案设计、实验、教材教辅、MOOC资源，每项均直接附带真实下载链接（无需再单独获取）。courseId 可先调用 ve.courseList 获取。需要已登录，无需打开课程助手页面。',
           ['parameters', '`{"courseId":"课程ID，必填"}`'],
           ['example', '`ve.courseware_of_({"courseId": "xxx"})`'],
           ['returnExample', '`[{"id":"原始rpId","name":"文件名.pdf","category":"电子课件","size":"2.30MB","url":"https://…"}]`']
@@ -1370,7 +1382,7 @@ name: 've.teachers_of_',
       doc: {
         title: '课程归档列表',
         blocks: [
-          '获取指定课程的归档资源列表，每个资源均直接附带真实下载链接（无需再单独获取）。courseId 可先调用 ve.courseList 获取。需要已打开助手页面并登录。',
+          '获取指定课程的归档资源列表，每个资源均直接附带真实下载链接（无需再单独获取）。courseId 可先调用 ve.courseList 获取。需要已登录，无需打开课程助手页面。',
           ['parameters', '`{"courseId":"课程ID，必填"}`'],
           ['example', '`ve.archive_of_({"courseId": "xxx"})`'],
           ['returnExample', '`[{"id":"原始rpId","name":"归档名.pdf","size":"2.30MB","url":"https://…"}]`']
@@ -1392,7 +1404,7 @@ name: 've.teachers_of_',
       doc: {
         title: '雨课堂课程列表',
         blocks: [
-          '获取雨课堂当前账号的课程列表。需要已打开助手页面并在 yuketang.cn 登录。',
+          '获取雨课堂当前账号的课程列表。需要在 yuketang.cn 登录，无需打开课程助手页面；作业查询在没有页面时读取最近保存的缓存。',
           ['example', '`ykt.courseList()`'],
           ['returnExample', '`[{"classroomId":"…","courseName":"课程名","teacher":"老师","universityId":"…"}]`']
         ]
@@ -1410,7 +1422,7 @@ name: 've.teachers_of_',
       doc: {
         title: '雨课堂课程作业',
         blocks: [
-          '根据 classroomId 获取雨课堂指定课程的作业/活动列表及详情。classroomId 可先调用 ykt.courseList 获取。需要已打开助手页面并在 yuketang.cn 登录。status、type 与 ykt.assignments 使用相同筛选规则，省略时均为 all。',
+          '根据 classroomId 获取雨课堂指定课程的作业/活动列表及详情。classroomId 可先调用 ykt.courseList 获取。需要在 yuketang.cn 登录，无需打开课程助手页面；作业查询在没有页面时读取最近保存的缓存。status、type 与 ykt.assignments 使用相同筛选规则，省略时均为 all。',
           ['parameters', '`{"classroomId":"班级ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|课堂|线上学习|考试|公告，默认 all"}`'],
           ['example', '`ykt.assignments_of_({"classroomId": "xxx", "status": "pending", "type": "考试"})`'],
           ['returnExample', '`[{"id":"…","title":"作业名","type":"线上学习","status":"pending","startTime":1760000000000,"deadline":1767225600000,"progress":0.75,"score":90,"totalScore":100,"details":{"content":{},"problems":[]},"link":"https://…"}]`。details 包含活动正文及已加载的考试、课堂题目；考试题目的 grade 为 problem_results 接口返回的实际得分，finished 为是否已作答，score/Score 仅表示题目总分；课堂题目保留 cover 图片链接及接口返回的 isAnswered、problemscore、score 等字段，包括实际返回的随堂测验题目。线上学习的 progress 为扩展根据内部任务标识获取的 0~1 进度，结果不暴露 leaf_id。']
@@ -1448,7 +1460,7 @@ name: 've.teachers_of_',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '直接筛选 ykt.login 完成后 app.html 已加载的雨课堂作业，不会重新请求课程或作业。平台未启用或未完成登录时，请先调用 ykt.login()。课堂（actype=14）依据 attend_status 判断是否已交，不使用进度；未交且 is_finished 为 true 时为 overdue。考试（actype=5）的已作答题数按 total - unfinished 计算，不使用原始 progress；is_finished 为 true 或超过截止时间后只依据 unfinished 判断是否已交，0 为已交。线上学习任务优先依据扩展获取的 0~1 进度判断。非课堂任务仅未完成且超过截止时间时才是 overdue。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 课堂 / 线上学习 / 考试 / 公告。',
+          '筛选已加载的雨课堂作业；没有课程助手页面时读取最近保存的缓存，不会重新请求课程或作业。平台未启用或未完成登录时，请先调用 ykt.login()。课堂（actype=14）依据 attend_status 判断是否已交，不使用进度；未交且 is_finished 为 true 时为 overdue。考试（actype=5）的已作答题数按 total - unfinished 计算，不使用原始 progress；is_finished 为 true 或超过截止时间后只依据 unfinished 判断是否已交，0 为已交。线上学习任务优先依据扩展获取的 0~1 进度判断。非课堂任务仅未完成且超过截止时间时才是 overdue。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 课堂 / 线上学习 / 考试 / 公告。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|课堂|线上学习|考试|公告，默认 all"}`'],
           ['example', '`ykt.assignments({"status": "pending", "type": "考试"})`'],
           ['returnExample', '`{"total":1,"items":[{"key":"ykt:…:…","courseName":"课程名","title":"作业名","type":"考试","status":"pending","deadline":1234567890000,"actionUrl":"https://…"}]}`']
@@ -1985,7 +1997,7 @@ name: 've.teachers_of_',
       doc: {
         title: 'MOOC 课程列表',
         blocks: [
-          '直接读取 app.html 已加载的中国大学MOOC课程缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。',
+          '读取中国大学MOOC课程缓存；没有课程助手页面时读取最近保存的同一份缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。',
           ['example', '`mooc.courseList()`'],
           ['returnExample', '`[{"id":"…","name":"课程名","schoolName":"学校","url":"https://…","taskCount":3,"loaded":true}]`']
         ]
@@ -2017,7 +2029,7 @@ name: 've.teachers_of_',
       doc: {
         title: 'MOOC 课程作业',
         blocks: [
-          '直接筛选 app.html 已加载的指定课程作业缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。status、type 与 mooc.assignments 使用相同筛选规则，省略时均为 all；返回结果保留详情。',
+          '筛选指定课程作业缓存；没有课程助手页面时读取最近保存的缓存，不会打开或请求 MOOC 页面。平台未启用或未登录时，请先调用 mooc.login()。status、type 与 mooc.assignments 使用相同筛选规则，省略时均为 all；返回结果保留详情。',
           ['parameters', '`{"courseId":"课程ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|单元作业|单元测试|考试|视频|文档|讨论，默认 all"}`'],
           ['example', '`mooc.assignments_of_({"courseId": "xxx", "status": "pending"})`'],
           ['returnExample', '`[{"id":"…","title":"作业名","type":"单元作业","startTime":0,"deadline":1234567890000,"status":"pending","details":{"questions":[]},"actionUrl":"https://…"}]`。details 为已加载的试卷或作业题目详情。']
@@ -2040,7 +2052,7 @@ name: 've.teachers_of_',
       doc: {
         title: 'MOOC 课程教师',
         blocks: [
-          '直接读取 app.html 已加载的指定课程教师缓存，不会打开或请求 MOOC 页面。courseId 可先调用 mooc.courseList 获取。',
+          '读取指定课程教师缓存；没有课程助手页面时读取最近保存的缓存，不会打开或请求 MOOC 页面。courseId 可先调用 mooc.courseList 获取。',
           ['parameters', '`{"courseId":"课程ID，必填"}`'],
           ['example', '`mooc.teachers_of_({"courseId": "xxx"})`'],
           ['returnExample', '`[{"name":"老师","url":"https://www.icourse163.org/u/…"}]`']
@@ -2059,7 +2071,7 @@ name: 've.teachers_of_',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '筛选 app.html 已加载的中国大学MOOC作业及课件，不会为查询作业自动打开或请求 MOOC 页面。平台未启用或未完成登录时，请先调用 mooc.login()。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 单元作业 / 单元测试 / 考试 / 视频 / 文档 / 讨论。',
+          '筛选中国大学MOOC作业及课件缓存；没有课程助手页面时读取最近保存的缓存，不会为查询作业自动打开或请求 MOOC 页面。平台未启用或未完成登录时，请先调用 mooc.login()。status：all（默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 单元作业 / 单元测试 / 考试 / 视频 / 文档 / 讨论。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|单元作业|单元测试|考试|视频|文档|讨论，默认 all"}`'],
           ['example', '`mooc.assignments({"status": "pending", "type": "单元作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"key":"mooc:…:…","courseName":"课程名","title":"作业名","type":"单元作业","status":"pending","deadline":1234567890000,"actionUrl":"https://…"}]}`']
@@ -2214,7 +2226,7 @@ name: 've.teachers_of_',
       doc: {
         title: '每日交作业课程列表',
         blocks: [
-          '获取每日交作业平台当前账号的课程（班级）列表。需要已打开助手页面并在 zuoye.lulufind.com 登录。',
+          '获取每日交作业平台当前账号的课程（班级）列表。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。',
           ['example', '`mrjzy.courseList()`'],
           ['returnExample', '`[{"classNum":"…","divClass":"课程名","teacherName":"老师","homeworkCount":3}]`']
         ]
@@ -2232,7 +2244,7 @@ name: 've.teachers_of_',
       doc: {
         title: '每日交作业课程作业',
         blocks: [
-          '根据 classNum（班级号）获取每日交作业指定班级的作业列表及详情。classNum 可先调用 mrjzy.courseList 获取。需要已打开助手页面并登录。status 与 mrjzy.assignments 使用相同筛选规则，默认 all；本平台不区分作业类型，type 仅支持 all。',
+          '根据 classNum（班级号）获取每日交作业指定班级的作业列表及详情。classNum 可先调用 mrjzy.courseList 获取。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。status 与 mrjzy.assignments 使用相同筛选规则，默认 all；本平台不区分作业类型，type 仅支持 all。',
           ['parameters', '`{"classNum":"班级号，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all，本平台仅支持 all（默认）"}`'],
           ['example', '`mrjzy.assignments_of_({"classNum": "xxx", "status": "pending", "type": "all"})`'],
           ['returnExample', '`[{"id":"…","title":"作业名","startTime":0,"deadline":1767225600000,"status":"pending","details":{},"link":"https://…"}]`。details 为每日交作业详情接口返回的数据。']
@@ -2351,7 +2363,7 @@ name: 've.teachers_of_',
       doc: {
         title: '接龙管家课程列表',
         blocks: [
-          '获取接龙管家平台当前账号的群组（课程）列表。需要已打开助手页面并在 i.jielong.com 登录。',
+          '获取接龙管家平台当前账号的群组（课程）列表。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。',
           ['example', '`jlgj.courseList()`'],
           ['returnExample', '`[{"groupId":"…","name":"群组名","teacherName":"老师","homeworkCount":2}]`']
         ]
@@ -2369,7 +2381,7 @@ name: 've.teachers_of_',
       doc: {
         title: '接龙管家课程作业',
         blocks: [
-          '根据 groupId（群组ID）获取接龙管家指定群组的作业列表。groupId 可先调用 jlgj.courseList 获取。需要已打开助手页面并登录。status 与 jlgj.assignments 使用相同筛选规则，默认 all；本平台不区分作业类型，type 仅支持 all。',
+          '根据 groupId（群组ID）获取接龙管家指定群组的作业列表。groupId 可先调用 jlgj.courseList 获取。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。status 与 jlgj.assignments 使用相同筛选规则，默认 all；本平台不区分作业类型，type 仅支持 all。',
           ['parameters', '`{"groupId":"群组ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all，本平台仅支持 all（默认）"}`'],
           ['example', '`jlgj.assignments_of_({"groupId": "xxx", "status": "overdue", "type": "all"})`'],
           ['returnExample', '`[{"id":"…","title":"作业名","content":"作业说明","deadline":1767225600000,"status":"pending","link":"https://…"}]`']
@@ -2582,7 +2594,7 @@ name: 've.teachers_of_',
       doc: {
         title: '学堂在线课程列表',
         blocks: [
-          '获取学堂在线当前账号的课程列表。需要已打开助手页面并在 www.xuetangx.com 登录。',
+          '获取学堂在线当前账号的课程列表。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。',
           ['example', '`xuetangx.courseList()`'],
           ['returnExample', '`[{"classroomId":"…","name":"课程名","sign":"…","status":1,"totalSchedule":10,"score":90,"taskCount":5}]`']
         ]
@@ -2609,7 +2621,7 @@ name: 've.teachers_of_',
       doc: {
         title: '学堂在线课程任务',
         blocks: [
-          '根据 classroomId 获取学堂在线指定课程的任务/作业列表及详情。classroomId 可先调用 xuetangx.courseList 获取。需要已打开助手页面并登录。status、type 与 xuetangx.assignments 使用相同筛选规则，省略时均为 all。',
+          '根据 classroomId 获取学堂在线指定课程的任务/作业列表及详情。classroomId 可先调用 xuetangx.courseList 获取。需要已登录并加载过课程；没有课程助手页面时读取最近保存的缓存。status、type 与 xuetangx.assignments 使用相同筛选规则，省略时均为 all。',
           ['parameters', '`{"classroomId":"教室ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|视频|图文|直播|讨论|作业|考试，默认 all"}`'],
           ['example', '`xuetangx.assignments_of_({"classroomId": "xxx", "status": "pending", "type": "作业"})`'],
           ['returnExample', '`[{"id":"…","title":"任务名","type":"作业","startTime":1760000000000,"deadline":1767225600000,"progress":0.5,"status":"pending","userScore":0,"totalScore":100,"locked":false,"details":{"problems":[]},"action":"https://…"}]`。details 包含已加载的作业题目；无详情的任务该字段为 null。']
@@ -2696,7 +2708,7 @@ name: 've.teachers_of_',
       doc: {
         title: '学堂在线课程教师',
         blocks: [
-          '直接读取 app.html 已加载的指定课程教师缓存。classroomId 可先调用 xuetangx.courseList 获取。',
+          '读取指定课程教师缓存；没有课程助手页面时读取最近保存的缓存。classroomId 可先调用 xuetangx.courseList 获取。',
           ['parameters', '`{"classroomId":"教室ID，必填"}`'],
           ['example', '`xuetangx.teachers_of_({"classroomId": "xxx"})`'],
           ['returnExample', '`["老师"]`']
