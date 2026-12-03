@@ -798,12 +798,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     injectPortalLoginOnLoginPage,
     injectPortalLoginOnTimeoutPage,
     veBlockAntiDebugEnabled,
+    veSupplementCourseMenuEnabled,
     veThreeScreenLayoutEnabled,
     veStudentLiveRoleEnabled
   } = await chrome.storage.local.get([
     'injectPortalLoginOnLoginPage',
     'injectPortalLoginOnTimeoutPage',
     'veBlockAntiDebugEnabled',
+    'veSupplementCourseMenuEnabled',
     'veThreeScreenLayoutEnabled',
     'veStudentLiveRoleEnabled'
   ]);
@@ -935,6 +937,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.getElementById('injectPortalLoginOnTimeoutPage').checked = injectPortalLoginOnTimeoutPage !== false;
   document.getElementById('veThreeScreenLayoutEnabled').checked = veThreeScreenLayoutEnabled === true;
   document.getElementById('veBlockAntiDebugEnabled').checked = veBlockAntiDebugEnabled !== false;
+  document.getElementById('veSupplementCourseMenuEnabled').checked = veSupplementCourseMenuEnabled !== false;
   document.getElementById('veStudentLiveRoleEnabled').checked = veStudentLiveRoleEnabled === true;
   document.getElementById('homeworkReminderEnabled').checked = homeworkReminderEnabled === undefined
     ? DEFAULT_HOMEWORK_REMINDER_ENABLED
@@ -1839,6 +1842,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
         if (changes[key]) applyBooleanUi(key, changes[key].newValue, false);
       }
       if (changes.veBlockAntiDebugEnabled) applyBooleanUi('veBlockAntiDebugEnabled', changes.veBlockAntiDebugEnabled.newValue, true);
+      if (changes.veSupplementCourseMenuEnabled) applyBooleanUi('veSupplementCourseMenuEnabled', changes.veSupplementCourseMenuEnabled.newValue, true);
       if (changes.backgroundAutoUpdateEnabled) {
         applyBooleanUi('backgroundAutoUpdateEnabled', changes.backgroundAutoUpdateEnabled.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED);
         updateBackgroundAutoUpdateOptionsDisabled();
@@ -2171,7 +2175,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     setMsg('已应用更改');
   });
 
-  ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled'].forEach((id) => {
+  ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled', 'veSupplementCourseMenuEnabled'].forEach((id) => {
     document.getElementById(id).addEventListener('change', async () => {
       await chrome.storage.local.set({ [id]: !!document.getElementById(id).checked });
       setMsg('已应用更改');
@@ -2805,6 +2809,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     document.getElementById('injectPortalLoginOnTimeoutPage').checked = true;
     document.getElementById('veThreeScreenLayoutEnabled').checked = false;
     document.getElementById('veBlockAntiDebugEnabled').checked = true;
+    document.getElementById('veSupplementCourseMenuEnabled').checked = true;
     document.getElementById('veStudentLiveRoleEnabled').checked = false;
     updatePopupCacheDisabled();
     await chrome.storage.local.set({ openMode: DEFAULT_OPEN_MODE });
@@ -2821,6 +2826,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       injectPortalLoginOnTimeoutPage: true,
       veThreeScreenLayoutEnabled: false,
       veBlockAntiDebugEnabled: true,
+      veSupplementCourseMenuEnabled: true,
       veStudentLiveRoleEnabled: false
     });
     setMsg('已恢复默认配置');

@@ -27,7 +27,11 @@
   function extend(data) {
     if (!Array.isArray(data?.result)) return data;
     const missing = entries.filter(entry => !data.result.some(item => item?.ID === entry.ID || String(item?.CCODE) === entry.CCODE));
-    return missing.length ? { ...data, result: [...data.result, ...missing.map(entry => ({ ...entry }))] } : data;
+    if (!missing.length) return data;
+    const result = [...data.result];
+    const index = result.findIndex(item => item?.ID === '3A3559A97844472EAF25F167BD164477' || String(item?.CCODE) === '10449');
+    result.splice(index < 0 ? result.length : index, 0, ...missing.map(entry => ({ ...entry })));
+    return { ...data, result };
   }
 
   function extendText(text) {

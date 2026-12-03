@@ -445,6 +445,8 @@ const OPTIONAL_CONTENT_SCRIPTS = [
   {
     id: 'bjtu-ve-course-menu',
     module: 've',
+    enabledStorageKey: 'veSupplementCourseMenuEnabled',
+    defaultEnabled: true,
     matches: ['http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml*', 'http://2071565063:88/ve/back/coursePlatform/coursePlatform.shtml*'],
     js: ['modules/ve/course-menu-main.js'],
     runAt: 'document_start',
@@ -1366,6 +1368,9 @@ async function refreshActionPopupFromStorage() {
 
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
+  if (changes.veSupplementCourseMenuEnabled) {
+    void syncOptionalContentScripts();
+  }
   if (changes.openMode) {
     refreshActionPopupFromStorage().catch(() => {});
   }
