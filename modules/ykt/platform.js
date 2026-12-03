@@ -221,27 +221,10 @@ function openYktLoginAssistPopup(force = false) {
   const openPopup = async () => {
     const popupWidth = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.width;
     const popupHeight = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.height;
-    let left;
-    let top;
-    try {
-      const currentWin = await chrome.windows.getCurrent();
-      if (Number.isFinite(Number(currentWin?.left)) && Number.isFinite(Number(currentWin?.top)) && Number.isFinite(Number(currentWin?.width)) && Number.isFinite(Number(currentWin?.height))) {
-        left = Math.max(0, Number(currentWin.left) + Math.round((Number(currentWin.width) - popupWidth) / 2));
-        top = Math.max(0, Number(currentWin.top) + Math.round((Number(currentWin.height) - popupHeight) / 2));
-      }
-    } catch {
-      left = undefined;
-      top = undefined;
-    }
-
-    const created = await chrome.windows.create({
+    const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
       url: YKT_WECHAT_QR_LOGIN_URL,
-      type: 'popup',
-      focused: true,
       width: popupWidth,
-      height: popupHeight,
-      left,
-      top
+      height: popupHeight
     });
     yktLoginAssistPopupWindowId = Number(created?.id || 0) || null;
     const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;

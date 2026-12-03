@@ -934,26 +934,10 @@ function openMoocLoginAssistPopup(force = false) {
   const openPopup = async () => {
     const popupWidth = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.width;
     const popupHeight = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.height;
-    let left;
-    let top;
-    try {
-      const currentWin = await chrome.windows.getCurrent();
-      if ([currentWin?.left, currentWin?.top, currentWin?.width, currentWin?.height].every((value) => Number.isFinite(Number(value)))) {
-        left = Math.max(0, Number(currentWin.left) + Math.round((Number(currentWin.width) - popupWidth) / 2));
-        top = Math.max(0, Number(currentWin.top) + Math.round((Number(currentWin.height) - popupHeight) / 2));
-      }
-    } catch {
-      left = undefined;
-      top = undefined;
-    }
-    const created = await chrome.windows.create({
+    const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
       url: MOOC_LOGIN_ASSIST_URL,
-      type: 'popup',
-      focused: true,
       width: popupWidth,
-      height: popupHeight,
-      left,
-      top
+      height: popupHeight
     });
     moocLoginAssistPopupWindowId = Number(created?.id || 0) || null;
     const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;

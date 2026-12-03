@@ -115,27 +115,10 @@ function openJlgjLoginAssistPopup(force = false) {
     const screenH = Number(globalThis.screen?.availHeight || globalThis.screen?.height || 0);
     const popupWidth = Math.max(980, Math.min(1320, Math.round(screenW * 0.9) || 980));
     const popupHeight = Math.max(640, Math.min(860, Math.round(screenH * 0.82) || 760));
-    let left;
-    let top;
-    try {
-      const currentWin = await chrome.windows.getCurrent();
-      if (Number.isFinite(Number(currentWin?.left)) && Number.isFinite(Number(currentWin?.top)) && Number.isFinite(Number(currentWin?.width)) && Number.isFinite(Number(currentWin?.height))) {
-        left = Math.max(0, Number(currentWin.left) + Math.round((Number(currentWin.width) - popupWidth) / 2));
-        top = Math.max(0, Number(currentWin.top) + Math.round((Number(currentWin.height) - popupHeight) / 2));
-      }
-    } catch {
-      left = undefined;
-      top = undefined;
-    }
-
-    const created = await chrome.windows.create({
+    const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
       url: JLGJ_LOGIN_ASSIST_URL,
-      type: 'popup',
-      focused: true,
       width: popupWidth,
-      height: popupHeight,
-      left,
-      top
+      height: popupHeight
     });
     jlgjLoginAssistPopupWindowId = Number(created?.id || 0) || null;
     const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;

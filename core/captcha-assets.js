@@ -277,30 +277,11 @@
     return (async () => {
       const reusedWindowId = await reuseExisting();
       if (reusedWindowId) return { opened: true, reused: true, windowId: reusedWindowId };
-      let left;
-      let top;
       try {
-        const currentWin = await chrome.windows.getCurrent();
-        if (Number.isFinite(Number(currentWin?.left))
-            && Number.isFinite(Number(currentWin?.top))
-            && Number.isFinite(Number(currentWin?.width))
-            && Number.isFinite(Number(currentWin?.height))) {
-          left = Math.max(0, Number(currentWin.left) + Math.round((Number(currentWin.width) - popupWidth) / 2));
-          top = Math.max(0, Number(currentWin.top) + Math.round((Number(currentWin.height) - popupHeight) / 2));
-        }
-      } catch {
-        left = undefined;
-        top = undefined;
-      }
-      try {
-        const created = await chrome.windows.create({
+        const created = await global.BjtuPopupWindow.openCenteredPopup({
           url,
-          type: 'popup',
-          focused: true,
           width: popupWidth,
-          height: popupHeight,
-          left,
-          top
+          height: popupHeight
         });
         global[POPUP_TRACK_KEY] = Number(created?.id || 0) || null;
         return { opened: Boolean(created?.id), reused: false, windowId: Number(created?.id || 0) || null };
