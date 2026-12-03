@@ -12,6 +12,10 @@
     return Object.assign(new Error(LOGIN_REQUIRED_MESSAGE), { code: 'LOGIN_REQUIRED' });
   }
 
+  function veCacheRequiredError() {
+    return Object.assign(new Error('智慧课程平台未启用，请先调用 ve.login()'), { code: 'LOGIN_REQUIRED' });
+  }
+
   function requireGlobal(name) {
     const value = global[name];
     if (value == null) {
@@ -882,6 +886,7 @@
       if (args.detail !== undefined && typeof args.detail !== 'boolean') throw new TypeError('detail 必须是布尔值');
       if (single) return (await run(args)).map(item => assignmentResult(item, args.detail === true));
       const cached = operation.module === 've' ? await readVeCache() : null;
+      if (operation.module === 've' && !cached) throw veCacheRequiredError();
       const courses = cached ? cached.courses.map(entry => entry.course) : await findOperation(`${operation.module}.courseList`).run({});
       const items = [];
       // Use the single-course implementation for both modes, keeping details,
@@ -1082,7 +1087,7 @@ name: 've.accounts',
       doc: {
         title: '课程列表',
         blocks: [
-          '优先读取当前账号、学期的课程缓存，平台未启用或未打开页面时也可读取；无缓存时在后台获取。若不传 xqCode 则使用 ve.semester 当前选择的学期。课程接口首次使用 pagesize=100；若返回 total>100，则使用 pagesize=total 重新获取完整列表，不传 page 参数。',
+          '读取已加载或已保存的课程缓存，平台未启用或未打开页面时也可读取。无缓存时返回“智慧课程平台未启用，请先调用 ve.login()”，不临时联网查询。传入 xqCode 时仅返回对应学期的缓存；需要重新加载时调用 ve.login({refresh:true})。',
           ['parameters', '`{"xqCode":"可选，学期代码，如 2025-2026-1"}`'],
           ['example', '`ve.courseList()`'],
           ['returnExample', '`[{"id":"…","name":"高等数学"}]`'],
@@ -1093,15 +1098,7 @@ name: 've.accounts',
         const core = await veHomework();
         const cached = await readVeCache('', false);
         if (cached && (!args?.xqCode || String(args.xqCode).trim() === cached.xqCode)) return cached.courses.map(({ course }) => ({ id: core.getCourseId(course), name: core.getCourseName(course) }));
-        let xqCode = String(args?.xqCode || '').trim();
-        if (!xqCode) {
-          xqCode = await preferredVeTermCode(core);
-        }
-        const courses = await core.fetchCourses(xqCode);
-        return (Array.isArray(courses) ? courses : []).map((course) => ({
-          id: core.getCourseId(course),
-          name: core.getCourseName(course)
-        }));
+        throw veCacheRequiredError();
       }
     },
     {
@@ -1155,7 +1152,7 @@ name: 've.accounts',
       doc: {
         title: '课程作业',
         blocks: [
-          '获取指定课程的作业列表（含已交/未交及详情）。优先读取当前账号、所选学期对应的已保存缓存（含附件），命中缓存时不请求平台；没有对应缓存时才重新获取。courseId 为课程ID，可先调用 ve.courseList 获取。status、type 与 ve.assignments 使用相同筛选规则，省略时均为 all。',
+          '获取指定课程的作业列表（含已交/未交及详情）。优先读取当前账号、所选学期对应的已保存缓存（含附件），命中缓存时不请求平台；无缓存时返回“智慧课程平台未启用，请先调用 ve.login()”，不临时联网查询；需要重新加载时调用 ve.login({refresh:true})。courseId 为课程ID，可先调用 ve.courseList 获取。status、type 与 ve.assignments 使用相同筛选规则，省略时均为 all。',
           ['parameters', '`{"courseId":"课程ID，必填","status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments_of_({"courseId": "xxx", "status": "pending", "type": "实验"})`；也可直接按课程名组合调用：`ve.courseList().then(courses => ve.assignments_of_({"courseId": courses.find(item => item.name === "高等数学").id}))`'],
           ['returnExample', '`[{"id":"…","title":"作业标题","content":"作业要求","type":"作业","status":"pending","startTime":0,"deadline":1767225600000,"submittedAt":0,"score":"","attachments":[],"submittedCount":0}]`。id 为平台原始作业 id；content 为作业正文，attachments 为详情接口返回的附件。']
@@ -1165,38 +1162,10 @@ name: 've.accounts',
         const courseId = String(args?.courseId || '').trim();
         if (!courseId) throw new Error('缺少参数 courseId，请先调用 ve.courseList 获取有效ID');
         const cached = await readVeCache(courseId);
+        if (!cached) throw veCacheRequiredError();
         const core = await veHomework();
-        const course = cached ? cached.courses[0].course : (await findVeCourseById(courseId)).course;
-        if (!course) throw new Error(`课程ID无效：${courseId} 不在当前学期课程列表中，请先调用 ve.courseList 获取有效ID`);
-        let list = cached ? cached.courses[0].homework : await core.fetchCourseHomework(courseId, { requireComplete: true });
-        const unpublishedIds = !cached && args.detail === true && typeof core.getUnpublishedDoneScoreHomeworkIds === 'function'
-          ? core.getUnpublishedDoneScoreHomeworkIds(list)
-          : [];
-        if (unpublishedIds.length && typeof core.setHomeworkScoreDisplayStatus === 'function') {
-          const openedIds = [];
-          let primaryError = null;
-          let closeError = null;
-          try {
-            for (const homeworkId of unpublishedIds) {
-              await core.setHomeworkScoreDisplayStatus(homeworkId, 1);
-              openedIds.push(homeworkId);
-            }
-            list = await core.fetchCourseHomework(courseId, { previousList: list });
-          } catch (error) {
-            primaryError = error;
-          } finally {
-            const results = await Promise.allSettled(openedIds.map((homeworkId) => (
-              core.setHomeworkScoreDisplayStatus(homeworkId, 2)
-            )));
-            const rejected = results.find((result) => result.status === 'rejected');
-            if (rejected) closeError = rejected.reason;
-          }
-          if (primaryError) throw primaryError;
-          if (closeError) throw new Error(`取消公布作业成绩失败：${String(closeError?.message || closeError)}`);
-        }
-        const attachmentCache = cached ? cached.attachmentCache : args.detail === true && typeof core.fetchHomeworkAttachments === 'function'
-          ? await core.fetchHomeworkAttachments(course, list)
-          : {};
+        const { course, homework: list } = cached.courses[0];
+        const attachmentCache = cached.attachmentCache;
         const now = Date.now();
         return (Array.isArray(list) ? list : []).map((homework) => {
           const done = core.isHomeworkDone(homework);
@@ -1340,7 +1309,7 @@ name: 've.accounts',
       doc: {
         title: '全平台作业查询',
         blocks: [
-          '优先读取当前账号、所选学期对应的已保存课程与作业缓存，命中缓存时不请求平台；无可用缓存时在后台获取，无需打开课程助手页面。无缓存且平台未启用时请先调用 ve.login()；重新加载可用 ve.login({refresh:true})。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
+          '优先读取当前账号、所选学期对应的已保存课程与作业缓存，命中缓存时不请求平台；无缓存时返回“智慧课程平台未启用，请先调用 ve.login()”，不临时联网查询。重新加载可用 ve.login({refresh:true})。status：all（全部，默认）/ pending（未交）/ submitted（已交）/ overdue（逾期）。type：all（默认）/ 作业 / 课程报告 / 实验。',
           ['parameters', '`{"status":"可选，all|pending|submitted|overdue，默认 all","type":"可选，all|作业|课程报告|实验，默认 all"}`'],
           ['example', '`ve.assignments({"status": "pending", "type": "作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"id":"…","courseName":"课程名","title":"作业标题","type":"作业","status":"pending","deadline":1234567890000}]}`'],
