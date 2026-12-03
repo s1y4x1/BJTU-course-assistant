@@ -365,6 +365,7 @@ tryImportModuleScripts('../UI/theme.js','../UI/colors.js');
 tryImportModuleScripts('../modules/captcha/mis-assets.js');
 tryImportModuleScripts('../modules/captcha/recognizer.js');
 if (veBackgroundReady) tryImportModuleScripts('../modules/ve/login-service.js');
+if (veBackgroundReady) tryImportModuleScripts('../modules/ve/course-teacher-switch-background.js');
 if (veBackgroundReady) tryImportModuleScripts('../modules/ve/anti-debug.js');
 const academicBackgroundReady = tryImportModuleScripts(
   '../modules/academic/score-statistics.js',
@@ -441,6 +442,14 @@ const OPTIONAL_CONTENT_SCRIPTS = [
       'modules/ve/login-overlay.js'
     ],
     runAt: 'document_idle'
+  },
+  {
+    id: 'bjtu-ve-course-teacher-switch',
+    module: 've',
+    matches: ['http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml*', 'http://2071565063:88/ve/back/coursePlatform/coursePlatform.shtml*'],
+    js: ['modules/ve/course-teacher-switch.js'],
+    runAt: 'document_idle',
+    allFrames: true
   },
   {
     id: 'bjtu-ve-course-menu',
