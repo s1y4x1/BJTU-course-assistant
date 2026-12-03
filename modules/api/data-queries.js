@@ -36,7 +36,7 @@
     const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }))
       .filter(entry => Array.isArray(entry.homework));
     if (courses.length && !entries.length) return null;
-    return { courses: entries, attachmentCache: cache.homeworkNoteAttachmentCacheByKey || {} };
+    return { courses: entries, xqCode: cache.xqSelectValue || '', attachmentCache: cache.homeworkNoteAttachmentCacheByKey || {} };
   }
 
   async function readCourses(module) {
@@ -92,6 +92,7 @@
     return {
       id: text(task.id), title: text(task.title), type: types[task.type] || text(task.type),
       chapterName: text(task.chapterName), startTime: Number(task.startTime || 0),
+      contentType: task.contentType, contentId: task.contentId,
       scoreReleaseTime: Number(task.scoreReleaseTime || 0), deadline: Number(task.deadline || 0),
       status: task.done ? 'submitted' : task.overdue || Number(task.deadline) > 0 && Number(task.deadline) < Date.now() ? 'overdue' : 'pending',
       userScore: task.userScore ?? null, totalScore: task.totalScore ?? null,
@@ -174,7 +175,7 @@
           content: hw.content, done: !!hw.done, link: hw.link })) };
     }
     if (fn === 'courseList') return { ...login, ready: true, courses: courses.map(c => ({
-      classroomId: text(c.classroomId || c.id), name: text(c.name), sign: text(c.sign || c.courseSign),
+      classroomId: text(c.classroomId || c.id), name: text(c.name), sign: text(c.sign || c.courseSign), courseSign: text(c.courseSign || c.sign),
       teachers: list(c.teachers), status: Number(c.status || 0), totalSchedule: Number(c.totalSchedule || 0),
       score: Number(c.score || 0), taskCount: list(c.tasks).length
     })) };

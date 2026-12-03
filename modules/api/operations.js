@@ -814,6 +814,62 @@
   const docJson = (value) => '`' + JSON.stringify(value) + '`';
 
   const COURSE_LOGIN_PLATFORMS=new Set(['ve','ykt','mrjzy','jlgj','mooc','xuetangx','citel']);
+  const ASSIGNMENT_LINK_DOCS = {
+    ve: '智慧课程平台：`http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460|10461|10462>&courseId=<courseNum>&cId=<courseId>&xkhId=<xkhId>&xqCode=<xqCode>&homeworkId=<id>`。作业/课程报告/实验分别为 10460/10461/10462；courseNum、xkhId、xqCode 在 detail:true 时返回，单课程查询的 courseId 使用调用参数。',
+    ykt: '雨课堂：课堂为 `https://www.yuketang.cn/v2/web/student-lesson-report/<courseId>/<coursewareId>/<id>`；考试为 `https://www.yuketang.cn/v2/web/exam/<examCourseId或courseId>/<coursewareId>`；其他活动为 `https://www.yuketang.cn/v2/web/studentCards/<courseId>/<coursewareId>/<id>`。线上学习可打开课程入口 `https://www.yuketang.cn/v2/web/studentLog/<courseId>`。coursewareId、examCourseId 在 detail:true 时返回；单课程查询的 courseId 即传入的 classroomId。',
+    mrjzy: '每日交作业：`https://zuoye.lulufind.com/#/studentsSubmitWork?id=<id>`。',
+    jlgj: '接龙管家：`https://i.jielong.com/h/<id>`。',
+    mooc: '中国大学MOOC：以 mooc.courseList 返回的课程 url 为前缀，单元作业拼接 `#/learn/hw?id=<id>`，单元测试拼接 `#/learn/quiz?id=<id>`，考试拼接 `#/learn/examObject?id=<id>`；视频/文档/讨论拼接 `#/learn/content?type=<contentType>&id=<id>`，有 contentId 时再加 `&cid=<contentId>`。contentType、contentId 在 detail:true 时返回。',
+    xuetangx: '学堂在线：`https://www.xuetangx.com/learn/space/<courseSign>/<sign>/<courseId>/<path>/<id>`。courseSign、sign 来自 xuetangx.courseList；path 对应视频 video、图文 article、直播 liveunit、讨论 discussion、作业 exercise、考试 exam。单课程查询的 courseId 即传入的 classroomId。',
+    citel: 'CITEL：`https://citel.bjtu.edu.cn/mlsv3/mod/<模块>/view.php?id=<id>`。互评/编程练习/文件/网页地址/讨论区的模块分别为 workshop/programming/resource/url/forum。'
+  };
+
+  function withoutActionUrls(value) {
+    if (Array.isArray(value)) return value.map(withoutActionUrls);
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'actionUrl')
+      .map(([key, child]) => [key, withoutActionUrls(child)]));
+  }
+
+  function assignmentResult(item, detail) {
+    const cleaned = withoutActionUrls(item);
+    for (const key of ['courseId', 'courseName', 'link', 'url', 'action']) delete cleaned[key];
+    const summary = { id: String(item.id ?? item.workId ?? item.threadId ?? ''), title: String(item.title || ''),
+      type: String(item.typeLabel || item.type || ''), status: String(item.status || 'unknown'), deadline: item.deadline ?? 0 };
+    return detail ? { ...cleaned, ...summary } : summary;
+  }
+
+  function withAssignmentOptions(operation, doc) {
+    if (!COURSE_LOGIN_PLATFORMS.has(operation.module) || !/\.assignments(?:_of_)?$/.test(operation.name)) return { operation, doc };
+    const single = operation.name.endsWith('.assignments_of_'), run = operation.run;
+    const blocks = (doc?.blocks || []).filter(block => !Array.isArray(block) || block[0] !== 'returnExample')
+      .filter(block => typeof block !== 'string' || (!block.includes('本接口不返回 actionUrl') && !block.startsWith('`http://123.121.147.7:8081/') && !block.startsWith('courseToPage：')));
+    doc = { ...doc, blocks: [...blocks,
+      ['detail', '可选布尔值，默认 false。false 只返回 id、title、type、status、deadline；true 返回全部可用的作业正文、题目、附件、评分等详细信息。'],
+      single ? '返回作业数组，不携带 courseId。' : '返回 {total,items}，每项额外包含 courseId 和 courseName。courseId 统一表示该平台的课程/班级/群组 ID；查询单课程时，雨课堂和学堂在线传 classroomId，每日交作业传 classNum，接龙管家传 groupId，其余传 courseId。',
+      '两种查询均不返回 actionUrl，也不返回顶层导航 link/url/action。需要打开页面时按下面规则拼接，各参数值均须 encodeURIComponent：', ASSIGNMENT_LINK_DOCS[operation.module],
+      ['returnExample', single ? '`[{"id":"作业ID","title":"作业标题","type":"作业","status":"pending","deadline":1796313600000}]`'
+        : '`{"total":1,"items":[{"courseId":"课程ID","courseName":"课程名","id":"作业ID","title":"作业标题","type":"作业","status":"pending","deadline":1796313600000}]}`']
+    ] };
+    return { doc, operation: { ...operation, async run(args = {}) {
+      if (args.detail !== undefined && typeof args.detail !== 'boolean') throw new TypeError('detail 必须是布尔值');
+      if (single) return (await run(args)).map(item => assignmentResult(item, args.detail === true));
+      const cached = operation.module === 've' ? await global.BjtuApiDataQueries?.veAssignmentCache() : null;
+      const courses = cached ? cached.courses.map(entry => entry.course) : await findOperation(`${operation.module}.courseList`).run({});
+      const items = [];
+      // Use the single-course implementation for both modes, keeping details,
+      // status/type filtering and identifiers identical across the two APIs.
+      for (const course of courses) {
+        const courseId = String(course.id ?? course.courseId ?? course.classroomId ?? course.classNum ?? course.groupId ?? '');
+        if (!courseId) continue;
+        const key = ({ ykt: 'classroomId', xuetangx: 'classroomId', mrjzy: 'classNum', jlgj: 'groupId' })[operation.module] || 'courseId';
+        const result = await findOperation(`${operation.module}.assignments_of_`).run({ ...args, [key]: courseId });
+        items.push(...result.map(item => ({ courseId, courseName: String(course.courseName || course.name || course.divClass || ''), ...item })));
+      }
+      return { total: items.length, items };
+    } } };
+  }
+
   async function platformStatus(platform) {
     const stored = await chrome.storage.local.get('platformEnabled');
     const configured = stored.platformEnabled?.[platform];
@@ -1085,8 +1141,8 @@ name: 've.accounts',
         const core = await veHomework();
         const course = cached ? cached.courses[0].course : (await findVeCourseById(courseId)).course;
         if (!course) throw new Error(`课程ID无效：${courseId} 不在当前学期课程列表中，请先调用 ve.courseList 获取有效ID`);
-        let list = cached ? cached.courses[0].homework : await core.fetchCourseHomework(courseId);
-        const unpublishedIds = !cached && typeof core.getUnpublishedDoneScoreHomeworkIds === 'function'
+        let list = cached ? cached.courses[0].homework : await core.fetchCourseHomework(courseId, { requireComplete: true });
+        const unpublishedIds = !cached && args.detail === true && typeof core.getUnpublishedDoneScoreHomeworkIds === 'function'
           ? core.getUnpublishedDoneScoreHomeworkIds(list)
           : [];
         if (unpublishedIds.length && typeof core.setHomeworkScoreDisplayStatus === 'function') {
@@ -1111,7 +1167,7 @@ name: 've.accounts',
           if (primaryError) throw primaryError;
           if (closeError) throw new Error(`取消公布作业成绩失败：${String(closeError?.message || closeError)}`);
         }
-        const attachmentCache = cached ? cached.attachmentCache : typeof core.fetchHomeworkAttachments === 'function'
+        const attachmentCache = cached ? cached.attachmentCache : args.detail === true && typeof core.fetchHomeworkAttachments === 'function'
           ? await core.fetchHomeworkAttachments(course, list)
           : {};
         const now = Date.now();
@@ -1125,6 +1181,8 @@ name: 've.accounts',
             : (homework?.attachments ?? homework?.attachmentList ?? homework?.files ?? []);
           return {
             id: String(homework?.id ?? ''),
+            ...(args.detail === true ? { courseNum: String(course.course_num || course.courseNum || course.course_id || ''),
+              xkhId: String(course.fz_id || course.xkhId || course.xkh_id || ''), xqCode: String(cached?.xqCode || course.xqCode || course.xq_code || '') } : {}),
             title: String(homework?.title || homework?.workTitle || homework?.courseNoteTitle || '未命名作业').trim(),
             content: String(homework?.content ?? homework?.content_clean ?? homework?.workContent ?? ''),
             type: veSubTypeLabel(homework?.subType ?? homework?.sub_type),
@@ -1488,6 +1546,8 @@ name: 've.teachers_of_',
         );
         return (Array.isArray(value?.homework) ? value.homework : []).map((item) => ({
           id: String(item?.id ?? item?.courseware_id ?? ''),
+          coursewareId: String(item?.courseware_id || ''),
+          examCourseId: String(item?.course_id || ''),
           title: String(item?.title || '未命名作业'),
           type: String(yktTypeLabel(item?.__actype ?? item?.actype) || item?.activityType || ''),
           status: computeAssignmentStatus(item?.done === true, item?.overdue === true),
@@ -3161,7 +3221,8 @@ name: 've.teachers_of_',
     const stored=await chrome.storage.local.get('platformEnabled');
     return {enabled:typeof stored.platformEnabled?.[module]==='boolean'?stored.platformEnabled[module]:PLATFORM_ENABLED_DEFAULTS[module]};
   }}))).map(({ doc, ...operation }) => {
-    const prepared=withLoginOptions(operation,doc);
+    const assignments=withAssignmentOptions(operation,doc);
+    const prepared=withLoginOptions(assignments.operation,assignments.doc);
     return {...prepared.operation,doc:renderOperationDoc(operation.name,prepared.doc)};
   });
 

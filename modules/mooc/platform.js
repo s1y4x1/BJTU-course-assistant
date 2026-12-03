@@ -775,6 +775,8 @@ let moocLoginAssistOpening = null;
       title: String(task?.title || ''),
       type: typeText(task?.type),
       chapterName: String(task?.chapterName || ''),
+      contentType: task?.contentType,
+      contentId: task?.contentId,
       startTime: Number(task?.startTime || 0),
       scoreReleaseTime: Number(task?.scoreReleaseTime || 0),
       deadline: Number(task?.deadline || 0),

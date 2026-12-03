@@ -1540,6 +1540,7 @@
         classroomId: String(course?.classroomId || course?.id || ''),
         name: String(course?.name || ''),
         sign: String(course?.sign || course?.courseSign || ''),
+        courseSign: String(course?.courseSign || course?.sign || ''),
         teachers: Array.isArray(course?.teachers) ? course.teachers : [],
         status: Number(course?.status || 0),
         totalSchedule: Number(course?.totalSchedule || 0),
