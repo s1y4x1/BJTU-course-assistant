@@ -16,13 +16,6 @@ function isYktHomeworkPending(hw) {
   return !isYktHomeworkDone(hw) && !isDeadlinePassed(hw?.end);
 }
 
-function isYktHomeworkOverdue(hw) {
-  if (Number(hw?.__actype ?? hw?.actype) === 14) {
-    return hw?.attend_status !== true && hw?.is_finished === true;
-  }
-  return !isYktHomeworkDone(hw) && isDeadlinePassed(hw?.end);
-}
-
 function formatYktDateTime(ts) {
   const n = parseDeadlineToTs(ts);
   if (!n) return '无';

@@ -29,6 +29,16 @@ function isYktHomeworkDone(hw) {
 }
 
 
+function isYktHomeworkOverdue(hw) {
+  if (Number(hw?.__actype ?? hw?.actype) === 14) return hw?.attend_status !== true && hw?.is_finished === true;
+  if (isYktHomeworkDone(hw)) return false;
+  const raw = hw?.end;
+  if (raw == null || raw === '') return false;
+  const numeric = typeof raw === 'number' || /^\d+$/.test(String(raw).trim());
+  const time = numeric ? (Number(raw) < 1e12 ? Number(raw) * 1000 : Number(raw)) : Date.parse(String(raw).replace(/-/g, '/'));
+  return Number.isFinite(time) && time > 0 && time < Date.now();
+}
+
 function getYktActivityDeadline(a) {
   if (Number(a?.__actype ?? a?.actype) === 14) return '';
   if (Number(a?.__actype) === 15) {

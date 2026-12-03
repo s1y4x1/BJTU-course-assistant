@@ -18,13 +18,12 @@
   const failure = (message, code = 'DATA_NOT_READY') => Object.assign(new Error(message), { code });
 
   async function veCoursesCache() {
-    const stored = await chrome.storage.local.get(['popupFullscreenCourseCache', 'username', 'selectedXqCode']);
+    const stored = await chrome.storage.local.get('popupFullscreenCourseCache');
     const cache = stored.popupFullscreenCourseCache;
     if (!Array.isArray(cache?.currentVeCourseList)) return null;
     if (!cache.currentVeCourseList.length && cache.platformLoadedOnce?.ve !== true && cache.backgroundStructuredVe !== true) return null;
-    const account = text(stored.username).trim(), term = text(stored.selectedXqCode).trim();
-    if (account && account !== text(cache.currentAccountLoginName).trim()) return null;
-    if (term && term !== text(cache.xqSelectValue).trim()) return null;
+    // Queries read the saved snapshot's own account/semester. Editing the login
+    // input or selecting another term does not invalidate data already saved.
     return cache;
   }
 
@@ -34,8 +33,9 @@
     const core = global.BjtuVeHomeworkCore;
     const courses = courseId ? cache.currentVeCourseList.filter(c => core.getCourseId(c) === courseId) : cache.currentVeCourseList;
     if (courseId && !courses.length) return null;
-    const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }));
-    if (entries.some(entry => !Array.isArray(entry.homework))) return null;
+    const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }))
+      .filter(entry => Array.isArray(entry.homework));
+    if (courses.length && !entries.length) return null;
     return { courses: entries, attachmentCache: cache.homeworkNoteAttachmentCacheByKey || {} };
   }
 
