@@ -63,8 +63,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) :is(button,input,select,textarea,summary):focus-visible { outline:2px solid var(--chat-accent); outline-offset:3px; }
 :is(.chatroom-options-card,#sidebar-host) .secondary { background:var(--chat-soft); color:inherit; border:1px solid var(--chat-line); }
 :is(.chatroom-options-card,#sidebar-host) .actions { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
-:is(.chatroom-options-card,#sidebar-host) .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:4px 0 10px; }
-:is(.chatroom-options-card,#sidebar-host) .section-heading:not(:first-child) { margin-top:22px; }
+:is(.chatroom-options-card,#sidebar-host) .section-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; }
 :is(.chatroom-options-card,#sidebar-host) #pairing-panel label { display:grid; gap:6px; margin-top:10px; }
 :is(.chatroom-options-card,#sidebar-host) textarea { width:100%; resize:vertical; min-height:60px; max-height:200px; border:1px solid var(--chat-line); border-radius:8px; padding:10px; background:var(--bjtu-card-background,#fff); color:inherit; }
 :is(.chatroom-options-card,#sidebar-host) #pairing-panel textarea { font-family:ui-monospace,monospace; font-size:11px; }
@@ -72,6 +71,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) .conversation-link { display:flex; position:relative; align-items:center; gap:8px; width:100%; padding:8px 12px 8px 6px; margin:5px 0; text-align:left; background:transparent; color:inherit; border:1px solid transparent; border-radius:8px; overflow:hidden; touch-action:pan-y; user-select:none; }
 :is(.chatroom-options-card,#sidebar-host) .conversation-link[aria-current="page"] { background:var(--chat-soft); border-color:var(--chat-accent); }
 :is(.chatroom-options-card,#sidebar-host) details { border-top:1px solid var(--chat-line); padding:12px 0; margin-top:14px; }
+:is(.chatroom-options-card,#sidebar-host) :is(#pairing-panel,#settings-panel,#sidebar-requests-panel) { margin-top:0; }
 :is(.chatroom-options-card,#sidebar-host) summary { cursor:pointer; font-weight:600; }
 :is(.chatroom-options-card,#sidebar-host) #settings-form { display:grid; gap:12px; margin-top:14px; }
 :is(.chatroom-options-card,#sidebar-host) #settings-form label:not(.check) { display:grid; gap:6px; }

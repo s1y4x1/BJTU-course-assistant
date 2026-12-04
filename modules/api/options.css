@@ -25,6 +25,9 @@ html[data-color-scheme="dark"] .api-options-card {
 .api-history-title { display:inline-flex; align-items:center; }
 .api-history-heading > button { margin-left:auto; }
 .api-history-heading h3 { margin:0; font-size:var(--bjtu-font-size-secondaryTitle,16px); }
+.api-history-panel > summary { cursor:pointer; }
+.api-history-panel > summary::before { content:'▸'; }
+.api-history-panel[open] > summary::before { content:'▾'; }
 .api-startup-status { font-size:var(--bjtu-font-size-auxiliary,11px); color:#64748b; }
 html[data-color-scheme="dark"] .api-startup-status { color:#94a3b8; }
 .api-options-card .api-history-delete { background:#dc2626; color:#fff; }
