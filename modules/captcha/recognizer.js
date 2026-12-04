@@ -4,6 +4,7 @@
   const OFFSCREEN_URL = 'modules/captcha/offscreen.html';
   const REQUIRED_RUNTIME_FILES = Object.freeze([
     'modules/captcha/module.json',
+    'core/stream-response.js',
     'core/asset-store.js',
     OFFSCREEN_URL,
     'modules/captcha/offscreen.js',
@@ -12,6 +13,7 @@
     'modules/captcha/vendor/worker.min.js'
   ]);
   const MIS_BUNDLED_RUNTIME_FILES = Object.freeze([
+    'core/stream-response.js',
     'core/asset-store.js',
     'modules/captcha/mis-assets.js',
     'modules/captcha/vendor/ort.min.js'

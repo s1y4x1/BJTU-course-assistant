@@ -72,37 +72,11 @@
 
     async function fetchBytes(url, onProgress, { signal = null, expectedSize = 0 } = {}) {
       const response = await fetch(url, {
-        cache: 'no-store',
-        credentials: 'omit',
-        headers: { Accept: 'application/octet-stream,*/*' },
-        signal
+        cache: 'no-store', credentials: 'omit',
+        headers: { Accept: 'application/octet-stream,*/*' }, signal
       });
       if (!response.ok) throw new Error(`${downloadLabel}下载失败（HTTP ${response.status}）`);
-      const responseSize = Math.max(0, Number(response.headers.get('content-length') || 0));
-      const total = Math.max(responseSize, Number(expectedSize) || 0);
-      if (!response.body?.getReader) {
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        onProgress?.({ loaded: bytes.byteLength, total: total || bytes.byteLength });
-        return bytes;
-      }
-      const reader = response.body.getReader();
-      const chunks = [];
-      let loaded = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value?.byteLength) continue;
-        chunks.push(value);
-        loaded += value.byteLength;
-        onProgress?.({ loaded, total });
-      }
-      const bytes = new Uint8Array(loaded);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return bytes;
+      return global.BjtuStreamResponse.readResponse(response, { onProgress, signal, expectedSize });
     }
 
     async function sha256Hex(bytes) {

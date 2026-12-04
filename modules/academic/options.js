@@ -351,30 +351,7 @@
   async function downloadTextWithProgress(url, onProgress) {
     const response = await fetch(url, { cache: 'no-store', redirect: 'follow' });
     if (!response.ok) throw new Error(`GreasyFork 下载失败：HTTP ${response.status}`);
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    const reader = response.body?.getReader?.();
-    if (!reader) {
-      const text = await response.text();
-      onProgress?.({ loaded: new TextEncoder().encode(text).byteLength, total });
-      return text;
-    }
-    const chunks = [];
-    let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return new TextDecoder().decode(bytes);
+    return global.BjtuStreamResponse.readResponse(response, { type: 'text', onProgress, fallbackActualSize: false });
   }
 
   async function fetchAssessmentScript(onProgress) {

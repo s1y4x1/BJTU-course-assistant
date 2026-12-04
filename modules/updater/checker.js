@@ -1694,27 +1694,7 @@ async function readShortPlainTextResponse(response, maxBytes = 2048) {
       return text.includes('\0') ? '' : text;
     }
 
-    const reader = response.body.getReader();
-    const chunks = [];
-    let received = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      received += value.byteLength;
-      if (received > maxBytes) {
-        await reader.cancel().catch(() => {});
-        return '';
-      }
-      chunks.push(value);
-    }
-    const bytes = new Uint8Array(received);
-    let offset = 0;
-    chunks.forEach((chunk) => {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    });
-    const text = new TextDecoder('utf-8').decode(bytes).trim();
+    const text = (await globalThis.BjtuStreamResponse.readResponse(response, { type: 'text', maxBytes })).trim();
     return text.includes('\0') ? '' : text;
   } catch {
     return '';
@@ -1916,59 +1896,50 @@ async function fetchUpdateArchiveWithProgress(url) {
       await globalThis.BjtuUpdateFileSystem.storeArchive(url, versionButtonLatestVersion, bytes);
       return bytes;
     }
-    const reader = response.body.getReader();
-    const chunks = [];
     let received = 0;
     let sampledAt = performance.now();
     let sampledBytes = 0;
     let smoothedSpeed = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      resetIdleTimeout();
-      chunks.push(value);
-      received += value.byteLength;
-      const now = performance.now();
-      const sampleDurationMs = now - sampledAt;
-      if (sampleDurationMs >= 200) {
-        const instantaneousSpeed = Math.max(0, (received - sampledBytes) * 1000 / sampleDurationMs);
-        smoothedSpeed = smoothedSpeed > 0
-          ? (smoothedSpeed * 0.72 + instantaneousSpeed * 0.28)
-          : instantaneousSpeed;
-        sampledAt = now;
-        sampledBytes = received;
-      } else if (smoothedSpeed <= 0) {
-        smoothedSpeed = received / Math.max(0.001, (Date.now() - startedAt) / 1000);
+    const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+      signal: controller.signal,
+      onProgress: ({ loaded }) => {
+        resetIdleTimeout();
+        received = loaded;
+        const now = performance.now();
+        const sampleDurationMs = now - sampledAt;
+        if (sampleDurationMs >= 200) {
+          const instantaneousSpeed = Math.max(0, (received - sampledBytes) * 1000 / sampleDurationMs);
+          smoothedSpeed = smoothedSpeed > 0
+            ? (smoothedSpeed * 0.72 + instantaneousSpeed * 0.28)
+            : instantaneousSpeed;
+          sampledAt = now;
+          sampledBytes = received;
+        } else if (smoothedSpeed <= 0) {
+          smoothedSpeed = received / Math.max(0.001, (Date.now() - startedAt) / 1000);
+        }
+        const exactPercent = total > 0 ? Math.min(100, (received / total) * 100) : 0;
+        const percent = Math.floor(exactPercent);
+        setVersionDownloadBar({ visible: true, percent: exactPercent, indeterminate: total <= 0 });
+        setVersionDownloadProgressUi({
+          visible: true,
+          status: total > 0
+            ? `${percent}% · ${formatDownloadBytes(received)} / ${formatDownloadBytes(total)}`
+            : `已下载 ${formatDownloadBytes(received)}`,
+          title: '正在下载更新压缩包',
+          body: '正在下载更新文件，下载完成后将自动覆盖解压。',
+          phase: 'downloading'
+        });
+        setVersionDownloadTransferStatus({
+          loaded: received,
+          total,
+          speed: smoothedSpeed,
+          eta: total > received
+            ? (smoothedSpeed > 0 ? (total - received) / smoothedSpeed : null)
+            : (total > 0 ? 0 : null)
+        });
       }
-      const exactPercent = total > 0 ? Math.min(100, (received / total) * 100) : 0;
-      const percent = Math.floor(exactPercent);
-      setVersionDownloadBar({ visible: true, percent: exactPercent, indeterminate: total <= 0 });
-      setVersionDownloadProgressUi({
-        visible: true,
-        status: total > 0
-          ? `${percent}% · ${formatDownloadBytes(received)} / ${formatDownloadBytes(total)}`
-          : `已下载 ${formatDownloadBytes(received)}`,
-        title: '正在下载更新压缩包',
-        body: '正在下载更新文件，下载完成后将自动覆盖解压。',
-        phase: 'downloading'
-      });
-      setVersionDownloadTransferStatus({
-        loaded: received,
-        total,
-        speed: smoothedSpeed,
-        eta: total > received
-          ? (smoothedSpeed > 0 ? (total - received) / smoothedSpeed : null)
-          : (total > 0 ? 0 : null)
-      });
-    }
-    setVersionDownloadBar({ visible: true, percent: 100 });
-    const bytes = new Uint8Array(received);
-    let offset = 0;
-    chunks.forEach((chunk) => {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
     });
+    setVersionDownloadBar({ visible: true, percent: 100 });
     await globalThis.BjtuUpdateFileSystem.storeArchive(url, versionButtonLatestVersion, bytes);
     setVersionDownloadTransferStatus({
       loaded: received,
@@ -2421,26 +2392,9 @@ async function fetchModuleArchive(onProgress) {
   const release = await fetchPreferredLatestRelease();
   const response = await fetch(pickReleaseDownloadUrl(release), { cache: 'no-store' });
   if (!response.ok) throw new Error(`模块下载失败 (${response.status})`);
-  const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-  if (!response.body?.getReader) {
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    onProgress?.({ phase: 'download', loaded: bytes.byteLength, total: total || bytes.byteLength });
-    return { bytes, release };
-  }
-  const reader = response.body.getReader();
-  const chunks = [];
-  let loaded = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (!value?.byteLength) continue;
-    chunks.push(value);
-    loaded += value.byteLength;
-    onProgress?.({ phase: 'download', loaded, total });
-  }
-  const bytes = new Uint8Array(loaded);
-  let offset = 0;
-  chunks.forEach((chunk) => { bytes.set(chunk, offset); offset += chunk.byteLength; });
+  const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+    onProgress: ({ loaded, total }) => onProgress?.({ phase: 'download', loaded, total })
+  });
   return { bytes, release };
 }
 

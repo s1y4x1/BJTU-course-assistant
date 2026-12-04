@@ -253,29 +253,7 @@
   async function fetchBinary(asset, onProgress, signal) {
     const response = await fetch(asset.url, { cache: 'no-store', redirect: 'follow', signal });
     if (!response.ok) throw new Error(`${asset.name} 下载失败：HTTP ${response.status}`);
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    const reader = response.body?.getReader?.();
-    if (!reader) {
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      onProgress?.({ loaded: bytes.byteLength, total });
-      return bytes;
-    }
-    const chunks = [];
-    let loaded = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
+    const bytes = await global.BjtuStreamResponse.readResponse(response, { onProgress, signal, fallbackActualSize: false });
     if (!bytes.byteLength) throw new Error(`${asset.name} 下载内容为空`);
     return bytes;
   }
@@ -291,30 +269,7 @@
   async function fetchSource(onProgress) {
     const response = await fetch(SCRIPT.url, { cache: 'no-store', redirect: 'follow' });
     if (!response.ok) throw new Error(`GreasyFork 下载失败：HTTP ${response.status}`);
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    const reader = response.body?.getReader?.();
-    if (!reader) {
-      const source = validateSource(await response.text());
-      onProgress?.({ loaded: new TextEncoder().encode(source).byteLength, total });
-      return source;
-    }
-    const chunks = [];
-    let loaded = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value?.byteLength) continue;
-      chunks.push(value);
-      loaded += value.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const bytes = new Uint8Array(loaded);
-    let offset = 0;
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset);
-      offset += chunk.byteLength;
-    }
-    return validateSource(new TextDecoder().decode(bytes));
+    return validateSource(await global.BjtuStreamResponse.readResponse(response, { type: 'text', onProgress, fallbackActualSize: false }));
   }
 
   async function reloadOptions() {

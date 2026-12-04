@@ -34,20 +34,14 @@
     enabled = value;
   }
   async function download() {
-    const response = await fetch(source, { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(30000) });
+    const signal = AbortSignal.timeout(30000);
+    const response = await fetch(source, { cache: 'no-store', redirect: 'error', signal });
     if (!response.ok) throw new Error(`Greasy Fork 下载失败（HTTP ${response.status}）`);
     const total = Number(response.headers.get('content-length')) || 0;
-    const reader = response.body.getReader();
-    const chunks = [];
-    let loaded = 0;
     ui.progress.classList.toggle('is-indeterminate', !total);
-    try {
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        loaded += value.byteLength;
-        if (loaded > 1024 * 1024) throw new Error('脚本超过大小限制');
-        chunks.push(value);
+    const text = await globalThis.BjtuStreamResponse.readResponse(response, {
+      type: 'text', signal, maxBytes: 1024 * 1024, sizeLimitMessage: '脚本超过大小限制',
+      onProgress: ({ loaded, total }) => {
         const formatSize = bytes => {
           const span = document.createElement('span');
           span.className = 'file-size-emphasis';
@@ -58,16 +52,13 @@
         ui.progressLabel.replaceChildren(formatSize(loaded), ...(total ? [' / ', formatSize(total)] : []));
         ui.bar.style.width = total ? `${Math.min(100, loaded / total * 100)}%` : '';
       }
-      const text = await new Blob(chunks).text();
-      if (!/^\s*\/\/\s*==UserScript==/m.test(text) || !/\/\/\s*@match\s+http:\/\/123\.121\.147\.7:88\/\*/.test(text)) {
-        throw new Error('返回的文件不是预期的智慧课程平台脚本');
-      }
-      return `if (location.origin === 'http://123.121.147.7:88'
+    });
+    if (!/^\s*\/\/\s*==UserScript==/m.test(text) || !/\/\/\s*@match\s+http:\/\/123\.121\.147\.7:88\/\*/.test(text)) {
+      throw new Error('返回的文件不是预期的智慧课程平台脚本');
+    }
+    return `if (location.origin === 'http://123.121.147.7:88'
     && location.pathname === '/ve/back/coursePlatform/coursePlatform.shtml'
     && new URLSearchParams(location.search).get('method') === 'toCoursePlatformIndex') {\n${text}\n}\n`;
-    } finally {
-      await reader.cancel().catch(() => {});
-    }
   }
   async function install(update = false) {
     ui.progress.hidden = false;

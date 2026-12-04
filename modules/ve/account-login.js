@@ -282,28 +282,11 @@
       headers: { ...(optionHeaders || {}) }
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    if (typeof onProgress === 'function' && res.body?.getReader) {
-      const total = Math.max(0, Number(res.headers.get('content-length') || 0));
-      const reader = res.body.getReader();
-      const chunks = [];
-      let loaded = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value) continue;
-        chunks.push(value);
-        loaded += value.byteLength;
-        onProgress(loaded, total);
-      }
-      const merged = new Uint8Array(loaded);
-      let offset = 0;
-      chunks.forEach((chunk) => {
-        merged.set(chunk, offset);
-        offset += chunk.byteLength;
-      });
-      return decodeBuffer(merged.buffer, res.headers.get('content-type'));
-    }
-    return decodeResponse(res);
+    const bytes = await global.BjtuStreamResponse.readResponse(res, {
+      signal: rest.signal,
+      onProgress: typeof onProgress === 'function' ? ({ loaded, total }) => onProgress(loaded, total) : null
+    });
+    return decodeBuffer(bytes.buffer, res.headers.get('content-type'));
   }
 
   async function streamHtml(url, options = {}, onText = null) {
@@ -658,24 +641,15 @@
     let total = knownTotal > 0
       ? knownTotal
       : (contentEncoding && contentEncoding !== 'identity' ? 0 : headerTotal);
-    const reader = response.body.getReader();
-    const chunks = [];
     let loaded = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      chunks.push(value);
-      loaded += value.byteLength || value.length || 0;
-      if (total > 0 && loaded > total) total = 0;
-      setAccountImportDownloadProgress({ loaded, total, visible: true });
-      setProgress(total > 0 ? Math.min(100, (loaded / total) * 100) : 0, statusPrefix);
-    }
-    const merged = new Uint8Array(loaded);
-    let offset = 0;
-    chunks.forEach((chunk) => {
-      merged.set(chunk, offset);
-      offset += chunk.byteLength || chunk.length || 0;
+    const merged = await global.BjtuStreamResponse.readResponse(response, {
+      total,
+      onProgress: ({ loaded: received }) => {
+        loaded = received;
+        if (total > 0 && loaded > total) total = 0;
+        setAccountImportDownloadProgress({ loaded, total, visible: true });
+        setProgress(total > 0 ? Math.min(100, (loaded / total) * 100) : 0, statusPrefix);
+      }
     });
     if (total > 0 && loaded !== total) total = 0;
     setAccountImportDownloadProgress({ loaded, total, visible: true });

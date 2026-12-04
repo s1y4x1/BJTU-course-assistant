@@ -645,36 +645,21 @@
     try {
       const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
       if (!response.ok) throw new Error(`下载更新包失败（HTTP ${response.status}）`);
-      if (!response.body?.getReader) return await response.arrayBuffer();
-      const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-      const reader = response.body.getReader();
-      const chunks = [];
-      let received = 0;
       let lastReportedAt = 0;
       const startedAt = performance.now();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (!value?.byteLength) continue;
-        chunks.push(value);
-        received += value.byteLength;
-        const now = performance.now();
-        if (typeof progress === 'function' && (now - lastReportedAt >= 150 || (total > 0 && received >= total))) {
-          lastReportedAt = now;
-          await progress({
-            loaded: received,
-            total,
-            speed: received / Math.max(0.001, (now - startedAt) / 1000),
-            percent: total > 0 ? Math.min(100, received * 100 / total) : null
-          });
+      const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+        signal: controller.signal,
+        onProgress: async ({ loaded, total }) => {
+          const now = performance.now();
+          if (typeof progress === 'function' && (now - lastReportedAt >= 150 || (total > 0 && loaded >= total))) {
+            lastReportedAt = now;
+            await progress({
+              loaded, total, speed: loaded / Math.max(0.001, (now - startedAt) / 1000),
+              percent: total > 0 ? Math.min(100, loaded * 100 / total) : null
+            });
+          }
         }
-      }
-      const bytes = new Uint8Array(received);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
+      });
       return bytes.buffer;
     } catch (error) {
       if (url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
