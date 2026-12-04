@@ -2,8 +2,8 @@
   'use strict';
   const cacheKey='lepaoReminderCache',enabledKey='lepaoHomeworkReminderEnabled';
   const dayStart=t=>Math.floor((t+28800)/86400)*86400-28800;
-  function startTime(policy,at=Date.now()/1000){
-    if(!policy?.windows?.length||!policy.layers?.length)return '';
+  function effectiveIntervals(policy,at){
+    if(!policy?.windows?.length||!policy.layers?.length)return [];
     const day=dayStart(at);
     const ranges=windows=>[-1,0,1].flatMap(off=>windows.map(w=>[day+off*86400+w.start,day+off*86400+w.end+(w.end<w.start?86400:0)]));
     let intervals=ranges(policy.windows);
@@ -11,9 +11,20 @@
     intervals=intervals.map(([a,b])=>[Math.max(a,day),Math.min(b,day+86400)]).filter(([a,b])=>a<b);
     const termIntervals=intervals.map(([a,b])=>[Math.max(a,policy.term_start),Math.min(b,policy.term_end)]).filter(([a,b])=>a<b);
     if(termIntervals.length)intervals=termIntervals;
+    return intervals;
+  }
+  function startTime(policy,at=Date.now()/1000){
+    const intervals=effectiveIntervals(policy,at);
     if(!intervals.length)return '';
+    const day=dayStart(at);
     const seconds=Math.floor(Math.min(...intervals.map(([start])=>start))-day);
     return [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(v=>String(v).padStart(2,'0')).join(':');
+  }
+  function timeAllowed(policy,time,at=Date.now()/1000){
+    const match=/^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/.exec(String(time||''));
+    if(!match)return false;
+    const point=dayStart(at)+Number(match[1])*3600+Number(match[2])*60+Number(match[3]||0);
+    return effectiveIntervals(policy,at).some(([start,end])=>point>=start&&point<end);
   }
   function available(account,cache){
     const p=cache?.policy;
@@ -91,5 +102,5 @@
       await Promise.all(Object.keys(active).filter(id=>global.BjtuHomeworkReminders.notificationTarget(id)?.platform==='lepao').map(id=>chrome.notifications.clear(id)));
     }
   }
-  global.BjtuLepaoReminders={available,rememberPolicy,assignment,refresh,cacheKey,enabledKey,startTime};
+  global.BjtuLepaoReminders={available,rememberPolicy,assignment,refresh,cacheKey,enabledKey,startTime,timeAllowed};
 })(globalThis);

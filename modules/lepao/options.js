@@ -55,7 +55,10 @@
         let saved=false;
         try{
           const result=await global.BjtuLepaoHost.request('configure',{enabled:host.checked,...(time===undefined?{}:{time})});
-          if(time!==undefined&&result?.time!==(time.length===5?time+':00':time))throw new Error('后台未应用新的托管时间，请重新加载扩展后重试');
+          if(result?.timeReset){
+            hostTime.value=result.time;hostTimeSavedValue=hostTime.value;
+            setMessage(`输入的时间不在跑区有效时段内，已重置为 ${result.time}`,false);
+          }else if(time!==undefined&&result?.time!==(time.length===5?time+':00':time))throw new Error('后台未应用新的托管时间，请重新加载扩展后重试');
           saved=true;
         }
         catch(error){setMessage(error.message,false);}
