@@ -230,12 +230,12 @@
   }
 
   function questionTitle(value) {
-    const entities = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
-    return String(value || '').replace(/<[^>]*>/g, '').replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (raw, entity) => {
+    const entities = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", lrm: '\u200e', rlm: '\u200f', zwnj: '\u200c', zwj: '\u200d', zerowidthspace: '\u200b' };
+    return String(value || '').replace(/<[^>]*>/g, '').replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos|lrm|rlm|zwnj|zwj|zerowidthspace);/gi, (raw, entity) => {
       if (!entity.startsWith('#')) return entities[entity.toLowerCase()];
       const code = /^#x/i.test(entity) ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
       return code <= 0x10ffff ? String.fromCodePoint(code) : raw;
-    }).replace(/\s+/g, '');
+    }).replace(/[\s\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]+/g, '');
   }
 
   async function completeTask(payload, csrfKey) {
@@ -280,12 +280,9 @@
       paper.answers = [];
       for (const question of paper.objectiveQList || []) {
         if (Number(question.type) === 3) {
-          let source = completions.find((item) => String(item.id) === String(question.id));
-          if (!source) {
-            const title = questionTitle(question.name || question.title || question.content);
-            const matches = title ? completions.filter((item) => questionTitle(item.title) === title) : [];
-            if (matches.length === 1) source = matches[0];
-          }
+          const titles = new Set([question.title, question.plainTextTitle].map(questionTitle).filter(Boolean));
+          const matches = completions.filter((item) => titles.has(questionTitle(item.title)));
+          const source = matches.length === 1 ? matches[0] : null;
           const content = String(source?.stdAnswer ?? '').split('##%_YZPRLFH_%##')[0];
           if (!content.trim()) return { ok: false, message: `未找到填空题 ${question.id} 的唯一有效答案，未提交试卷` };
           paper.answers.push({ qid: question.id, type: 3, content: { content }, time: Date.now(), optIds: [] });
