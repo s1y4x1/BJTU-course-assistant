@@ -29,6 +29,7 @@
   const QUICK_USERNAME_URL = BASE_VE + 'back/core/base/person/R005_P.shtml?para=570820F5E1FC9260A1B9D87499FD2190AF113E5A83A421CC&jrName=';
   const STUDENT_URL = BASE_VE + 'back/jw/student/student.shtml?method=studentList&ref=ch';
   const QUICK_USERNAME_CONCURRENCY = 5;
+  const QUICK_USERNAME_BATCH_BLOCKS = 1024;
   const accountCache = new Map();
   const currentAccountImportPromises = new Map();
   let initializationPromise = null;
@@ -339,7 +340,7 @@
   }
 
   async function fetchQuickUsername(loginName, { signal } = {}) {
-    const account = String(loginName || '').trim();
+    const account = String(loginName || '');
     const encodedAccount = global.BjtuVeLoginUtils.gbkUrlEncode(account);
     if (decodePercentBytes(encodedAccount, 'gbk') !== account) {
       throw new Error('账号包含 GBK 无法表示的字符，无法准确获取极速登录用户名');
@@ -351,9 +352,12 @@
       signal,
       headers: { Accept: 'application/json, text/javascript, */*; q=0.01' }
     });
-    if (!response.ok) throw new Error('HTTP ' + response.status);
+    if (!response.ok) throw Object.assign(new Error('HTTP ' + response.status), { httpStatus: response.status });
     const data = JSON.parse(String(await decodeResponse(response) || '').trim());
-    const quickUsername = String(data?.jrName || '').trim();
+    const quickUsername = String(data?.jrName || '').trim().toUpperCase();
+    if (!/^[0-9A-F]+$/.test(quickUsername) || quickUsername.length !== Math.ceil(account.length / 4) * 16) {
+      throw new Error('极速登录密文长度或格式异常，未写入 DES 加密字典');
+    }
     if (quickUsername) await global.BjtuAccountStore.recordDesQuickUsername(account, quickUsername);
     return quickUsername;
   }
@@ -368,33 +372,77 @@
     roleState.quickTotal = rows.length;
     roleState.currentPrefixes = [];
     updateProgress();
-    let cursor = 0;
+    const store = global.BjtuAccountStore;
+    const dictionary = new Map(Object.entries(await store.exportDesQuickUsernameMap()));
+    const owners = new Map();
+    const pending = new Map();
+    const finished = new Set();
     const completedSinceProgress = [];
-    const worker = async () => {
-      while (true) {
-        const index = cursor;
-        cursor += 1;
-        if (index >= rows.length) return;
-        const account = rows[index];
-        try {
-          const quickUsername = await fetchQuickUsername(account.loginName);
-          if (quickUsername) {
-            await global.BjtuAccountStore.update(account.loginName, { quickUsername });
-            account.quickUsername = quickUsername;
-          }
-        } catch {
-          // A missing quick username must not discard the account or abort initialization.
-        } finally {
-          roleState.quickProcessed += 1;
-          completedSinceProgress.push(account.loginName);
-          if (roleState.quickProcessed % 10 === 0 || roleState.quickProcessed === rows.length) {
-            roleState.currentPrefixes = completedSinceProgress.splice(0);
-            updateProgress();
-          }
+    for (const row of rows) {
+      const missing = new Set(store.splitDesAccount(row.loginName).filter((part) => !dictionary.has(part)));
+      pending.set(row, missing);
+      for (const part of missing) {
+        if (!owners.has(part)) owners.set(part, new Set());
+        owners.get(part).add(row);
+      }
+    }
+    const complete = async (row) => {
+      if (finished.has(row) || pending.get(row).size) return;
+      finished.add(row);
+      try {
+        const values = store.splitDesAccount(row.loginName).map((part) => dictionary.get(part));
+        if (values.every(Boolean)) {
+          const quickUsername = values.join('');
+          await store.update(row.loginName, { quickUsername });
+          row.quickUsername = quickUsername;
+        }
+      } catch {
+        // Failure to enrich an account must not discard it.
+      } finally {
+        roleState.quickProcessed += 1;
+        completedSinceProgress.push(row.loginName);
+        if (roleState.quickProcessed % 10 === 0 || roleState.quickProcessed === rows.length) {
+          roleState.currentPrefixes = completedSinceProgress.splice(0);
+          updateProgress();
         }
       }
     };
-    const workerCount = Math.min(QUICK_USERNAME_CONCURRENCY, Math.max(1, rows.length));
+    for (const row of rows) await complete(row);
+    const fullBlocks = [...owners.keys()].filter((part) => part.length === 4);
+    // Only complete blocks can be concatenated without changing DES boundaries.
+    const batches = [...owners.keys()].filter((part) => part.length < 4).map((part) => [part]);
+    for (let i = 0; i < fullBlocks.length; i += QUICK_USERNAME_BATCH_BLOCKS) {
+      batches.push(fullBlocks.slice(i, i + QUICK_USERNAME_BATCH_BLOCKS));
+    }
+    const fetchBatch = async (parts) => {
+      try {
+        const cipher = await fetchQuickUsername(parts.join(''));
+        parts.forEach((part, i) => dictionary.set(part, cipher.slice(i * 16, (i + 1) * 16)));
+      } catch (error) {
+        // Some proxies impose a shorter GET URL limit; split only those batches.
+        if (parts.length > 1 && [400, 414, 431].includes(error?.httpStatus)) {
+          const middle = Math.ceil(parts.length / 2);
+          await fetchBatch(parts.slice(0, middle));
+          await fetchBatch(parts.slice(middle));
+        }
+      } finally {
+        const affected = new Set();
+        for (const part of parts) for (const row of owners.get(part) || []) {
+          pending.get(row).delete(part);
+          affected.add(row);
+        }
+        for (const row of affected) await complete(row);
+      }
+    };
+    let cursor = 0;
+    const worker = async () => {
+      while (true) {
+        const index = cursor++;
+        if (index >= batches.length) return;
+        await fetchBatch(batches[index]);
+      }
+    };
+    const workerCount = Math.min(QUICK_USERNAME_CONCURRENCY, batches.length);
     await Promise.all(Array.from({ length: workerCount }, () => worker()));
   }
 

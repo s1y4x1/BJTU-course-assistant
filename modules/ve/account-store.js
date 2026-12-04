@@ -811,6 +811,7 @@
     getByQuickUsername,
     replaceDesQuickUsernameMap,
     exportDesQuickUsernameMap,
+    splitDesAccount,
     recordDesQuickUsername,
     resolveDesQuickUsername,
     getCredentialAccounts,
