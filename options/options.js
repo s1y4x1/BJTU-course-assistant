@@ -977,6 +977,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     setMsg('已启用强制更新自动安装');
   });
   document.getElementById('forced-update-confirm-cancel').addEventListener('click', cancelForcedUpdateChange);
+  forcedUpdateModal.addEventListener('click', (event) => {
+    if (event.target === forcedUpdateModal) cancelForcedUpdateChange();
+  });
   document.getElementById('forced-update-confirm-submit').addEventListener('click', async () => {
     if (forcedUpdateChangeTarget === forcedUpdateInput) {
       await chrome.storage.local.set({ backgroundAutoInstallForcedEnabled: false });
@@ -2523,6 +2526,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
   const importAccountListBtn = document.getElementById('importAccountListBtn');
   const importAccountListFile = document.getElementById('importAccountListFile');
+  const accountProgressModal = document.getElementById('account-init-modal');
+  accountProgressModal.addEventListener('click', (event) => {
+    if (event.target === accountProgressModal) accountProgressModal.style.display = 'none';
+  });
   const setAccountProgressTitle = (title) => {
     const el = document.querySelector('#account-init-modal .account-progress-title');
     if (el instanceof HTMLElement) el.textContent = String(title || '账号列表');
