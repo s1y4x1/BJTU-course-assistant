@@ -205,11 +205,24 @@
       };
     });
   }
-  const readLocalFile = async (sha256) => {
+  const localFileState = async (sha256) => {
     const handle = await localSource(sha256, 'readonly', (store, key) => store.get(key));
-    if (handle?.kind !== 'file' || typeof handle.getFile !== 'function') return undefined;
-    try { return rememberFileHandle(await handle.getFile(), handle); }
-    catch { return undefined; } // Deleted, moved or no longer readable: not recoverable.
+    if (handle?.kind !== 'file' || typeof handle.getFile !== 'function') return { status: 'untracked' };
+    try {
+      if (handle.queryPermission && await handle.queryPermission({ mode: 'read' }) !== 'granted') {
+        return { status: 'permission', handle };
+      }
+      await handle.getFile();
+      return { status: 'available', handle };
+    } catch (error) {
+      return { status: ['NotAllowedError', 'SecurityError'].includes(error.name) ? 'permission' : 'missing', handle };
+    }
+  };
+  const readLocalFile = async (sha256) => {
+    const state = await localFileState(sha256);
+    if (state.status !== 'available') return undefined;
+    try { return rememberFileHandle(await state.handle.getFile(), state.handle); }
+    catch { return undefined; }
   };
   const hasLocalFile = (sha256) => readLocalFile(sha256).then(Boolean);
   const saveLocalFile = async (sha256, file) => {
@@ -278,7 +291,7 @@
     fileListItem,
     downloadUrl,
     checkUrl, isExpired, verifyAttachments, clearSubmittedAttachments,
-    saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile,
+    saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile, localFileState,
     rememberFileHandle, inheritFileHandle, pickLocalFiles, droppedFiles,
     clipboardFiles,
     readClipboardFiles

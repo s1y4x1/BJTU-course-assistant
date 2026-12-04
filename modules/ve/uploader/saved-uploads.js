@@ -82,6 +82,7 @@ async function removeSavedUploads(ids) {
     if (next.some(it => it.sha256 === hash)) continue;
     await globalThis.BjtuVeUploadCommon.deleteLocalFile(hash).catch(() => {});
     savedUploadLocalFiles.delete(hash);
+    savedUploadPermissionHandles.delete(hash);
   }
   // Clean up the synthesized meta entry so the checkbox can no longer find the file.
   for (const id of ids) {
@@ -164,6 +165,7 @@ let savedUploadsMutationBusy = false;
 let savedUploadsToolbarMarkup = '';
 let savedUploadsUiReady;
 const savedUploadLocalFiles = new Map();
+const savedUploadPermissionHandles = new Map();
 const savedUploadChecksStarted = new Set();
 
 function savedUploadLinkHtml(entry) {
@@ -173,8 +175,8 @@ function savedUploadLinkHtml(entry) {
   const link = `<a class="url-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
   if (expired) {
     return link + (savedUploadLocalFiles.get(entry.sha256)
-      ? `<button type="button" class="btn" data-action="reupload-saved-upload" data-saved-upload-id="${id}">重新上传</button>`
-      : '<span class="saved-upload-expired">该资源已失效</span>');
+      ? `<button type="button" class="btn" data-action="reupload-saved-upload" data-saved-upload-id="${id}"${savedUploadPermissionHandles.has(entry.sha256) ? ' title="点击后申请原文件读取权限并重新上传"' : ''}>重新上传</button>`
+      : '<span class="saved-upload-expired" title="原文件已删除、无法读取，或此记录未保存原文件句柄；可重新选择文件上传">该资源已失效</span>');
   }
   return `${link}
     <button type="button" class="btn saved-upload-copy" data-action="copy-saved-upload" data-saved-upload-id="${id}">复制</button>
@@ -186,8 +188,10 @@ async function updateSavedUploadValidity(url) {
   const entries = (window.savedUploadedFiles || []).filter(entry => entry.url === url);
   if (common.isExpired(url)) {
     await Promise.all(entries.map(async entry => {
-      const exists = await common.hasLocalFile(entry.sha256).catch(() => false);
-      savedUploadLocalFiles.set(entry.sha256, exists);
+      const state = await common.localFileState(entry.sha256).catch(() => ({ status: 'untracked' }));
+      savedUploadLocalFiles.set(entry.sha256, state.status === 'available' || state.status === 'permission');
+      if (state.status === 'permission') savedUploadPermissionHandles.set(entry.sha256, state.handle);
+      else savedUploadPermissionHandles.delete(entry.sha256);
     }));
   }
   const expired = common.isExpired(url);
@@ -227,7 +231,18 @@ window.addEventListener('focus', () => {
 });
 
 async function reuploadSavedEntries(entries) {
-  for (const entry of entries) {
+  // Start permission requests directly in the click handler, before awaiting IDB
+  // or network work, so the browser still has the required user activation.
+  const permissions = entries.map(entry => {
+    const handle = savedUploadPermissionHandles.get(entry.sha256);
+    return handle ? handle.requestPermission({ mode: 'read' }).catch(() => 'denied') : Promise.resolve('granted');
+  });
+  const granted = await Promise.all(permissions);
+  for (const [index, entry] of entries.entries()) {
+    if (granted[index] !== 'granted') {
+      showToast(`未获得「${entry.fileName}」的读取权限，未重新上传`, 'warning', 3000);
+      continue;
+    }
     const source = await globalThis.BjtuVeUploadCommon.readLocalFile(entry.sha256);
     if (!(source instanceof Blob)) {
       savedUploadLocalFiles.set(entry.sha256, false);
