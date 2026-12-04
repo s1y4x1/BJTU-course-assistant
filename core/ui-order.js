@@ -2,18 +2,21 @@
   'use strict';
 
   const DEFAULT_OPTIONS_SECTION_ORDER = Object.freeze([
-    'appearance',
-    'platforms',
-    'popup',
-    'reminders',
     'updater',
+    'appearance',
+    'popup',
+    'platforms',
+    'reminders',
     'module:campusnet',
     'module:captcha',
-    'module:academic',
     'module:sso',
     'module:mail',
+    'module:academic',
     'module:api',
-    'module:qwen'
+    'module:local-bridge',
+    'module:llm',
+    'module:chatroom',
+    'module:lepao'
   ]);
   const DEFAULT_PLATFORM_ORDER = Object.freeze(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel']);
 

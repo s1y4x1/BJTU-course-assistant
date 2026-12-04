@@ -185,7 +185,7 @@ function updateMoocPeerReviewState() {
   }
 }
 
-const FALLBACK_OPTIONS_SECTION_ORDER = ['appearance', 'platforms', 'popup', 'reminders', 'updater', 'module:campusnet', 'module:captcha', 'module:academic', 'module:sso', 'module:mail', 'module:api', 'module:qwen'];
+const FALLBACK_OPTIONS_SECTION_ORDER = ['updater', 'appearance', 'popup', 'platforms', 'reminders', 'module:campusnet', 'module:captcha', 'module:sso', 'module:mail', 'module:academic', 'module:api', 'module:local-bridge', 'module:llm', 'module:chatroom', 'module:lepao'];
 const FALLBACK_PLATFORM_ORDER = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'];
 const PLATFORM_ORDER_LABELS = {
   ve: '智慧课程平台',
