@@ -5,6 +5,11 @@
   const finishAlarm='bjtu-lepao-finish',watchAlarm='bjtu-lepao-watch',dailyAlarm='bjtu-lepao-daily';
   const requests=new Map();let queue=Promise.resolve();
   const timeSeconds=time=>{const [h,m,s=0]=time.split(':').map(Number);return h*3600+m*60+s;};
+  const normalizeTime=value=>{
+    const time=String(value||'');
+    if(!/^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(time))throw new Error('请输入有效的每日开始时间');
+    return time.length===5?time+':00':time;
+  };
   const enqueue=fn=>{const result=queue.then(fn);queue=result.catch(error=>{if(error.name!=='AbortError'&&!String(error.code||'').startsWith('CONFIRM_'))console.warn('[bjtu] lepao host:',error.message);});return result;};
   const signal=()=>AbortSignal.timeout(120000);
   async function status(message,phase,task=null,notify=false){
@@ -67,12 +72,14 @@
     const stored=await chrome.storage.local.get(['lepaoSession','lepaoReminderCache','lepaoRoutes']);
     const account=stored.lepaoSession,cache=stored.lepaoReminderCache;
     if(!global.BjtuLepaoReminders.available(account,cache))throw new Error('请先登录并读取跑区规则');
-    const time=global.BjtuLepaoReminders.startTime(cache.policy);
-    if(!time)throw new Error('没有可用的跑步有效时段');
+    const automaticTime=global.BjtuLepaoReminders.startTime(cache.policy);
+    if(!automaticTime)throw new Error('没有可用的跑步有效时段');
+    const sameBinding=previous.uid===account.uid&&previous.gameId===cache.policy.game_id&&previous.termId===cache.policy.term_id;
+    const time=normalizeTime(input.time!==undefined?input.time:sameBinding&&previous.customTime?previous.time:automaticTime);
     const drawn=stored.lepaoRoutes?.[`${account.uid}:${cache.policy.game_id}`];
     if(!drawn)throw new Error('请先在乐跑页面生成并保存路线');R.normalize(drawn);
-    const next={enabled:true,uid:account.uid,accountName:account.name||account.student_num||account.uid,gameId:cache.policy.game_id,zoneName:cache.policy.zone_name,termId:cache.policy.term_id,time,ip:T.ipv4(input.ip??previous.ip??'')};
-    await chrome.storage.local.set({[settingsKey]:next,[dailyKey]:{phase:'configured',updatedAt:Date.now()}});
+    const next={enabled:true,uid:account.uid,accountName:account.name||account.student_num||account.uid,gameId:cache.policy.game_id,zoneName:cache.policy.zone_name,termId:cache.policy.term_id,time,customTime:time!==automaticTime,ip:T.ipv4(input.ip??previous.ip??'')};
+    await chrome.storage.local.set({[settingsKey]:next,...(sameBinding&&previous.enabled?{}:{[dailyKey]:{phase:'configured',updatedAt:Date.now()}})});
     await status('每日托管已启用，将使用绑定账号和跑区的已保存路线','scheduled');return next;
   }
   async function daily(){
@@ -97,8 +104,9 @@
       const current=await api.accountInfo(account,signal()),policy=await P.fetchPolicy(current,config.gameId,signal());
       if(policy.term_id!==config.termId)throw new Error('学期已变化，请重新确认托管设置');
       if(!Number.isFinite(policy.count)||!Number.isFinite(policy.target))throw new Error('学期目标或完成次数不明确，请重新读取规则');
-      const time=global.BjtuLepaoReminders.startTime(policy);
-      if(!time)throw new Error('没有可用的跑步有效时段');
+      const automaticTime=global.BjtuLepaoReminders.startTime(policy);
+      if(!automaticTime)throw new Error('没有可用的跑步有效时段');
+      const time=config.customTime?normalizeTime(config.time):automaticTime;
       await global.BjtuLepaoReminders.rememberPolicy(current,policy);
       if(time!==config.time){config.time=time;await chrome.storage.local.set({[settingsKey]:config});}
       if(P.now()<day+timeSeconds(time)){
@@ -135,7 +143,7 @@
           const cache=(await chrome.storage.local.get('lepaoReminderCache')).lepaoReminderCache;
           if(cache?.uid===config.uid&&cache.policy?.game_id===config.gameId){
             const time=global.BjtuLepaoReminders.startTime(cache.policy);
-            if(time&&time!==config.time)await chrome.storage.local.set({[settingsKey]:{...config,time}});
+            if(!config.customTime&&time&&time!==config.time)await chrome.storage.local.set({[settingsKey]:{...config,time}});
           }
         }
       }
