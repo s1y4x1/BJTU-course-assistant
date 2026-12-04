@@ -2596,7 +2596,9 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     try {
       if (!await globalThis.__bjtuVeOptionsReady) throw new Error('智慧课程平台模块未就绪');
       const dictionary = await globalThis.BjtuAccountStore.exportDesQuickUsernameMap();
-      const url = URL.createObjectURL(new Blob([JSON.stringify(dictionary, null, 2)], { type: 'application/json;charset=utf-8' }));
+      const keys = Object.keys(dictionary).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+      // A replacer array preserves this order even for integer-like object keys.
+      const url = URL.createObjectURL(new Blob([JSON.stringify(dictionary, keys, 2)], { type: 'application/json;charset=utf-8' }));
       const link = document.createElement('a');
       link.href = url;
       // 导出文件名与远端仓库的 R005_P_DES.json 保持一致，内容为 DES 系密文字典。
