@@ -53,6 +53,54 @@ html.app-options-loading .page-top-config {
 #drop-zone.dragover-text { border-color: #2196F3; background-color: #f0f7ff; }
 #file-input { display: none; }
 .paste-file-icon { font-size: var(--bjtu-font-size-icon, 22px); }
+#paste-file-btn {
+  --paste-glass-tint:rgba(226,238,255,.42);
+  --paste-glass-light:rgba(255,255,255,.86);
+  --paste-glass-border:rgba(255,255,255,.78);
+  --paste-glass-shadow:rgba(31,56,94,.13);
+  position:relative;
+  isolation:isolate;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  box-sizing:content-box;
+  min-width:80px;
+  margin:4px;
+  padding:8px 16px;
+  overflow:hidden;
+  border:1px solid var(--paste-glass-border);
+  border-radius:20px;
+  background:linear-gradient(145deg,var(--paste-glass-light),transparent 48%),var(--paste-glass-tint);
+  color:var(--bjtu-text-color,#334155);
+  backdrop-filter:blur(16px) saturate(165%);
+  -webkit-backdrop-filter:blur(16px) saturate(165%);
+  box-shadow:0 6px 20px var(--paste-glass-shadow),inset 0 1px 0 var(--paste-glass-light),inset 0 -1px 0 rgba(255,255,255,.18);
+  font:inherit;
+  cursor:pointer;
+  transition:box-shadow .18s ease,transform .18s ease;
+}
+#paste-file-btn::before {
+  content:"";
+  position:absolute;
+  inset:1px;
+  border-radius:inherit;
+  background:radial-gradient(ellipse at 0 0,var(--paste-glass-light),transparent 65%);
+  opacity:.5;
+  pointer-events:none;
+}
+#paste-file-btn .paste-file-label { position:relative; font-size:18px; line-height:1.45; color:inherit; user-select:none; }
+#paste-file-btn:hover:not(:disabled) { box-shadow:0 8px 24px var(--paste-glass-shadow),inset 0 1px 2px var(--paste-glass-light),inset 0 0 0 1px var(--paste-glass-border); }
+#paste-file-btn:active:not(:disabled) { transform:scale(.98); }
+#paste-file-btn:focus-visible { outline:2px solid var(--bjtu-color-button,#1976d2); outline-offset:3px; }
+#paste-file-btn:disabled { opacity:.5; cursor:not-allowed; }
+html[data-color-scheme="dark"] #paste-file-btn {
+  --paste-glass-tint:rgba(118,150,186,.14);
+  --paste-glass-light:rgba(220,236,255,.22);
+  --paste-glass-border:rgba(218,235,255,.28);
+  --paste-glass-shadow:rgba(0,0,0,.3);
+  color:var(--bjtu-text-color,#e2e8f0);
+}
+@media (prefers-reduced-motion:reduce) { #paste-file-btn { transition:none; } }
 .btn { background-color: #4CAF50; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; }
 .btn:hover { background-color: #45a049; }
 
