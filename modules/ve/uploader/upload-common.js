@@ -240,7 +240,15 @@
     const handles = await Promise.all(pending);
     return Promise.all(files.map(async file => {
       const matches = handles.filter(handle => handle?.kind === 'file' && handle.name === file.name);
-      return rememberFileHandle(file, matches.length === 1 ? matches[0] : undefined);
+      if (matches.length === 1) return rememberFileHandle(file, matches[0]);
+      const parts = String(file.webkitRelativePath || file.name).replace(/\\/g, '/').split('/');
+      const roots = handles.filter(handle => handle?.kind === 'directory' && handle.name === parts[0]);
+      if (roots.length !== 1 || parts.length < 2) return file;
+      try {
+        let directory = roots[0];
+        for (const part of parts.slice(1, -1)) directory = await directory.getDirectoryHandle(part);
+        return rememberFileHandle(file, await directory.getFileHandle(parts.at(-1)));
+      } catch { return file; }
     }));
   }
 

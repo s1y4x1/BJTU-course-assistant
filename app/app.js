@@ -2092,8 +2092,18 @@ function refreshSubmissionAttachments() {
   }
 }
 
+async function checkSelectedUploadAttachments(checkboxes = document.querySelectorAll('#file-list .submit-file-check:checked, #saved-uploads-section[data-expanded="1"] .submit-file-check:checked')) {
+  const files = [...checkboxes].filter(checkbox => checkbox.checked)
+    .map(checkbox => window.uploadedFileMetaById?.[checkbox.dataset.fileId]).filter(meta => meta?.visitName);
+  if (!files.length) return;
+  try { await globalThis.BjtuVeUploadCommon.verifyAttachments(files); }
+  catch (error) { showToast(String(error?.message || error), 'warning', 3000); }
+}
+
 document.addEventListener('change', (event) => {
-  if (event.target instanceof Element && event.target.matches('.submit-file-check')) refreshUploadedFileActions();
+  if (!(event.target instanceof Element) || !event.target.matches('.submit-file-check')) return;
+  refreshUploadedFileActions();
+  if (event.target.checked) void checkSelectedUploadAttachments([event.target]);
 });
 
 document.getElementById('download-selected-uploads-btn')?.addEventListener('click', async (event) => {
@@ -7077,6 +7087,7 @@ courseListDiv.addEventListener('click', async (e) => {
     refreshUploadSelectVisibility();
     const textarea = panel.querySelector('textarea[data-submit-content="1"]');
     if (textarea instanceof HTMLTextAreaElement) textarea.focus();
+    await checkSelectedUploadAttachments();
     return;
   }
 

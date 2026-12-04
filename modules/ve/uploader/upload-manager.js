@@ -277,6 +277,7 @@ function renderAlreadyUploadedFile(file, fileId, known) {
     });
   }
   fileList.prepend(item);
+  item.querySelector('.submit-file-check')?.dispatchEvent(new Event('change', { bubbles: true }));
   refreshUploadSelectVisibility();
   updateTotalProgress();
   return true;
@@ -767,6 +768,7 @@ function uploadFile(file, fileId, job) {
             };
             if (uploadSelectWrap instanceof HTMLElement) {
               uploadSelectWrap.querySelector('.submit-file-check').checked = true;
+              uploadSelectWrap.querySelector('.submit-file-check').dispatchEvent(new Event('change', { bubbles: true }));
               uploadSelectWrap.style.display = 'none';
             }
             refreshUploadSelectVisibility();
@@ -881,9 +883,11 @@ dropZone.addEventListener('click', async (event) => {
     || dropZoneFilePickerOpening) return;
   dropZoneFilePickerOpening = true;
   try {
-    await ensureVeUploadSession();
     const files = await globalThis.BjtuVeUploadCommon.pickLocalFiles();
-    if (files === null) fileInput.click();
+    if (files === null) {
+      await ensureVeUploadSession();
+      fileInput.click();
+    }
     else if (files.length) await processFilesForUpload(files);
   } catch {
     // 登录流程自身负责提示；登录失败或取消时不打开文件选择器。
@@ -1002,7 +1006,7 @@ async function handleClipboardUploadPaste(e) {
     active instanceof HTMLTextAreaElement ||
     active.isContentEditable
   )) return;
-  const files = await clipboardDataToFiles(e.clipboardData);
+  const files = await globalThis.BjtuVeUploadCommon.droppedFiles(e.clipboardData, clipboardDataToFiles);
   if (!files.length) return;
   e.preventDefault();
   processFilesForUpload(files);
