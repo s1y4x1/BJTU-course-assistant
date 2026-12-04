@@ -113,11 +113,13 @@ function safeDecodeUploadNamePart(v) {
 function findAlreadyUploadedFile(file, sha256) {
   const savedList = Array.isArray(window.savedUploadedFiles) ? window.savedUploadedFiles : [];
   const saved = savedList.find((item) => item?.sha256 === sha256
+    && !globalThis.BjtuVeUploadCommon.isExpired(item.url)
     && String(item?.visitName || '').trim() && String(item?.url || '').trim());
   if (saved) return { source: '本地记录', ...buildUploadMetaFromKnownFile(file, saved) };
 
   const current = Object.values(window.uploadedFileMetaById || {})
-    .find((meta) => meta?.sha256 === sha256 && meta?.visitName);
+    .find((meta) => meta?.sha256 === sha256 && meta?.visitName && !meta.invalid
+      && !globalThis.BjtuVeUploadCommon.isExpired(meta.url));
   if (current) return { source: '本页已上传', ...buildUploadMetaFromKnownFile(file, current) };
   return null;
 }
@@ -235,6 +237,11 @@ function renderAlreadyUploadedFile(file, fileId, known) {
   window.filesData[fileId] = { size: Number(file?.size || 0), uploaded: Number(file?.size || 0) };
   if (hasVisitName) {
     window.uploadedFileMetaById[fileId] = buildUploadMetaFromKnownFile(file, known);
+    if (window.saveUploadedFilesEnabled && known.sha256) {
+      void globalThis.BjtuVeUploadCommon.saveLocalFile(known.sha256, file).catch(error => {
+        showToast(`无法保存本地恢复副本：${String(error?.message || error)}`, 'warning', 3000);
+      });
+    }
   }
 
   const item = document.createElement('div');
@@ -1042,7 +1049,7 @@ fileList.addEventListener('click', (e) => {
   if (!(row instanceof HTMLElement)) return;
   if (t.closest('button,a,input,textarea,select,label')) return;
   const cb = row.querySelector('input.submit-file-check');
-  if (!(cb instanceof HTMLInputElement)) return;
+  if (!(cb instanceof HTMLInputElement) || cb.disabled) return;
   cb.checked = !cb.checked;
   cb.dispatchEvent(new Event('change', { bubbles: true }));
 });

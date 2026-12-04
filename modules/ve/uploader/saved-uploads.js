@@ -3,6 +3,7 @@ const SAVED_UPLOADS_KEY = 'savedUploadedFiles';
 const SAVE_UPLOADS_ENABLED_KEY = 'saveUploadedFilesEnabled';
 
 async function loadSavedUploadsFromStorage() {
+  savedUploadChecksStarted.clear();
   try {
     const raw = await chrome.storage.local.get([SAVED_UPLOADS_KEY, SAVE_UPLOADS_ENABLED_KEY]);
     const list = raw?.[SAVED_UPLOADS_KEY];
@@ -32,8 +33,8 @@ async function persistSaveUploadsEnabled() {
   }
 }
 
-async function addSavedUpload(file, serverData, convertedUrl) {
-  if (!window.saveUploadedFilesEnabled) return;
+async function addSavedUpload(file, serverData, convertedUrl, { force = false } = {}) {
+  if (!force && !window.saveUploadedFilesEnabled) return;
   const visitName = String(serverData?.visitName || '').trim();
   const url = String(convertedUrl || '').trim();
   if (!visitName || !url) return;
@@ -51,12 +52,19 @@ async function addSavedUpload(file, serverData, convertedUrl) {
   const list = Array.isArray(window.savedUploadedFiles) ? window.savedUploadedFiles : [];
   const existingIdx = list.findIndex((it) => it && it.visitName === visitName);
   if (existingIdx >= 0) {
+    entry.id = list[existingIdx].id;
     list[existingIdx] = entry;
   } else {
     list.unshift(entry);
   }
   window.savedUploadedFiles = list;
   await persistSavedUploads();
+  try {
+    await globalThis.BjtuVeUploadCommon.saveLocalFile(entry.sha256, file);
+    savedUploadLocalFiles.set(entry.sha256, true);
+  } catch (error) {
+    showToast(`文件已上传，但无法保存本地恢复副本：${String(error?.message || error)}`, 'warning', 3000);
+  }
 }
 
 async function removeSavedUpload(id) {
@@ -70,6 +78,11 @@ async function removeSavedUploads(ids) {
   const next = list.filter((it) => it && !ids.has(it.id));
   await persistSavedUploads(next, true);
   window.savedUploadedFiles = next;
+  for (const hash of new Set(list.filter(it => ids.has(it.id)).map(it => it.sha256).filter(Boolean))) {
+    if (next.some(it => it.sha256 === hash)) continue;
+    await globalThis.BjtuVeUploadCommon.deleteLocalFile(hash).catch(() => {});
+    savedUploadLocalFiles.delete(hash);
+  }
   // Clean up the synthesized meta entry so the checkbox can no longer find the file.
   for (const id of ids) {
     if (window.uploadedFileMetaById) delete window.uploadedFileMetaById[`saved_${id}`];
@@ -144,6 +157,83 @@ function getSelectedSavedUploadIds() {
 let savedUploadsMutationBusy = false;
 let savedUploadsToolbarMarkup = '';
 let savedUploadsUiReady;
+const savedUploadLocalFiles = new Map();
+const savedUploadChecksStarted = new Set();
+
+function savedUploadLinkHtml(entry) {
+  const id = escapeHtml(entry.id);
+  const url = escapeHtml(entry.url);
+  const expired = globalThis.BjtuVeUploadCommon.isExpired(entry.url);
+  const link = `<a class="url-link" href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+  if (expired) {
+    return link + (savedUploadLocalFiles.get(entry.sha256)
+      ? `<button type="button" class="btn" data-action="reupload-saved-upload" data-saved-upload-id="${id}">重新上传</button>`
+      : '<span class="saved-upload-expired">该资源已失效</span>');
+  }
+  return `${link}
+    <button type="button" class="btn saved-upload-copy" data-action="copy-saved-upload" data-saved-upload-id="${id}">复制</button>
+    <button type="button" class="btn saved-upload-download" data-action="download-saved-upload" data-saved-upload-id="${id}" data-url="${url}" data-filename="${escapeHtml(entry.fileName || '')}">下载</button>`;
+}
+
+async function updateSavedUploadValidity(url) {
+  const common = globalThis.BjtuVeUploadCommon;
+  const entries = (window.savedUploadedFiles || []).filter(entry => entry.url === url);
+  if (common.isExpired(url)) {
+    await Promise.all(entries.map(async entry => {
+      const exists = await common.hasLocalFile(entry.sha256).catch(() => false);
+      savedUploadLocalFiles.set(entry.sha256, exists);
+    }));
+  }
+  const expired = common.isExpired(url);
+  const entriesById = new Map(entries.map(entry => [entry.id, entry]));
+  // Patch only affected rows; rebuilding the list would reset active downloads.
+  for (const row of document.querySelectorAll('#saved-uploads-section .file-item, #file-list .file-item')) {
+    const checkbox = row.querySelector('.submit-file-check');
+    const meta = window.uploadedFileMetaById?.[checkbox?.dataset.fileId];
+    const entry = entriesById.get(row.dataset.savedUploadId);
+    if ((entry?.url || meta?.url) !== url) continue;
+    const changed = checkbox?.disabled !== expired || row.dataset.uploadExpired !== String(expired);
+    if (checkbox) {
+      checkbox.disabled = expired;
+      if (expired) checkbox.checked = false;
+    }
+    if (meta) meta.invalid = expired;
+    if (entry && (expired || changed)) row.querySelector('.upload-link-row').innerHTML = savedUploadLinkHtml(entry);
+    row.dataset.uploadExpired = String(expired);
+  }
+  refreshUploadedFileActions();
+}
+
+function checkSavedUploadLinks() {
+  for (const entry of window.savedUploadedFiles || []) {
+    if (savedUploadChecksStarted.has(entry.url)) continue;
+    savedUploadChecksStarted.add(entry.url);
+    void globalThis.BjtuVeUploadCommon.checkUrl(entry.url, { fresh: true });
+  }
+}
+
+window.addEventListener('bjtu-ve-upload-checked', event => {
+  void updateSavedUploadValidity(event.detail.url).catch(error => console.warn('[bjtu] saved upload check:', error));
+});
+
+async function reuploadSavedEntries(entries) {
+  for (const entry of entries) {
+    const source = await globalThis.BjtuVeUploadCommon.readLocalFile(entry.sha256);
+    if (!(source instanceof Blob)) {
+      savedUploadLocalFiles.set(entry.sha256, false);
+      await updateSavedUploadValidity(entry.url);
+      continue;
+    }
+    const file = new File([source], entry.fileName, { type: source.type, lastModified: source.lastModified });
+    const result = await processFilesForUpload([file], { waitForCompletion: true });
+    const uploaded = Array.isArray(result) ? result[0] : null;
+    if (!uploaded?.visitName) continue;
+    const url = uploaded.url || globalThis.BjtuVeUploadCommon.downloadUrl(uploaded.visitName);
+    await addSavedUpload(file, uploaded, url, { force: true });
+    if (uploaded.visitName !== entry.visitName) await removeSavedUploads(new Set([entry.id]));
+    renderSavedUploadsSection();
+  }
+}
 
 function refreshSavedUploadActions() {
   const section = document.getElementById('saved-uploads-section');
@@ -151,6 +241,13 @@ function refreshSavedUploadActions() {
   const count = getSelectedSavedUploadIds().size;
   section.querySelectorAll('[data-action="export-saved-uploads"], [data-action="delete-selected-saved-uploads"]').forEach((button) => { button.disabled = savedUploadsMutationBusy || count === 0; });
   section.querySelectorAll('[data-action="import-saved-uploads"], [data-action="delete-saved-upload"]').forEach((button) => { button.disabled = savedUploadsMutationBusy; });
+  const invalid = (window.savedUploadedFiles || []).filter(entry => globalThis.BjtuVeUploadCommon.isExpired(entry.url));
+  for (const button of section.querySelectorAll('[data-action="reupload-invalid-saved-uploads"], [data-action="delete-invalid-saved-uploads"]')) {
+    button.hidden = invalid.length === 0;
+    button.disabled = savedUploadsMutationBusy || (button.dataset.action === 'reupload-invalid-saved-uploads'
+      && !invalid.some(entry => savedUploadLocalFiles.get(entry.sha256)));
+  }
+  section.querySelectorAll('[data-action="reupload-saved-upload"]').forEach(button => { button.disabled = savedUploadsMutationBusy; });
   const feedback = section.querySelector('.saved-uploads-selection');
   if (feedback) feedback.textContent = `已选 ${count} 个文件`;
 }
@@ -252,6 +349,8 @@ function renderSavedUploadsSection() {
       fileExtName: String(nameParts?.fileExtName || ''),
       fileSize: String(Number(it.fileSize || 0) || 0),
       sha256: it.sha256,
+      url: it.url,
+      invalid: globalThis.BjtuVeUploadCommon.isExpired(it.url),
       visitName: String(it.visitName || ''),
       pid: '',
       ftype: 'insert'
@@ -266,8 +365,6 @@ function renderSavedUploadsSection() {
     const sizeBytes = Number(it.fileSize || 0);
     const size = renderFileSizeText(sizeBytes, formatSize(sizeBytes));
     const url = String(it.url || '').trim();
-    const safeUrl = escapeHtml(url);
-    const safeHref = escapeHtml(url);
     const safeEntryId = escapeHtml(entryId);
     const safeSynthFileId = escapeHtml(synthFileId);
     const timeHtml = it.savedAt ? ` <span class="resource-time-inline">上传时间: ${BjtuDateTime.html(new Date(it.savedAt))}</span>` : '';
@@ -276,7 +373,7 @@ function renderSavedUploadsSection() {
         <div class="upload-file-head-row" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
           <div class="saved-upload-main">
             <label class="upload-select-wrap">
-              <input type="checkbox" class="submit-file-check" data-file-id="${safeSynthFileId}" ${selectedIds.has(entryId) ? 'checked' : ''}>
+              <input type="checkbox" class="submit-file-check" data-file-id="${safeSynthFileId}" ${globalThis.BjtuVeUploadCommon.isExpired(url) ? 'disabled' : selectedIds.has(entryId) ? 'checked' : ''}>
               <span class="upload-select-caption">作为作业附件</span>
             </label>
             <strong class="saved-upload-name">${name}</strong>
@@ -287,9 +384,7 @@ function renderSavedUploadsSection() {
           </div>
         </div>
         <div class="upload-link-row">
-          <a class="url-link" href="${safeHref}" target="_blank" rel="noopener noreferrer">${safeUrl}</a>
-          <button type="button" class="btn saved-upload-copy" data-action="copy-saved-upload" data-saved-upload-id="${safeEntryId}">复制</button>
-          <button type="button" class="btn saved-upload-download" data-action="download-saved-upload" data-saved-upload-id="${safeEntryId}" data-url="${safeHref}" data-filename="${escapeHtml(it.fileName || '')}">下载</button>
+          ${savedUploadLinkHtml(it)}
         </div>
         <div class="resource-download-progress" style="display:none;">
           <div class="progress-bar-container"><div class="progress-bar"></div></div>
@@ -317,6 +412,8 @@ function renderSavedUploadsSection() {
   if (typeof refreshUploadSelectVisibility === 'function') {
     refreshUploadSelectVisibility();
   }
+  refreshUploadedFileActions();
+  checkSavedUploadLinks();
 }
 
 function setupSavedUploadsUi() {
@@ -399,6 +496,20 @@ async function initializeSavedUploadsUi() {
       if (actionEl instanceof HTMLElement) {
         const action = String(actionEl.dataset.action || '').trim();
         if (actionEl instanceof HTMLButtonElement && actionEl.disabled) return;
+        if (action === 'reupload-saved-upload' || action === 'reupload-invalid-saved-uploads' || action === 'delete-invalid-saved-uploads') {
+          if (savedUploadsMutationBusy) return;
+          const invalid = (window.savedUploadedFiles || []).filter(entry => globalThis.BjtuVeUploadCommon.isExpired(entry.url));
+          savedUploadsMutationBusy = true;
+          refreshSavedUploadActions();
+          try {
+            if (action === 'delete-invalid-saved-uploads') await removeSavedUploads(new Set(invalid.map(entry => entry.id)));
+            else await reuploadSavedEntries(invalid.filter(entry => savedUploadLocalFiles.get(entry.sha256)
+              && (action !== 'reupload-saved-upload' || entry.id === actionEl.dataset.savedUploadId)));
+          } catch (error) {
+            showToast(`处理失效文件失败：${String(error?.message || error)}`, 'error', 3000);
+          } finally { savedUploadsMutationBusy = false; refreshSavedUploadActions(); }
+          return;
+        }
         if (action === 'import-saved-uploads') {
           input.value = '';
           importError.hidden = true;
@@ -436,10 +547,12 @@ async function initializeSavedUploadsUi() {
           const expanded = section.dataset.expanded === '1';
           const serial = ++savedUploadsToggleAnimationSerial;
           if (!expanded) {
+            savedUploadChecksStarted.clear();
             const hasItems = !!section.querySelector('.saved-uploads-list');
             section.dataset.expanded = '1';
             if (hasItems) updateSavedUploadsToggleButton(section, true);
             else renderSavedUploadsSection();
+            if (hasItems) checkSavedUploadLinks();
             void animateSavedUploadsItems(section, true, hasItems ? undefined : 0);
             return;
           }
@@ -502,7 +615,7 @@ async function initializeSavedUploadsUi() {
       if (!(row instanceof HTMLElement)) return;
       if (t.closest('button,a,input,textarea,select,label')) return;
       const cb = row.querySelector('input.submit-file-check');
-      if (!(cb instanceof HTMLInputElement)) return;
+      if (!(cb instanceof HTMLInputElement) || cb.disabled) return;
       cb.checked = !cb.checked;
       cb.dispatchEvent(new Event('change', { bubbles: true }));
     });

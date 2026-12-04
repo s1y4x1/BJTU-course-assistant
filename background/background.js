@@ -345,6 +345,7 @@ const veBackgroundReady = tryImportModuleScripts(
   '../core/md5.js',
   '../modules/ve/login-utils.js',
   '../modules/ve/account-store.js',
+  '../modules/ve/uploader/upload-common.js',
   '../modules/ve/homework-core.js'
 );
 tryImportModuleScripts('../core/stream-response.js');

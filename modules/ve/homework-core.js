@@ -512,6 +512,7 @@
     const fileList = (Array.isArray(uploadedFiles) ? uploadedFiles : [])
       .map(buildHomeworkUploadFile)
       .filter(Boolean);
+    await global.BjtuVeUploadCommon.verifyAttachments(fileList);
     const body = new URLSearchParams({
       method: 'sendStuHomeWorks',
       content: encodeURIComponent(String(content || '')),

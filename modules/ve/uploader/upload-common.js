@@ -122,6 +122,77 @@
     return path ? `http://123.121.147.7:8081/${path}` : '';
   }
 
+  const linkChecks = new Map();
+  const expiredUrls = new Set();
+  function isExpired(url) { return expiredUrls.has(url); }
+
+  function checkUrl(url, { fresh = false } = {}) {
+    if (!fresh && linkChecks.has(url)) return linkChecks.get(url);
+    const pending = (async () => {
+      await Promise.resolve(); // Register this check before even a synchronous fetch failure.
+      let status = null;
+      try {
+        const response = await fetch(global.BjtuVeAddress?.replace(url) || url, {
+          method: 'GET', cache: 'no-store', credentials: 'include', signal: AbortSignal.timeout(15000)
+        });
+        status = response.status;
+        // Only the HTTP status is needed; do not buffer/download the file.
+        void response.body?.cancel().catch(() => {});
+      } catch { /* Network errors are not evidence that the file has expired. */ }
+      if (linkChecks.get(url) !== pending) return status;
+      if (status === 404) expiredUrls.add(url);
+      else if (status >= 200 && status < 300) expiredUrls.delete(url);
+      if (typeof global.CustomEvent === 'function' && global.dispatchEvent) {
+        global.dispatchEvent(new CustomEvent('bjtu-ve-upload-checked', { detail: { url, status } }));
+      }
+      return status;
+    })();
+    linkChecks.set(url, pending);
+    return pending;
+  }
+
+  async function verifyAttachments(files) {
+    const results = await Promise.all(files.map(async file => {
+      const url = file.url || downloadUrl(file.visitName);
+      return { file, status: await checkUrl(url, { fresh: true }) };
+    }));
+    const invalid = results.filter(item => item.status === 404);
+    if (invalid.length) throw new Error(`附件已失效，请重新上传后再提交：${invalid.map(({file}) => {
+      if (file.fileName) return file.fileName;
+      try { return decodeURIComponent(file.fileNameNoExt || '') + (file.fileExtName ? '.' + file.fileExtName : ''); }
+      catch { return file.visitName; }
+    }).join('、')}`);
+    if (results.some(item => !(item.status >= 200 && item.status < 300))) {
+      throw new Error('无法确认作业附件是否有效，请检查网络后重试');
+    }
+  }
+
+  // Keep recoverable local copies outside chrome.storage JSON/settings exports.
+  // SHA keys share a single copy when several upload records refer to one file.
+  function localSource(sha256, mode, action) {
+    if (!/^[a-f0-9]{64}$/i.test(sha256 || '')) return Promise.resolve(undefined);
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open('BJTUCA-FileSystem', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('handles');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        try {
+          const tx = db.transaction('handles', mode);
+          const result = action(tx.objectStore('handles'), `ve-upload-source:${sha256.toLowerCase()}`);
+          tx.oncomplete = () => { db.close(); resolve(result.result); };
+          tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || new Error('本地文件存储失败')); };
+        } catch (error) { db.close(); reject(error); }
+      };
+    });
+  }
+  const hasLocalFile = (sha256) => localSource(sha256, 'readonly', (store, key) => store.getKey(key)).then(Boolean);
+  const saveLocalFile = async (sha256, file) => {
+    if (!await hasLocalFile(sha256)) await localSource(sha256, 'readwrite', (store, key) => store.put(file, key));
+  };
+  const readLocalFile = (sha256) => localSource(sha256, 'readonly', (store, key) => store.get(key));
+  const deleteLocalFile = (sha256) => localSource(sha256, 'readwrite', (store, key) => store.delete(key));
+
   function clipboardFiles(data) {
     if (global.BjtuClipboardFiles) return global.BjtuClipboardFiles.clipboardFiles(data);
     const files = Array.from(data?.files || []);
@@ -147,6 +218,8 @@
     uploadUrl,
     fileListItem,
     downloadUrl,
+    checkUrl, isExpired, verifyAttachments,
+    saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile,
     clipboardFiles,
     readClipboardFiles
   });

@@ -193,6 +193,7 @@
     try {
       const userInfo = await ensureSession();
       const completed = [];
+      const localFiles = new Map();
       const saved = await chrome.storage.local.get(['saveUploadedFilesEnabled', 'savedUploadedFiles']);
       const knownFiles = Array.isArray(saved.savedUploadedFiles) ? saved.savedUploadedFiles : [];
       for (let index = 0; index < selected.length; index += 1) {
@@ -200,9 +201,11 @@
           const file = selected[index];
           rows[index].state.textContent = '正在计算文件散列…';
           const sha256 = await common.fileHash(file);
+          localFiles.set(sha256, file);
           const known = knownFiles.find((item) => item?.sha256 === sha256
             && String(item?.visitName || '').trim());
-          if (known && globalThis.confirm(`「${file.name}」已上传过，是否直接复用已上传文件？\n选择「取消」将重新上传。`)) {
+          if (known && await common.checkUrl(known.url || common.downloadUrl(known.visitName), { fresh: true }) !== 404
+            && globalThis.confirm(`「${file.name}」已上传过，是否直接复用已上传文件？\n选择「取消」将重新上传。`)) {
             completed.push({ fileName: file.name, fileSize: file.size, sha256, visitName: known.visitName, reused: true });
             rows[index].bar.style.width = '100%';
             rows[index].state.textContent = '已复用上传记录';
@@ -244,6 +247,10 @@
           else entries.unshift(entry);
         }
         try { await chrome.storage.local.set({ savedUploadedFiles: entries }); } catch { /* 保存记录失败不影响上传结果 */ }
+        for (const item of completed) {
+          try { await common.saveLocalFile(item.sha256, localFiles.get(item.sha256)); }
+          catch (error) { console.warn('[bjtu] 无法保存本地上传恢复副本:', error); }
+        }
       }
       setStatus('上传完成，正在返回结果…');
       totalSpeed.textContent = '0 KB/s';

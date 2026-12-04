@@ -3545,6 +3545,8 @@ async function submitNativeHomework(courseId, hw, content, fileList, options = {
   });
   if (asTeacher && stuId) body.set('stuId', stuId);
 
+  await globalThis.BjtuVeUploadCommon.verifyAttachments(fileList || []);
+
   const { text, res } = await fetchText(`${BASE_VE}back/course/courseWorkInfo.shtml`, {
     method: 'POST',
     headers: {
