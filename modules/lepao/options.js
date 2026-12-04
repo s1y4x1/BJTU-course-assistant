@@ -25,6 +25,7 @@
       const host=root.querySelector('#lepaoHostingEnabled'),hostTime=root.querySelector('#lepaoHostingTime'),hostStatus=root.querySelector('#lepaoHostingStatus');
       let hostBusy=false;
       let hostTimeDirty=false;
+      let hostTimeSavedValue='';
       let revision=0;
       async function refreshReminder(){
         const current=++revision;
@@ -39,7 +40,10 @@
         host.checked=stored.lepaoHostingSettings?.enabled===true;
         const config=stored.lepaoHostingSettings;
         hostTime.disabled=hostBusy||!config?.enabled;
-        if(!hostTimeDirty&&document.activeElement!==hostTime)hostTime.value=config?.enabled?config.time:reminders.startTime(stored[reminders.cacheKey]?.policy);
+        if(!hostTimeDirty&&document.activeElement!==hostTime){
+          hostTime.value=config?.enabled?config.time:reminders.startTime(stored[reminders.cacheKey]?.policy);
+          hostTimeSavedValue=hostTime.value;
+        }
         root.querySelector('#lepaoHostingTimeOption').hidden=!stored.lepaoHostingSettings?.enabled;
         const binding=config?.enabled?` · ${config.accountName||config.uid} · ${config.zoneName||config.gameId}`:'';
         const statusMessage=!config?.enabled&&stored.lepaoHostStatus?.phase==='scheduled'?'每日托管未开启':stored.lepaoHostStatus?.message;
@@ -48,20 +52,26 @@
       }
       async function saveHosting(time){
         if(hostBusy)return;hostBusy=true;host.disabled=true;hostTime.disabled=true;
-        try{await global.BjtuLepaoHost.request('configure',{enabled:host.checked,...(time===undefined?{}:{time})});}
+        let saved=false;
+        try{
+          const result=await global.BjtuLepaoHost.request('configure',{enabled:host.checked,...(time===undefined?{}:{time})});
+          if(time!==undefined&&result?.time!==(time.length===5?time+':00':time))throw new Error('后台未应用新的托管时间，请重新加载扩展后重试');
+          saved=true;
+        }
         catch(error){setMessage(error.message,false);}
-        finally{hostBusy=false;hostTimeDirty=false;await refreshReminder();}
+        finally{hostBusy=false;if(saved||time===undefined)hostTimeDirty=false;await refreshReminder();}
       }
       host.addEventListener('change',()=>void saveHosting());
       const saveHostTime=()=>{
-        if(!hostTimeDirty||hostBusy)return;
+        if(hostBusy||!hostTimeDirty&&hostTime.value===hostTimeSavedValue)return;
+        hostTimeDirty=true;
         if(!hostTime.value||!hostTime.checkValidity()){
           hostTimeDirty=false;setMessage('请输入有效的每日开始时间',false);void refreshReminder();return;
         }
         void saveHosting(hostTime.value);
       };
       hostTime.addEventListener('input',()=>{hostTimeDirty=true;});
-      hostTime.addEventListener('change',()=>{if(document.activeElement!==hostTime)saveHostTime();});
+      hostTime.addEventListener('change',()=>{hostTimeDirty=true;if(document.activeElement!==hostTime)saveHostTime();});
       hostTime.addEventListener('blur',saveHostTime);
       hostTime.addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();hostTime.blur();}});
       reminder.addEventListener('change',()=>void chrome.storage.local.set({[reminders.enabledKey]:reminder.checked}).catch(error=>setMessage(error.message,false)));
