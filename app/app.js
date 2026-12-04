@@ -1021,6 +1021,15 @@ applyPlatformButtonTextAction('load');
 window.platformAutoLoginOnExpiry = { ...DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY };
 window.platformLoadedOnce = Object.fromEntries(PLATFORM_IDS.map((id) => [id, false]));
 window.platformLoadVersion = Object.fromEntries(PLATFORM_IDS.map((id) => [id, 0]));
+globalThis.BjtuPlatformLoadRuntime.configure({
+  getVersion: (platform) => Number(window.platformLoadVersion[platform] || 0),
+  isEnabled: isPlatformEnabled,
+  setState: setPlatformLoginState,
+  setProgress: setPlatformContentLoadProgress,
+  preserveScroll: preserveCoursePlatformScroll,
+  savePartial: () => scheduleFullscreenCourseCacheSave(),
+  markComplete: markFullscreenCourseCacheComplete
+});
 window.platformContentLoadProgress = {};
 window.currentVeCourseList = [];
 window.veDisabledCourseListCache = [];
@@ -1313,6 +1322,7 @@ function isAutoLoadCourseResourcesEnabled() {
 
 function bumpPlatformLoadVersion(platform) {
   const p = normalizePlatformId(platform);
+  globalThis.BjtuPlatformLoadRuntime?.cancel(p);
   invalidateFullscreenCourseCacheCompletion(p);
   const next = Number(window.platformLoadVersion?.[p] || 0) + 1;
   window.platformLoadVersion[p] = next;
@@ -1405,11 +1415,6 @@ function triggerExternalPlatformLoad(platform, forceReload = false) {
   if (!isPlatformEnabled(platform)) return Promise.resolve();
   if (!forceReload && window.platformLoadedOnce?.[platform]) return window.platformLoadPromises?.[platform] || Promise.resolve();
 
-  if (platform === 'jlgj') {
-    clearPlatformData('jlgj');
-    rerenderAllHomeworkAreas();
-  }
-
   const version = bumpPlatformLoadVersion(platform);
   // Optional platforms always acquire and normalize their own data first. Matching
   // against VE courses is a core concern handled after the module finishes.
@@ -1424,29 +1429,13 @@ function triggerExternalPlatformLoad(platform, forceReload = false) {
   };
 
   let loadPromise;
-  if (platform === 'ykt') {
-    setPlatformLoginState('ykt', 'checking');
-    loadPromise = scheduleYktLoad(independentCourseInput, version).then(finishIndependentLoad).catch(() => {
-      if (isPlatformEnabled('ykt') && version === Number(window.platformLoadVersion?.ykt || 0)) renderYktNeedLoginMessage();
-    });
-  } else if (platform === 'mrjzy') {
-    setPlatformLoginState('mrjzy', 'checking');
-    loadPromise = scheduleMrjzyLoad(independentCourseInput, version).then(finishIndependentLoad).catch(() => {
-      if (isPlatformEnabled('mrjzy') && version === Number(window.platformLoadVersion?.mrjzy || 0)) {
-        renderMrjzyNeedLoginMessage();
-      }
-    });
-  } else if (platform === 'jlgj') {
-    setPlatformLoginState('jlgj', 'checking');
-    loadPromise = scheduleJlgjLoad(independentCourseInput, version).then(finishIndependentLoad).catch((error) => {
-      if (!isPlatformEnabled('jlgj') || version !== Number(window.platformLoadVersion?.jlgj || 0)) return;
-      console.error('[bjtu] 接龙管家加载失败', error);
-      window.platformLoadedOnce.jlgj = true;
-      if ((window.jlgjCourseGroupsSnapshot || []).length) setPlatformLoginState('jlgj', 'online');
-      showToast(`接龙管家加载失败：${String(error?.message || error || '未知错误')}`, 'error', 3200);
-      rematchExternalByVeCourses('jlgj');
-      rerenderAllHomeworkAreas();
-      renderJlgjStandaloneCourses();
+  if (['ykt', 'mrjzy', 'jlgj'].includes(platform)) {
+    const load = { ykt: scheduleYktLoad, mrjzy: scheduleMrjzyLoad, jlgj: scheduleJlgjLoad }[platform];
+    loadPromise = load(independentCourseInput, version).then(finishIndependentLoad).catch((error) => {
+      if (!isPlatformEnabled(platform) || version !== Number(window.platformLoadVersion?.[platform] || 0)) return;
+      if (window.platformLoginState[platform] === 'checking') setPlatformLoginState(platform, 'unselected');
+      const name = globalThis.BjtuPlatformLoginUi.configs[platform].name;
+      showToast(`${name}加载失败：${String(error?.message || error || '未知错误')}`, 'error', 3200);
     });
   } else if (platform === 'mooc') {
     setPlatformLoginState('mooc', 'checking');
@@ -4920,7 +4909,7 @@ function showPlatformNeedLoginToast(platform) {
 function setPlatformLoginState(platform, state) {
   const p = normalizePlatformId(platform);
   const prev = String(window.platformLoginState?.[p] || '').trim();
-  const s = (state === 'online' || state === 'offline') ? state : 'checking';
+  const s = ['online', 'offline', 'unselected'].includes(state) ? state : 'checking';
   if (s !== 'online') invalidateFullscreenCourseCacheCompletion(p);
   window.platformLoginState[p] = s;
   if (p === 've') renderLoginAccountHistorySelect();

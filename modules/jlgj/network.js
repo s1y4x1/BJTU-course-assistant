@@ -31,7 +31,7 @@ function isJlgjUnauthorizedPayload(payload) {
   return type === '100000' || /请先授权登录小程序/i.test(dataText);
 }
 
-async function fetchJlgjJson(url) {
+async function fetchJlgjJson(url, { signal } = {}) {
   const headers = { Accept: 'application/json, text/plain, */*' };
   const auth = await getJlgjAuthHeaders();
   if (!auth.authorization) {
@@ -45,7 +45,7 @@ async function fetchJlgjJson(url) {
       method: 'GET',
       credentials: 'include',
       cache: 'no-store',
-      headers
+      headers, signal
     });
   } catch (error) {
     return {

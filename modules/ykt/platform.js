@@ -692,32 +692,22 @@ function buildYktEntryHomeworks(entry, acts) {
   });
 }
 
-async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
-  const isStale = () => (
-    !isPlatformEnabled('ykt')
-    || !!(loadVersion && loadVersion !== (window.platformLoadVersion?.ykt || 0))
-  );
+async function loadYktCoursesAndHomework(courses, task) {
+  const isStale = task.isStale;
   if (isStale()) return;
-  if (!isPlatformEnabled('ykt')) {
-    clearPlatformData('ykt');
-    window.yktHomeworkLoadingByCourse = {};
-    window.yktHomeworkPendingTypesByCourse = {};
-    rerenderAllHomeworkAreas();
-    return;
-  }
-  setPlatformLoginState('ykt', 'checking');
+  task.setState('checking');
   const strictMatchMap = new Map();
 
   let listResp;
   try {
-    listResp = await fetchYktJson(YKT_COURSE_LIST_API);
-  } catch {
+    listResp = await fetchYktJson(YKT_COURSE_LIST_API, { signal: task.signal });
+  } catch (error) {
     if (isStale()) return;
-    renderYktNeedLoginMessage();
-    return;
+    throw error;
   }
 
   if (isStale()) return;
+  if (Number(listResp?.errcode) === -1) throw new Error(listResp?.errmsg || '雨课堂课程列表响应无效');
   if (Number(listResp?.errcode) !== 0 || !Array.isArray(listResp?.data?.list)) {
     window.platformLoadedOnce.ykt = true;
     renderYktNeedLoginMessage();
@@ -731,7 +721,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
   window.yktHomeworkLoadingByCourse = {};
   window.yktHomeworkPendingTypesByCourse = {};
 
-  setPlatformLoginState('ykt', 'online');
+  task.setState('online');
   window.platformLoadedOnce.ykt = true;
   removeYktLoginSection();
 
@@ -796,9 +786,9 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
   }
 
   boundCourseIds.forEach((cid) => renderHomeworkList(cid));
-  renderYktStandaloneCourses();
+  task.render('courses', renderYktStandaloneCourses);
   // 作业列表尚在发现阶段，先保留加载态；发现完成后立即切换为逐份作业详情进度。
-  setPlatformContentLoadProgress('ykt', 0, 1);
+  task.setProgress(0, 1);
   const detailQueue = [];
 
   const getCurrentBoundCourseId = (entry) => String(entry?.boundCourseId || '');
@@ -829,13 +819,13 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
           .filter((label) => label !== YKT_ACTIVITY_TYPE_LABELS[actype]);
       });
       rematchExternalByVeCourses('ykt');
-      rerenderAllHomeworkAreas();
-      renderYktStandaloneCourses();
+      task.render('homework', rerenderAllHomeworkAreas);
+      task.render('courses', renderYktStandaloneCourses);
     };
     await Promise.allSettled(requestedActypes.map(async (actype) => {
       try {
         const url = `${YKT_BASE}/v2/api/web/logs/learn/${encodeURIComponent(String(entry.classroomId))}?actype=${actype}&page=0&offset=100`;
-        const response = await fetchYktJson(url);
+        const response = await fetchYktJson(url, { signal: task.signal });
         if (isStale()) return;
         const hasExplicitError = (response?.errcode !== undefined && Number(response.errcode) !== 0)
           || response?.success === false;
@@ -862,8 +852,8 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
     if (currentBound) window.yktHomeworkLoadingByCourse[currentBound] = false;
 
     rematchExternalByVeCourses('ykt');
-    rerenderAllHomeworkAreas();
-    renderYktStandaloneCourses();
+    task.render('homework', rerenderAllHomeworkAreas);
+    task.render('courses', renderYktStandaloneCourses);
 
     let queuedChanged = false;
     homeworks.forEach((hw) => {
@@ -896,7 +886,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
   const updateDetailProgress = () => {
     if (isStale()) return;
     if (!entries.length || !requestedActypes.length) {
-      setPlatformContentLoadProgress('ykt', 0, 0);
+      task.setProgress(0, 0);
       return;
     }
     const completed = progressByCourse.reduce((courseSum, typeStates) => {
@@ -906,7 +896,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
       }, 0) / requestedActypes.length;
       return courseSum + courseProgress;
     }, 0);
-    setPlatformContentLoadProgress('ykt', completed, entries.length);
+    task.setProgress(completed, entries.length);
   };
   const markHomeworkDetailLoaded = (entry, homework) => {
     const courseIndex = entries.indexOf(entry);
@@ -934,6 +924,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
         console.warn('[bjtu] ykt pub_new_pro failed:', String(error?.message || error));
       }
     }
+    if (isStale()) return;
     videos.forEach((hw) => {
       const videoProgress = normalizeYktVideoProgress(
         coursewareProgress?.[String(hw?.courseware_id || '')],
@@ -946,14 +937,14 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
       markHomeworkDetailLoaded(entry, hw);
     });
     rematchExternalByVeCourses('ykt');
-    rerenderAllHomeworkAreas();
-    renderYktStandaloneCourses();
+    task.render('homework', rerenderAllHomeworkAreas);
+    task.render('courses', renderYktStandaloneCourses);
   }
   if (detailQueue.length) await new Promise((resolve) => setTimeout(resolve, 80));
 
-  for (const task of detailQueue) {
+  for (const detailTask of detailQueue) {
     if (isStale()) return;
-    const { entry, hw } = task;
+    const { entry, hw } = detailTask;
     const actype = Number(hw?.__actype);
     const detailKey = String(hw?.detail_cache_key || '').trim();
     const cache = detailKey ? window.yktDetailCacheByKey[detailKey] : null;
@@ -970,6 +961,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
     if (cache?.state === 'loading' && cache?.promise) {
       hw.exam_detail_state = 'loading';
       await cache.promise.catch(() => {});
+      if (isStale()) return;
       const latest = window.yktDetailCacheByKey[detailKey] || {};
       if (latest.title) hw.title = latest.title;
       hw.detail_problems = Array.isArray(latest.detail_problems) ? latest.detail_problems : [];
@@ -999,6 +991,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
       const p = fetchYktHomeworkDetail(hw);
       if (detailKey) window.yktDetailCacheByKey[detailKey].promise = p;
       const examPaper = await p;
+      if (isStale()) return;
       if (examPaper?.title) hw.title = examPaper.title;
       hw.detail_problems = Array.isArray(examPaper?.problems) ? examPaper.problems : [];
       hw.classroom_report_question_count = examPaper?.classroom_report_question_count;
@@ -1016,6 +1009,7 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
       }
     } catch (error) {
       cacheComplete = false;
+      if (isStale()) return;
       hw.exam_detail_state = 'failed';
       hw.exam_detail_error = String(error?.message || '');
       if (detailKey) {
@@ -1031,18 +1025,14 @@ async function loadYktCoursesAndHomework(courses, loadVersion = 0) {
     rerenderEntryCard(entry);
     markHomeworkDetailLoaded(entry, hw);
   }
-  setPlatformContentLoadProgress('ykt', entries.length, entries.length);
-  if (cacheComplete) markFullscreenCourseCacheComplete('ykt');
+  task.setProgress(entries.length, entries.length);
+  if (cacheComplete) task.markComplete();
 }
 
 function scheduleYktLoad(courses, loadVersion = 0) {
   if (!isPlatformEnabled('ykt')) return Promise.resolve();
   const list = Array.isArray(courses) ? courses : [];
-  if (!window.__yktLoadSerialPromise) window.__yktLoadSerialPromise = Promise.resolve();
-  window.__yktLoadSerialPromise = window.__yktLoadSerialPromise
-    .catch(() => {})
-    .then(() => loadYktCoursesAndHomework(list, loadVersion));
-  return window.__yktLoadSerialPromise;
+  return globalThis.BjtuPlatformLoadRuntime.run('ykt', loadVersion, (task) => loadYktCoursesAndHomework(list, task));
 }
 
 // 供 qwen 模块（service worker）经 app 页面消息桥调用的雨课堂接口

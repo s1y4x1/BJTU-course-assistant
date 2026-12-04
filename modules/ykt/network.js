@@ -108,12 +108,12 @@ async function fetchYktClassroomReport(lessonId) {
   return { ...report, questionCount: report.problem.length + report.quiz.length };
 }
 
-async function fetchYktJson(url) {
+async function fetchYktJson(url, { signal } = {}) {
   const res = await fetch(url, {
     method: 'GET',
     credentials: 'include',
     headers: YKT_HEADERS,
-    cache: 'no-store'
+    cache: 'no-store', signal
   });
   const text = await res.text();
   try {

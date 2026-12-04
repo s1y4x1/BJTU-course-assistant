@@ -24,6 +24,7 @@ function cancelMrjzyActiveLoad() {
   const runtimeCtx = mrjzyActiveRuntimeCtx;
   if (!runtimeCtx) return Promise.resolve();
   runtimeCtx.cancelled = true;
+  runtimeCtx.controller.abort();
   return Promise.resolve();
 }
 
@@ -647,16 +648,19 @@ function renderMrjzyStandaloneCourses() {
   return preserveCoursePlatformScroll(renderMrjzyStandaloneCoursesNow);
 }
 
-function applyMrjzyCourseGroups(groups, updatedAt = Date.now()) {
-  return preserveCoursePlatformScroll(() => {
-    window.mrjzySnapshotUpdatedAt = updatedAt;
-    window.mrjzyCourseGroupsSnapshot = groups.map((group) => ({ ...group, token: normalizeCourseNameToken(group.divClass) }));
-    window.mrjzyMatchedHomeworkByCourseId = {};
-    window.mrjzyStandaloneCourses = window.mrjzyCourseGroupsSnapshot;
+function applyMrjzyCourseGroups(groups, updatedAt = Date.now(), task = null) {
+  if (task?.isStale()) return;
+  window.mrjzySnapshotUpdatedAt = updatedAt;
+  window.mrjzyCourseGroupsSnapshot = groups.map((group) => ({ ...group, token: normalizeCourseNameToken(group.divClass) }));
+  window.mrjzyMatchedHomeworkByCourseId = {};
+  window.mrjzyStandaloneCourses = window.mrjzyCourseGroupsSnapshot;
+  const render = () => preserveCoursePlatformScroll(() => {
     rematchExternalByVeCourses('mrjzy');
     rerenderAllHomeworkAreas();
     renderMrjzyStandaloneCourses();
   });
+  if (task) task.render('groups', render);
+  else return render();
 }
 
 function applyMrjzyCachedSnapshot(cache) {
@@ -709,25 +713,18 @@ function renderMrjzyStandaloneCoursesNow() {
 }
 
 
-async function loadMrjzyCoursesAndHomework(courses, loadVersion = 0) {
+async function loadMrjzyCoursesAndHomework(courses, task) {
   const mrjzyRuntimeCtx = {
     cancelled: false,
-    controller: new AbortController()
+    controller: task.controller
   };
   mrjzyActiveRuntimeCtx = mrjzyRuntimeCtx;
-  const shouldAbort = () => mrjzyRuntimeCtx.cancelled
-    || !!(loadVersion && loadVersion !== (window.platformLoadVersion?.mrjzy || 0))
-    || !isPlatformEnabled('mrjzy');
+  const shouldAbort = () => mrjzyRuntimeCtx.cancelled || task.isStale();
   if (shouldAbort()) {
     if (mrjzyActiveRuntimeCtx === mrjzyRuntimeCtx) mrjzyActiveRuntimeCtx = null;
     return;
   }
-  if (!isPlatformEnabled('mrjzy')) {
-    clearPlatformData('mrjzy');
-    rerenderAllHomeworkAreas();
-    return;
-  }
-  setPlatformLoginState('mrjzy', 'checking');
+  task.setState('checking');
   const finishMrjzyRuntime = async () => {
     if (mrjzyActiveRuntimeCtx === mrjzyRuntimeCtx) mrjzyActiveRuntimeCtx = null;
   };
@@ -781,53 +778,52 @@ async function loadMrjzyCoursesAndHomework(courses, loadVersion = 0) {
   window.mrjzyStandaloneCourses = [];
   window.mrjzyCourseGroupsSnapshot = [];
 
-  setPlatformLoginState('mrjzy', 'online');
+  task.setState('online');
   window.platformLoadedOnce.mrjzy = true;
   const works = Array.isArray(listResp.data.data) ? listResp.data.data : [];
   if (!works.length) {
     window.mrjzySnapshotUpdatedAt = Date.now();
-    setPlatformContentLoadProgress('mrjzy', 0, 0);
+    task.setProgress(0, 0);
     await finishMrjzyRuntime();
-    renderMrjzyStandaloneCourses();
-    markFullscreenCourseCacheComplete('mrjzy');
+    task.render('courses', renderMrjzyStandaloneCourses);
+    task.markComplete();
     return;
   }
 
   const detailsByWorkId = new Map();
-  applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId, true));
+  applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId, true), Date.now(), task);
 
   let completedDetailLoads = 0;
-  setPlatformContentLoadProgress('mrjzy', 0, works.length);
+  task.setProgress(0, works.length);
   const detailTasks = works.map(async (w) => {
     const dr = await postMrjzyForm(MRJZY_WORK_DETAIL_API, { workId: w.workId }, mrjzyRuntimeCtx);
     if (shouldAbort()) return;
     if (Number(dr?.data?.code) !== 200 || !dr?.data?.data) throw new Error('作业详情获取失败');
     detailsByWorkId.set(w.workId, dr.data.data);
-    applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId, true));
+    applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId, true), Date.now(), task);
   });
-  const detailResults = await Promise.allSettled(detailTasks.map((task) => task.finally(() => {
+  const detailResults = await Promise.allSettled(detailTasks.map((detailTask) => detailTask.finally(() => {
     if (shouldAbort()) return;
     completedDetailLoads += 1;
-    setPlatformContentLoadProgress('mrjzy', completedDetailLoads, works.length);
+    task.setProgress(completedDetailLoads, works.length);
   })));
   if (shouldAbort()) {
     await finishMrjzyRuntime();
     return;
   }
-  applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId));
-  scheduleFullscreenCourseCacheSave();
-  if (detailResults.every(result => result.status === 'fulfilled')) markFullscreenCourseCacheComplete('mrjzy');
+  applyMrjzyCourseGroups(buildMrjzyCourseGroups(works, detailsByWorkId), Date.now(), task);
+  task.savePartial();
+  if (detailResults.every(result => result.status === 'fulfilled')) task.markComplete();
   await finishMrjzyRuntime();
 }
 
 function scheduleMrjzyLoad(courses, loadVersion = 0) {
   if (!isPlatformEnabled('mrjzy')) return Promise.resolve();
   const list = Array.isArray(courses) ? courses : [];
-  if (!window.__mrjzyLoadSerialPromise) window.__mrjzyLoadSerialPromise = Promise.resolve();
-  window.__mrjzyLoadSerialPromise = window.__mrjzyLoadSerialPromise
-    .catch(() => {})
-    .then(() => loadMrjzyCoursesAndHomework(list, loadVersion));
-  return window.__mrjzyLoadSerialPromise;
+  return globalThis.BjtuPlatformLoadRuntime.run('mrjzy', loadVersion, async (task) => {
+      try { return await loadMrjzyCoursesAndHomework(list, task); }
+      finally { if (mrjzyActiveRuntimeCtx?.controller === task.controller) mrjzyActiveRuntimeCtx = null; }
+    });
 }
 
 /* ================= qwen 页面桥（service worker 经 app 页面调用） ================= */

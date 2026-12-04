@@ -268,16 +268,10 @@ function renderJlgjStandaloneCoursesNow() {
   updateCourseListEmptyPlaceholder();
 }
 
-async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
-  const activeVersion = loadVersion || bumpPlatformLoadVersion('jlgj');
-  const isStale = () => !!(activeVersion && activeVersion !== (window.platformLoadVersion?.jlgj || 0));
+async function loadJlgjCoursesAndHomework(courses, task) {
+  const isStale = task.isStale;
   if (isStale()) return;
-  if (!isPlatformEnabled('jlgj')) {
-    clearPlatformData('jlgj');
-    rerenderAllHomeworkAreas();
-    return;
-  }
-  setPlatformLoginState('jlgj', 'checking');
+  task.setState('checking');
 
   const matchMap = new Map();
 
@@ -288,7 +282,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
     return [];
   };
 
-  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API);
+  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal });
   if (isStale() || !isPlatformEnabled('jlgj')) return;
 
   if (listResp?.unauthorized) {
@@ -317,6 +311,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
     }).filter((group) => group.groupId || group.name);
 
     const rebuildJlgjRender = () => {
+      if (isStale()) return;
       window.jlgjMatchedHomeworkByCourseId = {};
       window.jlgjStandaloneCourses = [];
       for (const cg of (window.jlgjCourseGroupsSnapshot || [])) {
@@ -335,21 +330,23 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
           });
         }
       }
-      (courses || []).forEach((course) => {
-        const cid = String(course?.id || course?.cId || course?.courseId || course?.course_id || '').trim();
-        if (cid) renderHomeworkList(cid);
+      task.render('homework', () => {
+        (courses || []).forEach((course) => {
+          const cid = String(course?.id || course?.cId || course?.courseId || course?.course_id || '').trim();
+          if (cid) renderHomeworkList(cid);
+        });
+        Object.keys(window.jlgjMatchedHomeworkByCourseId).forEach((courseId) => {
+          renderHomeworkList(courseId);
+        });
       });
-      Object.keys(window.jlgjMatchedHomeworkByCourseId).forEach((courseId) => {
-        renderHomeworkList(courseId);
-      });
-      renderJlgjStandaloneCourses();
+      task.render('courses', renderJlgjStandaloneCourses);
     };
 
     if (placeholderGroups.length) {
       window.jlgjMatchedHomeworkByCourseId = {};
       window.jlgjStandaloneCourses = [];
       window.jlgjCourseGroupsSnapshot = placeholderGroups;
-      setPlatformLoginState('jlgj', 'online');
+      task.setState('online');
       window.platformLoadedOnce.jlgj = true;
       rebuildJlgjRender();
     }
@@ -359,7 +356,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
       window.jlgjStandaloneCourses = [];
       window.jlgjCourseGroupsSnapshot = [];
       window.platformLoadedOnce.jlgj = true;
-      setPlatformLoginState('jlgj', 'online');
+      task.setState('online');
     }
 
     let cacheComplete = true;
@@ -386,7 +383,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
 
       let threads = [];
       const threadUrl = `${JLGJ_API_BASE}/api/Thread/GroupThreads?pageIndex=1&pageSize=20&groupId=${encodeURIComponent(groupId)}&groupListType=0`;
-      const threadsResp = await fetchJlgjJson(threadUrl);
+      const threadsResp = await fetchJlgjJson(threadUrl, { signal: task.signal });
       if (isStale()) return;
       if (threadsResp?.unauthorized) {
         renderJlgjNeedLoginMessage();
@@ -432,7 +429,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
     const totalDetailLoads = detailGroups.reduce((total, item) => total + item.threads.length, 0);
     let completedDetailLoads = 0;
     const updateDetailProgress = () => {
-      setPlatformContentLoadProgress('jlgj', completedDetailLoads, totalDetailLoads);
+      task.setProgress(completedDetailLoads, totalDetailLoads);
     };
     // GroupThreads 已全部完成：课程级“正在获取作业”到此结束，
     // 后续只由每项作业自己的 loadingMeta 表示详情仍在加载。
@@ -453,7 +450,7 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
 
           let detail = null;
           const detailUrl = `${JLGJ_API_BASE}/api/Homework/HomeworkDetail?threadId=${encodeURIComponent(threadId)}`;
-          const detailResp = await fetchJlgjJson(detailUrl);
+          const detailResp = await fetchJlgjJson(detailUrl, { signal: task.signal });
           if (isStale()) return;
           if (detailResp?.unauthorized) {
             detailUnauthorized = true;
@@ -502,18 +499,14 @@ async function loadJlgjCoursesAndHomework(courses = [], loadVersion = 0) {
     ));
     const detailResults = await Promise.allSettled(detailTasks);
     if (isStale() || detailUnauthorized) return;
-    setPlatformContentLoadProgress('jlgj', totalDetailLoads, totalDetailLoads);
-    if (cacheComplete && detailResults.every(result => result.status === 'fulfilled')) markFullscreenCourseCacheComplete('jlgj');
+    task.setProgress(totalDetailLoads, totalDetailLoads);
+    if (cacheComplete && detailResults.every(result => result.status === 'fulfilled')) task.markComplete();
 }
 
 function scheduleJlgjLoad(courses, loadVersion = 0) {
   if (!isPlatformEnabled('jlgj')) return Promise.resolve();
   const list = Array.isArray(courses) ? courses : [];
-  if (!window.__jlgjLoadSerialPromise) window.__jlgjLoadSerialPromise = Promise.resolve();
-  window.__jlgjLoadSerialPromise = window.__jlgjLoadSerialPromise
-    .catch(() => {})
-    .then(() => loadJlgjCoursesAndHomework(list, loadVersion));
-  return window.__jlgjLoadSerialPromise;
+  return globalThis.BjtuPlatformLoadRuntime.run('jlgj', loadVersion, (task) => loadJlgjCoursesAndHomework(list, task));
 }
 
 /* ================= qwen 页面桥（service worker 经 app 页面调用） ================= */
