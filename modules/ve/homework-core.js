@@ -542,6 +542,7 @@
     }
     const result = parseHomeworkSubmissionResponse(text);
     if (result.ok) {
+      global.BjtuVeUploadCommon.clearSubmittedAttachments(fileList);
       return { submitted: true, courseId: cid, assignmentId: upId, fileCount: fileList.length, response: result.data };
     }
     throw new Error(result.message);

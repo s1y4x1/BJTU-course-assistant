@@ -167,6 +167,20 @@
     }
   }
 
+  function clearSubmittedAttachments(files) {
+    if (!global.document) return;
+    const submitted = new Set(files.map(file => file.visitName));
+    let changed;
+    for (const checkbox of document.querySelectorAll('.submit-file-check:checked')) {
+      const meta = global.uploadedFileMetaById?.[checkbox.dataset.fileId];
+      if (!meta?.visitName || !submitted.has(meta.visitName)) continue;
+      checkbox.checked = false;
+      changed = checkbox;
+    }
+    // Notify the shared selection UI once, after updating all matching rows.
+    changed?.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
   // Keep recoverable local copies outside chrome.storage JSON/settings exports.
   // SHA keys share a single copy when several upload records refer to one file.
   function localSource(sha256, mode, action) {
@@ -218,7 +232,7 @@
     uploadUrl,
     fileListItem,
     downloadUrl,
-    checkUrl, isExpired, verifyAttachments,
+    checkUrl, isExpired, verifyAttachments, clearSubmittedAttachments,
     saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile,
     clipboardFiles,
     readClipboardFiles

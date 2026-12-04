@@ -252,7 +252,7 @@ function renderAlreadyUploadedFile(file, fileId, known) {
   const safeUrl = escapeHtml(url);
   const sizeBytes = Number(file?.size || known?.fileSize || 0);
   const checkboxHtml = hasVisitName
-    ? `<label class="upload-select-wrap"><input type="checkbox" class="submit-file-check" data-file-id="${escapeHtml(fileId)}"><span class="upload-select-caption">作为作业附件</span></label>`
+    ? `<label class="upload-select-wrap"><input type="checkbox" class="submit-file-check" data-file-id="${escapeHtml(fileId)}" checked><span class="upload-select-caption">作为作业附件</span></label>`
     : '<span class="upload-select-wrap" style="display:none;"></span>';
   item.innerHTML = `
     <div class="upload-file-head-row" style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
@@ -766,6 +766,7 @@ function uploadFile(file, fileId, job) {
               url: convertedUrl
             };
             if (uploadSelectWrap instanceof HTMLElement) {
+              uploadSelectWrap.querySelector('.submit-file-check').checked = true;
               uploadSelectWrap.style.display = 'none';
             }
             refreshUploadSelectVisibility();

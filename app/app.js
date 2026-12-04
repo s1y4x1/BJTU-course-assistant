@@ -3562,6 +3562,7 @@ async function submitNativeHomework(courseId, hw, content, fileList, options = {
   }
 
   const result = globalThis.BjtuVeHomeworkCore.parseHomeworkSubmissionResponse(text);
+  if (result.ok) globalThis.BjtuVeUploadCommon.clearSubmittedAttachments(fileList || []);
   return result.ok
     ? { ok: true, data: result.data }
     : { ok: false, message: result.message };
