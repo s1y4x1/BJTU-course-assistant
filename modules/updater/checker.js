@@ -39,6 +39,7 @@ let versionButtonLatestPublishedAt = '';
 let versionButtonLocalReleaseVersion = '';
 let versionButtonLocalPublishedAt = '';
 let versionButtonLatestBodyMarkdown = '';
+let versionButtonLatestReleaseNotes = [];
 let versionNoticeShownVersion = '';
 let queueAutomaticVersionNotice = () => {};
 
@@ -240,6 +241,7 @@ function getVersionDownloadRelease() {
     version: versionButtonLatestVersion,
     name: versionButtonLatestDisplayVersion,
     body: versionButtonLatestBodyMarkdown,
+    releaseNotes: versionButtonLatestReleaseNotes,
     force: versionButtonLatestForce
   };
 }
@@ -301,7 +303,7 @@ async function loadVersionHistory() {
 function resolveVersionDownloadRelease(url, source) {
   if (source !== 'history') {
     return { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion,
-      body: versionButtonLatestBodyMarkdown, force: versionButtonLatestForce };
+      body: versionButtonLatestBodyMarkdown, releaseNotes: versionButtonLatestReleaseNotes, force: versionButtonLatestForce };
   }
   const sha = new URL(url).pathname.split('/').pop();
   if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('请选择有效的历史提交');
@@ -506,32 +508,6 @@ function getVersionMarkdownParser() {
   };
 
   versionMarkdownParser = globalThis.BjtuMarkdown.createParser({renderer});
-  versionMarkdownParser.use({
-    extensions: [{
-      name: 'bjtuReleaseHeader',
-      level: 'block',
-      start(source) {
-        const index = String(source || '').search(/^@@release\|/m);
-        return index >= 0 ? index : undefined;
-      },
-      tokenizer(source) {
-        const match = /^@@release\|([^|\n]+)\|([^\n]*)(?:\n|$)/.exec(source);
-        if (!match) return undefined;
-        return {
-          type: 'bjtuReleaseHeader',
-          raw: match[0],
-          version: String(match[1] || '').trim(),
-          time: String(match[2] || '').trim()
-        };
-      },
-      renderer(token) {
-        const timeHtml = token.time
-          ? `<span class="version-markdown-release-time">${escapeVersionHtml(token.time)}</span>`
-          : '';
-        return `<div class="version-markdown-release"><span class="version-markdown-release-name">${escapeVersionHtml(token.version)}</span>${timeHtml}</div>`;
-      }
-    }]
-  });
   return versionMarkdownParser;
 }
 
@@ -546,6 +522,15 @@ function renderMarkdownBasic(markdownText) {
     console.warn('[bjtu] release markdown render failed:', error);
     return `<p class="version-markdown-empty">${escapeVersionHtml(source)}</p>`;
   }
+}
+
+function renderVersionReleaseNotes(releaseNotes = [], markdownText = '') {
+  if (!releaseNotes.length) return renderMarkdownBasic(markdownText);
+  return releaseNotes.map(({ name, time, body }) => {
+    const timeHtml = time ? `<span class="version-markdown-release-time">${escapeVersionHtml(time)}</span>` : '';
+    const header = name ? `<div class="version-markdown-release"><span class="version-markdown-release-name">${escapeVersionHtml(name)}</span>${timeHtml}</div>` : '';
+    return header + renderMarkdownBasic(body);
+  }).join('\n<hr>\n');
 }
 
 function ensureVersionNoticeModal() {
@@ -836,7 +821,7 @@ function openVersionNoticeModal(overrideMode) {
     }
   }
   if (bodyEl instanceof HTMLElement) {
-    bodyEl.innerHTML = renderMarkdownBasic(versionButtonLatestBodyMarkdown);
+    bodyEl.innerHTML = renderVersionReleaseNotes(versionButtonLatestReleaseNotes, versionButtonLatestBodyMarkdown);
   }
   if (downloadBtn instanceof HTMLButtonElement) {
     downloadBtn.style.display = 'block';
@@ -1270,13 +1255,13 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   renderObservedBackgroundInstall(status);
 });
 
-function setVersionDownloadReleaseNotes(markdownText = '') {
+function setVersionDownloadReleaseNotes(markdownText = '', releaseNotes = []) {
   const container = document.getElementById('version-download-release-notes');
   const body = document.getElementById('version-download-release-notes-body');
   if (!(container instanceof HTMLElement) || !(body instanceof HTMLElement)) return;
   const notes = String(markdownText || '').trim();
   container.style.display = notes ? '' : 'none';
-  body.innerHTML = notes ? renderMarkdownBasic(notes) : '';
+  body.innerHTML = notes ? renderVersionReleaseNotes(releaseNotes, notes) : '';
 }
 
 
@@ -2704,6 +2689,7 @@ async function downloadVersionByUrlWithProgress(url) {
       latestDisplayVersion: versionButtonLatestDisplayVersion,
       latestPublishedAt: versionButtonLatestPublishedAt,
       body: versionButtonLatestBodyMarkdown,
+      releaseNotes: getVersionDownloadRelease().releaseNotes,
       zipballUrl: versionButtonLatestZipballUrl,
       reload: false,
       force: forcedUpdate,
@@ -2760,7 +2746,7 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
     versionDownloadRelease = resolveVersionDownloadRelease(primaryUrl, selectedSource);
     const { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion,
       body: versionButtonLatestBodyMarkdown, force: versionButtonLatestForce } = versionDownloadRelease;
-    setVersionDownloadReleaseNotes(versionButtonLatestBodyMarkdown || '暂无更新说明。');
+    setVersionDownloadReleaseNotes(versionButtonLatestBodyMarkdown || '暂无更新说明。', versionDownloadRelease.releaseNotes);
     if (versionDownloadClean) {
       // Keep the worker alive while the user can leave the module picker open.
       const keepAlive = setInterval(() => {
@@ -2820,7 +2806,7 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
   }
 }
 
-function setVersionButtonState(mode, { localVersion = '', latestVersion = '', latestDisplayVersion = '', latestPublishedAt = '', downloadUrl = '', body = '', zipballUrl = '', reload = true, force = false, clean = false } = {}) {
+function setVersionButtonState(mode, { localVersion = '', latestVersion = '', latestDisplayVersion = '', latestPublishedAt = '', downloadUrl = '', body = '', releaseNotes = [], zipballUrl = '', reload = true, force = false, clean = false } = {}) {
   const versionBtn = document.getElementById('version-btn');
   if (!versionBtn) return;
   versionBtn.style.display = '';
@@ -2832,6 +2818,7 @@ function setVersionButtonState(mode, { localVersion = '', latestVersion = '', la
   versionButtonLatestDisplayVersion = String(latestDisplayVersion || latestVersion || '').trim();
   versionButtonLatestPublishedAt = String(latestPublishedAt || '').trim();
   versionButtonLatestBodyMarkdown = String(body || '').trim();
+  versionButtonLatestReleaseNotes = releaseNotes;
   versionButtonLatestReload = reload !== false;
   versionButtonLatestForce = force === true;
   versionButtonLatestClean = clean === true;
@@ -2887,6 +2874,10 @@ function pickLatestStableRelease(releases = []) {
     || null;
 }
 
+function releaseNotesMarkdown(releaseNotes) {
+  return releaseNotes.map(({ body }) => body).join('\n\n---\n\n');
+}
+
 function buildAggregatedReleaseNotes(releases = [], localVersion = '', latestVersion = '') {
   const list = Array.isArray(releases) ? releases : [];
   const items = list.filter((r) => {
@@ -2895,29 +2886,27 @@ function buildAggregatedReleaseNotes(releases = [], localVersion = '', latestVer
     if (!tag) return false;
     return compareVersionText(tag, localVersion) > 0 && compareVersionText(tag, latestVersion) <= 0;
   });
-  if (!items.length) return '';
   return items.map((r, idx) => {
     const versionLabel = getReleaseDisplayVersion(r);
     const body = String(r.body || '').trim() || '此版本暂无更新说明。';
     const publishedText = formatReleasePublishedAt(r?.published_at);
-    return idx === 0 ? `${body}` : `@@release|${versionLabel}|${publishedText}\n${body}`;
-  }).join('\n\n---\n\n');
+    return { name: idx === 0 ? '' : versionLabel, time: idx === 0 ? '' : publishedText, body };
+  });
 }
 
 function buildAllReleaseNotes(releases = [], latestVersion = '', suppressLatest = false) {
   const list = Array.isArray(releases) ? releases : [];
   const items = list.filter((r) => !r?.draft && getReleaseTagVersion(r));
-  if (!items.length) return '';
   return items.map((r) => {
     const tag = getReleaseTagVersion(r);
     const versionLabel = getReleaseDisplayVersion(r);
     const body = String(r.body || '').trim() || '此版本暂无更新说明。';
     const publishedText = formatReleasePublishedAt(r?.published_at);
     if (suppressLatest && compareVersionText(tag, latestVersion) === 0) {
-      return body;
+      return { name: '', time: '', body };
     }
-    return `@@release|${versionLabel}|${publishedText}\n${body}`;
-  }).join('\n\n---\n\n');
+    return { name: versionLabel, time: publishedText, body };
+  });
 }
 
 function formatReleasePublishedAt(publishedAt) {
@@ -3079,14 +3068,15 @@ async function loadVersionInfoInternal(releaseOverride = null) {
 
     const cmp = compareVersionText(latestTag, localVersion);
     if (cmp === 0) {
-      const historyBody = buildAllReleaseNotes(releases, latestTag, true);
+      const historyNotes = buildAllReleaseNotes(releases, latestTag, true);
       setVersionButtonState('latest', {
         localVersion,
         latestVersion: latestTag,
         latestDisplayVersion,
         latestPublishedAt: latestRelease?.published_at || '',
         zipballUrl: latestRelease?.zipball_url || '',
-        body: historyBody,
+        body: releaseNotesMarkdown(historyNotes),
+        releaseNotes: historyNotes,
         reload: latestReload,
         force: latestForce,
         clean: latestClean
@@ -3106,8 +3096,8 @@ async function loadVersionInfoInternal(releaseOverride = null) {
       return;
     }
     if (cmp > 0) {
-      const mergedBody = buildAggregatedReleaseNotes(releases, localVersion, latestTag)
-        || String(latestRelease?.body || '').trim();
+      const releaseNotes = buildAggregatedReleaseNotes(releases, localVersion, latestTag);
+      const mergedBody = releaseNotesMarkdown(releaseNotes) || String(latestRelease?.body || '').trim();
       setVersionButtonState('outdated', {
         localVersion,
         latestVersion: latestTag,
@@ -3116,6 +3106,7 @@ async function loadVersionInfoInternal(releaseOverride = null) {
         downloadUrl: pickReleaseDownloadUrl(latestRelease),
         zipballUrl: latestRelease?.zipball_url || '',
         body: mergedBody,
+        releaseNotes,
         reload: latestReload,
         force: latestForce,
         clean: latestClean
@@ -3123,7 +3114,7 @@ async function loadVersionInfoInternal(releaseOverride = null) {
       const pendingSameReload = latestReload
         && normalizeVersionText(pendingReload?.ver) === normalizeVersionText(latestTag);
       if (pendingSameReload) {
-        setVersionDownloadReleaseNotes(versionButtonLatestBodyMarkdown || '暂无更新说明。');
+        setVersionDownloadReleaseNotes(versionButtonLatestBodyMarkdown || '暂无更新说明。', versionButtonLatestReleaseNotes);
         const lastAutoReloadAt = Number(pendingReload?.autoReloadRequestedAt) || 0;
         const completedReloadAt = Number(completedAutoReload?.completedAt) || 0;
         const completedSameReload = normalizeVersionText(completedAutoReload?.ver) === normalizeVersionText(latestTag)
@@ -3203,8 +3194,8 @@ async function loadVersionInfoInternal(releaseOverride = null) {
     });
     versionButtonLocalReleaseVersion = localRelease ? getReleaseDisplayVersion(localRelease) : localVersion;
     versionButtonLocalPublishedAt = localRelease?.published_at || '';
-    const aheadBody = buildAllReleaseNotes(releases, latestTag);
-    setVersionButtonState('ahead', { localVersion, latestVersion: latestTag, latestDisplayVersion, latestPublishedAt: latestRelease?.published_at || '', zipballUrl: latestRelease?.zipball_url || '', body: aheadBody, reload: latestReload, force: latestForce, clean: latestClean });
+    const aheadNotes = buildAllReleaseNotes(releases, latestTag);
+    setVersionButtonState('ahead', { localVersion, latestVersion: latestTag, latestDisplayVersion, latestPublishedAt: latestRelease?.published_at || '', zipballUrl: latestRelease?.zipball_url || '', body: releaseNotesMarkdown(aheadNotes), releaseNotes: aheadNotes, reload: latestReload, force: latestForce, clean: latestClean });
     if (autoUpdateRequested) {
       const requestedAt = Number(fullscreenUpdateRequest?.requestedAt) || 0;
       const requestIsFresh = requestedAt > 0 && Date.now() - requestedAt < 5 * 60 * 1000;
