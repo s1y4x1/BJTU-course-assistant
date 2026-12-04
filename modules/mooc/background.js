@@ -229,6 +229,15 @@
     return { ...first, data: { ...first.data, data: { ...data, questionList: pages.flat() } } };
   }
 
+  function questionTitle(value) {
+    const entities = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+    return String(value || '').replace(/<[^>]*>/g, '').replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (raw, entity) => {
+      if (!entity.startsWith('#')) return entities[entity.toLowerCase()];
+      const code = /^#x/i.test(entity) ? parseInt(entity.slice(2), 16) : Number(entity.slice(1));
+      return code <= 0x10ffff ? String.fromCodePoint(code) : raw;
+    }).replace(/\s+/g, '');
+  }
+
   async function completeTask(payload, csrfKey) {
     const tid = Number(payload?.tid || 0);
     const type = String(payload?.taskType || 'quiz');
@@ -262,16 +271,33 @@
         return paperResponse.ok ? { ok: false, message: '试卷数据为空' } : paperResponse;
       }
       paper = paperResponse.data.result;
-      correctIds = (answerResponse.data?.data?.questionList || []).flatMap((question) =>
+      const questionList = answerResponse.data?.data?.questionList || [];
+      correctIds = questionList.flatMap((question) =>
         (question.optionList || []).filter((option) => option.answer).map((option) => option.id)
       );
       const correctSet = new Set(correctIds);
-      paper.answers = (paper.objectiveQList || []).map((question) => ({
-        qid: question.id,
-        type: question.type,
-        optIds: (question.optionDtos || []).filter((option) => correctSet.has(option.id)).map((option) => option.id),
-        time: Math.floor(Date.now() / 1000)
-      }));
+      const completions = questionList.filter((question) => question.type === 'COMPLETION');
+      paper.answers = [];
+      for (const question of paper.objectiveQList || []) {
+        if (Number(question.type) === 3) {
+          let source = completions.find((item) => String(item.id) === String(question.id));
+          if (!source) {
+            const title = questionTitle(question.name || question.title || question.content);
+            const matches = title ? completions.filter((item) => questionTitle(item.title) === title) : [];
+            if (matches.length === 1) source = matches[0];
+          }
+          const content = String(source?.stdAnswer ?? '').split('##%_YZPRLFH_%##')[0];
+          if (!content.trim()) return { ok: false, message: `未找到填空题 ${question.id} 的唯一有效答案，未提交试卷` };
+          paper.answers.push({ qid: question.id, type: 3, content: { content }, time: Date.now(), optIds: [] });
+        } else {
+          paper.answers.push({
+            qid: question.id,
+            type: question.type,
+            optIds: (question.optionDtos || []).filter((option) => correctSet.has(option.id)).map((option) => option.id),
+            time: Math.floor(Date.now() / 1000)
+          });
+        }
+      }
     }
     const submitResponse = await postJson(MOOC_API.submit, { paperDto: paper, preview: false }, csrfKey);
     if (!submitResponse.ok) return submitResponse;
