@@ -56,7 +56,7 @@
   function onFileClick(event) {
     if (event.defaultPrevented || (event.button !== 0 && event.button !== 1)) return;
     const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-    if (!link || link.hasAttribute('download')) return;
+    if (!link || link.hasAttribute('download') || link.dataset.vePreviewBypass === 'true') return;
     const row = link.closest('.file-item');
     const fileName = link.dataset.filename || row?.querySelector('.resource-name, .saved-upload-name, strong')?.textContent || '';
     const url = previewUrl(link.getAttribute('href'), fileName);

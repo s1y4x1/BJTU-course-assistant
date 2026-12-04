@@ -143,6 +143,7 @@ function createQrDismissButton(settingKey) {
         const column = document.createElement('div'), title = document.createElement('a'), image = document.createElement('img');
         column.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:4px;';
         title.textContent = label; title.href = href; title.target = '_blank'; title.rel = 'noopener noreferrer';
+        if (label === '原链接') title.dataset.vePreviewBypass = 'true';
         image.alt = `${label}二维码`; image.style.imageRendering = 'pixelated';
         applyQrImageToElement(image, href, 130); column.append(title,image); codes.append(column);
       }
