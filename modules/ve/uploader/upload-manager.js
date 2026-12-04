@@ -239,7 +239,7 @@ function renderAlreadyUploadedFile(file, fileId, known) {
     window.uploadedFileMetaById[fileId] = buildUploadMetaFromKnownFile(file, known);
     if (window.saveUploadedFilesEnabled && known.sha256) {
       void globalThis.BjtuVeUploadCommon.saveLocalFile(known.sha256, file).catch(error => {
-        showToast(`无法保存本地恢复副本：${String(error?.message || error)}`, 'warning', 3000);
+        showToast(`无法保存原文件引用：${String(error?.message || error)}`, 'warning', 3000);
       });
     }
   }
@@ -882,7 +882,9 @@ dropZone.addEventListener('click', async (event) => {
   dropZoneFilePickerOpening = true;
   try {
     await ensureVeUploadSession();
-    fileInput.click();
+    const files = await globalThis.BjtuVeUploadCommon.pickLocalFiles();
+    if (files === null) fileInput.click();
+    else if (files.length) await processFilesForUpload(files);
   } catch {
     // 登录流程自身负责提示；登录失败或取消时不打开文件选择器。
   } finally {
@@ -914,7 +916,7 @@ dropZone.addEventListener('drop', async (e) => {
   const dt = e.dataTransfer;
   const types = Array.from(dt?.types || []);
   if (types.includes('Files')) {
-    const files = await clipboardDataToFiles(dt);
+    const files = await globalThis.BjtuVeUploadCommon.droppedFiles(dt, clipboardDataToFiles);
     if (files.length) {
       processFilesForUpload(files);
     } else {
@@ -1148,7 +1150,12 @@ async function buildApiUploadFile(args = {}) {
   return new File([blob], fileName, { type: requestedMimeType || blob.type || 'application/octet-stream', lastModified: Date.now() });
 }
 
-function selectLocalFilesForApi({ accept = VE_SUPPORTED_UPLOAD_ACCEPT } = {}) {
+async function selectLocalFilesForApi({ accept = VE_SUPPORTED_UPLOAD_ACCEPT } = {}) {
+  const chosen = await globalThis.BjtuVeUploadCommon.pickLocalFiles();
+  if (chosen !== null) {
+    if (chosen.length) return chosen;
+    throw Object.assign(new Error('用户取消选择文件'), { code: 'USER_CANCELLED' });
+  }
   return new Promise((resolve, reject) => {
     if (!(fileInput instanceof HTMLInputElement)) {
       reject(new Error('页面文件选择器不存在'));

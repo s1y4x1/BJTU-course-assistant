@@ -181,8 +181,13 @@
     changed?.dispatchEvent(new Event('change', { bubbles: true }));
   }
 
-  // Keep recoverable local copies outside chrome.storage JSON/settings exports.
-  // SHA keys share a single copy when several upload records refer to one file.
+  // Persist only handles to original files, never File/Blob copies of their bytes.
+  const fileHandles = new WeakMap();
+  function rememberFileHandle(file, handle) {
+    if (handle?.kind === 'file') fileHandles.set(file, handle);
+    return file;
+  }
+  const inheritFileHandle = (source, file) => rememberFileHandle(file, fileHandles.get(source));
   function localSource(sha256, mode, action) {
     if (!/^[a-f0-9]{64}$/i.test(sha256 || '')) return Promise.resolve(undefined);
     return new Promise((resolve, reject) => {
@@ -200,12 +205,44 @@
       };
     });
   }
-  const hasLocalFile = (sha256) => localSource(sha256, 'readonly', (store, key) => store.getKey(key)).then(Boolean);
-  const saveLocalFile = async (sha256, file) => {
-    if (!await hasLocalFile(sha256)) await localSource(sha256, 'readwrite', (store, key) => store.put(file, key));
+  const readLocalFile = async (sha256) => {
+    const handle = await localSource(sha256, 'readonly', (store, key) => store.get(key));
+    if (handle?.kind !== 'file' || typeof handle.getFile !== 'function') return undefined;
+    try { return rememberFileHandle(await handle.getFile(), handle); }
+    catch { return undefined; } // Deleted, moved or no longer readable: not recoverable.
   };
-  const readLocalFile = (sha256) => localSource(sha256, 'readonly', (store, key) => store.get(key));
+  const hasLocalFile = (sha256) => readLocalFile(sha256).then(Boolean);
+  const saveLocalFile = async (sha256, file) => {
+    const handle = fileHandles.get(file);
+    if (handle) await localSource(sha256, 'readwrite', (store, key) => store.put(handle, key));
+    return hasLocalFile(sha256);
+  };
   const deleteLocalFile = (sha256) => localSource(sha256, 'readwrite', (store, key) => store.delete(key));
+
+  async function pickLocalFiles() {
+    if (typeof global.showOpenFilePicker !== 'function') return null;
+    let handles;
+    try { handles = await global.showOpenFilePicker({ multiple: true }); }
+    catch (error) {
+      if (error.name === 'AbortError') return [];
+      if (error.name === 'SecurityError' || error.name === 'NotAllowedError') return null;
+      throw error;
+    }
+    return Promise.all(handles.map(async handle => rememberFileHandle(await handle.getFile(), handle)));
+  }
+
+  async function droppedFiles(data, fallback) {
+    const originalFiles = Array.from(data?.files || []);
+    // Obtain promises during the drop event, before its DataTransfer is protected.
+    const pending = Array.from(data?.items || []).filter(item => item.kind === 'file')
+      .map(item => item.getAsFileSystemHandle?.().catch(() => null));
+    const files = fallback ? await fallback(data) : originalFiles;
+    const handles = await Promise.all(pending);
+    return Promise.all(files.map(async file => {
+      const matches = handles.filter(handle => handle?.kind === 'file' && handle.name === file.name);
+      return rememberFileHandle(file, matches.length === 1 ? matches[0] : undefined);
+    }));
+  }
 
   function clipboardFiles(data) {
     if (global.BjtuClipboardFiles) return global.BjtuClipboardFiles.clipboardFiles(data);
@@ -234,6 +271,7 @@
     downloadUrl,
     checkUrl, isExpired, verifyAttachments, clearSubmittedAttachments,
     saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile,
+    rememberFileHandle, inheritFileHandle, pickLocalFiles, droppedFiles,
     clipboardFiles,
     readClipboardFiles
   });

@@ -60,10 +60,10 @@ async function addSavedUpload(file, serverData, convertedUrl, { force = false } 
   window.savedUploadedFiles = list;
   await persistSavedUploads();
   try {
-    await globalThis.BjtuVeUploadCommon.saveLocalFile(entry.sha256, file);
-    savedUploadLocalFiles.set(entry.sha256, true);
+    const available = await globalThis.BjtuVeUploadCommon.saveLocalFile(entry.sha256, file);
+    savedUploadLocalFiles.set(entry.sha256, available);
   } catch (error) {
-    showToast(`文件已上传，但无法保存本地恢复副本：${String(error?.message || error)}`, 'warning', 3000);
+    showToast(`文件已上传，但无法保存原文件引用：${String(error?.message || error)}`, 'warning', 3000);
   }
 }
 
@@ -87,7 +87,13 @@ async function removeSavedUploads(ids) {
   for (const id of ids) {
     if (window.uploadedFileMetaById) delete window.uploadedFileMetaById[`saved_${id}`];
   }
-  renderSavedUploadsSection();
+  const section = document.getElementById('saved-uploads-section');
+  for (const row of section.querySelectorAll('.file-item[data-saved-upload-id]')) {
+    if (ids.has(row.dataset.savedUploadId)) row.remove();
+  }
+  updateSavedUploadsToggleButton(section, section.dataset.expanded === '1',
+    section.querySelectorAll('.file-item[data-saved-upload-id]').length);
+  refreshUploadedFileActions();
 }
 
 function normalizeSavedUploadUrl(value) {
@@ -215,6 +221,10 @@ function checkSavedUploadLinks() {
 window.addEventListener('bjtu-ve-upload-checked', event => {
   void updateSavedUploadValidity(event.detail.url).catch(error => console.warn('[bjtu] saved upload check:', error));
 });
+window.addEventListener('focus', () => {
+  const urls = new Set((window.savedUploadedFiles || []).filter(entry => globalThis.BjtuVeUploadCommon.isExpired(entry.url)).map(entry => entry.url));
+  for (const url of urls) void updateSavedUploadValidity(url).catch(error => console.warn('[bjtu] upload source check:', error));
+});
 
 async function reuploadSavedEntries(entries) {
   for (const entry of entries) {
@@ -225,6 +235,7 @@ async function reuploadSavedEntries(entries) {
       continue;
     }
     const file = new File([source], entry.fileName, { type: source.type, lastModified: source.lastModified });
+    globalThis.BjtuVeUploadCommon.inheritFileHandle(source, file);
     const result = await processFilesForUpload([file], { waitForCompletion: true });
     const uploaded = Array.isArray(result) ? result[0] : null;
     if (!uploaded?.visitName) continue;
@@ -262,10 +273,10 @@ async function exportSelectedSavedUploads() {
 
 let savedUploadsToggleAnimationSerial = 0;
 
-function updateSavedUploadsToggleButton(section, expanded) {
+function updateSavedUploadsToggleButton(section, expanded, visibleCount) {
   const button = section?.querySelector('[data-action="toggle-saved-uploads"]');
   if (!(button instanceof HTMLButtonElement)) return;
-  const count = Array.isArray(window.savedUploadedFiles) ? window.savedUploadedFiles.length : 0;
+  const count = visibleCount ?? (Array.isArray(window.savedUploadedFiles) ? window.savedUploadedFiles.length : 0);
   const text = expanded ? button.dataset.expandedText : button.dataset.collapsedText;
   button.classList.toggle('is-expanded', expanded);
   button.classList.toggle('homework-toggle-btn--up', expanded);

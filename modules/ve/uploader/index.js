@@ -249,7 +249,7 @@
         try { await chrome.storage.local.set({ savedUploadedFiles: entries }); } catch { /* 保存记录失败不影响上传结果 */ }
         for (const item of completed) {
           try { await common.saveLocalFile(item.sha256, localFiles.get(item.sha256)); }
-          catch (error) { console.warn('[bjtu] 无法保存本地上传恢复副本:', error); }
+          catch (error) { console.warn('[bjtu] 无法保存原文件引用:', error); }
         }
       }
       setStatus('上传完成，正在返回结果…');
@@ -269,18 +269,26 @@
     }
   }
 
+  async function chooseFiles() {
+    if (uploading) return;
+    try {
+      const files = await common.pickLocalFiles();
+      if (files === null) input.click();
+      else if (files.length) await upload(files);
+    } catch (error) { setStatus(String(error?.message || error), true); }
+  }
   dropZone.addEventListener('click', (event) => {
-    if (!uploading && !event.target.closest('#paste-file-btn')) input.click();
+    if (event.target !== input && !event.target.closest('#paste-file-btn')) void chooseFiles();
   });
   dropZone.addEventListener('keydown', (event) => {
-    if (!uploading && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); input.click(); }
+    if (!uploading && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); void chooseFiles(); }
   });
   dropZone.addEventListener('dragover', (event) => { event.preventDefault(); dropZone.classList.add('dragover'); });
   dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
-  dropZone.addEventListener('drop', (event) => {
+  dropZone.addEventListener('drop', async (event) => {
     event.preventDefault();
     dropZone.classList.remove('dragover');
-    void upload(event.dataTransfer?.files);
+    void upload(await common.droppedFiles(event.dataTransfer));
   });
   input.addEventListener('change', () => { void upload(input.files); input.value = ''; });
   document.getElementById('paste-file-btn').addEventListener('click', async (event) => {

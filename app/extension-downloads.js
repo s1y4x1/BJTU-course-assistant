@@ -151,7 +151,8 @@
   async function uploadFiles(entries) {
     await globalThis.processFilesForUpload(await Promise.all(entries.map(async entry => {
       const file = await entry.handle.getFile();
-      return entry.private ? new File([file],entry.name,{type:file.type,lastModified:file.lastModified}) : file;
+      const upload = entry.private ? new File([file],entry.name,{type:file.type,lastModified:file.lastModified}) : file;
+      return globalThis.BjtuVeUploadCommon.rememberFileHandle(upload, entry.handle);
     })));
   }
   function availableFiles() {
