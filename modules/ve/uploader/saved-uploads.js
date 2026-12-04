@@ -276,7 +276,7 @@ let savedUploadsToggleAnimationSerial = 0;
 function updateSavedUploadsToggleButton(section, expanded, visibleCount) {
   const button = section?.querySelector('[data-action="toggle-saved-uploads"]');
   if (!(button instanceof HTMLButtonElement)) return;
-  const count = visibleCount ?? (Array.isArray(window.savedUploadedFiles) ? window.savedUploadedFiles.length : 0);
+  const count = visibleCount ?? section.querySelectorAll('.file-item[data-saved-upload-id]').length;
   const text = expanded ? button.dataset.expandedText : button.dataset.collapsedText;
   button.classList.toggle('is-expanded', expanded);
   button.classList.toggle('homework-toggle-btn--up', expanded);
@@ -418,7 +418,7 @@ function renderSavedUploadsSection() {
         <span class="homework-toggle-side" aria-hidden="true"><span class="homework-toggle-line"></span><span class="homework-toggle-arrow"></span><span class="homework-toggle-line"></span></span>
       </button>
     </div>
-    ${expanded ? `<div class="saved-uploads-list">${savedUploadsToolbarMarkup}${cardsHtml}<div class="saved-uploads-divider" aria-hidden="true"></div></div>` : ''}
+    <div class="saved-uploads-list" ${expanded ? '' : 'hidden'}>${savedUploadsToolbarMarkup}${cardsHtml}<div class="saved-uploads-divider" aria-hidden="true"></div></div>
   `;
   if (typeof refreshUploadSelectVisibility === 'function') {
     refreshUploadSelectVisibility();
@@ -558,13 +558,13 @@ async function initializeSavedUploadsUi() {
           const expanded = section.dataset.expanded === '1';
           const serial = ++savedUploadsToggleAnimationSerial;
           if (!expanded) {
-            savedUploadChecksStarted.clear();
-            const hasItems = !!section.querySelector('.saved-uploads-list');
+            const list = section.querySelector('.saved-uploads-list');
+            const wasHidden = list.hidden;
+            list.hidden = false;
             section.dataset.expanded = '1';
-            if (hasItems) updateSavedUploadsToggleButton(section, true);
-            else renderSavedUploadsSection();
-            if (hasItems) checkSavedUploadLinks();
-            void animateSavedUploadsItems(section, true, hasItems ? undefined : 0);
+            updateSavedUploadsToggleButton(section, true);
+            refreshUploadedFileActions();
+            void animateSavedUploadsItems(section, true, wasHidden ? 0 : undefined);
             return;
           }
           section.dataset.expanded = '0';
@@ -572,7 +572,7 @@ async function initializeSavedUploadsUi() {
           updateSavedUploadsToggleButton(section, false);
           await animateSavedUploadsItems(section, false);
           if (serial === savedUploadsToggleAnimationSerial && section.dataset.expanded === '0') {
-            renderSavedUploadsSection();
+            section.querySelector('.saved-uploads-list').hidden = true;
           }
           return;
         }

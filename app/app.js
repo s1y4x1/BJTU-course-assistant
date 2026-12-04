@@ -2058,7 +2058,7 @@ function refreshUploadedFileActions() {
 function refreshSubmissionAttachments() {
   const panels = [...document.querySelectorAll('.submit-panel[data-submit-panel="1"]')];
   document.body.classList.toggle('homework-submission-open', panels.some(panel => panel.style.display !== 'none' && panel.getClientRects().length));
-  const selected = [...document.querySelectorAll('.submit-file-check:checked')].flatMap(checkbox => {
+  const selected = [...document.querySelectorAll('#file-list .submit-file-check:checked, #saved-uploads-section[data-expanded="1"] .submit-file-check:checked')].flatMap(checkbox => {
     const fileId = checkbox.dataset.fileId;
     const meta = window.uploadedFileMetaById?.[fileId];
     if (!meta?.visitName) return [];
@@ -3504,7 +3504,7 @@ function splitFileName(name) {
 }
 
 function getSelectedUploadedFileList() {
-  const checked = Array.from(document.querySelectorAll('.submit-file-check:checked'));
+  const checked = Array.from(document.querySelectorAll('#file-list .submit-file-check:checked, #saved-uploads-section[data-expanded="1"] .submit-file-check:checked'));
   const files = [];
   checked.forEach((cb) => {
     const fileId = String(cb?.dataset?.fileId || '').trim();
