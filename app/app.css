@@ -328,7 +328,6 @@ input[type="text"], input[type="number"], input[type="password"] { padding: 8px;
     overflow: hidden;
     transition: gap 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.upload-section-header { gap:8px; flex-wrap:wrap; }
 .upload-header-controls { flex-wrap:wrap; justify-content:flex-end; max-width:100%; }
 .upload-parallel-limit { display:inline-flex; align-items:center; gap:4px; margin:0; font-size:var(--bjtu-font-size-body, 13px); white-space:nowrap; }
 .upload-parallel-limit input { box-sizing:border-box; width:54px; padding:3px 5px; border:1px solid #ccc; border-radius:6px; font:inherit; background:#fff; color:#111827; }
@@ -789,12 +788,13 @@ body.platform-column-resizing {
     padding: 12px 0 0;
     font-size: inherit;
 }
-.resource-space-header {
+.workspace-section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 6px;
+    flex-wrap: wrap;
+    margin: 0 0 6px;
 }
 #extension-downloads-section [hidden] { display:none !important; }
 .extension-download-actions { justify-content:flex-end; }
@@ -834,12 +834,12 @@ html[data-color-scheme="dark"] .btn.resource-select-compact:not(#extension-downl
     gap: 6px;
     flex-wrap: wrap;
 }
-.resource-space-title {
+.workspace-section-header > .workspace-section-title {
+    margin: 0;
     font-size: var(--bjtu-font-size-zeroTitle, 24px);
     font-weight: 700;
     line-height: 1.2;
 }
-.upload-section-header > h1.zero-title,
 .course-header > span:first-child {
     font-size: var(--bjtu-font-size-zeroTitle, 24px);
     line-height: 1.2;
