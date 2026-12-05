@@ -340,19 +340,7 @@
     return candidate;
   }
 
-  async function copyLlmText(text, button) {
-    return global.BjtuMarkdown.copyText(text, button);
-  }
-
-  function createCopyButton(getText, className = 'llm-chat-copy-btn') {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = className;
-    button.textContent = '复制';
-    button.title = '复制 Markdown 原文';
-    button.addEventListener('click', () => void copyLlmText(getText?.(), button));
-    return button;
-  }
+  const createCopyButton = global.BjtuMarkdown.createCopyButton;
 
   function createOperationResultSize(text) {
     const bytes = new TextEncoder().encode(String(text || '')).byteLength;
@@ -1122,7 +1110,7 @@
       row.className = 'llm-chat-msg-row assistant';
       bubble = document.createElement('div');
       bubble.className = 'llm-chat-msg assistant';
-      row.append(bubble, createCopyButton(() => mdRawText(bubble), 'llm-chat-copy-btn llm-chat-assistant-copy-btn'));
+      row.append(bubble, createCopyButton(() => mdRawText(bubble), 'bjtu-message-copy-btn llm-chat-assistant-copy-btn'));
       anchor = row;
     } else {
       bubble = document.createElement('div');

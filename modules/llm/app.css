@@ -518,31 +518,8 @@ html[data-color-scheme="dark"] .llm-chat-msg.assistant.llm-chat-empty-reply {
   color: #64748b;
 }
 
-.llm-chat-copy-btn {
-  flex: 0 0 auto;
-  margin: 0;
-  padding: 1px 5px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: #615ced;
-  font-size: 11px;
-  line-height: 1.4;
-  cursor: pointer;
-  opacity: 0.78;
-}
-
-.llm-chat-copy-btn:hover {
-  background: rgba(97, 92, 237, 0.12);
-  opacity: 1;
-}
-
 .llm-chat-assistant-copy-btn {
   margin-bottom: 1px;
-}
-
-html[data-color-scheme="dark"] .llm-chat-copy-btn {
-  color: #a5b4fc;
 }
 
 .llm-chat-op-result {

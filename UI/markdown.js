@@ -369,6 +369,19 @@
     }
   }
 
+  function createCopyButton(getText, className = 'bjtu-message-copy-btn', { title = '复制 Markdown 原文', onError = error => console.warn('[bjtu] copy failed:', error) } = {}) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = className;
+    button.textContent = '复制';
+    button.title = title;
+    button.addEventListener('click', async () => {
+      try { await copyText(getText?.(), button); }
+      catch (error) { onError(error); }
+    });
+    return button;
+  }
+
   function bindCopy(container, { onError } = {}) {
     if (!(container instanceof HTMLElement) || boundContainers.has(container)) return;
     boundContainers.add(container);
@@ -397,5 +410,5 @@
   }
 
   const createChatParser = (options={}) => createParser({...options,preserveWhitespace:true});
-  global.BjtuMarkdown = Object.freeze({ ready, activateVendor, escapeHtml, renderCodeBlock, highlightCode, renderHtmlMath, createRenderer, createParser, createChatParser, copyText, bindCopy, missingVendors });
+  global.BjtuMarkdown = Object.freeze({ ready, activateVendor, escapeHtml, renderCodeBlock, highlightCode, renderHtmlMath, createRenderer, createParser, createChatParser, copyText, createCopyButton, bindCopy, missingVendors });
 })(globalThis);

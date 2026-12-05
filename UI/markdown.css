@@ -143,3 +143,13 @@ html[data-color-scheme="dark"] .bjtu-md-inline-code {
 .bjtu-md-codeblock .hljs-meta, .bjtu-md-codeblock .hljs-symbol, .bjtu-md-codeblock .hljs-bullet { color:#f69d50; }
 .bjtu-markdown .katex-display { overflow-x:auto; overflow-y:hidden; }
 .bjtu-md-math-source { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Shared message/result copy control; each message layout owns positioning. */
+.bjtu-message-copy-btn[type="button"] {
+  flex:0 0 auto; min-height:0; margin:0; padding:1px 5px;
+  border:0; border-radius:4px; background:transparent; color:#615ced;
+  font-size:var(--bjtu-font-size-auxiliary,11px); line-height:1.4;
+  white-space:nowrap; cursor:pointer; opacity:.78;
+}
+.bjtu-message-copy-btn:hover { background:rgba(97,92,237,.12); opacity:1; }
+html[data-color-scheme="dark"] .bjtu-message-copy-btn { color:#a5b4fc; }
