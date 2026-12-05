@@ -24,6 +24,8 @@
         respond({ ok: true });
         return;
       }
+      const settings = await chrome.storage.local.get('veTeacherClickSwitchEnabled');
+      if (settings.veTeacherClickSwitchEnabled === false) throw new Error('已关闭单击「主讲教师」切换账号');
       const courseId = String(message.payload?.courseId || '').trim();
       const teacherName = String(message.payload?.teacherName || '').trim();
       if (!courseId || courseId !== url.searchParams.get('cId') || !teacherName) throw new Error('缺少有效课程或教师信息');
@@ -39,6 +41,7 @@
       if (!result?.ok) throw new Error(result?.message || '教师账号登录失败');
       if (String(result.userInfo?.loginName || '') !== account) throw new Error('实际登录账号与目标教师不一致');
       await chrome.storage.local.set({ username: account });
+      await chrome.runtime.sendMessage({ type: 'VE_COURSE_ACCOUNT_SWITCHED', payload: { account, userInfo: result.userInfo } }).catch(() => {});
       await chrome.storage.session.set({ [key]: { teacherName, account, createdAt: Date.now() } });
       respond({ ok: true });
     })().catch(async error => {

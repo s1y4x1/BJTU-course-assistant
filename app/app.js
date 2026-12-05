@@ -1989,6 +1989,17 @@ function setupPortalUsernameBindMessageListener() {
       return;
     }
     void (async () => {
+      if (message?.type === 'VE_COURSE_ACCOUNT_SWITCHED') {
+        const info = message.payload?.userInfo;
+        const account = String(message.payload?.account || '');
+        if (!account || String(info?.loginName || '') !== account) return;
+        suppressedUsernameChangeValue = '';
+        await loadLoginAccountHistory();
+        if (isPlatformEnabled('ve')) {
+          await reloadVePlatformFromSession({ reloadCourses: true, reloadResourceSpace: true, knownUserInfo: info });
+        }
+        return;
+      }
       if (message?.type === 'PORTAL_ACCOUNT_DELETED') {
         const loginName = String(message.payload?.loginName || '');
         if (window.currentAccountLoginName !== loginName) return;
