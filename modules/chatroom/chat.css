@@ -118,7 +118,8 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
 .screen { border:1px solid var(--chat-line); border-radius:8px; margin:10px 0; padding:10px; }
 .screen video { display:block; width:100%; max-height:260px; background:#000; margin:8px 0; }
 html[data-color-scheme="dark"] .chatroom-page { --chat-line:#334155; --chat-muted:#94a3b8; --chat-soft:#1e293b; --chat-accent:#60a5fa; color:#e5e7eb; }
-@media(max-width:760px) { .chatroom-page { padding:0 10px; margin:14px auto; height:calc(100dvh - 28px); } .chat-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,28fr) minmax(0,72fr); gap:10px; } .conversation-header,.composer { padding:12px; } .composer-footer { flex-wrap:wrap; } .message { max-width:96%; } }
+.chatroom-mobile-navigation { display:none; }
+@media(max-width:760px) { .chatroom-page { padding:0 10px; margin:14px auto; height:calc(100dvh - 28px); } .conversation-header,.composer { padding:12px; } .composer-footer { flex-wrap:wrap; } .message { max-width:96%; } }
 
 /* Embedded window owns the outer title; retain compact connection actions. */
 .chatroom-page.chatroom-embedded { max-width:none; margin:0; padding:10px; height:100dvh; display:flex; flex-direction:column; overflow:hidden; }
@@ -127,8 +128,17 @@ html[data-color-scheme="dark"] .chatroom-page { --chat-line:#334155; --chat-mute
 .chatroom-embedded .conversation { height:100%; min-height:0; }
 .chatroom-embedded .composer textarea { min-height:48px; max-height:120px; }
 @media(max-width:760px) {
-  .chatroom-embedded .chat-layout { grid-template-rows:minmax(0,28fr) minmax(0,72fr); }
   .chatroom-embedded #sidebar-host { max-height:100%; }
   .chatroom-embedded .conversation { height:100%; min-height:0; }
   .chatroom-embedded .composer > .muted { display:none; }
+}
+@media(max-width:760px), (orientation:portrait) {
+  .chatroom-page { display:flex; flex-direction:column; }
+  .chatroom-page .chat-layout { flex:1; height:auto; grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); gap:0; }
+  .chatroom-page:not(.chatroom-conversation-open) .chat-layout > .conversation { display:none; }
+  /* The sidebar owns modal dialogs. Hide its controls, not their ancestor:
+     display:none on the host hides the dialog but leaves its modal backdrop. */
+  .chatroom-page.chatroom-conversation-open #sidebar-host { display:contents; }
+  .chatroom-page.chatroom-conversation-open #sidebar-host > :not(dialog) { display:none !important; }
+  .chatroom-conversation-open .chatroom-mobile-navigation { display:flex; flex:none; padding-bottom:8px; }
 }

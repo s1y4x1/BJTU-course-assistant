@@ -30,6 +30,11 @@
   }
   if (!engineClient && globalThis.BjtuChatroomEngineLease && !await globalThis.BjtuChatroomEngineLease.acquire()) return;
   const $ = (id) => document.getElementById(id);
+  $('conversation-back').addEventListener('click', () => {
+    document.body.classList.remove('chatroom-conversation-open');
+    updateConversation();
+    $('sidebar-host').querySelector('.conversation-link')?.focus({preventScroll:true});
+  });
   const embedded = new URLSearchParams(location.search).get('embedded') === '1';
   let embeddedVisible = !embedded;
   document.body.classList.toggle('chatroom-embedded', embedded);
@@ -353,7 +358,7 @@
     return false;
   }
   async function markConversationRead({interactive = false} = {}) {
-    if (background) return;
+    if (background || !isConversationVisible()) return;
     if(selected==='llm'){
       if(isChatroomActive())void chrome.runtime.sendMessage({type:'LLM_MARK_CHATROOM_READ'}).catch(()=>{});
       return;
@@ -375,10 +380,11 @@
     catch(error) { report(error); }
     finally { markingRead = false; scheduleState(); }
   }
-  function chooseConversation(id, {interactive = false, focusComposer = true} = {}) {
+  function chooseConversation(id, {interactive = false, focusComposer = true, openConversation = interactive && focusComposer} = {}) {
     if (id === 'llm' && !globalThis.__bjtuChatroomLlmAvailable) return;
+    if (openConversation) document.body.classList.add('chatroom-conversation-open');
     if (id === selected) {
-      if(id==='llm'){void markConversationRead({interactive});return;}
+      if(id==='llm'){updateConversation();void markConversationRead({interactive});return;}
       if (interactive) {
         if (focusComposer && !isLeftGroup()) $('message').focus();
         void markConversationRead({interactive:true});
@@ -398,6 +404,10 @@
     if (focusComposer && selected!=='llm' && !isLeftGroup()) $('message').focus();
     void markConversationRead({interactive});
   }
+  function isConversationVisible() {
+    return !matchMedia('(max-width:760px), (orientation:portrait)').matches
+      || document.body.classList.contains('chatroom-conversation-open');
+  }
   function updateConversation() {
     const assistant=selected==='llm' && globalThis.__bjtuChatroomLlmAvailable;
     const panel=$('messages').closest('.conversation');
@@ -409,7 +419,7 @@
     }
     if(frame){
       frame.hidden=!assistant;
-      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手'},location.origin);
+      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && isConversationVisible() && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手'},location.origin);
       frame.onload=notify;notify();
     }
     if(assistant)return;

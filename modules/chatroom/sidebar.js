@@ -194,10 +194,10 @@
       }
       await refresh();
     }
-    function chooseConversation(id, {focusComposer = true} = {}) {
+    function chooseConversation(id, {focusComposer = true, openConversation = focusComposer} = {}) {
       closeConversationMenu();
       selected = id;
-      try { onSelect?.(id,{interactive:true,focusComposer}); } finally { render(); }
+      try { onSelect?.(id,{interactive:true,focusComposer,openConversation}); } finally { render(); }
     }
     function leaveGroup() {
       const roomId = selected;
