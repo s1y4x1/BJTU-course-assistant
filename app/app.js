@@ -3423,34 +3423,13 @@ function getVeHomeworkOriginalContent(homework) {
 function normalizeHomeworkContent(raw) {
   if (raw === null || raw === undefined) return '';
   let s = String(raw).replace(/\r\n/g, '\n');
-  s = s.trim();
-  if (!s) return '';
+  if (!s.trim()) return '';
 
   const looksHtml = /<\/?[a-z][\s\S]*>/i.test(s);
   if (looksHtml) {
-    // Compact common block tags to avoid overly large paragraph gaps from source HTML defaults.
-    s = s.replace(/<p\b([^>]*)>/gi, (m, attrs = '') => {
-      if (/\bstyle\s*=\s*(["']).*?\1/i.test(attrs)) {
-        return `<p${attrs.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/i, (all, q, st) => ` style=${q}${st};margin:0.2em 0;${q}`)}>`;
-      }
-      return `<p${attrs} style="margin:0.2em 0;">`;
-    });
-    s = s.replace(/<(ul|ol)\b([^>]*)>/gi, (m, tag, attrs = '') => {
-      if (/\bstyle\s*=\s*(["']).*?\1/i.test(attrs)) {
-        return `<${tag}${attrs.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/i, (all, q, st) => ` style=${q}${st};margin:0.2em 0;padding-left:1.15em;${q}`)}>`;
-      }
-      return `<${tag}${attrs} style="margin:0.2em 0;padding-left:1.15em;">`;
-    });
-    s = s.replace(/<li\b([^>]*)>/gi, (m, attrs = '') => {
-      if (/\bstyle\s*=\s*(["']).*?\1/i.test(attrs)) {
-        return `<li${attrs.replace(/\bstyle\s*=\s*(["'])([\s\S]*?)\1/i, (all, q, st) => ` style=${q}${st};margin:0.08em 0;${q}`)}>`;
-      }
-      return `<li${attrs} style="margin:0.08em 0;">`;
-    });
-    return s;
+    return globalThis.BjtuHomeworkUi.sanitizeRichHtml(s, { preserveAppearance: true, baseUrl: BASE_VE });
   }
 
-  s = s.replace(/(\n\s*){3,}/g, '\n\n');
   return escapeHtml(s).replace(/\n/g, '<br>');
 }
 
@@ -6256,7 +6235,8 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
 
     const listedContent = normalizeHomeworkContent(hw.content || hw.content_clean || hw.workContent);
     const detailContent = listedContent ? '' : getVeHomeworkOriginalContent(hw);
-    const contentHtml = detailContent ? globalThis.BjtuHomeworkUi.sanitizeRichHtml(detailContent) : listedContent;
+    const richContent = detailContent ? globalThis.BjtuHomeworkUi.sanitizeRichHtml(detailContent, { preserveAppearance: true, baseUrl: BASE_VE }) : listedContent;
+    const contentHtml = richContent ? `<div class="ve-homework-rich-content" data-preserve-rich-html>${richContent}</div>` : '';
     const nativeKeySeed = String(upId || snId || hw.id || hw.upId || hw.noteId || hw.courseNoteId || '').trim();
     const expandKey = `native:${nativeKeySeed || `idx-${idx}`}`;
     const expanded = isHomeworkDetailExpanded(courseId, expandKey);

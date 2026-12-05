@@ -236,8 +236,11 @@
 
   function rewriteInlineFontSizes(root) {
     if (!(root instanceof Element) && root !== document) return;
+    if (root instanceof Element && root.closest('[data-preserve-rich-html]')) return;
     if (root instanceof HTMLElement && root.hasAttribute('style')) rewriteFontSizeDeclaration(root.style);
-    root.querySelectorAll?.('[style]').forEach((element) => rewriteFontSizeDeclaration(element.style));
+    root.querySelectorAll?.('[style]').forEach((element) => {
+      if (!element.closest('[data-preserve-rich-html]')) rewriteFontSizeDeclaration(element.style);
+    });
   }
 
   function installFontSizeCategories() {
@@ -246,7 +249,7 @@
     new MutationObserver((mutations) => {
       mutations.forEach((mutation) => {
         if (mutation.type === 'attributes') {
-          rewriteFontSizeDeclaration(mutation.target.style);
+          if (!mutation.target.closest('[data-preserve-rich-html]')) rewriteFontSizeDeclaration(mutation.target.style);
           return;
         }
         mutation.addedNodes.forEach((node) => {

@@ -52,7 +52,7 @@
     return `<div class="homework-type-loading${extraClass ? ` ${escape(extraClass)}` : ''}"><span class="spinner" style="border-color:#2196F3;border-top-color:transparent;display:inline-block;${spinnerPhaseStyle()}"></span> 正在获取${escape(labels.join('、'))}…</div>`;
   }
 
-  function sanitizeRichHtml(value) {
+  function sanitizeRichHtml(value, { preserveAppearance = false, baseUrl } = {}) {
     const fragment = global.BjtuInertHtml.parseFragment(value);
     fragment
       .querySelectorAll('script,style,iframe,object,embed,form,input,button,textarea,select,meta,link')
@@ -61,12 +61,19 @@
       for (const attr of [...node.attributes]) {
         const name = attr.name.toLowerCase();
         const raw = String(attr.value || '').trim();
-        if (name.startsWith('on') || ['style', 'id', 'class', 'srcdoc'].includes(name)) {
+        if (name.startsWith('on') || ['id', 'srcdoc'].includes(name)
+          || (!preserveAppearance && ['style', 'class'].includes(name))) {
           node.removeAttribute(attr.name);
           continue;
         }
-        if (['href', 'src'].includes(name) && !/^(?:https?:|data:image\/|\/)/i.test(raw)) {
-          node.removeAttribute(attr.name);
+        if (['href', 'src'].includes(name)) {
+          if (preserveAppearance) {
+            try {
+              const url = new URL(raw, baseUrl);
+              if (['http:', 'https:'].includes(url.protocol) || /^data:image\//i.test(raw)) node.setAttribute(attr.name, url.href);
+              else node.removeAttribute(attr.name);
+            } catch { node.removeAttribute(attr.name); }
+          } else if (!/^(?:https?:|data:image\/|\/)/i.test(raw)) node.removeAttribute(attr.name);
         }
       }
       if (node.tagName === 'A') {
@@ -76,7 +83,7 @@
     });
     const container = fragment.ownerDocument.createElement('div');
     container.appendChild(fragment);
-    return container.innerHTML.trim();
+    return preserveAppearance ? container.innerHTML : container.innerHTML.trim();
   }
 
   function actionLabel(platform, action, { lead } = {}) {

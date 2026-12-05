@@ -1383,17 +1383,18 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
     overflow-x: hidden;
     overflow-y: hidden;
 }
-.expandable-body a {
+.ve-homework-rich-content { display:flow-root; contain:layout paint; overflow:auto; white-space:normal; overflow-wrap:normal; word-break:normal; }
+.expandable-body a:not(:where(.ve-homework-rich-content *)) {
     word-break: break-all;
 }
-.expandable-body pre,
-.expandable-body code {
+.expandable-body pre:not(:where(.ve-homework-rich-content *)),
+.expandable-body code:not(:where(.ve-homework-rich-content *)) {
     white-space: pre-wrap;
     word-break: break-word;
     overflow-wrap: anywhere;
     max-width: 100%;
 }
-.expandable-body table {
+.expandable-body table:not(:where(.ve-homework-rich-content *)) {
     display: block;
     max-width: 100%;
     overflow-x: auto;
@@ -1401,7 +1402,7 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
 .expandable-box.no-toggle .expandable-toggle {
     display: none;
 }
-.expandable-body img {
+.expandable-body img:not(:where(.ve-homework-rich-content *)) {
     max-width: 100% !important;
     width: auto !important;
     height: auto !important;
