@@ -44,16 +44,16 @@
         </div>
     </div>
 
-            <div class="workspace-section-header upload-section-header">
+            <div class="workspace-section-header" data-qr-section="uploads">
                 <h1 class="workspace-section-title zero-title">文件上传</h1>
-                <div class="upload-header-controls" style="display:flex; align-items:center; gap:8px;">
+                <div class="workspace-section-controls">
                     <span class="options-controlled-slot">
                         <label class="upload-parallel-limit" data-options-controlled>并行
                             <input id="upload-parallel-limit" type="number" min="1" step="1" placeholder="∞" aria-label="文件上传/下载并行数，留空表示不限数量">
                         </label>
                     </span>
                     <span class="options-controlled-slot save-uploads-options-slot">
-                        <label class="save-uploads-toggle" data-options-controlled style="display:flex; align-items:center; gap:6px; font-size:12px; color:#475569; cursor:pointer;">
+                        <label class="save-uploads-toggle" data-options-controlled>
                             <input type="checkbox" id="save-uploads-enabled" checked>
                             <span>保存已上传的文件</span>
                         </label>
@@ -102,9 +102,9 @@
             <div id="file-list"></div>
 
             <div id="resource-space-section" class="resource-space-section">
-                <div class="workspace-section-header resource-space-header">
-                    <h1 class="workspace-section-title resource-space-title zero-title">资源空间</h1>
-                    <div class="resource-space-header-right">
+                <div class="workspace-section-header" data-qr-section="resources">
+                    <h1 class="workspace-section-title zero-title">资源空间</h1>
+                    <div class="workspace-section-controls">
                         <span class="options-controlled-slot save-uploads-options-slot">
                             <label class="save-uploads-toggle" data-options-controlled>
                                 <input type="checkbox" id="download-in-extension-enabled" checked>
@@ -138,9 +138,9 @@
                 <div id="resource-space-list" class="resource-space-list"></div>
             </div>
             <section id="extension-downloads-section" class="resource-space-section" data-no-qr hidden>
-                <div class="workspace-section-header resource-space-header">
-                    <h1 class="workspace-section-title resource-space-title zero-title">扩展下载</h1>
-                    <div class="resource-space-header-right">
+                <div class="workspace-section-header">
+                    <h1 class="workspace-section-title zero-title">扩展下载</h1>
+                    <div class="workspace-section-controls">
                         <button type="button" id="extension-download-dedup" class="btn resource-select-compact" disabled>去重</button>
                         <button type="button" id="extension-download-invert" class="btn resource-select-compact" disabled>反选</button>
                     </div>
