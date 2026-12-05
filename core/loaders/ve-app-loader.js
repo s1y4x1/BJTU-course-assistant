@@ -13,6 +13,9 @@
     'modules/ve/platform.js',
     'modules/ve/session.js',
     'modules/ve/resource-download.js',
+    'modules/ve/resource-space/api.js',
+    'modules/ve/resource-space/view.js',
+    'modules/ve/resource-space/index.js',
     'modules/ve/header-qr.js'
   ];
 

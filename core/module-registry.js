@@ -10,6 +10,7 @@
         'login-credentials-dialog.js', 'login-overlay.js', 'account-store.js',
         'video-page.js', 'video-page.css', 'video-native-layout.js', 'course-menu-main.js', 'course-teacher-switch.js', 'course-teacher-switch-background.js',
         'account-login.js', 'homework-core.js', 'platform.js', 'session.js',
+        'resource-space/api.js', 'resource-space/view.js', 'resource-space/index.js',
         'resource-download.js', 'file-preview.js', 'header-qr.js', 'login-service.js', 'anti-debug.js', 'background-homework.js', 'external-script-options.js', 'external-script-compat.js',
         'uploader/duplicate-dialog-loader.js', 'uploader/duplicate-dialog.css',
         'uploader/duplicate-dialog.html', 'uploader/saved-uploads.js',
