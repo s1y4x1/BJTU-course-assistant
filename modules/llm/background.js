@@ -328,6 +328,10 @@
     return qwenLoginCompletionPromise;
   }
 
+  function apiPresetForSettings(stored) {
+    return stored.llmApiPreset || (/agnes-ai\.(com|cn)/.test(stored.llmApiBaseUrl || '')?'agnes':/api\.deepseek\.com/.test(stored.llmApiBaseUrl || '')?'deepseek':/:11434/.test(stored.llmApiBaseUrl || 'http://127.0.0.1:11434')?'ollama':'custom');
+  }
+
   async function getSettings() {
     await global.BjtuLlmDefaults?.ensure();
     const stored = await chrome.storage.local.get(SETTINGS_KEYS).catch(() => ({}));
@@ -347,9 +351,9 @@
       enabled: entry === 'standalone',
       provider: normalizeProvider(stored.llmProvider),
       apiBaseUrl: String(stored.llmApiBaseUrl || 'http://127.0.0.1:11434/v1'),
-      apiKey: String(stored.llmApiKey || ''),
+      apiKey: String(stored.llmApiKey?.[apiPresetForSettings(stored)] ?? global.BjtuLlmDefaults.values.llmApiKey[apiPresetForSettings(stored)] ?? ''),
       apiModel: String(stored.llmApiModel || ''),
-      apiPreset: stored.llmApiPreset || (/agnes-ai\.(com|cn)/.test(stored.llmApiBaseUrl || '')?'agnes':/api\.deepseek\.com/.test(stored.llmApiBaseUrl || '')?'deepseek':/:11434/.test(stored.llmApiBaseUrl || 'http://127.0.0.1:11434')?'ollama':'custom'),
+      apiPreset: apiPresetForSettings(stored),
       apiTemperature: stored.llmApiTemperature ?? '',
       apiTopP: stored.llmApiTopP ?? '',
       apiTopK: stored.llmApiTopK ?? '',
@@ -377,8 +381,16 @@
     return Number.isInteger(value) && value >= 1 && value <= 1048576;
   }
 
-  async function saveSettings(patch) {
+  let settingsWriteTail = Promise.resolve();
+  function saveSettings(patch) {
+    const pending = settingsWriteTail.catch(() => {}).then(() => saveSettingsNow(patch));
+    settingsWriteTail = pending;
+    return pending;
+  }
+
+  async function saveSettingsNow(patch) {
     const next = {};
+    let apiBaseChanged = false;
     if(typeof patch?.proactiveEnabled==='boolean')next.llmProactiveEnabled=patch.proactiveEnabled;
     for(const [field,key]of Object.entries({proactiveOnStartup:'llmProactiveOnStartup',proactiveIntervalEnabled:'llmProactiveIntervalEnabled',proactiveIncludeInContext:'llmProactiveIncludeInContext'})){
       if(patch?.[field]!==undefined){if(typeof patch[field]!=='boolean')throw new Error(`${field} 必须为布尔值`);next[key]=patch[field];}
@@ -416,7 +428,7 @@
         next.llmOpeningPendingChatId = '';
       }
     }
-    for (const [field,key] of Object.entries({apiBaseUrl:'llmApiBaseUrl',apiKey:'llmApiKey',apiModel:'llmApiModel'})) {
+    for (const [field,key] of Object.entries({apiBaseUrl:'llmApiBaseUrl',apiModel:'llmApiModel'})) {
       if(patch?.[field]!==undefined)next[key]=String(patch[field] || '').trim();
     }
     if(patch?.apiBaseUrl!==undefined){
@@ -424,9 +436,15 @@
       if(!['http:','https:'].includes(url.protocol)||url.username||url.password||url.search||url.hash)throw new Error('请输入有效的 HTTP(S) API 基础地址');
       const previous=await chrome.storage.local.get(['llmApiBaseUrl','llmProvider']);
       if(previous.llmApiBaseUrl!==next.llmApiBaseUrl){
-        if(patch.apiKey===undefined)next.llmApiKey='';
+        apiBaseChanged = true;
         next.llmApiLastChatId='';if((next.llmProvider || previous.llmProvider)==='openai'){next.llmLastChatId='';next.llmOpeningPendingChatId='';}
       }
+    }
+    if (patch?.apiKey !== undefined || (apiBaseChanged && patch.apiPreset === undefined)) {
+      await global.BjtuLlmDefaults?.ensure();
+      const stored = await chrome.storage.local.get(['llmApiPreset','llmApiBaseUrl','llmApiKey']);
+      const preset = next.llmApiPreset || apiPresetForSettings(stored);
+      next.llmApiKey = { ...stored.llmApiKey, [preset]: String(patch.apiKey || '').trim() };
     }
     if (typeof patch?.enabled === 'boolean') next.llmEnabled = patch.enabled;
     if (patch?.entry !== undefined) {

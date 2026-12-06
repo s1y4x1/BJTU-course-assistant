@@ -203,11 +203,14 @@
     }
     document.getElementById('llmRefreshModels')?.addEventListener('click',()=>void refresh().catch(e=>setMessage(e.message,false)));
     document.getElementById('llmApiPreset')?.addEventListener('change',async event=>{
-      const presets={ollama:{apiBaseUrl:'http://127.0.0.1:11434/v1',apiKey:'',apiModel:''},agnes:{apiBaseUrl:'https://apihub.agnes-ai.com/v1',apiKey:'',apiModel:'agnes-3.0-flash'},deepseek:{apiBaseUrl:'https://api.deepseek.com/v1',apiKey:'',apiModel:'deepseek-flash'}};
+      const presets={ollama:{apiBaseUrl:'http://127.0.0.1:11434/v1',apiModel:''},agnes:{apiBaseUrl:'https://apihub.agnes-ai.com/v1',apiModel:'agnes-3.0-flash'},deepseek:{apiBaseUrl:'https://api.deepseek.com/v1',apiModel:'deepseek-flash'}};
       if(presets[event.target.value]){
         const result=await send('LLM_SETTINGS_SET',{...presets[event.target.value],apiPreset:event.target.value,apiThinkingProtocol:'auto'});
         if(result.ok===false)setMessage(result.message,false);else await refresh();
-      }else await send('LLM_SETTINGS_SET',{apiPreset:'custom'});
+      }else {
+        const result=await send('LLM_SETTINGS_SET',{apiPreset:'custom'});
+        if(result.ok===false)setMessage(result.message,false);else await refresh();
+      }
     });
     document.getElementById('llmLocalModelSettings')?.addEventListener('click', async () => {
       try {
@@ -354,7 +357,7 @@
   async function reset() {
     await send('LLM_SETTINGS_SET',{proactiveOnStartup:true,proactiveIntervalEnabled:false,proactiveIntervalMinutes:30,proactiveIncludeInContext:false,operationResultLimitBytes:4096});
     const defaults=global.BjtuLlmDefaults.values;
-    await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey,apiModel:defaults.llmApiModel, proactiveEnabled:true,enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });
+    await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey[defaults.llmApiPreset],apiModel:defaults.llmApiModel, proactiveEnabled:true,enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });
     void refresh();
   }
 

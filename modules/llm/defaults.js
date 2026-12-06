@@ -5,7 +5,7 @@
     llmApiPreset:'agnes',
     llmApiBaseUrl:'https://apihub.agnes-ai.com/v1',
     llmApiModel:'agnes-3.0-flash',
-    llmApiKey:'sk-mGhEkoGrulPEPWxOcbpXPdSKMJLkuNpAkF770nbBU6CjE8t7',
+    llmApiKey:{agnes:'sk-mGhEkoGrulPEPWxOcbpXPdSKMJLkuNpAkF770nbBU6CjE8t7'},
     llmProactiveEnabled:true,
     llmProactiveOnStartup:true,
     llmProactiveIntervalEnabled:false,
@@ -51,6 +51,9 @@
       else await migrateSettings();
       const stored=await chrome.storage.local.get(Object.keys(values));
       const missing=Object.fromEntries(Object.entries(values).filter(([key])=>stored[key]===undefined));
+      if(typeof stored.llmApiKey==='string'){
+        missing.llmApiKey={ [stored.llmApiPreset || values.llmApiPreset]:stored.llmApiKey };
+      }
       if(Object.keys(missing).length)await chrome.storage.local.set(missing);
     })().catch(error=>{pending=null;throw error;});
   }

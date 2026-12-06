@@ -23,7 +23,7 @@
     const url = new URL(s.llmApiBaseUrl || 'http://127.0.0.1:11434/v1');
     if (!['http:','https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('API 地址必须为不含账密、查询参数和片段的 HTTP(S) 地址');
     const preset=s.llmApiPreset || (url.hostname.endsWith('agnes-ai.com')||url.hostname.endsWith('agnes-ai.cn')?'agnes':url.hostname==='api.deepseek.com'?'deepseek':url.port==='11434'?'ollama':'custom');
-    return {base:url.href.replace(/\/$/,''),key:String(s.llmApiKey || '').trim(),model:String(s.llmApiModel || '').trim(),preset,settings:s};
+    return {base:url.href.replace(/\/$/,''),key:String(s.llmApiKey?.[preset] ?? global.BjtuLlmDefaults.values.llmApiKey[preset] ?? '').trim(),model:String(s.llmApiModel || '').trim(),preset,settings:s};
   }
   function apiError(data,status,key='') {
     let message=String(data?.error?.message || (typeof data?.error==='string'?data.error:'') || data?.message || `兼容 API 请求失败${status?`：HTTP ${status}`:''}`);
