@@ -119,8 +119,8 @@
         :(await T.recent(current,day,signal())).length?'今天已有乐跑记录':null;
       if(skip){await chrome.storage.local.set({[dailyKey]:{day,uid:config.uid,phase:'skipped',message:skip}});await status(skip+'，已跳过今日托管','skipped',null,true);return;}
       try{P.choose(policy,R.normalize(drawn),P.now());}catch(error){
-        if(error.message!=='现在不能按此里程和配速完成并提交，请检查有效时段；不预约未来任务')throw error;
-        const message='当前已无法在有效时段内完成，已跳过今日托管';
+        if(error.message!=='当前不在有效时段内，或里程、配速不符合规则；不预约未来任务')throw error;
+        const message='当前不在有效时段内，或里程、配速不符合规则，已跳过今日托管';
         await chrome.storage.local.set({[dailyKey]:{day,uid:config.uid,phase:'skipped',message}});
         await status(message,'skipped',null,true);return;
       }

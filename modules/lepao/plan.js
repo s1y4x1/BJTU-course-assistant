@@ -42,10 +42,10 @@
       if(!inside(w,s)||config.distance_km<w.min_distance||config.distance_km>w.max_distance||config.pace_s_per_km<w.fastest_pace||config.pace_s_per_km>w.slowest_pace)continue;
       let intervals=ranges([w]);
       for(const layer of policy.layers)intervals=intervals.flatMap(([a,b])=>ranges(layer).map(([x,y])=>[Math.max(a,x),Math.min(b,y)]).filter(([x,y])=>x<y));
-      const valid=intervals.find(([a,b])=>at>=a&&at+seconds+300<=Math.min(b,day+86400,policy.term_end));
-      if(valid)return {start:at,end:at+seconds,duration:seconds,window_end:Math.min(valid[1],day+86400,policy.term_end)};
+      const valid=intervals.find(([a,b])=>at>=a&&at<b);
+      if(valid)return {start:at,end:at+seconds,duration:seconds};
     }
-    throw new Error('现在不能按此里程和配速完成并提交，请检查有效时段；不预约未来任务');
+    throw new Error('当前不在有效时段内，或里程、配速不符合规则；不预约未来任务');
   }
   const randomIndex=n=>Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*n);
   function checkpoints(policy,config,at){
