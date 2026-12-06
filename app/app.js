@@ -4359,7 +4359,7 @@ if (loginModalClose instanceof HTMLButtonElement) {
 }
 
 async function handleLoginSuccess(username, { reloadPlatform = true, userInfo } = {}) {
-  if (reloadPlatform && !isPlatformEnabled('ve')) {
+  if (!isPlatformEnabled('ve')) {
     window.platformEnabled.ve = true;
     savePlatformEnabledToStorage().catch(() => { });
   }
