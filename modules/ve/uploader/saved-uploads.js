@@ -53,6 +53,7 @@ async function addSavedUpload(file, serverData, convertedUrl, { force = false } 
   const existingIdx = list.findIndex((it) => it && it.visitName === visitName);
   if (existingIdx >= 0) {
     entry.id = list[existingIdx].id;
+    entry.submittedHomeworkIds = list[existingIdx].submittedHomeworkIds || [];
     list[existingIdx] = entry;
   } else {
     list.unshift(entry);
@@ -113,7 +114,7 @@ function validateSavedUploadsImport(data) {
     : data && typeof data === 'object' && Object.keys(data).length === 1 ? data[SAVED_UPLOADS_KEY] : null;
   if (!Array.isArray(list)) throw new Error('JSON 必须是文件记录数组或 savedUploadedFiles 对象');
   if (list.length > 10000) throw new Error('一次最多导入 10000 条记录');
-  const allowed = new Set(['id', 'fileName', 'fileSize', 'sha256', 'visitName', 'url', 'savedAt']);
+  const allowed = new Set(['id', 'fileName', 'fileSize', 'sha256', 'visitName', 'url', 'savedAt', 'submittedHomeworkIds']);
   return list.map((item, index) => {
     try {
       if (!item || typeof item !== 'object' || Array.isArray(item) || Object.keys(item).some((key) => !allowed.has(key))) throw new Error('记录结构或字段不正确');
@@ -125,7 +126,10 @@ function validateSavedUploadsImport(data) {
       if (item.sha256 !== undefined && (typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(item.sha256))) throw new Error('sha256 必须是 64 位十六进制散列');
       normalizeSavedUploadUrl(item.url);
       // Keep the actual URL intact: rewriting query encoding can invalidate signed links.
-      return { id: item.id.trim(), fileName: item.fileName.trim(), fileSize: item.fileSize, visitName: item.visitName.trim(), url: item.url, savedAt: item.savedAt, ...(item.sha256 === undefined ? {} : { sha256: item.sha256.toLowerCase() }) };
+      if (item.submittedHomeworkIds !== undefined && (!Array.isArray(item.submittedHomeworkIds)
+        || item.submittedHomeworkIds.some(id => typeof id !== 'string' || !id.trim()))) throw new Error('submittedHomeworkIds 必须是作业 ID 字符串数组');
+      return { id: item.id.trim(), fileName: item.fileName.trim(), fileSize: item.fileSize, visitName: item.visitName.trim(), url: item.url, savedAt: item.savedAt, ...(item.sha256 === undefined ? {} : { sha256: item.sha256.toLowerCase() }),
+        ...(item.submittedHomeworkIds === undefined ? {} : {submittedHomeworkIds: [...new Set(item.submittedHomeworkIds)]}) };
     } catch (error) {
       throw new Error(`第 ${index + 1} 条记录：${error.message}`);
     }
@@ -375,6 +379,7 @@ function renderSavedUploadsSection() {
       fileExtName: String(nameParts?.fileExtName || ''),
       fileSize: String(Number(it.fileSize || 0) || 0),
       sha256: it.sha256,
+      submittedHomeworkIds: it.submittedHomeworkIds || [],
       url: it.url,
       invalid: globalThis.BjtuVeUploadCommon.isExpired(it.url),
       visitName: String(it.visitName || ''),

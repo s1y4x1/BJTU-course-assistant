@@ -93,6 +93,7 @@ function buildUploadMetaFromKnownFile(file, known) {
     fileExtName: String(nameParts.fileExtName || known?.fileExtName || '').trim(),
     fileSize: Number(known?.fileSize || file?.size || 0),
     sha256: known?.sha256,
+    submittedHomeworkIds: known?.submittedHomeworkIds || [],
     visitName: String(known?.visitName || '').trim(),
     pid: '',
     ftype: 'insert',
@@ -237,6 +238,7 @@ function renderAlreadyUploadedFile(file, fileId, known) {
   window.filesData[fileId] = { size: Number(file?.size || 0), uploaded: Number(file?.size || 0) };
   if (hasVisitName) {
     window.uploadedFileMetaById[fileId] = buildUploadMetaFromKnownFile(file, known);
+    globalThis.BjtuVeUploadCommon.rememberUploadedSource(window.uploadedFileMetaById[fileId], file);
     if (window.saveUploadedFilesEnabled && known.sha256) {
       void globalThis.BjtuVeUploadCommon.saveLocalFile(known.sha256, file).catch(error => {
         showToast(`无法保存原文件引用：${String(error?.message || error)}`, 'warning', 3000);
@@ -283,7 +285,7 @@ function renderAlreadyUploadedFile(file, fileId, known) {
   return true;
 }
 
-function enqueueUploadFile(file) {
+function enqueueUploadFile(file, { forceUpload = false } = {}) {
   const fileId = Math.random().toString(36).slice(2);
   const job = { file, fileId, cancelled: false, sha256: '', pause() {} };
   veUploadJobs.add(job);
@@ -295,6 +297,7 @@ function enqueueUploadFile(file) {
   job.validation = (async () => {
     const sha256 = await job.hash;
     if (job.cancelled) return { action: 'cancel' };
+    if (forceUpload) return { action: 'continue' };
     // The first completed hash is the original, so unrelated slow hashes never
     // delay detection and duplicate dependencies cannot form a cycle.
     const previous = [...veUploadJobs].find((other) => !other.cancelled
@@ -766,6 +769,7 @@ function uploadFile(file, fileId, job) {
               fileName: String(file.name || '').trim(),
               url: convertedUrl
             };
+            globalThis.BjtuVeUploadCommon.rememberUploadedSource(window.uploadedFileMetaById[fileId], file);
             if (uploadSelectWrap instanceof HTMLElement) {
               uploadSelectWrap.querySelector('.submit-file-check').checked = true;
               uploadSelectWrap.querySelector('.submit-file-check').dispatchEvent(new Event('change', { bubbles: true }));
@@ -1061,7 +1065,7 @@ fileList.addEventListener('click', (e) => {
   cb.dispatchEvent(new Event('change', { bubbles: true }));
 });
 
-async function processFilesForUpload(files, { waitForCompletion = false } = {}) {
+async function processFilesForUpload(files, { waitForCompletion = false, forceUpload = false } = {}) {
   if (!files || !files.length) return;
   let filesList = Array.from(files).filter(Boolean);
   if (!filesList.length) return;
@@ -1085,7 +1089,7 @@ async function processFilesForUpload(files, { waitForCompletion = false } = {}) 
     return [];
   }
 
-  const tasks = filesList.map(enqueueUploadFile);
+  const tasks = filesList.map(file => enqueueUploadFile(file, { forceUpload }));
   updateTotalProgress();
   if (waitForCompletion) {
     const results = await Promise.all(tasks);
@@ -1223,6 +1227,8 @@ async function uploadFileForApi(args = {}) {
 }
 
 globalThis.BjtuVeUploadApi = Object.freeze({
+  reuploadAttachment: async meta => processFilesForUpload(
+    await globalThis.BjtuVeUploadCommon.reuploadAttachment(meta), { waitForCompletion: true, forceUpload: true }),
   uploadFile: uploadFileForApi,
   ensureSession: ensureVeUploadSession,
   getUploadUrl: getVeUploadUrl

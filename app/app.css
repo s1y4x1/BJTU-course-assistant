@@ -1116,6 +1116,7 @@ html[data-color-scheme="dark"] .btn.resource-select-compact:not(#extension-downl
 .upload-link-row .url-link { color: #4CAF50; text-decoration: none; font-weight: bold; font-size: 14px; flex: 1; }
 .upload-link-row .url-link:hover { text-decoration: underline; }
 .upload-link-row .btn,
+.upload-select-caption .btn,
 .resource-link-row :is(.resource-copy-btn,.resource-download-btn) {
     margin: 0;
     padding: 2px 8px;

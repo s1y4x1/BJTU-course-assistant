@@ -151,7 +151,13 @@
     return pending;
   }
 
-  async function verifyAttachments(files) {
+  function wasSubmitted(file, homeworkId) {
+    if (!homeworkId) return false;
+    const records = [file, ...(global.savedUploadedFiles || []).filter(entry => entry.visitName === file.visitName)];
+    return records.some(entry => entry.submittedHomeworkIds?.includes(String(homeworkId)));
+  }
+
+  async function verifyAttachments(files, homeworkId) {
     const results = await Promise.all(files.map(async file => {
       const url = file.url || downloadUrl(file.visitName);
       return { file, status: await checkUrl(url, { fresh: true }) };
@@ -165,11 +171,34 @@
     if (results.some(item => !(item.status >= 200 && item.status < 300))) {
       throw new Error('无法确认作业附件是否有效，请检查网络后重试');
     }
+    const saved = homeworkId ? (await chrome.storage.local.get('savedUploadedFiles')).savedUploadedFiles || [] : [];
+    if (files.some(file => wasSubmitted(file, homeworkId)
+      || saved.some(entry => entry.visitName === file.visitName && wasSubmitted(entry, homeworkId)))) {
+      throw new Error('附件已用于提交该作业，请重新上传后再选择');
+    }
   }
 
-  function clearSubmittedAttachments(files) {
-    if (!global.document) return;
+  async function clearSubmittedAttachments(files, homeworkId) {
     const submitted = new Set(files.map(file => file.visitName));
+    if (homeworkId && submitted.size) {
+      const update = records => {
+        let changed = false;
+        for (const record of records) {
+          if (!submitted.has(record.visitName)) continue;
+          const ids = record.submittedHomeworkIds ||= [];
+          if (!ids.includes(String(homeworkId))) { ids.push(String(homeworkId)); changed = true; }
+        }
+        return changed;
+      };
+      update(Object.values(global.uploadedFileMetaById || {}));
+      update(global.savedUploadedFiles || []);
+      // Also runs for background/API submissions without an app document.
+      const stored = await chrome.storage.local.get('savedUploadedFiles');
+      if (update(stored.savedUploadedFiles || [])) {
+        await chrome.storage.local.set({ savedUploadedFiles: stored.savedUploadedFiles });
+      }
+    }
+    if (!global.document) return;
     let changed;
     for (const checkbox of document.querySelectorAll('.submit-file-check:checked')) {
       const meta = global.uploadedFileMetaById?.[checkbox.dataset.fileId];
@@ -179,6 +208,53 @@
     }
     // Notify the shared selection UI once, after updating all matching rows.
     changed?.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  function refreshAttachmentChoices(homeworkId) {
+    for (const checkbox of document.querySelectorAll('.submit-file-check')) {
+      const meta = global.uploadedFileMetaById?.[checkbox.dataset.fileId];
+      if (!meta?.visitName) continue;
+      const expired = isExpired(meta.url || downloadUrl(meta.visitName));
+      const blocked = !expired && wasSubmitted(meta, homeworkId);
+      checkbox.disabled = expired || blocked;
+      if (checkbox.disabled) checkbox.checked = false;
+      const caption = checkbox.closest('.upload-select-wrap')?.querySelector('.upload-select-caption');
+      if (!caption || caption.dataset.submittedBlocked === String(blocked)) continue;
+      caption.dataset.submittedBlocked = String(blocked);
+      caption.replaceChildren();
+      if (!blocked) { caption.textContent = '作为作业附件'; continue; }
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'btn'; button.textContent = '重新上传';
+      button.addEventListener('click', event => {
+        event.preventDefault(); event.stopPropagation();
+        button.disabled = true;
+        Promise.resolve(global.BjtuVeUploadApi.reuploadAttachment(meta))
+          .catch(error => global.showToast(String(error?.message || error), 'warning', 3000))
+          .finally(() => { button.disabled = false; });
+      });
+      caption.append(button);
+    }
+  }
+
+  const uploadedSources = new WeakMap();
+  function rememberUploadedSource(meta, file) { uploadedSources.set(meta, file); }
+  async function reuploadAttachment(meta) {
+    let file = uploadedSources.get(meta);
+    if (!file) {
+      const state = await localFileState(meta.sha256);
+      if (state.status === 'permission' && await state.handle.requestPermission({mode:'read'}) !== 'granted') {
+        throw new Error('未获得原文件读取权限，请重新选择文件');
+      }
+      file = await readLocalFile(meta.sha256);
+    }
+    if (!file) {
+      const files = await pickLocalFiles();
+      if (files === null) throw new Error('请通过文件上传重新选择原文件');
+      return files;
+    }
+    const named = new File([file], meta.fileName || file.name, {type:file.type, lastModified:file.lastModified});
+    inheritFileHandle(file, named);
+    return [named];
   }
 
   // Persist only handles to original files, never File/Blob copies of their bytes.
@@ -290,7 +366,8 @@
     uploadUrl,
     fileListItem,
     downloadUrl,
-    checkUrl, isExpired, verifyAttachments, clearSubmittedAttachments,
+    checkUrl, isExpired, verifyAttachments, clearSubmittedAttachments, wasSubmitted,
+    refreshAttachmentChoices, rememberUploadedSource, reuploadAttachment,
     saveLocalFile, hasLocalFile, readLocalFile, deleteLocalFile, localFileState,
     rememberFileHandle, inheritFileHandle, pickLocalFiles, droppedFiles,
     clipboardFiles,

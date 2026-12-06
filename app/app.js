@@ -1897,6 +1897,13 @@ function setupOptionsStorageLiveSync() {
         && typeof loadSavedUploadsFromStorage === 'function') {
       void loadSavedUploadsFromStorage().then(renderSavedUploadsSection);
     }
+    if (Array.isArray(changes.savedUploadedFiles?.newValue)) {
+      const submitted = new Map(changes.savedUploadedFiles.newValue.map(entry => [entry.visitName, entry.submittedHomeworkIds || []]));
+      for (const entry of [...window.savedUploadedFiles, ...Object.values(window.uploadedFileMetaById)]) {
+        if (submitted.has(entry.visitName)) entry.submittedHomeworkIds = submitted.get(entry.visitName);
+      }
+      refreshUploadedFileActions();
+    }
 
     if (changes.popupUseFullscreenCacheEnabled) {
       window.popupUseFullscreenCacheEnabled = changes.popupUseFullscreenCacheEnabled.newValue === undefined
@@ -2067,6 +2074,8 @@ function refreshUploadedFileActions() {
 
 function refreshSubmissionAttachments() {
   const panels = [...document.querySelectorAll('.submit-panel[data-submit-panel="1"]')];
+  const activePanel = panels.find(panel => panel.style.display !== 'none' && panel.getClientRects().length);
+  globalThis.BjtuVeUploadCommon.refreshAttachmentChoices(activePanel?.dataset.homeworkId);
   document.body.classList.toggle('homework-submission-open', panels.some(panel => panel.style.display !== 'none' && panel.getClientRects().length));
   const selected = [...document.querySelectorAll('#file-list .submit-file-check:checked, #saved-uploads-section[data-expanded="1"] .submit-file-check:checked')].flatMap(checkbox => {
     const fileId = checkbox.dataset.fileId;
@@ -2102,8 +2111,9 @@ function refreshSubmissionAttachments() {
   }
 }
 
-async function checkSelectedUploadAttachments(checkboxes = document.querySelectorAll('#file-list .submit-file-check:checked, #saved-uploads-section[data-expanded="1"] .submit-file-check:checked')) {
-  const files = [...checkboxes].filter(checkbox => checkbox.checked)
+async function checkSelectedUploadAttachments(checkboxes = document.querySelectorAll('#file-list .submit-file-check, #saved-uploads-section[data-expanded="1"] .submit-file-check')) {
+  const files = [...checkboxes].filter(checkbox => checkbox.checked
+    || checkbox.closest('.upload-select-wrap')?.querySelector('[data-submitted-blocked="true"]'))
     .map(checkbox => window.uploadedFileMetaById?.[checkbox.dataset.fileId]).filter(meta => meta?.visitName);
   if (!files.length) return;
   try { await globalThis.BjtuVeUploadCommon.verifyAttachments(files); }
@@ -3544,7 +3554,7 @@ async function submitNativeHomework(courseId, hw, content, fileList, options = {
   });
   if (asTeacher && stuId) body.set('stuId', stuId);
 
-  await globalThis.BjtuVeUploadCommon.verifyAttachments(fileList || []);
+  await globalThis.BjtuVeUploadCommon.verifyAttachments(fileList || [], upId);
 
   const { text, res } = await fetchText(`${BASE_VE}back/course/courseWorkInfo.shtml`, {
     method: 'POST',
@@ -3561,7 +3571,7 @@ async function submitNativeHomework(courseId, hw, content, fileList, options = {
   }
 
   const result = globalThis.BjtuVeHomeworkCore.parseHomeworkSubmissionResponse(text);
-  if (result.ok) globalThis.BjtuVeUploadCommon.clearSubmittedAttachments(fileList || []);
+  if (result.ok) await globalThis.BjtuVeUploadCommon.clearSubmittedAttachments(fileList || [], upId);
   return result.ok
     ? { ok: true, data: result.data }
     : { ok: false, message: result.message };
@@ -6278,7 +6288,7 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
     const showSubmitAsTeacher = overdue || isDone;
     const cachedSubmitStuId = showSubmitAsTeacher ? getCurrentStudentStuIdCache(courseId) : '';
     const submitPanelHtml = isTeacherMode ? '' : `
-        <div class="submit-panel" data-submit-panel="1" style="display:none;">
+        <div class="submit-panel" data-submit-panel="1" data-homework-id="${escapeHtml(String(upId))}" style="display:none;">
           <textarea data-submit-content="1" placeholder="请输入作业内容（可为空）"></textarea>
           <div class="hint">可勾选已上传文件作为作业附件一并提交；不勾选则仅提交文本内容。</div>
           <div class="actions">

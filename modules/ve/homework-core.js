@@ -512,7 +512,7 @@
     const fileList = (Array.isArray(uploadedFiles) ? uploadedFiles : [])
       .map(buildHomeworkUploadFile)
       .filter(Boolean);
-    await global.BjtuVeUploadCommon.verifyAttachments(fileList);
+    await global.BjtuVeUploadCommon.verifyAttachments(fileList, upId);
     const body = new URLSearchParams({
       method: 'sendStuHomeWorks',
       content: encodeURIComponent(String(content || '')),
@@ -542,7 +542,7 @@
     }
     const result = parseHomeworkSubmissionResponse(text);
     if (result.ok) {
-      global.BjtuVeUploadCommon.clearSubmittedAttachments(fileList);
+      await global.BjtuVeUploadCommon.clearSubmittedAttachments(fileList, upId);
       return { submitted: true, courseId: cid, assignmentId: upId, fileCount: fileList.length, response: result.data };
     }
     throw new Error(result.message);
