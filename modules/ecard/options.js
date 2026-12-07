@@ -360,28 +360,34 @@
     await refreshAccounts(state.idserial);
     setLoginFieldsVisible(true);
     let loaded = false;
+    let siteSession = { loggedIn: false, openid: '' };
     if (state.openid) {
       loaded = await tryLoadProfile({ openid: state.openid, idserial: state.idserial });
     }
     if (!loaded) {
       // 用户在浏览器里已登录一卡通时，直接复用网站 Cookie 读取余额。
-      const session = await system().detectSession().catch(() => ({ loggedIn: false, openid: '' }));
-      if (session.loggedIn) {
-        const idserial = selectedAccountId() || state.idserial;
-        if (idserial) loaded = await tryLoadProfile({
-          openid: session.openid,
+      siteSession = await system().detectSession().catch(() => ({ loggedIn: false, openid: '' }));
+      const idserial = selectedAccountId() || state.idserial;
+      if (siteSession.loggedIn && idserial) {
+        loaded = await tryLoadProfile({
+          openid: siteSession.openid,
           idserial,
           viaSession: true
         });
-        else setStatus('一卡通网站已登录，请选择教务系统账号后刷新余额。', 'error');
       }
       if (!loaded && await system().hasSessionCookie().catch(() => false)) {
         // 主页可能拿不到 openid，再直接尝试一次站点会话。
-        const idserial = selectedAccountId() || state.idserial;
         if (idserial) loaded = await tryLoadProfile({ openid: '', idserial, viaSession: true });
       }
     }
-    if (!loaded) void loadCaptcha({ quiet: true });
+    if (!loaded) {
+      setLoginFieldsVisible(true);
+      const idserial = selectedAccountId() || state.idserial;
+      if (!idserial) setStatus('请先在「教务系统」登录一次以保存账号。', 'error');
+      else if (state.openid || siteSession.loggedIn) setStatus('登录已过期，请重新登录。', 'error');
+      else setStatus('');
+      void loadCaptcha({ quiet: true });
+    }
     return true;
   }
 

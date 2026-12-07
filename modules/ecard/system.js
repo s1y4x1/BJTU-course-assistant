@@ -5,7 +5,7 @@
   // 登录：POST /servicehall/business/loginWebUser，参数加密见 vendor/crypto.js。
   // 余额：POST /servicehall/business/getCardUserInfoByIdserial?openid=...
   //       解密后的 resultData.accountinfo.cardUserinfo.username 为姓名，
-  //       resultData.balance 为余额（单位：分）。
+  //       resultData.accountinfo.balance 为余额（单位：分）。
   // 账号与密码与「教务系统」共用已保存账号（academicSystemAccounts）。
   const BASE = 'http://ecard.njtu.edu.cn/servicehall';
   const LOGIN_URL = `${BASE}/business/loginWebUser`;
@@ -312,7 +312,7 @@
       : {};
     const cardUserInfo = resultData?.accountinfo?.cardUserinfo || {};
     const name = String(cardUserInfo.username || cardUserInfo.NAME || '').trim();
-    const balance = normalizeCents(resultData.balance);
+    const balance = normalizeCents(resultData?.accountinfo?.balance);
     return {
       idserial: String(cardUserInfo.idserial || fallback.idserial || ''),
       name,
