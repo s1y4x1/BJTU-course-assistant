@@ -45,7 +45,7 @@
 .ecard-form { display:flex; flex-direction:column; gap:8px; }
 .ecard-account-row {
   display:flex;
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
   align-items:center;
   gap:8px;
 }
@@ -60,6 +60,8 @@
 .ecard-account-row > select { flex:0 1 auto; min-width:0; max-width:100%; }
 .ecard-account-tip { min-height:16px; color:#64748b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
 .ecard-account-tip.error { color:#dc2626; }
+.ecard-login-fields { display:flex; flex-direction:column; gap:8px; }
+.ecard-login-fields[hidden] { display:none; }
 .ecard-field { display:flex; flex-direction:column; gap:4px; margin:0; }
 .ecard-field > span {
   color:#475569;
@@ -98,18 +100,6 @@
   cursor:pointer;
 }
 .ecard-captcha-image[hidden] { display:none; }
-.ecard-link-button {
-  flex:0 0 auto;
-  margin:0 0 1px;
-  padding:6px 8px;
-  border:1px solid #cbd5e1;
-  border-radius:6px;
-  background:#fff;
-  color:#2563eb;
-  font-size:12px;
-  cursor:pointer;
-}
-.ecard-link-button:hover { background:#eff6ff; }
 .ecard-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:2px; }
 .ecard-actions button {
   margin:0;
@@ -164,13 +154,11 @@ html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-tip { color:#94a3b8; }
 html[data-color-scheme="dark"] .ecard-field input,
-html[data-color-scheme="dark"] .ecard-link-button,
 html[data-color-scheme="dark"] .ecard-actions button {
   border-color:#475569;
   background:#0f172a;
   color:#f8fafc;
 }
 html[data-color-scheme="dark"] .ecard-captcha-image { border-color:#475569; background:#fff; }
-html[data-color-scheme="dark"] .ecard-actions button:hover:not(:disabled),
-html[data-color-scheme="dark"] .ecard-link-button:hover { background:#1e293b; }
+html[data-color-scheme="dark"] .ecard-actions button:hover:not(:disabled) { background:#1e293b; }
 html[data-color-scheme="dark"] .ecard-actions .ecard-primary-button { border-color:#2563eb; background:#2563eb; }

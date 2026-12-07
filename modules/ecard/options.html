@@ -30,27 +30,37 @@
         aria-label="从教务系统已保存账号中选择一卡通登录账号">
         <option value="">暂无已保存账号</option>
       </select>
-      <button id="ecardOpenAcademicBtn" class="ecard-link-button" type="button">管理账号</button>
     </div>
     <div id="ecardAccountTip" class="ecard-account-tip"></div>
-    <div id="ecardCaptchaRow" class="ecard-captcha-row">
-      <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
-        <span>验证码</span>
-        <input id="ecardCaptcha" type="text" inputmode="text" autocomplete="off" spellcheck="false"
-          placeholder="输入图片中的字符">
+    <div id="ecardLoginFields" class="ecard-login-fields" hidden>
+      <label class="ecard-field" for="ecardIdserial">
+        <span>学工号/教工号</span>
+        <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
       </label>
-      <img id="ecardCaptchaImage" class="ecard-captcha-image" alt="验证码" title="点击刷新验证码">
-      <button id="ecardCaptchaRefresh" class="ecard-link-button" type="button">换一张</button>
+      <label class="ecard-field" for="ecardPassword">
+        <span>密码</span>
+        <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
+      </label>
+      <div id="ecardCaptchaRow" class="ecard-captcha-row">
+        <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
+          <span>验证码</span>
+          <input id="ecardCaptcha" type="text" inputmode="text" autocomplete="off" spellcheck="false"
+            placeholder="输入图片中的字符">
+        </label>
+        <img id="ecardCaptchaImage" class="ecard-captcha-image" alt="验证码" title="点击刷新验证码">
+      </div>
+      <div class="ecard-actions">
+        <button id="ecardLoginBtn" class="ecard-primary-button" type="button">登录并读取</button>
+      </div>
     </div>
     <div class="ecard-actions">
-      <button id="ecardLoginBtn" class="ecard-primary-button" type="button">登录并读取</button>
       <button id="ecardShowLoginBtn" type="button" hidden>使用账号密码登录</button>
-      <button id="ecardRefreshBtn" type="button">刷新余额</button>
-      <button id="ecardLogoutBtn" type="button">退出登录</button>
+      <button id="ecardRefreshBtn" type="button" hidden>刷新余额</button>
+      <button id="ecardLogoutBtn" type="button" hidden>退出登录</button>
     </div>
   </div>
   <div id="ecardStatus" class="option-status ecard-status"></div>
-  <div class="tip">账号与密码与「教务系统」共用（密码为身份证号后六位）。浏览器已在一卡通网站登录时会直接读取余额；否则使用所选教务系统账号登录，并需要输入图片验证码。</div>
+  <div class="tip" data-tip-target=".ecard-account-row">账号与密码与「教务系统」共用（密码为身份证号后六位）。浏览器已在一卡通网站登录时会直接读取余额；也可使用学工号/教工号与密码登录，并需要输入图片验证码。</div>
 </section>
 <div id="msg"></div>
 <script src="vendor/crypto.js"></script>

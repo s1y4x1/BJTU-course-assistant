@@ -90,7 +90,7 @@
     if (!accounts.length) {
       select.append(new Option('暂无已保存账号', ''));
       select.disabled = true;
-      setAccountTip('教务系统还没有已保存账号，请先点「管理账号」登录一次教务系统。', true);
+      setAccountTip('教务系统还没有已保存账号，可点「使用账号密码登录」。');
       return;
     }
     select.disabled = false;
@@ -117,10 +117,10 @@
       return;
     }
     if (!account.hasPassword) {
-      setAccountTip('该账号在教务系统中没有保存密码，请先在教务系统中登录一次。', true);
+      setAccountTip('该账号在教务系统中没有保存密码，请使用账号密码登录。', true);
       return;
     }
-    setAccountTip('账号和密码来自「教务系统」已保存账号，修改请前往管理账号。');
+    setAccountTip('账号和密码来自「教务系统」已保存账号，也可使用账号密码登录。');
   }
 
   async function refreshAccounts(preferredId = '') {
@@ -162,12 +162,30 @@
   }
 
   function setLoginFieldsVisible(visible) {
-    const captchaRow = element('ecardCaptchaRow');
-    const loginButton = element('ecardLoginBtn');
+    const fields = element('ecardLoginFields');
     const showLoginButton = element('ecardShowLoginBtn');
-    if (captchaRow instanceof HTMLElement) captchaRow.hidden = !visible;
-    if (loginButton instanceof HTMLElement) loginButton.hidden = !visible;
+    if (fields instanceof HTMLElement) fields.hidden = !visible;
     if (showLoginButton instanceof HTMLElement) showLoginButton.hidden = !!visible;
+  }
+
+  function setSessionState(loggedIn) {
+    const refreshButton = element('ecardRefreshBtn');
+    const logoutButton = element('ecardLogoutBtn');
+    if (refreshButton instanceof HTMLElement) refreshButton.hidden = !loggedIn;
+    if (logoutButton instanceof HTMLElement) logoutButton.hidden = !loggedIn;
+    setLoginFieldsVisible(false);
+  }
+
+  async function enterPasswordMode() {
+    setLoginFieldsVisible(true);
+    const select = element('ecardAccountSelect');
+    const idInput = element('ecardIdserial');
+    if (idInput instanceof HTMLInputElement && !idInput.value) {
+      idInput.value = select instanceof HTMLSelectElement ? String(select.value || '') : '';
+    }
+    setStatus('');
+    void loadCaptcha();
+    if (idInput instanceof HTMLInputElement) idInput.focus();
   }
 
   async function tryLoadProfile({ openid = '', idserial = '', viaSession = false } = {}) {
@@ -178,12 +196,13 @@
         allowEmptyOpenid: viaSession
       });
       renderProfile(profile);
-      setLoginFieldsVisible(false);
+      setSessionState(true);
       setStatus(viaSession ? '已使用一卡通网站的登录状态读取余额。' : '已读取一卡通余额。', 'success');
       return true;
     } catch (error) {
       if (error?.code === 'login-required') {
         await system().clearSession({ clearCookies: false });
+        setSessionState(false);
         return false;
       }
       setStatus(String(error?.message || error), 'error');
@@ -203,18 +222,22 @@
 
   async function doLogin() {
     if (busy) return;
-    const idserial = selectedAccountId();
+    const idInput = element('ecardIdserial');
+    const passwordInput = element('ecardPassword');
+    const idserial = String(idInput?.value || '').trim() || selectedAccountId();
+    let password = String(passwordInput?.value || '');
     const captcha = String(element('ecardCaptcha')?.value || '').trim();
     if (!idserial) {
-      setStatus('请选择教务系统账号。', 'error');
+      setStatus('请输入学工号/教工号。', 'error');
       return;
     }
-    let password = '';
-    try {
-      password = await system().getAcademicAccountPassword(idserial);
-    } catch (error) {
-      setStatus(String(error?.message || error), 'error');
-      return;
+    if (!password) {
+      try {
+        password = await system().getAcademicAccountPassword(idserial);
+      } catch {
+        setStatus('请输入密码。', 'error');
+        return;
+      }
     }
     if (!captcha) {
       setStatus('请输入验证码。', 'error');
@@ -228,13 +251,15 @@
       setStatus('登录成功，正在读取一卡通信息…', 'busy');
       const profile = await system().fetchCardInfo({ openid, idserial });
       renderProfile(profile);
-      setLoginFieldsVisible(false);
+      setSessionState(true);
       const captchaInput = element('ecardCaptcha');
       if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+      if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
       setStatus('登录成功，已读取一卡通余额。', 'success');
       await loadCaptcha({ quiet: true });
     } catch (error) {
       setStatus(String(error?.message || error), 'error');
+      setSessionState(false);
       // 验证码一次性使用，失败后重新获取。
       await loadCaptcha({ quiet: true });
       focusCaptcha();
@@ -260,13 +285,12 @@
         }
       }
       if (!openid && !viaSession) {
+        setSessionState(false);
         setStatus('请先登录一卡通，或先在一卡通网站登录。', 'error');
-        setLoginFieldsVisible(true);
-        await loadCaptcha({ quiet: true });
-        focusCaptcha();
         return;
       }
       if (!idserial) {
+        setSessionState(false);
         setStatus('请选择教务系统账号后刷新余额。', 'error');
         return;
       }
@@ -276,17 +300,15 @@
         allowEmptyOpenid: true
       });
       renderProfile(profile);
-      setLoginFieldsVisible(false);
+      setSessionState(true);
       setStatus(viaSession ? '已使用一卡通网站的登录状态刷新余额。' : '余额已刷新。', 'success');
     } catch (error) {
       const message = String(error?.message || error);
       if (!silent) setStatus(message, 'error');
       if (error?.code === 'login-required') {
         renderProfile(null);
-        setLoginFieldsVisible(true);
+        setSessionState(false);
         if (!silent) setStatus(message, 'error');
-        await loadCaptcha({ quiet: true });
-        focusCaptcha();
       }
     } finally {
       setBusy('');
@@ -298,39 +320,44 @@
     await system().clearSession();
     renderProfile(null);
     setStatus('已退出登录。');
-    setLoginFieldsVisible(true);
+    setSessionState(false);
     const captchaInput = element('ecardCaptcha');
     if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
-    await loadCaptcha({ quiet: true });
-  }
-
-  async function openAcademicOptions() {
-    await chrome.tabs.create({
-      url: chrome.runtime.getURL('modules/academic/options.html')
-    }).catch(() => null);
   }
 
   function bindEvents() {
     element('ecardLoginBtn')?.addEventListener('click', () => { void doLogin(); });
     element('ecardRefreshBtn')?.addEventListener('click', () => { void doRefresh(); });
     element('ecardLogoutBtn')?.addEventListener('click', () => { void doLogout(); });
-    element('ecardCaptchaRefresh')?.addEventListener('click', () => { void loadCaptcha(); });
-    element('ecardShowLoginBtn')?.addEventListener('click', () => {
-      setLoginFieldsVisible(true);
-      setStatus('');
-      void loadCaptcha();
-      focusCaptcha();
-    });
+    element('ecardShowLoginBtn')?.addEventListener('click', () => { void enterPasswordMode(); });
     element('ecardCaptchaImage')?.addEventListener('click', () => { void loadCaptcha(); });
-    element('ecardOpenAcademicBtn')?.addEventListener('click', () => { void openAcademicOptions(); });
+    element('ecardIdserial')?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        void doLogin();
+      }
+    });
+    element('ecardPassword')?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        void doLogin();
+      }
+    });
     element('ecardAccountSelect')?.addEventListener('change', () => {
       updateAccountTip();
       setStatus('');
+      const idInput = element('ecardIdserial');
+      if (idInput instanceof HTMLInputElement && !element('ecardLoginFields')?.hidden) {
+        idInput.value = selectedAccountId();
+        const passwordInput = element('ecardPassword');
+        if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
+      }
       void (async () => {
         const state = await system().readState();
         if (state.openid && state.idserial && state.idserial !== selectedAccountId()) {
           await system().clearSession();
           renderProfile(null);
+          setSessionState(false);
           setStatus('已切换账号，请重新登录一卡通。');
         }
       })();
@@ -358,7 +385,7 @@
     const state = await system().readState();
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
-    setLoginFieldsVisible(true);
+    setSessionState(false);
     let loaded = false;
     let siteSession = { loggedIn: false, openid: '' };
     if (state.openid) {
@@ -381,12 +408,11 @@
       }
     }
     if (!loaded) {
-      setLoginFieldsVisible(true);
+      setSessionState(false);
       const idserial = selectedAccountId() || state.idserial;
-      if (!idserial) setStatus('请先在「教务系统」登录一次以保存账号。', 'error');
+      if (!idserial) setStatus('请选择账号或使用账号密码登录。', 'error');
       else if (state.openid || siteSession.loggedIn) setStatus('登录已过期，请重新登录。', 'error');
       else setStatus('');
-      void loadCaptcha({ quiet: true });
     }
     return true;
   }
@@ -396,9 +422,11 @@
     renderProfile(null);
     const captchaInput = element('ecardCaptcha');
     if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+    const passwordInput = element('ecardPassword');
+    if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
     setStatus('');
     await refreshAccounts();
-    void loadCaptcha({ quiet: true });
+    setSessionState(false);
   }
 
   global.BjtuEcardOptions = { init, reset };
