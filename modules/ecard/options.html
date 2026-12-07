@@ -25,7 +25,7 @@
   </div>
   <div class="ecard-form">
     <div class="ecard-account-row">
-      <label for="ecardAccountSelect">教务系统账号</label>
+      <label for="ecardAccountSelect">已保存账号</label>
       <select id="ecardAccountSelect" class="bjtu-content-sized-select"
         aria-label="从教务系统已保存账号中选择一卡通登录账号">
         <option value="">暂无已保存账号</option>
@@ -33,14 +33,16 @@
     </div>
     <div id="ecardAccountTip" class="ecard-account-tip"></div>
     <div id="ecardLoginFields" class="ecard-login-fields" hidden>
-      <label class="ecard-field" for="ecardIdserial">
-        <span>学工号/教工号</span>
-        <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
-      </label>
-      <label class="ecard-field" for="ecardPassword">
-        <span>密码</span>
-        <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
-      </label>
+      <div id="ecardCredentialFields" class="ecard-credential-fields">
+        <label class="ecard-field" for="ecardIdserial">
+          <span>学工号/教工号</span>
+          <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
+        </label>
+        <label class="ecard-field" for="ecardPassword">
+          <span>密码</span>
+          <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
+        </label>
+      </div>
       <div id="ecardCaptchaRow" class="ecard-captcha-row">
         <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
           <span>验证码</span>

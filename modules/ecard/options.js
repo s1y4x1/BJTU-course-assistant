@@ -161,11 +161,16 @@
     }
   }
 
-  function setLoginFieldsVisible(visible) {
+  // hidden：未登录，仅显示「使用账号密码登录」
+  // captcha：切换已保存账号后，只显示验证码输入框
+  // password：使用账号密码登录，显示学工号/教工号和密码输入框
+  function setLoginMode(mode) {
     const fields = element('ecardLoginFields');
+    const credentials = element('ecardCredentialFields');
     const showLoginButton = element('ecardShowLoginBtn');
-    if (fields instanceof HTMLElement) fields.hidden = !visible;
-    if (showLoginButton instanceof HTMLElement) showLoginButton.hidden = !!visible;
+    if (fields instanceof HTMLElement) fields.hidden = mode === 'hidden';
+    if (credentials instanceof HTMLElement) credentials.hidden = mode !== 'password';
+    if (showLoginButton instanceof HTMLElement) showLoginButton.hidden = mode !== 'captcha';
   }
 
   function setSessionState(loggedIn) {
@@ -173,19 +178,33 @@
     const logoutButton = element('ecardLogoutBtn');
     if (refreshButton instanceof HTMLElement) refreshButton.hidden = !loggedIn;
     if (logoutButton instanceof HTMLElement) logoutButton.hidden = !loggedIn;
-    setLoginFieldsVisible(false);
+    setLoginMode('hidden');
+  }
+
+  function syncSelectedAccountId() {
+    const select = element('ecardAccountSelect');
+    const idInput = element('ecardIdserial');
+    const selected = select instanceof HTMLSelectElement ? String(select.value || '') : '';
+    if (idInput instanceof HTMLInputElement && selected) idInput.value = selected;
   }
 
   async function enterPasswordMode() {
-    setLoginFieldsVisible(true);
-    const select = element('ecardAccountSelect');
-    const idInput = element('ecardIdserial');
-    if (idInput instanceof HTMLInputElement && !idInput.value) {
-      idInput.value = select instanceof HTMLSelectElement ? String(select.value || '') : '';
-    }
+    setLoginMode('password');
+    syncSelectedAccountId();
     setStatus('');
     void loadCaptcha();
+    const idInput = element('ecardIdserial');
     if (idInput instanceof HTMLInputElement) idInput.focus();
+  }
+
+  async function enterCaptchaOnlyMode() {
+    setLoginMode('captcha');
+    syncSelectedAccountId();
+    const passwordInput = element('ecardPassword');
+    if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
+    setStatus('');
+    void loadCaptcha();
+    focusCaptcha();
   }
 
   async function tryLoadProfile({ openid = '', idserial = '', viaSession = false } = {}) {
@@ -259,7 +278,6 @@
       await loadCaptcha({ quiet: true });
     } catch (error) {
       setStatus(String(error?.message || error), 'error');
-      setSessionState(false);
       // 验证码一次性使用，失败后重新获取。
       await loadCaptcha({ quiet: true });
       focusCaptcha();
@@ -345,21 +363,20 @@
     });
     element('ecardAccountSelect')?.addEventListener('change', () => {
       updateAccountTip();
-      setStatus('');
-      const idInput = element('ecardIdserial');
-      if (idInput instanceof HTMLInputElement && !element('ecardLoginFields')?.hidden) {
-        idInput.value = selectedAccountId();
-        const passwordInput = element('ecardPassword');
-        if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
-      }
       void (async () => {
+        const selected = selectedAccountId();
         const state = await system().readState();
-        if (state.openid && state.idserial && state.idserial !== selectedAccountId()) {
+        let switched = false;
+        if (state.openid && state.idserial && state.idserial !== selected) {
           await system().clearSession();
           renderProfile(null);
           setSessionState(false);
-          setStatus('已切换账号，请重新登录一卡通。');
+          switched = true;
         }
+        const passwordInput = element('ecardPassword');
+        if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
+        await enterCaptchaOnlyMode();
+        if (switched) setStatus('已切换账号，请输入验证码登录。');
       })();
     });
     element('ecardCaptcha')?.addEventListener('keydown', (event) => {
