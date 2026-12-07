@@ -255,14 +255,19 @@
       await loadCaptcha({ quiet: true });
     } catch (error) {
       const message = String(error?.message || error);
+      const rawMessage = String(error?.rawMessage || '');
       const captchaInput = element('ecardCaptcha');
-      const captchaWrong = /验证码/.test(message)
-        || String(error?.rawMessage || '') === 'CORE35013';
+      const passwordInput = element('ecardPassword');
+      const captchaWrong = /验证码/.test(message) || rawMessage === 'CORE35013';
+      const passwordWrong = /密码(?:错误|不正确)|账号或密码/.test(message)
+        || ['CORE35015', 'WEB10001'].includes(rawMessage);
       if (captchaWrong && captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+      if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.value = '';
       setStatus(message, 'error');
       // 验证码一次性使用，失败后重新获取。
       await loadCaptcha({ quiet: true });
-      focusCaptcha();
+      if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.focus();
+      else focusCaptcha();
     } finally {
       setBusy('');
     }
