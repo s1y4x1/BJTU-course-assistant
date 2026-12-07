@@ -11,6 +11,7 @@
     'module:captcha',
     'module:sso',
     'module:mail',
+    'module:ecard',
     'module:academic',
     'module:api',
     'module:local-bridge',

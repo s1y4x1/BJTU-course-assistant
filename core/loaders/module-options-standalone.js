@@ -45,6 +45,7 @@
       sso: global.BjtuSsoOptions,
       chatroom: global.BjtuChatroomOptions,
       mail: global.BjtuMailOptions,
+      ecard: global.BjtuEcardOptions,
       'local-bridge': global.BjtuLocalBridgeOptions,
       MJ: global.BjtuMjOptions,
       llm: global.BjtuLlmOptions

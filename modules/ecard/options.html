@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>一卡通选项</title>
+  <script src="../../UI/theme.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+  <link rel="stylesheet" href="options.css">
+</head>
+<body class="module-options-standalone" data-options-module="ecard">
+<section id="ecard-section" class="ecard-options-card" data-options-fragment>
+  <div class="section-title">
+    <a class="module-options-page-link" data-module-options-link="ecard" href="options.html"
+      title="在当前页面打开一卡通选项">一卡通</a>
+  </div>
+  <div id="ecardProfile" class="ecard-profile">
+    <div class="ecard-profile-main">
+      <span id="ecardName" class="ecard-profile-name">未登录</span>
+      <span id="ecardBalance" class="ecard-balance">—</span>
+    </div>
+    <div id="ecardProfileMeta" class="ecard-profile-meta"></div>
+  </div>
+  <div class="ecard-form">
+    <label class="ecard-field" for="ecardIdserial">
+      <span>学号</span>
+      <input id="ecardIdserial" type="text" autocomplete="username" placeholder="教务系统用户名">
+    </label>
+    <label class="ecard-field" for="ecardPassword">
+      <span>密码</span>
+      <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
+    </label>
+    <div class="ecard-captcha-row">
+      <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
+        <span>验证码</span>
+        <input id="ecardCaptcha" type="text" inputmode="text" autocomplete="off" spellcheck="false"
+          placeholder="输入图片中的字符">
+      </label>
+      <img id="ecardCaptchaImage" class="ecard-captcha-image" alt="验证码" title="点击刷新验证码">
+      <button id="ecardCaptchaRefresh" class="ecard-link-button" type="button">换一张</button>
+    </div>
+    <div class="ecard-actions">
+      <button id="ecardLoginBtn" class="ecard-primary-button" type="button">登录并读取</button>
+      <button id="ecardRefreshBtn" type="button">刷新余额</button>
+      <button id="ecardLogoutBtn" type="button">退出登录</button>
+    </div>
+  </div>
+  <div id="ecardStatus" class="option-status ecard-status"></div>
+  <div class="tip">密码为身份证号后六位；首次登录需要输入图片验证码，登录成功后的余额刷新通常不再需要验证码。</div>
+  <a class="module-functional-page-link" data-module-page-link="ecard" href="/modules/ecard/page.html">打开一卡通余额</a>
+</section>
+<div id="msg"></div>
+<script src="vendor/crypto.js"></script>
+<script src="system.js"></script>
+<script src="options.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>
