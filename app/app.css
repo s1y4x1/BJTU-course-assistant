@@ -2408,32 +2408,6 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 .fullscreen-module-window[data-maximized="1"] > .fullscreen-module-resize-grip,
 .fullscreen-module-portrait-group .fullscreen-module-resize-grip { display:none; }
 .fullscreen-module-window.is-resizing > .fullscreen-module-window-body { overflow-anchor:none; }
-/* 「统一身份认证」窗口打开邮件/教务时，下半部分嵌一卡通。 */
-.fullscreen-module-window.has-lower-pane > .fullscreen-module-window-body { flex:1 1 50%; }
-.fullscreen-module-window > .fullscreen-module-lower-pane {
-    flex:1 1 50%;
-    min-height:0;
-    overflow:auto;
-    overscroll-behavior:contain;
-    scrollbar-width:thin;
-    margin:0 !important;
-    padding:8px 12px 10px !important;
-    border:0;
-    border-top:1px solid #e2e8f0;
-    border-radius:0;
-    background:transparent;
-}
-.fullscreen-module-window > .fullscreen-module-lower-pane > .section-title {
-    margin:0 0 6px;
-    padding:0;
-    font-size:var(--bjtu-font-size-secondaryTitle, 16px);
-    cursor:default;
-}
-.fullscreen-module-portrait-group > .fullscreen-module-window > .fullscreen-module-lower-pane {
-    flex:none;
-    overflow:visible;
-}
-html[data-color-scheme="dark"] .fullscreen-module-window > .fullscreen-module-lower-pane { border-top-color:#334155; }
 .fullscreen-module-window .fullscreen-module-window-close {
     display:inline-flex;
     flex:0 0 auto;
