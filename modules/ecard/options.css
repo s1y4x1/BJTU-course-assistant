@@ -86,6 +86,27 @@
   gap:8px;
 }
 .ecard-captcha-row[hidden] { display:none; }
+.ecard-captcha-ocr {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  font-size:12px;
+}
+.ecard-ocr-toggle { display:inline-flex; align-items:center; gap:6px; margin:0; color:#475569; }
+.ecard-ocr-toggle input { width:auto; margin:0; }
+.ecard-ocr-action {
+  margin:0;
+  padding:5px 9px;
+  border:1px solid #cbd5e1;
+  border-radius:6px;
+  background:#fff;
+  color:#0f172a;
+  font-size:12px;
+  cursor:pointer;
+}
+.ecard-ocr-status { color:#64748b; }
+.ecard-ocr-status.error { color:#dc2626; }
 .ecard-actions button[hidden] { display:none; }
 .ecard-captcha-field { flex:1 1 160px; min-width:0; }
 .ecard-captcha-image {
@@ -155,6 +176,13 @@ html[data-color-scheme="dark"] .ecard-status.error { color:#fca5a5; }
 html[data-color-scheme="dark"] .ecard-status.success { color:#86efac; }
 html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
+html[data-color-scheme="dark"] .ecard-ocr-toggle { color:#cbd5e1; }
+html[data-color-scheme="dark"] .ecard-ocr-action {
+  border-color:#475569;
+  background:#0f172a;
+  color:#f8fafc;
+}
+html[data-color-scheme="dark"] .ecard-ocr-status { color:#94a3b8; }
 html[data-color-scheme="dark"] .ecard-field input,
 html[data-color-scheme="dark"] .ecard-actions button {
   border-color:#475569;

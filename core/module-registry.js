@@ -31,7 +31,7 @@
       page: { fragment:'page.html', style:'options.css', script:'page.js' }
     },
     campusnet: {
-      label: '校园网自动重连',
+      label: '校园网',
       styles: ['options.css'],
       files: ['background.js', 'options.html', 'options.js'],
       options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
@@ -74,11 +74,14 @@
     ecard: {
       label: '一卡通',
       styles: ['options.css'],
-      files: ['vendor/crypto.js', 'system.js', 'options.html', 'options.js'],
+      files: [
+        'captcha-charset.js', 'captcha.js', 'vendor/crypto.js', 'vendor/ort.min.js',
+        'system.js', 'options.html', 'options.js'
+      ],
       options: {
         fragment: 'options.html',
         style: 'options.css',
-        scripts: ['vendor/crypto.js', 'system.js'],
+        scripts: ['captcha-charset.js', 'captcha.js', 'vendor/crypto.js', 'system.js'],
         script: 'options.js'
       }
     },
