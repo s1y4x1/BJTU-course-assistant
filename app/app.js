@@ -491,8 +491,7 @@ async function initFullscreenModuleButtons() {
       : (moduleId === 'sso'
         ? fallbackRect || casPanelSourceRect
         : (moduleId === 'ecard' ? launcherCollapseRect() : null));
-    const closesEcard = (moduleId === 'mail' || moduleId === 'academic')
-      && moduleWindows.has('ecard');
+    const closesEcard = moduleId === 'sso' && !hasDependentWindows() && moduleWindows.has('ecard');
     const closesSso = moduleId !== 'sso' && moduleId !== 'ecard' && !hasDependentWindows();
     await Promise.all([
       animateWindowFromButton(view, targetRect, false),
