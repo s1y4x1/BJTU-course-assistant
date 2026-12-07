@@ -249,6 +249,33 @@
     await chrome.storage.local.remove([IDSERIAL_KEY, OPENID_KEY, PROFILE_KEY]);
   }
 
+  // 登录接口只返回 JSON，站点自身会再跳转 openHomePage 完成会话；
+  // 这里补一次同源请求，确保浏览器的 ecard 登录态也已建立。
+  async function completeBrowserLogin(openid) {
+    const oid = String(openid || '').trim();
+    await fetch(`${BASE}/home/openHomePage?openid=${encodeURIComponent(oid)}`, {
+      credentials: 'include',
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: timeout(15000)
+    }).catch(() => null);
+  }
+
+  async function logout() {
+    // 站点退出接口会清理服务端会话；随后再清理本地保存的 openid/profile。
+    await fetch(`${BASE}/business/logout`, {
+      credentials: 'include',
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: timeout(15000)
+    }).catch(() => null);
+    await chrome.storage.local.remove([OPENID_KEY, PROFILE_KEY]);
+    await Promise.all(['servicehall', 'JSESSIONID'].map((name) => chrome.cookies.remove({
+      url: `${BASE}/`,
+      name
+    }).catch(() => null)));
+  }
+
   async function login({ idserial, password, captcha } = {}) {
     const id = String(idserial || '').trim();
     const secret = String(password || '');
@@ -287,6 +314,7 @@
       || ''
     ).trim();
     if (!openid) throw fail('登录成功但未返回 openid', 'missing-openid');
+    await completeBrowserLogin(openid);
     await chrome.storage.local.set({
       [IDSERIAL_KEY]: id,
       [OPENID_KEY]: openid
@@ -376,6 +404,8 @@
     ensureHeaderRule,
     hasSessionCookie,
     detectSession,
+    completeBrowserLogin,
+    logout,
     resolvePublicKey,
     fetchCaptcha,
     login,

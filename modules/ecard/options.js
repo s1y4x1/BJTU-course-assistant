@@ -36,7 +36,9 @@
     }
     if (refreshButton instanceof HTMLButtonElement) {
       refreshButton.disabled = !!kind;
-      refreshButton.textContent = kind === 'refresh' ? '刷新中…' : DEFAULT_LABELS.refresh;
+      refreshButton.textContent = kind === 'refresh'
+        ? '刷新中…'
+        : (kind === 'logout' ? '退出中…' : DEFAULT_LABELS.refresh);
     }
     if (logoutButton instanceof HTMLButtonElement) logoutButton.disabled = !!kind;
   }
@@ -265,7 +267,10 @@
     if (!silent) setStatus('正在刷新余额…', 'busy');
     try {
       const state = await system().readState();
-      const idserial = selectedAccountId() || state.idserial;
+      // 已有 openid 时必须以它对应的学号查询，切换下拉账号不影响当前登录态。
+      const idserial = state.openid
+        ? state.idserial
+        : (selectedAccountId() || state.idserial);
       let openid = state.openid;
       let viaSession = false;
       if (!openid) {
@@ -308,12 +313,18 @@
 
   async function doLogout() {
     if (busy) return;
-    await system().clearSession();
-    renderProfile(null);
-    setStatus('已退出登录。');
-    setSessionState(false);
-    const captchaInput = element('ecardCaptcha');
-    if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+    setBusy('logout');
+    setStatus('正在退出登录…', 'busy');
+    try {
+      await system().logout();
+      renderProfile(null);
+      setSessionState(false);
+      setStatus('已退出登录。');
+      const captchaInput = element('ecardCaptcha');
+      if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+    } finally {
+      setBusy('');
+    }
   }
 
   function bindEvents() {
@@ -336,19 +347,10 @@
     });
     element('ecardAccountSelect')?.addEventListener('change', () => {
       void (async () => {
-        const selected = selectedAccountId();
-        const state = await system().readState();
-        let switched = false;
-        if (state.openid && state.idserial && state.idserial !== selected) {
-          await system().clearSession();
-          renderProfile(null);
-          setSessionState(false);
-          switched = true;
-        }
+        // 切换已保存账号只改变待登录账号，不清除当前登录态和已读取的资料。
         const passwordInput = element('ecardPassword');
         if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
         await enterCaptchaOnlyMode();
-        if (switched) setStatus('已切换账号，请输入验证码登录。');
       })();
     });
     element('ecardCaptcha')?.addEventListener('keydown', (event) => {
@@ -397,11 +399,16 @@
       }
     }
     if (!loaded) {
-      setSessionState(false);
-      const idserial = selectedAccountId() || state.idserial;
-      if (!idserial) setStatus('请选择账号或使用账号密码登录。', 'error');
-      else if (state.openid || siteSession.loggedIn) setStatus('登录已过期，请重新登录。', 'error');
+      const latest = await system().readState();
+      const stillLoggedIn = !!latest.openid || siteSession.loggedIn;
+      setSessionState(stillLoggedIn);
+      const idserial = selectedAccountId() || latest.idserial;
+      if (stillLoggedIn) setStatus('已登录，但本次未能读取余额，可点「刷新余额」重试。', 'error');
+      else if (!idserial) setStatus('请选择账号或使用账号密码登录。', 'error');
+      else if (state.openid) setStatus('登录已过期，请重新登录。', 'error');
       else setStatus('');
+    } else {
+      setSessionState(true);
     }
     return true;
   }
