@@ -43,6 +43,23 @@
   overflow-wrap:anywhere;
 }
 .ecard-form { display:flex; flex-direction:column; gap:8px; }
+.ecard-account-row {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+}
+.ecard-account-row > label {
+  flex:0 0 auto;
+  margin:0 !important;
+  color:#475569;
+  font-size:13px;
+  font-weight:400;
+  white-space:nowrap;
+}
+.ecard-account-row > select { flex:0 1 auto; min-width:0; max-width:100%; }
+.ecard-account-tip { min-height:16px; color:#64748b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.ecard-account-tip.error { color:#dc2626; }
 .ecard-field { display:flex; flex-direction:column; gap:4px; margin:0; }
 .ecard-field > span {
   color:#475569;
@@ -66,6 +83,8 @@
   align-items:flex-end;
   gap:8px;
 }
+.ecard-captcha-row[hidden] { display:none; }
+.ecard-actions button[hidden] { display:none; }
 .ecard-captcha-field { flex:1 1 160px; min-width:0; }
 .ecard-captcha-image {
   box-sizing:border-box;
@@ -142,6 +161,8 @@ html[data-color-scheme="dark"] .ecard-status { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-status.error { color:#fca5a5; }
 html[data-color-scheme="dark"] .ecard-status.success { color:#86efac; }
 html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
+html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
+html[data-color-scheme="dark"] .ecard-account-tip { color:#94a3b8; }
 html[data-color-scheme="dark"] .ecard-field input,
 html[data-color-scheme="dark"] .ecard-link-button,
 html[data-color-scheme="dark"] .ecard-actions button {

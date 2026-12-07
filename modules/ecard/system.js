@@ -2,10 +2,11 @@
   'use strict';
 
   // 北京交通大学一卡通服务大厅（http://ecard.njtu.edu.cn/）。
-  // 登录：POST /servicehall/business/loginWebUser，参数 encryption 见 vendor/crypto.js。
+  // 登录：POST /servicehall/business/loginWebUser，参数加密见 vendor/crypto.js。
   // 余额：POST /servicehall/business/getCardUserInfoByIdserial?openid=...
   //       解密后的 resultData.accountinfo.cardUserinfo.username 为姓名，
   //       resultData.balance 为余额（单位：分）。
+  // 账号与密码与「教务系统」共用已保存账号（academicSystemAccounts）。
   const BASE = 'http://ecard.njtu.edu.cn/servicehall';
   const LOGIN_URL = `${BASE}/business/loginWebUser`;
   const CAPTCHA_URL = `${BASE}/business/generateScaptcha`;
@@ -13,9 +14,13 @@
   const INDEX_URL = `${BASE}/index`;
 
   const IDSERIAL_KEY = 'ecardIdserial';
-  const PASSWORD_KEY = 'ecardPassword';
   const OPENID_KEY = 'ecardOpenid';
   const PROFILE_KEY = 'ecardProfile';
+  const ACADEMIC_ACCOUNTS_KEY = 'academicSystemAccounts';
+  const ACADEMIC_STUDENT_ID_KEY = 'academicSystemStudentId';
+  // 服务端的 CORS 过滤器会拒绝 chrome-extension:// 来源，登录和查询前把
+  // Origin/Referer 改写为站点自身来源，与教务系统登录的处理方式一致。
+  const HEADER_RULE_ID = 914316;
 
   // 登录页底部脚本写入 sessionStorage 的公钥；页面取不到时使用该兜底值。
   const FALLBACK_PUBLIC_KEY = [
@@ -66,6 +71,29 @@
     return AbortSignal.timeout(Math.max(1000, Number(ms) || 20000));
   }
 
+  async function ensureHeaderRule() {
+    if (!chrome.declarativeNetRequest?.updateSessionRules) return;
+    await chrome.declarativeNetRequest.updateSessionRules({
+      removeRuleIds: [HEADER_RULE_ID],
+      addRules: [{
+        id: HEADER_RULE_ID,
+        priority: 1,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: [
+            { header: 'Origin', operation: 'set', value: 'http://ecard.njtu.edu.cn' },
+            { header: 'Referer', operation: 'set', value: INDEX_URL }
+          ]
+        },
+        condition: {
+          regexFilter: '^http://ecard\\.njtu\\.edu\\.cn/servicehall/business/',
+          resourceTypes: ['xmlhttprequest'],
+          requestMethods: ['post']
+        }
+      }]
+    });
+  }
+
   async function requestJson(url, options = {}) {
     const response = await fetch(url, {
       credentials: 'include',
@@ -74,7 +102,14 @@
       ...options
     });
     const text = await response.text();
-    if (!response.ok) throw new Error(`一卡通服务返回 HTTP ${response.status}`);
+    if (!response.ok) {
+      const message = text.trim().startsWith('{') ? (() => {
+        try { return JSON.parse(text).message || ''; } catch { return ''; }
+      })() : '';
+      throw new Error(message
+        ? `一卡通服务返回 HTTP ${response.status}：${describeMessage(message)}`
+        : `一卡通服务返回 HTTP ${response.status}`);
+    }
     if (/^\s*</.test(text)) {
       throw fail('一卡通会话已失效，请重新登录', 'login-page');
     }
@@ -124,11 +159,75 @@
     });
   }
 
+  async function hasSessionCookie() {
+    const cookie = await chrome.cookies.get({ url: `${BASE}/`, name: 'servicehall' }).catch(() => null);
+    return !!cookie?.value;
+  }
+
+  async function detectSession() {
+    // 站点登录态保存在 servicehall Cookie 中；没有 Cookie 时不必请求主页。
+    if (!await hasSessionCookie()) return { loggedIn: false, openid: '' };
+    const response = await fetch(`${BASE}/home/openHomePage?openid=null`, {
+      credentials: 'include',
+      cache: 'no-store',
+      redirect: 'follow',
+      signal: timeout(15000)
+    });
+    let finalUrl = null;
+    try { finalUrl = new URL(response.url); } catch { finalUrl = null; }
+    if (finalUrl && /\/servicehall\/index\/?$/i.test(finalUrl.pathname)) {
+      return { loggedIn: false, openid: '' };
+    }
+    const html = await response.text().catch(() => '');
+    const hidden = html.match(/id=["']openid["'][^>]*value=["']([^"']*)["']/i)
+      || html.match(/value=["']([^"']*)["'][^>]*id=["']openid["']/i);
+    const openid = String(finalUrl?.searchParams.get('openid') || hidden?.[1] || '').trim();
+    return {
+      loggedIn: true,
+      openid: openid && openid !== 'null' ? openid : ''
+    };
+  }
+
+  // 与教务系统共用已保存账号：academicSystemAccounts 以学号为键保存账号密码。
+  async function listAcademicAccounts() {
+    const stored = await chrome.storage.local.get([ACADEMIC_ACCOUNTS_KEY, ACADEMIC_STUDENT_ID_KEY]);
+    const raw = stored?.[ACADEMIC_ACCOUNTS_KEY] && typeof stored[ACADEMIC_ACCOUNTS_KEY] === 'object'
+      ? stored[ACADEMIC_ACCOUNTS_KEY]
+      : {};
+    const accounts = [];
+    for (const [key, source] of Object.entries(raw)) {
+      const studentId = String(source?.studentId || key || '').trim();
+      if (!studentId) continue;
+      accounts.push({
+        studentId,
+        userName: String(source?.userName || ''),
+        password: String(source?.password || ''),
+        hasPassword: !!String(source?.password || ''),
+        updatedAt: Number(source?.updatedAt || 0),
+        lastLoginAt: Number(source?.lastLoginAt || 0)
+      });
+    }
+    return {
+      currentStudentId: String(stored?.[ACADEMIC_STUDENT_ID_KEY] || '').trim(),
+      accounts: accounts.sort((left, right) => Number(right.lastLoginAt || right.updatedAt || 0)
+        - Number(left.lastLoginAt || left.updatedAt || 0))
+    };
+  }
+
+  async function getAcademicAccountPassword(studentId) {
+    const id = String(studentId || '').trim();
+    if (!id) throw fail('请选择教务系统账号', 'missing-account');
+    const { accounts } = await listAcademicAccounts();
+    const account = accounts.find((item) => item.studentId === id);
+    if (!account) throw fail('未找到该学号的教务系统账号', 'missing-account');
+    if (!account.password) throw fail('该账号未保存密码，请先在教务系统中登录一次', 'missing-password');
+    return account.password;
+  }
+
   async function readState() {
-    const stored = await chrome.storage.local.get([IDSERIAL_KEY, PASSWORD_KEY, OPENID_KEY, PROFILE_KEY]);
+    const stored = await chrome.storage.local.get([IDSERIAL_KEY, OPENID_KEY, PROFILE_KEY]);
     return {
       idserial: String(stored?.[IDSERIAL_KEY] || ''),
-      password: String(stored?.[PASSWORD_KEY] || ''),
       openid: String(stored?.[OPENID_KEY] || ''),
       profile: stored?.[PROFILE_KEY] && typeof stored[PROFILE_KEY] === 'object'
         ? stored[PROFILE_KEY]
@@ -136,15 +235,9 @@
     };
   }
 
-  async function saveCredentials({ idserial, password } = {}) {
-    const values = {};
-    if (idserial !== undefined) values[IDSERIAL_KEY] = String(idserial || '');
-    if (password !== undefined) values[PASSWORD_KEY] = String(password || '');
-    if (Object.keys(values).length) await chrome.storage.local.set(values);
-  }
-
-  async function clearSession() {
+  async function clearSession({ clearCookies = true } = {}) {
     await chrome.storage.local.remove([OPENID_KEY]);
+    if (!clearCookies) return;
     // 一并清掉服务端会话 Cookie，避免“退出登录”后仍能读取余额。
     await Promise.all(['servicehall', 'JSESSIONID'].map((name) => chrome.cookies.remove({
       url: `${BASE}/`,
@@ -153,16 +246,17 @@
   }
 
   async function clearAll() {
-    await chrome.storage.local.remove([IDSERIAL_KEY, PASSWORD_KEY, OPENID_KEY, PROFILE_KEY]);
+    await chrome.storage.local.remove([IDSERIAL_KEY, OPENID_KEY, PROFILE_KEY]);
   }
 
   async function login({ idserial, password, captcha } = {}) {
     const id = String(idserial || '').trim();
     const secret = String(password || '');
     const code = String(captcha || '').trim();
-    if (!id) throw fail('请输入学号', 'missing-idserial');
-    if (!secret) throw fail('请输入密码', 'missing-password');
+    if (!id) throw fail('请选择教务系统账号', 'missing-idserial');
+    if (!secret) throw fail('该账号未保存密码，请先在教务系统中登录一次', 'missing-password');
     if (!code) throw fail('请输入验证码', 'missing-captcha');
+    await ensureHeaderRule();
     const publicKey = await resolvePublicKey();
     const body = cryptoApi().encryptBody({
       username: id,
@@ -195,7 +289,6 @@
     if (!openid) throw fail('登录成功但未返回 openid', 'missing-openid');
     await chrome.storage.local.set({
       [IDSERIAL_KEY]: id,
-      [PASSWORD_KEY]: secret,
       [OPENID_KEY]: openid
     });
     return { openid, response: payload };
@@ -220,22 +313,22 @@
     const cardUserInfo = resultData?.accountinfo?.cardUserinfo || {};
     const name = String(cardUserInfo.username || cardUserInfo.NAME || '').trim();
     const balance = normalizeCents(resultData.balance);
-    const profile = {
+    return {
       idserial: String(cardUserInfo.idserial || fallback.idserial || ''),
       name,
       balance,
       balanceText: formatBalance(balance),
       updatedAt: Date.now()
     };
-    return profile;
   }
 
-  async function fetchCardInfo({ openid, idserial } = {}) {
+  async function fetchCardInfo({ openid, idserial, allowEmptyOpenid = false } = {}) {
     const state = await readState();
     const id = String(idserial || state.idserial || '').trim();
-    const oid = String(openid || state.openid || '').trim();
-    if (!id) throw fail('请先输入学号并登录', 'missing-idserial');
-    if (!oid) throw fail('登录已过期，请重新登录', 'login-required');
+    const oid = String(openid ?? state.openid ?? '').trim();
+    if (!id) throw fail('请先选择教务系统账号并登录', 'missing-idserial');
+    if (!oid && !allowEmptyOpenid) throw fail('登录已过期，请重新登录', 'login-required');
+    await ensureHeaderRule();
     const response = await requestJson(`${CARD_INFO_URL}?openid=${encodeURIComponent(oid)}`, {
       method: 'POST',
       headers: {
@@ -249,13 +342,18 @@
     if (payload?.success !== true) {
       const message = payload?.message || '读取一卡通信息失败';
       if (isLoginExpired(message)) {
-        await clearSession();
+        await clearSession({ clearCookies: false });
         throw fail('登录已过期，请重新登录', 'login-required');
       }
       throw fail(message, message);
     }
     const profile = parseCardInfo(payload, { idserial: id });
-    await chrome.storage.local.set({ [PROFILE_KEY]: profile });
+    const updates = {
+      [PROFILE_KEY]: profile,
+      [IDSERIAL_KEY]: String(profile.idserial || id)
+    };
+    if (oid) updates[OPENID_KEY] = oid;
+    await chrome.storage.local.set(updates);
     return profile;
   }
 
@@ -263,16 +361,21 @@
     const state = await readState();
     return fetchCardInfo({
       openid: options.openid || state.openid,
-      idserial: options.idserial || state.idserial
+      idserial: options.idserial || state.idserial,
+      allowEmptyOpenid: true
     });
   }
 
   global.BjtuEcardSystem = Object.freeze({
     BASE,
     readState,
-    saveCredentials,
+    listAcademicAccounts,
+    getAcademicAccountPassword,
     clearSession,
     clearAll,
+    ensureHeaderRule,
+    hasSessionCookie,
+    detectSession,
     resolvePublicKey,
     fetchCaptcha,
     login,

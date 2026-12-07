@@ -74,13 +74,7 @@
     ecard: {
       label: '一卡通',
       styles: ['options.css'],
-      files: ['vendor/crypto.js', 'system.js', 'options.html', 'options.js', 'page.html'],
-      page: {
-        fragment: 'page.html',
-        style: 'options.css',
-        scripts: ['vendor/crypto.js', 'system.js'],
-        script: 'options.js'
-      },
+      files: ['vendor/crypto.js', 'system.js', 'options.html', 'options.js'],
       options: {
         fragment: 'options.html',
         style: 'options.css',
