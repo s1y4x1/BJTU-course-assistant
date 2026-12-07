@@ -32,8 +32,8 @@
       <details id="settings-panel"><summary>个人设置与隐私</summary><form id="settings-form">
         <label>昵称<input id="nickname" maxlength="40" autocomplete="nickname" required></label>
         <label class="check"><input id="require-friend" type="checkbox">仅好友可以联系我</label>
-        <label>陌生人的群邀请<select id="invite-policy-stranger"><option value="ask">每次询问</option><option value="allow">自动同意</option><option value="deny">拒绝所有</option></select></label>
-        <label>好友的群邀请<select id="invite-policy-friend"><option value="ask">每次询问</option><option value="allow">自动同意</option><option value="deny">拒绝所有</option></select></label>
+        <label>陌生人的群邀请<select id="invite-policy-stranger"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>
+        <label>好友的群邀请<select id="invite-policy-friend"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>
         <div class="chatroom-auto-save-option">
           <label class="check"><input id="chatroomAutoSaveEnabled" type="checkbox" checked><span>自动保存小于</span></label>
           <input id="chatroomAutoSaveValue" type="number" min="0" step="any" placeholder="∞" aria-label="自动保存的文件大小上限，留空表示不设限制">

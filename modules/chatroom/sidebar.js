@@ -341,7 +341,7 @@
       nickname: state.settings.nickname ?? '',
       'require-friend': !!state.settings.requireFriend,
       'invite-policy-stranger': state.settings.invitePolicyStranger || 'ask',
-      'invite-policy-friend': state.settings.invitePolicyFriend || 'ask'
+      'invite-policy-friend': state.settings.invitePolicyFriend || 'allow'
     })) {
       if (dirty.has(id)) continue;
       if ($(id).type === 'checkbox') $(id).checked = value;

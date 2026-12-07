@@ -595,7 +595,7 @@
     } else {
       const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
       privateKey = pair.privateKey;
-      data = { schema: 1, identity: { privateKey: await crypto.subtle.exportKey('jwk', pair.privateKey), publicKey: await crypto.subtle.exportKey('jwk', pair.publicKey) }, settings: { nickname: '', requireFriend: false, invitePolicyStranger: 'ask', invitePolicyFriend: 'ask' }, peers: [], rooms: [], requests: [], outgoing: [], messages: [], seen: [] };
+      data = { schema: 1, identity: { privateKey: await crypto.subtle.exportKey('jwk', pair.privateKey), publicKey: await crypto.subtle.exportKey('jwk', pair.publicKey) }, settings: { nickname: '', requireFriend: false, invitePolicyStranger: 'ask', invitePolicyFriend: 'allow' }, peers: [], rooms: [], requests: [], outgoing: [], messages: [], seen: [] };
     }
     const previousMessages = Array.isArray(data.messages) ? data.messages.slice() : [];
     for (const [name, limit] of Object.entries({ peers: MAX.peers, rooms: MAX.rooms, requests: MAX.requests, outgoing: MAX.requests, messages: MAX.messages, seen: MAX.seen })) {
@@ -610,7 +610,7 @@
       nickname: str(data.settings?.nickname || '', 40, true),
       requireFriend: data.settings?.requireFriend === true,
       invitePolicyStranger: validInvitePolicy(data.settings?.invitePolicyStranger, 'ask'),
-      invitePolicyFriend: validInvitePolicy(data.settings?.invitePolicyFriend, 'ask')
+      invitePolicyFriend: validInvitePolicy(data.settings?.invitePolicyFriend, 'allow')
     };
     const pub = await crypto.subtle.importKey('jwk', data.identity.publicKey, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
     const fingerprint = hex(await crypto.subtle.digest('SHA-256', await crypto.subtle.exportKey('raw', pub)));
