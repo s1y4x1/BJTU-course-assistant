@@ -112,12 +112,15 @@
 }
 .ecard-actions button:hover:not(:disabled) { background:#f1f5f9; }
 .ecard-actions button:disabled { opacity:.6; cursor:default; }
-.ecard-actions .ecard-primary-button {
-  border-color:#2563eb;
-  background:#2563eb;
+/* 与统一身份认证的登录按钮（全局 button 样式）保持一致。 */
+#ecardLoginBtn {
+  border:0;
+  border-radius:6px;
+  padding:8px 12px;
+  background:var(--bjtu-options-button,#1976d2);
   color:#fff;
 }
-.ecard-actions .ecard-primary-button:hover:not(:disabled) { background:#1d4ed8; }
+#ecardLoginBtn:hover:not(:disabled) { filter:brightness(.95); }
 .ecard-status { min-height:18px; margin:8px 0 0; color:#64748b; font-size:13px; overflow-wrap:anywhere; }
 .ecard-status.error { color:#dc2626; }
 .ecard-status.success { color:#15803d; }
@@ -159,4 +162,8 @@ html[data-color-scheme="dark"] .ecard-actions button {
 }
 html[data-color-scheme="dark"] .ecard-captcha-image { border-color:#475569; background:#fff; }
 html[data-color-scheme="dark"] .ecard-actions button:hover:not(:disabled) { background:#1e293b; }
-html[data-color-scheme="dark"] .ecard-actions .ecard-primary-button { border-color:#2563eb; background:#2563eb; }
+html[data-color-scheme="dark"] #ecardLoginBtn {
+  border:0;
+  background:var(--bjtu-options-button,#1976d2);
+  color:#fff;
+}

@@ -144,8 +144,10 @@
   function setLoginMode(mode) {
     const fields = element('ecardLoginFields');
     const credentials = element('ecardCredentialFields');
+    const showLoginButton = element('ecardShowLoginBtn');
     if (fields instanceof HTMLElement) fields.hidden = mode === 'hidden';
     if (credentials instanceof HTMLElement) credentials.hidden = mode !== 'password';
+    if (showLoginButton instanceof HTMLElement) showLoginButton.hidden = mode === 'password';
   }
 
   function setSessionState(loggedIn) {
@@ -252,7 +254,12 @@
       setStatus('登录成功，已读取一卡通余额。', 'success');
       await loadCaptcha({ quiet: true });
     } catch (error) {
-      setStatus(String(error?.message || error), 'error');
+      const message = String(error?.message || error);
+      const captchaInput = element('ecardCaptcha');
+      const captchaWrong = /验证码/.test(message)
+        || String(error?.rawMessage || '') === 'CORE35013';
+      if (captchaWrong && captchaInput instanceof HTMLInputElement) captchaInput.value = '';
+      setStatus(message, 'error');
       // 验证码一次性使用，失败后重新获取。
       await loadCaptcha({ quiet: true });
       focusCaptcha();
@@ -358,6 +365,11 @@
         event.preventDefault();
         void doLogin();
       }
+    });
+    element('ecardCaptcha')?.addEventListener('input', () => {
+      const input = element('ecardCaptcha');
+      const value = input instanceof HTMLInputElement ? String(input.value || '').trim() : '';
+      if (value.length >= 4 && !busy) void doLogin();
     });
     if (!storageListenerBound && chrome.storage?.onChanged) {
       storageListenerBound = true;
