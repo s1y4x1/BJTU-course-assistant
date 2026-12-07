@@ -42,7 +42,8 @@
   font-size:12px;
   overflow-wrap:anywhere;
 }
-.ecard-form { display:flex; flex-direction:column; gap:8px; }.ecard-account-row {
+.ecard-form { display:flex; flex-direction:column; }
+.ecard-account-row {
   display:flex;
   flex-wrap:nowrap;
   align-items:center;
