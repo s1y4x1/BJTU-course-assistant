@@ -618,12 +618,12 @@
     const stored = await chrome.storage.local.get([
       ENABLED_KEY, INTERVAL_KEY, LIST_LIMIT_KEY, STATUS_KEY
     ]);
-    let casLoginName = '';
+    let ssoLoginName = '';
     try {
-      const casContext = await global.BjtuSsoSystemInternals?.getContext();
-      casLoginName = String(casContext?.loginName || '');
+      const ssoContext = await global.BjtuSsoSystemInternals?.getContext();
+      ssoLoginName = String(ssoContext?.loginName || '');
     } catch {
-      casLoginName = '';
+      ssoLoginName = '';
     }
     return {
       ok: true,
@@ -631,7 +631,7 @@
       intervalMinutes: normalizeIntervalMinutes(stored?.[INTERVAL_KEY]),
       listLimit: normalizeListLimit(stored?.[LIST_LIMIT_KEY] ?? DEFAULT_LIST_LIMIT),
       status: stored?.[STATUS_KEY] || null,
-      casLoginName
+      ssoLoginName
     };
   }
 

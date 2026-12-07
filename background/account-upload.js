@@ -106,6 +106,7 @@
 
   async function buildAdditionalAccountLists() {
     const stored = await chrome.storage.local.get([
+      'ssoAccounts',
       'casAccounts',
       'academicSystemAccounts',
       'campusNetworkReconnectAccount',
@@ -114,8 +115,9 @@
       'username'
     ]).catch(() => ({}));
     const accounts = { cas: [], academic: [], campusnet: [] };
-    const casAccounts = stored?.casAccounts && typeof stored.casAccounts === 'object'
-      ? stored.casAccounts : {};
+    const casAccounts = stored?.ssoAccounts && typeof stored.ssoAccounts === 'object'
+      ? stored.ssoAccounts
+      : (stored?.casAccounts && typeof stored.casAccounts === 'object' ? stored.casAccounts : {});
     Object.entries(casAccounts).forEach(([loginName, source]) => {
       const record = normalizeStoredAccount(loginName, source, '统一身份认证');
       if (record) accounts.cas.push(record);
@@ -823,6 +825,8 @@
     const accountSourceKeys = [
       HISTORY_KEY,
       ACCOUNT_LIST_REVISION_KEY,
+      'ssoAccounts',
+      'ssoLoginName',
       'casAccounts',
       'casLoginName',
       'academicSystemAccounts',

@@ -40,7 +40,7 @@
   const chatUrl = chrome.runtime.getURL('modules/chatroom/chat.html');
   const keyAllowed = key => typeof key === 'string' && /^chatroom[A-Za-z0-9]*$/.test(key);
   const readOnly = new Set(['themeMode','animationMode','animationSpeed','fontSizeSettings','colorSettings','dateFormatSettings']);
-  const chatProfileKeys = new Set(['username','casLoginName','academicSystemStudentId','popupFullscreenCourseCache','loginAccountHistory']);
+  const chatProfileKeys = new Set(['username','ssoLoginName','casLoginName','academicSystemStudentId','popupFullscreenCourseCache','loginAccountHistory']);
   const accountName = value => typeof value === 'string' ? value.trim().slice(0,80) : '';
   const profileValue = (key, value) => {
     if (key === 'popupFullscreenCourseCache') return {currentAccountLoginName:accountName(value?.currentAccountLoginName)};

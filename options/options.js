@@ -2636,7 +2636,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       await globalThis.BjtuAccountStore?.clear();
       await storage.remove([
         'accountList', 'accountListVersion', 'loginAccountHistory', 'username',
-        'casAccounts', 'casLoginName', 'academicSystemAccounts', 'academicSystemStudentId',
+        'ssoAccounts', 'ssoLoginName', 'casAccounts', 'casLoginName',
+        'academicSystemAccounts', 'academicSystemStudentId',
         'mrjzyAccounts', 'citelUsername', 'citelLoginUsername',
         'xuetangxSecondCsrfToken', 'xuetangxSecondSessionId'
       ]);

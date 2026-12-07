@@ -66,11 +66,12 @@
     async function messages(chatId){const stored=await chrome.storage.local.get(KEY);return (stored[KEY]||[]).filter(row=>row.chatId===chatId);}
     async function clear(chatId){for(const [id,request]of requests)if(request.chatId===chatId)requests.delete(id);await locked(async()=>{const stored=await chrome.storage.local.get(KEY);await chrome.storage.local.set({[KEY]:(stored[KEY]||[]).filter(row=>row.chatId!==chatId)});});}
     async function context(snapshot){
-      const keys=['academicSystemStudentId','academicScoreCache','academicExamCache','academicScheduleCache','mailSnapshots','homeworkReminderSnapshot','casLoginName','casAccounts','mrjzyAutoLoginAccount','mrjzyAccounts','citelUsername'];
+      const keys=['academicSystemStudentId','academicScoreCache','academicExamCache','academicScheduleCache','mailSnapshots','homeworkReminderSnapshot','ssoLoginName','ssoAccounts','casLoginName','casAccounts','mrjzyAutoLoginAccount','mrjzyAccounts','citelUsername'];
       const stored=await chrome.storage.local.get(keys),account=stored.academicSystemStudentId;
       const now=new Date();
-      const mailKey=stored.casLoginName || 'default';
-      const user=stored.casAccounts?.[stored.casLoginName];
+      const loginName=stored.ssoLoginName||stored.casLoginName||'';
+      const mailKey=loginName || 'default';
+      const user=(stored.ssoAccounts||stored.casAccounts)?.[loginName];
       const online=id=>snapshot?.platforms?.some(platform=>platform.id===id&&platform.enabled&&platform.state==='online');
       const mrjzy=online('mrjzy')?stored.mrjzyAccounts?.[stored.mrjzyAutoLoginAccount]:null;
       const labels=global.BjtuHomeworkReminders?.labels || {ve:'智慧课程平台',ykt:'雨课堂',mrjzy:'每日交作业',jlgj:'接龙管家',mooc:'中国大学MOOC',xuetangx:'学堂在线',citel:'CITEL'};
@@ -84,7 +85,7 @@
       const academic=academicContext(stored,account,now),mail=unreadMailContext(stored,mailKey);
       const {assignments:_assignments,homework:_homework,...page}=snapshot || {};
       const data={...sanitize(page),clock:{date:now.toLocaleDateString('sv-SE'),time:now.toLocaleTimeString(),iso:now.toISOString(),timestamp:now.getTime(),unixTimestamp:Math.floor(now.getTime()/1000),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone},
-        identity:{account:stored.casLoginName,name:user?.userName || user?.name},assignments,
+        identity:{account:loginName,name:user?.userName || user?.name},assignments,
         platformAccounts:{ve:snapshot?.currentVeAccount,mrjzy:mrjzy&&{phone:mrjzy.phone || stored.mrjzyAutoLoginAccount,name:mrjzy.userName,identities:mrjzy.identities},citel:online('citel')?snapshot?.citelAccount || {username:stored.citelUsername}:undefined},
         ...(academic?{academic}:{}),...(mail?{mail}:{})};
       // The page snapshot contains the current visible account; do not send other

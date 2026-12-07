@@ -1998,7 +1998,7 @@ name: 've.teachers_of_',
       async run() {
         const result = await mailInvoke('status');
         if (!result || typeof result !== 'object') return result;
-        const { listLimit: _listLimit, casLoginName: _casLoginName, ...status } = result;
+        const { listLimit: _listLimit, ssoLoginName: _ssoLoginName, ...status } = result;
         return status;
       }
     },

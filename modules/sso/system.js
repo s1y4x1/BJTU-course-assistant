@@ -4,13 +4,15 @@
   const LOGIN_URL = 'https://cas.bjtu.edu.cn/auth/login/';
   const PROFILE_URL = 'https://cas.bjtu.edu.cn/profile/';
   const MIS_SLOGOUT_URL = 'https://mis.bjtu.edu.cn/auth/slogout/';
-  const ACCOUNTS_KEY = 'casAccounts';
-  const LOGIN_NAME_KEY = 'casLoginName';
+  const ACCOUNTS_KEY = 'ssoAccounts';
+  const LEGACY_ACCOUNTS_KEY = 'casAccounts';
+  const LOGIN_NAME_KEY = 'ssoLoginName';
+  const LEGACY_LOGIN_NAME_KEY = 'casLoginName';
   const SWITCH_MIS_LOGOUT_KEY = 'casSwitchMisLogoutEnabled';
   const SSO_SWITCH_MIS_LOGOUT_KEY = 'ssoSwitchMisLogoutEnabled';
   const STATUS_TYPE = 'CAS_SYSTEM_STATUS';
   const MANUAL_CAPTCHA_TTL_MS = 5 * 60 * 1000;
-  const MANUAL_CAPTCHA_SESSION_PREFIX = 'casManualCaptcha:';
+  const MANUAL_CAPTCHA_SESSION_PREFIX = 'ssoManualCaptcha:';
   const LOGIN_HEADER_RULE_ID = 914303;
   const SSO_LOGIN_URL = 'https://sso.bjtu.edu.cn/sso/login';
   const SSO_LOGOUT_URL = 'https://uc.bjtu.edu.cn/api/logout';
@@ -33,14 +35,15 @@
   function loginSelectedSavedAccount() {
     if (selectedIdentityLoginPromise) return selectedIdentityLoginPromise;
     selectedIdentityLoginPromise = (async () => {
-      const stored = await chrome.storage.local.get([LOGIN_NAME_KEY, 'casLoginPlatform']);
-      const accounts = Object.values(await getCasAccounts()).filter((account) => account.password)
+      const stored = await chrome.storage.local.get([LOGIN_NAME_KEY, LEGACY_LOGIN_NAME_KEY, 'casLoginPlatform']);
+      const selectedName = String(stored?.[LOGIN_NAME_KEY] || stored?.[LEGACY_LOGIN_NAME_KEY] || '');
+      const accounts = Object.values(await getSsoAccounts()).filter((account) => account.password)
         .sort((a, b) => (b.lastLoginAt || b.updatedAt) - (a.lastLoginAt || a.updatedAt));
-      const target = accounts.find((account) => account.loginName === stored[LOGIN_NAME_KEY]) || accounts[0];
+      const target = accounts.find((account) => account.loginName === selectedName) || accounts[0];
       if (!target) throw Object.assign(new Error('MIS 尚未登录，请先在「统一身份认证」中保存账号密码'), { code: 'identity-no-saved-account' });
       const platform = stored.casLoginPlatform === 'CAS' ? 'CAS' : 'SSO';
       const result = await (platform === 'SSO'
-        ? navigator.locks.request('bjtu-cas-sso-login', () => loginSso(target.loginName))
+        ? navigator.locks.request('bjtu-sso-login', () => loginSso(target.loginName))
         : loginSavedCasAccount(target.loginName));
       if (!result?.ok) throw Object.assign(new Error(`${platform} 自动登录失败：${result?.message || '未知错误'}`), { code: 'identity-login-failed' });
       return result;
@@ -96,35 +99,37 @@
     }
   }
 
-  async function showCasPageToast(tabId, message) {
+  async function showSsoPageToast(tabId, message) {
     await global.BjtuPageToast?.show(tabId, message, 'success').catch(() => {});
   }
 
-  async function getCasAccounts() {
-    const stored = await chrome.storage.local.get([ACCOUNTS_KEY]);
-    const rawAccounts = stored?.[ACCOUNTS_KEY] && typeof stored[ACCOUNTS_KEY] === 'object'
+  async function getSsoAccounts() {
+    const stored = await chrome.storage.local.get([ACCOUNTS_KEY, LEGACY_ACCOUNTS_KEY]);
+    const source = stored?.[ACCOUNTS_KEY] && typeof stored[ACCOUNTS_KEY] === 'object'
       ? stored[ACCOUNTS_KEY]
-      : {};
+      : (stored?.[LEGACY_ACCOUNTS_KEY] && typeof stored[LEGACY_ACCOUNTS_KEY] === 'object'
+        ? stored[LEGACY_ACCOUNTS_KEY]
+        : {});
     const accounts = {};
-    for (const [loginName, source] of Object.entries(rawAccounts)) {
+    for (const [loginName, sourceAccount] of Object.entries(source)) {
       const id = String(loginName || '').trim();
       if (!id) continue;
       accounts[id] = {
         loginName: id,
-        userName: String(source?.userName || ''),
-        password: String(source?.password || ''),
-        updatedAt: Number(source?.updatedAt || 0),
-        lastLoginAt: Number(source?.lastLoginAt || 0)
+        userName: String(sourceAccount?.userName || ''),
+        password: String(sourceAccount?.password || ''),
+        updatedAt: Number(sourceAccount?.updatedAt || 0),
+        lastLoginAt: Number(sourceAccount?.lastLoginAt || 0)
       };
     }
     return accounts;
   }
 
-  async function saveCasAccount(loginName, patch = {}) {
+  async function saveSsoAccount(loginName, patch = {}) {
     const id = String(loginName || '').trim();
     if (!id) throw new Error('账号为空');
     const write = accountWritePromise.then(async () => {
-      const accounts = await getCasAccounts();
+      const accounts = await getSsoAccounts();
       const current = accounts[id]
         || { loginName: id, userName: '', password: '', updatedAt: 0, lastLoginAt: 0 };
       accounts[id] = {
@@ -140,6 +145,20 @@
     });
     accountWritePromise = write.catch(() => {});
     return write;
+  }
+
+  async function migrateLegacySsoStorage() {
+    const stored = await chrome.storage.local.get([
+      ACCOUNTS_KEY, LOGIN_NAME_KEY, LEGACY_ACCOUNTS_KEY, LEGACY_LOGIN_NAME_KEY
+    ]);
+    const patch = {};
+    if (stored?.[ACCOUNTS_KEY] === undefined && stored?.[LEGACY_ACCOUNTS_KEY] !== undefined) {
+      patch[ACCOUNTS_KEY] = stored[LEGACY_ACCOUNTS_KEY];
+    }
+    if (stored?.[LOGIN_NAME_KEY] === undefined && stored?.[LEGACY_LOGIN_NAME_KEY] !== undefined) {
+      patch[LOGIN_NAME_KEY] = stored[LEGACY_LOGIN_NAME_KEY];
+    }
+    if (Object.keys(patch).length) await chrome.storage.local.set(patch);
   }
 
   async function clearCasCookies() {
@@ -331,14 +350,14 @@
       console.warn('[bjtu] SSO name lookup failed:', String(error?.message || error));
       return null;
     });
-    await saveCasAccount(loginName, { password, lastLoginAt: Date.now(), ...(profile?.userName ? { userName: profile.userName } : {}) });
+    await saveSsoAccount(loginName, { password, lastLoginAt: Date.now(), ...(profile?.userName ? { userName: profile.userName } : {}) });
     return { ok: true };
   }
 
   async function loginSso(loginName, password) {
     const id = String(loginName || '').trim();
     if (!id) throw new Error('请输入 SSO 账号（学号）');
-    const accounts = await getCasAccounts();
+    const accounts = await getSsoAccounts();
     const secret = String(password || accounts[id]?.password || '');
     if (!secret) throw new Error('请输入 SSO 密码');
     await logoutMisIfEnabled(SSO_SWITCH_MIS_LOGOUT_KEY);
@@ -358,15 +377,16 @@
     if (!page.fields.flowId) {
       if (new URL(response.url).hostname !== 'uc.bjtu.edu.cn') return { ok: false, message: 'SSO 未返回登录表单' };
       const profile = await fetchSsoProfile();
-      const account = (await getCasAccounts())[profile.loginName];
+      const account = (await getSsoAccounts())[profile.loginName];
       if (account && account.userName !== profile.userName) {
-        await saveCasAccount(profile.loginName, { userName: profile.userName });
+        await saveSsoAccount(profile.loginName, { userName: profile.userName });
       }
       return { ok: true, skipped: true };
     }
-    const stored = await chrome.storage.local.get([LOGIN_NAME_KEY]);
-    const accounts = Object.values(await getCasAccounts()).filter((account) => account.password);
-    const target = accounts.find((account) => account.loginName === stored[LOGIN_NAME_KEY])
+    const stored = await chrome.storage.local.get([LOGIN_NAME_KEY, LEGACY_LOGIN_NAME_KEY]);
+    const accounts = Object.values(await getSsoAccounts()).filter((account) => account.password);
+    const selectedName = String(stored?.[LOGIN_NAME_KEY] || stored?.[LEGACY_LOGIN_NAME_KEY] || '');
+    const target = accounts.find((account) => account.loginName === selectedName)
       || accounts.sort((a, b) => (b.lastLoginAt || b.updatedAt) - (a.lastLoginAt || a.updatedAt))[0];
     if (!target) return { ok: false, code: 'no-saved-account', message: '没有已保存密码的账号' };
     return submitSsoLogin(page, target.loginName, target.password);
@@ -540,7 +560,7 @@
     const id = String(loginName || '').trim();
     if (result?.ok) {
       const profile = await fetchCasProfile().catch(() => null);
-      await saveCasAccount(id, {
+      await saveSsoAccount(id, {
         password: String(password ?? ''),
         lastLoginAt: Date.now(),
         ...(profile?.userName ? { userName: profile.userName } : {})
@@ -643,7 +663,7 @@
     try {
       if (challenge.system === 'SSO') {
         await discardManualCaptcha(id);
-        return await navigator.locks.request('bjtu-cas-sso-login', () =>
+        return await navigator.locks.request('bjtu-sso-login', () =>
           submitSsoLogin(challenge.page, challenge.loginName, challenge.password, answer));
       }
       result = await submitCasLogin({
@@ -674,7 +694,7 @@
   async function loginWithPassword(loginName, password, { allowManualCaptcha = false, onProgress } = {}) {
     const id = String(loginName || '').trim();
     if (!id) throw new Error('请输入账号（学号）');
-    const secret = String(password || (await getCasAccounts())[id]?.password || '');
+    const secret = String(password || (await getSsoAccounts())[id]?.password || '');
     if (!secret) throw new Error('此账号没有已保存的密码，请输入密码');
     await clearCasCookies();
     await logoutMisIfEnabled();
@@ -708,7 +728,7 @@
 
   async function loginSavedCasAccount(loginName, options = {}) {
     const id = String(loginName || '').trim();
-    const account = (await getCasAccounts())[id];
+    const account = (await getSsoAccounts())[id];
     if (!account) throw new Error('未保存此 CAS 账号');
     if (!account.password) throw new Error('此账号没有已保存的密码');
     return loginWithPassword(id, account.password, options);
@@ -719,7 +739,7 @@
   async function autoLoginSavedCasAccount(options = {}) {
     const profile = await fetchCasProfile().catch(() => null);
     if (profile) return { ok: true, skipped: true };
-    const accounts = await getCasAccounts();
+    const accounts = await getSsoAccounts();
     const candidates = Object.values(accounts)
       .filter((account) => account.password)
       .sort((a, b) => Number(b.lastLoginAt || b.updatedAt || 0) - Number(a.lastLoginAt || a.updatedAt || 0));
@@ -729,10 +749,10 @@
     return result.ok ? { ok: true, loginName: target.loginName, auto: true } : result;
   }
 
-  async function buildCasContext() {
-    const stored = await chrome.storage.local.get([LOGIN_NAME_KEY, 'username']);
-    const accounts = await getCasAccounts();
-    const loginName = String(stored?.[LOGIN_NAME_KEY] || stored?.username || '').trim();
+  async function buildSsoContext() {
+    const stored = await chrome.storage.local.get([LOGIN_NAME_KEY, LEGACY_LOGIN_NAME_KEY, 'username']);
+    const accounts = await getSsoAccounts();
+    const loginName = String(stored?.[LOGIN_NAME_KEY] || stored?.[LEGACY_LOGIN_NAME_KEY] || stored?.username || '').trim();
     const summaries = Object.values(accounts)
       .map((account) => ({
         loginName: account.loginName,
@@ -811,7 +831,7 @@
           sendResponse({ ok: false, message: '仅允许扩展页面调用 SSO 登录' });
           return false;
         }
-        navigator.locks.request('bjtu-cas-sso-login', () => message.type === 'SSO_AUTO_LOGIN'
+        navigator.locks.request('bjtu-sso-login', () => message.type === 'SSO_AUTO_LOGIN'
           ? autoLoginSavedSsoAccount() : loginSso(message.payload?.loginName, message.payload?.password))
           .then(sendResponse)
           .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));
@@ -857,7 +877,7 @@
         return true;
       }
       if (message?.type === 'CAS_GET_CONTEXT') {
-        buildCasContext()
+        buildSsoContext()
           .then((result) => sendResponse(result))
           .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));
         return true;
@@ -890,14 +910,14 @@
         && /^\/auth\/login(?:\/|$)/i.test(parsed.pathname);
       if (!parsed || stillOnLoginPage || (system === 'SSO' && (parsed.protocol !== 'https:' || parsed.hostname === 'sso.bjtu.edu.cn'))) return;
       void (async () => {
-        const accounts = await getCasAccounts();
+        const accounts = await getSsoAccounts();
         const prior = accounts[pending.loginName];
         const unchanged = !!prior && prior.password === pending.password;
         const profile = await (system === 'CAS' ? fetchCasProfile() : fetchSsoProfile(pending.loginName)).catch((error) => {
           console.warn('[bjtu] identity name lookup failed:', String(error?.message || error));
           return null;
         });
-        await saveCasAccount(pending.loginName, {
+        await saveSsoAccount(pending.loginName, {
           password: pending.password,
           lastLoginAt: Date.now(),
           ...(profile?.userName ? { userName: profile.userName } : {})
@@ -911,7 +931,7 @@
           silent: true
         });
         if (!unchanged) {
-          await showCasPageToast(
+          await showSsoPageToast(
             tabId,
             `统一身份认证登录成功，已保存账号 ${pending.loginName} 的登录密码`
           );
@@ -957,10 +977,12 @@
     );
   }
 
+  void migrateLegacySsoStorage().catch(() => {});
+
   global.BjtuSsoSystemInternals = {
     openLoginOptions,
     loginSelectedSavedAccount,
-    getContext: () => buildCasContext(),
+    getContext: () => buildSsoContext(),
     loginWithPassword: (args) => loginWithPassword(args?.loginName, args?.password),
     loginSavedAccount: (args) => loginSavedCasAccount(args?.loginName),
     autoLoginSavedAccount: () => autoLoginSavedCasAccount(),

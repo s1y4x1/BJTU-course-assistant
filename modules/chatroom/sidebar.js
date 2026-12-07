@@ -92,14 +92,14 @@
     }
     async function loadSelfAccounts(container) {
       const stored = await global.chrome.storage.local.get([
-        'username', 'popupFullscreenCourseCache', 'loginAccountHistory', 'casLoginName', 'academicSystemStudentId'
+        'username', 'popupFullscreenCourseCache', 'loginAccountHistory', 'ssoLoginName', 'casLoginName', 'academicSystemStudentId'
       ]);
       if (!$('editor').open || !container.isConnected) return;
       const clean = value => typeof value === 'string' ? value.trim() : '';
       const latest = (Array.isArray(stored.loginAccountHistory) ? stored.loginAccountHistory : [])
         .reduce((best, entry) => Number(entry?.lastLoginAt) > Number(best?.lastLoginAt || 0) ? entry : best, null);
       const ve = clean(stored.username) || clean(stored.popupFullscreenCourseCache?.currentAccountLoginName);
-      const mis = clean(stored.casLoginName) || clean(stored.academicSystemStudentId);
+      const mis = clean(stored.ssoLoginName) || clean(stored.casLoginName) || clean(stored.academicSystemStudentId);
       const previousVe = !ve && (clean(latest?.loginName) || clean(latest?.userId));
       container.replaceChildren();
       appendAccounts(container, {ve, mis});

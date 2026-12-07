@@ -102,11 +102,11 @@
   async function readLocalAccounts() {
     const store = G.browser?.storage?.local || G.chrome?.storage?.local;
     if (!store) throw new Error('账号存储尚未就绪');
-    const stored = await store.get(['username','casLoginName','academicSystemStudentId']);
+    const stored = await store.get(['username','ssoLoginName','casLoginName','academicSystemStudentId']);
     const clean = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
     const accounts = {
       ve: clean(stored.username, 80),
-      mis: clean(stored.casLoginName, 80) || clean(stored.academicSystemStudentId, 80)
+      mis: clean(stored.ssoLoginName, 80) || clean(stored.casLoginName, 80) || clean(stored.academicSystemStudentId, 80)
     };
     if(!accounts.ve){const cached=await store.get(['popupFullscreenCourseCache']);accounts.ve=clean(cached.popupFullscreenCourseCache?.currentAccountLoginName,80);}
     if (!accounts.ve) {
@@ -650,7 +650,7 @@
   const onStorageChanged = (changes, area) => {
     if (area !== 'local') return;
     const cacheChange = changes.popupFullscreenCourseCache;
-    if (changes.username || changes.casLoginName || changes.academicSystemStudentId ||
+    if (changes.username || changes.ssoLoginName || changes.casLoginName || changes.academicSystemStudentId ||
         changes.loginAccountHistory ||
         cacheChange?.oldValue?.currentAccountLoginName !== cacheChange?.newValue?.currentAccountLoginName) {
       void serial(async () => {

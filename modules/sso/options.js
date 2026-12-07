@@ -1,7 +1,7 @@
-(function initCasOptionsModule(global) {
+(function initSsoOptionsModule(global) {
   'use strict';
 
-  const LOGIN_NAME_KEY = 'casLoginName';
+  const LOGIN_NAME_KEY = 'ssoLoginName';
   const SWITCH_MIS_LOGOUT_KEY = 'casSwitchMisLogoutEnabled';
   const SSO_SWITCH_MIS_LOGOUT_KEY = 'ssoSwitchMisLogoutEnabled';
   const PLATFORM_KEY = 'casLoginPlatform';
@@ -21,19 +21,19 @@
     document.querySelectorAll('input[name="casLoginPlatform"]').forEach((radio) => {
       radio.checked = radio.value === platform;
     });
-    document.querySelectorAll('[data-cas-platform]').forEach((row) => {
-      row.hidden = row.dataset.casPlatform !== platform;
+    document.querySelectorAll('[data-sso-platform]').forEach((row) => {
+      row.hidden = row.dataset.ssoPlatform !== platform;
     });
   }
 
   function promptCaptcha(result) {
-    element('casCaptchaTitle').textContent = result?.system === 'SSO' ? '输入 SSO 验证码' : '输入 CAS 验证码';
-    const modal = element('casCaptchaModal');
-    const image = element('casCaptchaImage');
-    const input = element('casCaptchaAnswer');
-    const message = element('casCaptchaMessage');
-    const submit = element('casCaptchaSubmit');
-    const cancel = element('casCaptchaCancel');
+    element('ssoCaptchaTitle').textContent = result?.system === 'SSO' ? '输入 SSO 验证码' : '输入 CAS 验证码';
+    const modal = element('ssoCaptchaModal');
+    const image = element('ssoCaptchaImage');
+    const input = element('ssoCaptchaAnswer');
+    const message = element('ssoCaptchaMessage');
+    const submit = element('ssoCaptchaSubmit');
+    const cancel = element('ssoCaptchaCancel');
     if (!(modal instanceof HTMLElement)
         || !(image instanceof HTMLImageElement)
         || !(input instanceof HTMLInputElement)
@@ -120,7 +120,7 @@
   }
 
   function renderAccounts(value) {
-    const select = element('casAccountSelect');
+    const select = element('ssoAccountSelect');
     if (!(select instanceof HTMLSelectElement)) return;
     const accounts = Array.isArray(value?.accounts) ? value.accounts : [];
     const selected = String(value?.loginName || '');
@@ -145,7 +145,7 @@
   async function refreshContext() {
     const result = await send('CAS_GET_CONTEXT');
     if (result?.ok) context = result;
-    const input = element('casLoginName');
+    const input = element('ssoLoginName');
     if (input instanceof HTMLInputElement && document.activeElement !== input) {
       input.value = String(context?.loginName || '');
     }
@@ -163,15 +163,15 @@
     });
     element('ssoLoginBtn')?.addEventListener('click', async () => {
       const button = element('ssoLoginBtn');
-      const loginName = element('casLoginName').value.trim();
-      const password = element('casPassword').value;
+      const loginName = element('ssoLoginName').value.trim();
+      const password = element('ssoPassword').value;
       if (!loginName) return setMessage('请输入 SSO 账号（学号）', false);
       button.disabled = true;
       setMessage(`正在登录 SSO（${loginName}）…`, true, { type: 'info', loading: true, persistent: true });
       try {
         const result = await performLogin('SSO_LOGIN_WITH_PASSWORD', { loginName, password });
         if (!result?.ok) throw new Error(result?.message || '登录失败');
-        element('casPassword').value = '';
+        element('ssoPassword').value = '';
         await refreshContext();
         setMessage(`SSO 账号 ${loginName} 登录成功`);
       } catch (error) {
@@ -182,8 +182,8 @@
     });
     element('casLoginBtn')?.addEventListener('click', async () => {
       const button = element('casLoginBtn');
-      const loginName = String(element('casLoginName')?.value || '').trim();
-      const password = String(element('casPassword')?.value || '');
+      const loginName = String(element('ssoLoginName')?.value || '').trim();
+      const password = String(element('ssoPassword')?.value || '');
       if (!loginName) return setMessage('请输入账号（学号）', false);
       button.disabled = true;
       try {
@@ -198,7 +198,7 @@
           allowManualCaptcha: true
         });
         if (!result?.ok) throw new Error(result?.message || '登录失败');
-        element('casPassword').value = '';
+        element('ssoPassword').value = '';
         await refreshContext();
         setMessage(`CAS 账号 ${loginName} 登录成功`);
       } catch (error) {
@@ -207,7 +207,7 @@
         button.disabled = false;
       }
     });
-    ['casLoginName', 'casPassword'].forEach((id) => {
+    ['ssoLoginName', 'ssoPassword'].forEach((id) => {
       element(id)?.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) {
           event.preventDefault();
@@ -215,7 +215,7 @@
         }
       });
     });
-    element('casLoginName')?.addEventListener('change', (event) => {
+    element('ssoLoginName')?.addEventListener('change', (event) => {
       chrome.storage.local.set({ [LOGIN_NAME_KEY]: String(event.currentTarget.value || '').trim() });
     });
     [SWITCH_MIS_LOGOUT_KEY, SSO_SWITCH_MIS_LOGOUT_KEY].forEach((key) => {
@@ -226,13 +226,13 @@
         setMessage(`切换 ${system} 账号时${enabled ? '会先' : '不再额外'}退出 MIS 登录`);
       });
     });
-    element('casAccountSelect')?.addEventListener('change', async (event) => {
+    element('ssoAccountSelect')?.addEventListener('change', async (event) => {
       const select = event.currentTarget;
       const loginName = String(select.value || '').trim();
       if (!loginName) return;
       select.disabled = true;
       const selectedPlatform = platform;
-      element('casLoginName').value = loginName;
+      element('ssoLoginName').value = loginName;
       setMessage(`正在切换至 ${selectedPlatform} 账号 ${loginName}…`, true, {
         type: 'info',
         loading: true,
@@ -275,9 +275,10 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes[PLATFORM_KEY]) applyPlatform(changes[PLATFORM_KEY].newValue);
-      if (changes.casAccounts) void refreshContext();
-      if (changes[LOGIN_NAME_KEY] && document.activeElement !== element('casLoginName')) {
-        element('casLoginName').value = String(changes[LOGIN_NAME_KEY].newValue || '');
+      if (changes.ssoAccounts || changes.casAccounts) void refreshContext();
+      const loginNameChange = changes[LOGIN_NAME_KEY] || changes.casLoginName;
+      if (loginNameChange && document.activeElement !== element('ssoLoginName')) {
+        element('ssoLoginName').value = String(loginNameChange.newValue || '');
       }
       for (const key of [SWITCH_MIS_LOGOUT_KEY, SSO_SWITCH_MIS_LOGOUT_KEY]) {
         if (changes[key]) {
@@ -303,10 +304,25 @@
     }
   }
 
+  async function migrateLegacyStorage() {
+    const stored = await chrome.storage.local.get([
+      'ssoAccounts', 'ssoLoginName', 'casAccounts', 'casLoginName'
+    ]);
+    const patch = {};
+    if (stored.ssoAccounts === undefined && stored.casAccounts !== undefined) {
+      patch.ssoAccounts = stored.casAccounts;
+    }
+    if (stored.ssoLoginName === undefined && stored.casLoginName !== undefined) {
+      patch.ssoLoginName = stored.casLoginName;
+    }
+    if (Object.keys(patch).length) await chrome.storage.local.set(patch);
+  }
+
   async function init(options = {}) {
     if (initialized) return true;
     initialized = true;
     setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
+    await migrateLegacyStorage();
     const stored = await chrome.storage.local.get([SWITCH_MIS_LOGOUT_KEY, SSO_SWITCH_MIS_LOGOUT_KEY, PLATFORM_KEY, SSO_DEFAULT_APPLIED_KEY]);
     if (stored[SSO_DEFAULT_APPLIED_KEY] !== true) {
       stored[PLATFORM_KEY] = 'SSO';
@@ -325,11 +341,11 @@
   }
 
   async function reset() {
-    await chrome.storage.local.remove([LOGIN_NAME_KEY, PLATFORM_KEY]);
+    await chrome.storage.local.remove([LOGIN_NAME_KEY, 'casLoginName', PLATFORM_KEY]);
     if (!initialized) return;
     applyPlatform('SSO');
-    element('casLoginName').value = '';
-    element('casPassword').value = '';
+    element('ssoLoginName').value = '';
+    element('ssoPassword').value = '';
     await refreshContext();
   }
 
