@@ -19,9 +19,50 @@
   color:#475569;
   font-size:13px;
 }
+.campusnet-account-fields > label[for] {
+  margin:6px 0 4px;
+  color:#475569;
+  font-size:13px;
+}
 #campusNetworkReconnectAccount,
 #campusNetworkReconnectPassword {
   width:100% !important;
+}
+.campusnet-service-info {
+  margin:10px 0 12px;
+  padding:9px 11px;
+  border:1px solid #dbeafe;
+  border-radius:8px;
+  background:linear-gradient(135deg,#eff6ff,#f8fafc);
+}
+.campusnet-service-head {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:8px;
+}
+.campusnet-service-name { color:#0f172a; font-size:14px; font-weight:700; overflow-wrap:anywhere; }
+.campusnet-service-balance { color:#1d4ed8; font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+.campusnet-service-meta { min-height:16px; color:#64748b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
+.campusnet-service-actions { margin-top:4px; }
+.campusnet-service-actions button { padding:5px 10px; font-size:12px; }
+.campusnet-pay-section {
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid #e5e7eb;
+  text-align:center;
+}
+.campusnet-pay-title { margin-bottom:8px; color:#0f172a; font-size:14px; font-weight:700; }
+.campusnet-pay-qr {
+  display:block;
+  width:180px;
+  height:180px;
+  margin:0 auto 6px;
+  border:1px solid #e5e7eb;
+  border-radius:6px;
+  background:#fff;
+  object-fit:contain;
 }
 .campusnet-interval-editor {
   display:grid;
@@ -47,6 +88,17 @@ html[data-color-scheme="dark"] .campusnet-options-card {
   background:#111827;
 }
 html[data-color-scheme="dark"] .campusnet-options-detail > label[for] { color:#cbd5e1; }
+html[data-color-scheme="dark"] .campusnet-account-fields > label[for] { color:#cbd5e1; }
+html[data-color-scheme="dark"] .campusnet-service-info {
+  border-color:#1e40af;
+  background:linear-gradient(135deg,#172554,#0f172a);
+}
+html[data-color-scheme="dark"] .campusnet-service-name { color:#f8fafc; }
+html[data-color-scheme="dark"] .campusnet-service-balance { color:#93c5fd; }
+html[data-color-scheme="dark"] .campusnet-service-meta { color:#cbd5e1; }
+html[data-color-scheme="dark"] .campusnet-pay-section { border-top-color:#334155; }
+html[data-color-scheme="dark"] .campusnet-pay-title { color:#f8fafc; }
+html[data-color-scheme="dark"] .campusnet-pay-qr { border-color:#475569; }
 html[data-color-scheme="dark"] .campusnet-interval-editor input {
   border-color:#475569;
   background:#0f172a;

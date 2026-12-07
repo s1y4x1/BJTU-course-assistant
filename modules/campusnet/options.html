@@ -4,7 +4,7 @@
   <script src="../../UI/options-message.js"></script>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>校园网自动重连选项</title>
+  <title>校园网选项</title>
   <script src="../../UI/theme.js"></script>
   <link rel="stylesheet" href="../../options/options.css">
   <link rel="stylesheet" href="../../UI/theme.css">
@@ -14,7 +14,24 @@
 <section class="campusnet-options-card" data-options-fragment>
   <div class="section-title">
     <a class="module-options-page-link" data-module-options-link="campusnet" href="options.html"
-      title="在当前页面打开校园网自动重连选项">校园网自动重连</a>
+      title="在当前页面打开校园网选项">校园网</a>
+  </div>
+  <div class="campusnet-account-fields">
+    <label for="campusNetworkReconnectAccount">上网账号</label>
+    <input id="campusNetworkReconnectAccount" type="text" autocomplete="username" placeholder="默认使用学号">
+    <label for="campusNetworkReconnectPassword">上网密码</label>
+    <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
+      placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
+  </div>
+  <div id="campusNetworkServiceInfo" class="campusnet-service-info">
+    <div class="campusnet-service-head">
+      <span id="campusNetworkServiceName" class="campusnet-service-name">未读取账户信息</span>
+      <span id="campusNetworkServiceBalance" class="campusnet-service-balance">—</span>
+    </div>
+    <div id="campusNetworkServiceMeta" class="campusnet-service-meta"></div>
+    <div class="campusnet-service-actions">
+      <button id="campusNetworkServiceRefresh" type="button">刷新账户信息</button>
+    </div>
   </div>
   <label class="campusnet-option-check">
     <input type="checkbox" id="campusNetworkReconnectEnabled">
@@ -22,11 +39,6 @@
   </label>
   <div class="tip">遇到 503 会忽略并按间隔重试；即使已经在线也会继续请求。</div>
   <div id="campusNetworkReconnectDetail" class="campusnet-options-detail">
-    <label for="campusNetworkReconnectAccount">上网账号</label>
-    <input id="campusNetworkReconnectAccount" type="text" autocomplete="username" placeholder="默认使用学号">
-    <label for="campusNetworkReconnectPassword">上网密码</label>
-    <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
-      placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
     <div id="campusNetworkReconnectIntervalEditor" class="campusnet-interval-editor">
       <span>请求间隔</span>
       <input type="number" id="campusNetworkReconnectIntervalValue" class="bjtu-content-sized-input" min="0.1" step="0.1" value="1"
@@ -42,6 +54,11 @@
       重连成功时发送系统通知
     </label>
     <div id="campusNetworkReconnectStatus" class="option-status campusnet-status">校园网自动重连未启用。</div>
+  </div>
+  <div class="campusnet-pay-section">
+    <div class="campusnet-pay-title">微信上网缴费</div>
+    <img id="campusNetworkWechatPayQr" class="campusnet-pay-qr" alt="微信上网缴费二维码">
+    <div class="tip">使用微信扫码进入北京交通大学上网缴费页面。</div>
   </div>
 </section>
 <div id="msg"></div>

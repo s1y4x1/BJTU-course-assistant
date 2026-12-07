@@ -2248,11 +2248,11 @@ name: 've.teachers_of_',
     {
       module: 'campusnet',
       name: 'campusnet.status',
-      summary: '获取校园网自动重连的启用状态与最近结果',
+      summary: '获取校园网的启用状态与最近结果',
       doc: {
         title: '校园网重连状态',
         blocks: [
-          '获取校园网自动重连的启用状态、账号、间隔与最近一次检查结果。',
+          '获取校园网的启用状态、账号、间隔与最近一次检查结果。',
           ['example', '`campusnet.status()`'],
           ['returnExample', '`{"enabled":true,"account":"zhangsan","intervalSeconds":60,"status":{"status":"online","message":"已经在线。","account":"zhangsan"}}`']
         ]
