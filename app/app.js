@@ -414,6 +414,55 @@ async function initFullscreenModuleButtons() {
     view.style.left = `${Math.max(12, window.innerWidth - width - 12)}px`;
   };
 
+  // 打开邮件/教务时，把一卡通嵌到「统一身份认证」窗口下半部分，
+  // 直接复用浏览器里的一卡通登录态。
+  let ecardPaneAssetsPromise = null;
+  const ECARD_PANE_CLASS = 'fullscreen-module-lower-pane';
+  const ensureEcardPaneAssets = () => {
+    if (!ecardPaneAssetsPromise) {
+      ecardPaneAssetsPromise = (async () => {
+        const registry = globalThis.BjtuModuleRegistry;
+        await registry.loadStyle('modules/ecard/options.css');
+        for (const script of ['vendor/crypto.js', 'system.js', 'options.js']) {
+          await registry.loadScript(`modules/ecard/${script}`);
+        }
+      })().catch((error) => {
+        ecardPaneAssetsPromise = null;
+        throw error;
+      });
+    }
+    return ecardPaneAssetsPromise;
+  };
+  const mountEcardPane = async (casView) => {
+    if (!available.ecard || !(casView instanceof HTMLElement)) return;
+    if (casView.querySelector(`:scope > .${ECARD_PANE_CLASS}`)) return;
+    await ensureEcardPaneAssets();
+    if (!hasDependentWindows() || casView.dataset.closing === '1') return;
+    if (casView.querySelector(`:scope > .${ECARD_PANE_CLASS}`)) return;
+    const response = await fetch(chrome.runtime.getURL('modules/ecard/options.html'), { cache: 'no-store' });
+    if (!response.ok) throw new Error(`一卡通界面加载失败：HTTP ${response.status}`);
+    const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+    const fragment = parsed.querySelector('[data-options-fragment]');
+    if (!(fragment instanceof HTMLElement)) throw new Error('一卡通界面中缺少选项片段');
+    const pane = document.importNode(fragment, true);
+    pane.classList.add(ECARD_PANE_CLASS);
+    pane.querySelectorAll('.module-options-page-link').forEach((link) => {
+      const title = document.createElement('span');
+      title.textContent = link.textContent;
+      link.replaceWith(title);
+    });
+    casView.classList.add('has-lower-pane');
+    casView.appendChild(pane);
+    await globalThis.BjtuEcardOptions?.init?.({ setMessage: showPanelMessage });
+  };
+  const syncEcardPane = () => {
+    const casView = moduleWindows.get('sso');
+    if (!casView || !hasDependentWindows()) return;
+    void mountEcardPane(casView).catch((error) => {
+      console.warn('[bjtu] 一卡通面板加载失败：', error);
+    });
+  };
+
   const closeModuleWindow = async (moduleId, fallbackRect = null) => {
     const view = moduleWindows.get(moduleId);
     if (!(view instanceof HTMLElement) || view.dataset.closing === '1') return;
@@ -443,6 +492,7 @@ async function initFullscreenModuleButtons() {
     fullscreenWindowLayers.remove(view);
     moduleWindows.delete(moduleId);
     if (view.parentElement === portraitGroup) document.body.appendChild(view);
+    if (moduleId === 'mail' || moduleId === 'academic') syncEcardPane();
     syncPortraitGroup();
     if (!shouldShowButton && button instanceof HTMLButtonElement) button.hidden = true;
     refreshButtonContainer();
@@ -707,6 +757,11 @@ async function initFullscreenModuleButtons() {
       view.hidden = false;
       clampWindow(view);
       bringToFront(view);
+      if (usesCas) {
+        void mountEcardPane(casPanel?.view).catch((error) => {
+          console.warn('[bjtu] 一卡通面板加载失败：', error);
+        });
+      }
       if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:true}, location.origin);
       const buttonAnimation = button instanceof HTMLButtonElement ? animateButton(button, false) : Promise.resolve();
       await Promise.all([animateWindowFromButton(view, sourceRect, true), buttonAnimation, casPanel?.animation]);
