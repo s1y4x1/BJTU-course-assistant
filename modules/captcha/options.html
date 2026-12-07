@@ -18,7 +18,7 @@
     <a class="module-options-page-link" data-module-options-link="captcha" href="options.html"
       title="在当前页面打开本地验证码识别选项">本地验证码识别</a>
   </div>
-  <label id="captcha-model-label" class="mis-captcha-toggle">
+  <label id="captcha-model-label" class="cas-captcha-toggle">
     <input type="checkbox" id="veCaptchaRecognitionEnabled">
     <span>自动识别填充 VE 验证码</span>
   </label>
@@ -30,7 +30,10 @@
       <span class="captcha-core-name">tesseract-core-simd.wasm.js</span>
       <span id="captchaCoreSize" class="captcha-model-size">4.52 MB</span>
     </span>
-    <span id="captchaCoreStatusValue">正在检查…</span>
+    <span class="captcha-core-status-right">
+      <span id="captchaCoreStatusValue">正在检查…</span>
+      <button type="button" id="captchaCoreDelete" class="captcha-model-action" hidden>删除</button>
+    </span>
     <div id="captchaCoreProgress" class="captcha-core-progress" hidden>
       <div class="captcha-core-progress-track">
         <div id="captchaCoreProgressBar" class="captcha-core-progress-bar"></div>
@@ -40,9 +43,9 @@
   <div class="tip" data-tip-target="#captcha-model-label">模型下载后保存在 IndexedDB，只有已下载的模型可以选用；OCR 核心仍需写入扩展安装目录。</div>
   <div class="option-divider" role="separator"></div>
   <div class="mis-captcha-section">
-      <label class="mis-captcha-toggle mis-captcha-toggle-row">
+      <label class="cas-captcha-toggle cas-captcha-toggle-row">
         <input type="checkbox" id="casCaptchaRecognitionEnabled">
-        <span class="mis-captcha-toggle-label">自动识别填充 CAS 验证码</span>
+        <span class="cas-captcha-toggle-label">自动识别填充 CAS 验证码</span>
       </label>
     <div class="captcha-core-status mis-captcha-status mis-captcha-group">
       <select id="casCaptchaDownloadSource" class="mis-captcha-download-source" aria-label="CAS 验证码识别资源下载源">
@@ -81,7 +84,7 @@
         </div>
       </div>
     </div>
-    <div class="tip" data-tip-target=".mis-captcha-toggle-row">CAS 登录验证码为算术表达式（如 12+5=？），由本地模型识别并计算结果，无需联网。模型与 ONNX Runtime 不随扩展内置，勾选启用后如未下载将自动开始下载；删除前请先取消勾选。</div>
+    <div class="tip" data-tip-target=".cas-captcha-toggle-row">CAS 登录验证码为算术表达式（如 12+5=？），由本地模型识别并计算结果，无需联网。模型与 ONNX Runtime 不随扩展内置，勾选启用后如未下载将自动开始下载；删除前请先取消勾选。</div>
   </div>
 </section>
 <div id="msg"></div>

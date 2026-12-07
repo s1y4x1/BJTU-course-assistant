@@ -103,6 +103,50 @@
     target.classList.toggle('error', error);
   }
 
+  function veRecognitionEnabled() {
+    const toggle = document.getElementById('veCaptchaRecognitionEnabled');
+    return toggle instanceof HTMLInputElement && toggle.checked;
+  }
+
+  function updateCoreDeleteButton() {
+    const button = document.getElementById('captchaCoreDelete');
+    if (!(button instanceof HTMLButtonElement)) return;
+    const enabled = veRecognitionEnabled();
+    button.hidden = !coreReady;
+    button.disabled = enabled;
+    button.title = enabled ? '请先取消勾选「自动识别填充 VE 验证码」再删除' : '删除 tesseract-core-simd.wasm.js';
+  }
+
+  async function deleteCaptchaCore() {
+    if (veRecognitionEnabled()) {
+      setMessage('请先取消勾选「自动识别填充 VE 验证码」再删除', false);
+      return;
+    }
+    const manager = globalThis.BjtuUpdaterModuleManager;
+    const assets = global.BjtuCaptchaAssets;
+    if (!manager?.removeManagedFile || !manager?.getWritableDirectory) {
+      setMessage('更新组件不可用，无法删除 OCR 核心文件', false);
+      return;
+    }
+    const button = document.getElementById('captchaCoreDelete');
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+    try {
+      let root = await manager.getWritableDirectory();
+      if (!root && manager.requestDirectory) root = await manager.requestDirectory();
+      if (!root) throw new Error('尚未授权扩展安装目录');
+      await manager.removeManagedFile(root, assets.CORE_RELATIVE_PATH);
+      coreReady = false;
+      coreReloadRequired = false;
+      setCoreStatus('已删除', false);
+      setCoreProgress({ visible: false });
+      updateCoreDeleteButton();
+      setMessage('已删除 tesseract-core-simd.wasm.js');
+    } catch (error) {
+      setMessage(`删除 OCR 核心失败：${String(error?.message || error)}`, false);
+      void refreshCoreStatus();
+    }
+  }
+
   const MIS_CAPTCHA_ENABLED_KEY = global.BjtuMisAssets?.MIS_CAPTCHA_ENABLED_KEY || '';
   const MIS_CAPTCHA_RESOURCE_LABEL = global.BjtuMisAssets?.MIS_CAPTCHA_RESOURCE_LABEL || '';
   const MIS_CAPTCHA_FEATURE_LABEL = global.BjtuMisAssets?.MIS_CAPTCHA_FEATURE_LABEL || '';
@@ -340,6 +384,7 @@
       ? '已下载，正在检查当前运行时…'
       : '已就绪');
     setCoreProgress({ visible: false });
+    updateCoreDeleteButton();
   }
 
   async function refreshCoreStatus() {
@@ -363,6 +408,7 @@
     coreReloadRequired = !runtimeReady && directoryReady;
     setCoreStatus(coreReady ? '已就绪' : '未安装', !coreReady);
     setCoreProgress({ visible: false });
+    updateCoreDeleteButton();
     return coreReady;
   }
 
@@ -462,8 +508,9 @@
       } else if (cached) {
         actions.append(createActionButton('修复', 'download', version));
         const deleteButton = createActionButton('删除', 'uninstall', version, 'captcha-model-uninstall');
-        deleteButton.disabled = busy || version === selectedVersion;
-        if (version === selectedVersion) deleteButton.title = '当前使用的模型不能删除';
+        const lockedByActiveModel = version === selectedVersion && veRecognitionEnabled();
+        deleteButton.disabled = busy || lockedByActiveModel;
+        if (lockedByActiveModel) deleteButton.title = '当前使用的模型不能删除，请先取消勾选「自动识别填充 VE 验证码」';
         actions.append(deleteButton);
       } else {
         actions.append(createActionButton('下载', 'download', version));
@@ -668,8 +715,8 @@
 
   async function uninstallModel(version) {
     const assets = global.BjtuCaptchaAssets;
-    if (version === selectedVersion) {
-      setMessage('当前使用的验证码识别模型不能卸载，请先切换至其他模型', false);
+    if (version === selectedVersion && veRecognitionEnabled()) {
+      setMessage('当前使用的验证码识别模型不能卸载，请先取消勾选「自动识别填充 VE 验证码」', false);
       return;
     }
     busyVersions.add(version);
@@ -678,6 +725,11 @@
       await assets.deleteCachedModel(version);
       cachedVersions.delete(version);
       modelStateMessages.delete(version);
+      if (version === selectedVersion) {
+        const nextVersion = [...cachedVersions][0] || assets.DEFAULT_MODEL_VERSION;
+        selectedVersion = await assets.setSelectedModelVersion(nextVersion);
+        await chrome.runtime.sendMessage({ type: 'CAPTCHA_MODEL_VERSION_CHANGED' }).catch(() => {});
+      }
       setMessage(`已卸载验证码识别模型：${modelLabel(version)}`);
     } catch (error) {
       const message = String(error?.message || error);
@@ -768,12 +820,19 @@
     veToggle.addEventListener('change', () => {
       void chrome.storage.local.set({ veCaptchaRecognitionEnabled: veToggle.checked });
       if (veToggle.checked) void prepareModel(selectedVersion);
+      renderModels();
+      updateCoreDeleteButton();
+    });
+    document.getElementById('captchaCoreDelete')?.addEventListener('click', () => {
+      void deleteCaptchaCore();
     });
     const toggle = document.getElementById('casCaptchaRecognitionEnabled');
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes[MIS_CAPTCHA_ENABLED_KEY]) void refreshMisCaptchaOptions();
       if (area === 'local' && changes.veCaptchaRecognitionEnabled) {
         veToggle.checked = changes.veCaptchaRecognitionEnabled.newValue === true;
+        renderModels();
+        updateCoreDeleteButton();
       }
     });
     void initializeMisDownloadSource();

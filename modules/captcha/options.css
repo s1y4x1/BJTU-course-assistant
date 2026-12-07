@@ -7,7 +7,7 @@
   background: #f9fafb;
 }
 
-.mis-captcha-toggle {
+.cas-captcha-toggle {
   font-size: var(--bjtu-font-size-secondaryTitle, 16px) !important;
   font-weight: 700;
 }
@@ -27,8 +27,7 @@
 
 .captcha-core-status {
   display:grid;
-  grid-template-columns:minmax(0, 1fr) auto;
-  align-items:center;
+  grid-template-columns:minmax(0, 1fr) auto;  align-items:center;
   gap:10px;
   margin-top:8px;
   padding:7px 9px;
@@ -44,6 +43,25 @@
   align-items:center;
   min-width:0;
   gap:8px;
+}
+
+.captcha-core-status-right {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  white-space:nowrap;
+}
+
+.captcha-core-status-right .captcha-model-action {
+  margin:0;
+  padding:6px 10px;
+  background:#dc2626;
+  cursor:pointer;
+}
+
+.captcha-core-status-right .captcha-model-action:disabled {
+  opacity:.55;
+  cursor:default;
 }
 
 .captcha-core-name {
@@ -89,11 +107,11 @@
   margin-top: 0;
 }
 
-.mis-captcha-toggle-row {
+.cas-captcha-toggle-row {
   margin: 0;
 }
 
-.mis-captcha-toggle {
+.cas-captcha-toggle {
   display: flex;
   align-items: center;
   gap: 0;
@@ -101,12 +119,12 @@
   cursor: default;
 }
 
-.mis-captcha-toggle input {
+.cas-captcha-toggle input {
   width: auto;
   margin: 0 8px 0 0;
 }
 
-.mis-captcha-toggle-label {
+.cas-captcha-toggle-label {
   font: inherit;
   color: inherit;
 }
