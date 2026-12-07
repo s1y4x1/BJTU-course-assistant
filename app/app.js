@@ -404,6 +404,17 @@ async function initFullscreenModuleButtons() {
     return { top, total, half };
   };
   const panelWidth = () => Math.min(420, Math.max(160, Math.round(window.innerWidth * 0.3)));
+  const launcherCollapseRect = () => {
+    const button = document.querySelector('#fullscreen-module-buttons .floating-launcher-button:not([hidden])');
+    if (button instanceof HTMLElement) return button.getBoundingClientRect();
+    const size = 44;
+    return {
+      left: 16,
+      top: Math.max(0, window.innerHeight - size - 16),
+      width: size,
+      height: size
+    };
+  };
   const positionCasPanel = (view, { split = null } = {}) => {
     if (!(view instanceof HTMLElement)) return;
     const width = panelWidth();
@@ -457,7 +468,9 @@ async function initFullscreenModuleButtons() {
     bringToFront(view);
     return {
       view,
-      animation: isPortraitWindow() ? Promise.resolve() : animateWindowFromButton(view, sourceRect, true)
+      animation: isPortraitWindow()
+        ? Promise.resolve()
+        : animateWindowFromButton(view, sourceRect || launcherCollapseRect(), true)
     };
   };
 
@@ -473,20 +486,19 @@ async function initFullscreenModuleButtons() {
     const shouldShowButton = button instanceof HTMLButtonElement
       && available[moduleId] === true
       && stored[config.key] !== false;
-    const casView = moduleWindows.get('sso');
     const targetRect = shouldShowButton
       ? floatingWindowAnimations.measureVisibleButtonRect(button)
       : (moduleId === 'sso'
         ? fallbackRect || casPanelSourceRect
-        : (moduleId === 'ecard' && casView ? casView.getBoundingClientRect() : null));
-    const taskWindowsDone = moduleId !== 'sso' && moduleId !== 'ecard' && !hasDependentWindows();
+        : (moduleId === 'ecard' ? launcherCollapseRect() : null));
+    const closesEcard = (moduleId === 'mail' || moduleId === 'academic')
+      && moduleWindows.has('ecard');
+    const closesSso = moduleId !== 'sso' && moduleId !== 'ecard' && !hasDependentWindows();
     await Promise.all([
       animateWindowFromButton(view, targetRect, false),
       shouldShowButton ? animateButton(button, true) : Promise.resolve(),
-      taskWindowsDone ? (async () => {
-        await closeModuleWindow('ecard');
-        await closeModuleWindow('sso', targetRect);
-      })() : Promise.resolve()
+      closesEcard ? closeModuleWindow('ecard') : Promise.resolve(),
+      closesSso ? closeModuleWindow('sso', targetRect) : Promise.resolve()
     ]);
     if (moduleId === 'sso' && hasDependentWindows()) {
       delete view.dataset.closing;
