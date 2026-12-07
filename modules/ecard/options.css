@@ -42,8 +42,7 @@
   font-size:12px;
   overflow-wrap:anywhere;
 }
-.ecard-form { display:flex; flex-direction:column; gap:8px; }
-.ecard-account-row {
+.ecard-form { display:flex; flex-direction:column; gap:8px; }.ecard-account-row {
   display:flex;
   flex-wrap:nowrap;
   align-items:center;
@@ -58,8 +57,6 @@
   white-space:nowrap;
 }
 .ecard-account-row > select { flex:0 1 auto; min-width:0; max-width:100%; }
-.ecard-account-tip { min-height:16px; color:#64748b; font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-.ecard-account-tip.error { color:#dc2626; }
 .ecard-login-fields { display:flex; flex-direction:column; }
 .ecard-login-fields[hidden] { display:none; }
 .ecard-credential-fields { display:flex; flex-direction:column; }
@@ -154,7 +151,6 @@ html[data-color-scheme="dark"] .ecard-status.error { color:#fca5a5; }
 html[data-color-scheme="dark"] .ecard-status.success { color:#86efac; }
 html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
-html[data-color-scheme="dark"] .ecard-account-tip { color:#94a3b8; }
 html[data-color-scheme="dark"] .ecard-field input,
 html[data-color-scheme="dark"] .ecard-actions button {
   border-color:#475569;

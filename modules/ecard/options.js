@@ -25,13 +25,6 @@
     node.classList.toggle('busy', kind === 'busy');
   }
 
-  function setAccountTip(text, error = false) {
-    const node = element('ecardAccountTip');
-    if (!(node instanceof HTMLElement)) return;
-    node.textContent = String(text || '');
-    node.classList.toggle('error', !!error);
-  }
-
   function setBusy(kind = '') {
     busy = kind;
     const loginButton = element('ecardLoginBtn');
@@ -90,7 +83,6 @@
     if (!accounts.length) {
       select.append(new Option('暂无已保存账号', ''));
       select.disabled = true;
-      setAccountTip('教务系统还没有已保存账号，可点「使用账号密码登录」。');
       return;
     }
     select.disabled = false;
@@ -104,23 +96,6 @@
     const chosen = candidates.find((id) => usable.some((account) => account.studentId === id))
       || String(usable[0]?.studentId || '');
     select.value = chosen;
-    updateAccountTip();
-  }
-
-  function updateAccountTip() {
-    const select = element('ecardAccountSelect');
-    const id = select instanceof HTMLSelectElement ? select.value : '';
-    if (!accounts.length) return;
-    const account = accounts.find((item) => item.studentId === id);
-    if (!account) {
-      setAccountTip('请选择一卡通登录账号。');
-      return;
-    }
-    if (!account.hasPassword) {
-      setAccountTip('该账号在教务系统中没有保存密码，请使用账号密码登录。', true);
-      return;
-    }
-    setAccountTip('账号和密码来自「教务系统」已保存账号，也可使用账号密码登录。');
   }
 
   async function refreshAccounts(preferredId = '') {
@@ -135,7 +110,7 @@
       });
       return result;
     } catch (error) {
-      setAccountTip(`读取教务系统账号失败：${String(error?.message || error)}`, true);
+      setStatus(`读取教务系统账号失败：${String(error?.message || error)}`, 'error');
       return null;
     }
   }
@@ -167,10 +142,8 @@
   function setLoginMode(mode) {
     const fields = element('ecardLoginFields');
     const credentials = element('ecardCredentialFields');
-    const showLoginButton = element('ecardShowLoginBtn');
     if (fields instanceof HTMLElement) fields.hidden = mode === 'hidden';
     if (credentials instanceof HTMLElement) credentials.hidden = mode !== 'password';
-    if (showLoginButton instanceof HTMLElement) showLoginButton.hidden = mode !== 'captcha';
   }
 
   function setSessionState(loggedIn) {
@@ -362,7 +335,6 @@
       }
     });
     element('ecardAccountSelect')?.addEventListener('change', () => {
-      updateAccountTip();
       void (async () => {
         const selected = selectedAccountId();
         const state = await system().readState();

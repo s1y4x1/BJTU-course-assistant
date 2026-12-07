@@ -31,18 +31,20 @@
         <option value="">暂无已保存账号</option>
       </select>
     </div>
-    <div id="ecardAccountTip" class="ecard-account-tip"></div>
+    <div id="ecardCredentialFields" class="ecard-credential-fields" hidden>
+      <label class="ecard-field" for="ecardIdserial">
+        <span>学工号/教工号</span>
+        <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
+      </label>
+      <label class="ecard-field" for="ecardPassword">
+        <span>密码</span>
+        <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
+      </label>
+    </div>
+    <div class="ecard-actions">
+      <button id="ecardShowLoginBtn" type="button">使用账号密码登录</button>
+    </div>
     <div id="ecardLoginFields" class="ecard-login-fields" hidden>
-      <div id="ecardCredentialFields" class="ecard-credential-fields">
-        <label class="ecard-field" for="ecardIdserial">
-          <span>学工号/教工号</span>
-          <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
-        </label>
-        <label class="ecard-field" for="ecardPassword">
-          <span>密码</span>
-          <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
-        </label>
-      </div>
       <div id="ecardCaptchaRow" class="ecard-captcha-row">
         <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
           <span>验证码</span>
@@ -56,7 +58,6 @@
       </div>
     </div>
     <div class="ecard-actions">
-      <button id="ecardShowLoginBtn" type="button" hidden>使用账号密码登录</button>
       <button id="ecardRefreshBtn" type="button" hidden>刷新余额</button>
       <button id="ecardLogoutBtn" type="button" hidden>退出登录</button>
     </div>
