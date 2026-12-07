@@ -6208,7 +6208,7 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
     const title = hw.title || hw.workTitle || hw.courseNoteTitle || '作业';
     const homeworkSubType = Number(hw.subType ?? hw.sub_type);
     const homeworkTypeLabel = ({ 0: '作业', 1: '课程报告', 2: '实验' })[homeworkSubType] || '作业';
-    const homeworkCourseToPage = ({ 0: 10460, 1: 10461, 2: 10462 })[homeworkSubType] || 10460;
+    const homeworkCourseToPage = globalThis.BjtuVeHomeworkCore.courseToPageForSubType(homeworkSubType);
     const homeworkPageUrl = `${BASE_VE}back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=${homeworkCourseToPage}&courseId=${encodeURIComponent(homeworkCourseNum)}&cId=${encodeURIComponent(courseId)}&xknId=${encodeURIComponent(homeworkFzId)}&xkhId=${encodeURIComponent(homeworkFzId)}&xqCode=${encodeURIComponent(homeworkXqCode)}`;
     const detailUrl = veHomeworkTitleLink === 'detail' && globalThis.BjtuVeHomeworkCore.homeworkDetailUrl(hw, {
       courseId, courseNum: homeworkCourseNum, fzId: homeworkFzId, xqCode: homeworkXqCode,

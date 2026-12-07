@@ -821,7 +821,7 @@
 
   const COURSE_LOGIN_PLATFORMS=new Set(['ve','ykt','mrjzy','jlgj','mooc','xuetangx','citel']);
   const ASSIGNMENT_LINK_DOCS = {
-    ve: '智慧课程平台：`http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460|10461|10462>&courseId=<courseNum>&cId=<courseId>&xkhId=<xkhId>&xqCode=<xqCode>&homeworkId=<id>`。作业/课程报告/实验分别为 10460/10461/10462；courseNum、xkhId、xqCode 在 detail:true 时返回，单课程查询的 courseId 使用调用参数。',
+    ve: '智慧课程平台：`http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460~10465>&courseId=<courseNum>&cId=<courseId>&xkhId=<xkhId>&xqCode=<xqCode>&homeworkId=<id>`。作业/课程报告/实验分别为 10460/10461/10462，其余作业类型依次为 10463~10465；courseNum、xkhId、xqCode 在 detail:true 时返回，单课程查询的 courseId 使用调用参数。',
     ykt: '雨课堂：课堂为 `https://www.yuketang.cn/v2/web/student-lesson-report/<courseId>/<coursewareId>/<id>`；考试为 `https://www.yuketang.cn/v2/web/exam/<examCourseId或courseId>/<coursewareId>`；其他活动为 `https://www.yuketang.cn/v2/web/studentCards/<courseId>/<coursewareId>/<id>`。线上学习可打开课程入口 `https://www.yuketang.cn/v2/web/studentLog/<courseId>`。coursewareId、examCourseId 在 detail:true 时返回；单课程查询的 courseId 即传入的 classroomId。',
     mrjzy: '每日交作业：`https://zuoye.lulufind.com/#/studentsSubmitWork?id=<id>`。',
     jlgj: '接龙管家：`https://i.jielong.com/h/<id>`。',
@@ -1289,8 +1289,8 @@ name: 've.accounts',
           ['example', '`ve.assignments({"status": "pending", "type": "作业"})`'],
           ['returnExample', '`{"total":1,"items":[{"id":"…","courseName":"课程名","title":"作业标题","type":"作业","status":"pending","deadline":1234567890000}]}`'],
           '本接口不返回 actionUrl。需要打开作业页时，可用课程与学期信息按以下方式拼接（全部参数需 URL 编码）：',
-          '`http://123.121.147.7:8081/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460|10461|10462>&courseId=<courseNum>&cId=<courseId>&xknId=<fzId>&xkhId=<fzId>&xqCode=<xqCode>`',
-          'courseToPage：作业=10460，课程报告=10461，实验=10462；courseNum/fzId/xqCode 来自课程数据，courseId 为 ve.courseList 返回的 id。'
+          '`http://123.121.147.7:8081/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460~10465>&courseId=<courseNum>&cId=<courseId>&xknId=<fzId>&xkhId=<fzId>&xqCode=<xqCode>`',
+          'courseToPage：作业=10460，课程报告=10461，实验=10462，其余作业类型依次为 10463~10465；courseNum/fzId/xqCode 来自课程数据，courseId 为 ve.courseList 返回的 id。'
         ]
       },
       async run(args) {

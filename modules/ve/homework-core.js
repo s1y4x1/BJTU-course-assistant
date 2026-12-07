@@ -234,11 +234,19 @@
       ?? homework?.workId ?? homework?.homeworkId ?? '').trim();
   }
 
+  // 作业类型 0~5 分别对应课程平台 courseToPage 10460~10465。
+  function courseToPageForSubType(subType) {
+    const type = Number(subType);
+    return Number.isInteger(type) && type >= 0 && type <= 5 ? 10460 + type : 10460;
+  }
+
   function homeworkDetailUrl(homework, { courseId, courseNum, fzId, xqCode, teacherId }) {
     const homeworkId = homework.homeworkId ?? homework.homework_id ?? homework.id ?? homework.noteId ?? homework.courseNoteId;
     if (!String(homeworkId ?? '').trim()) return '';
     const query = new URLSearchParams({
-      method: 'toCoursePlatform', courseToPage: '10460', subPage: '5',
+      method: 'toCoursePlatform',
+      courseToPage: String(courseToPageForSubType(homework.subType ?? homework.sub_type)),
+      subPage: '5',
       courseId: courseNum, dataSource: '1', cId: courseId, xkhId: fzId, xqCode,
       teacherId: homework.teacherId ?? homework.teacher_id ?? teacherId ?? '',
       homeworkId,
@@ -566,7 +574,7 @@
         if (futureOnly && !deadline) return;
         const title = String(homework?.title || homework?.workTitle || homework?.courseNoteTitle || '未命名作业').trim();
         const subType = Number(homework?.subType ?? homework?.sub_type);
-        const courseToPage = ({ 0: 10460, 1: 10461, 2: 10462 })[subType] || 10460;
+        const courseToPage = courseToPageForSubType(subType);
         const actionUrl = `${BASE_VE}back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=${courseToPage}&courseId=${encodeURIComponent(courseNum)}&cId=${encodeURIComponent(courseId)}&xknId=${encodeURIComponent(fzId)}&xkhId=${encodeURIComponent(fzId)}&xqCode=${encodeURIComponent(xqCode)}`;
         const key = `${courseName}|${title}|${deadline}`;
         if (seen.has(key)) return;
@@ -597,6 +605,7 @@
     fetchCourses,
     fetchAccountCourses,
     homeworkKey,
+    courseToPageForSubType,
     homeworkDetailUrl,
     fetchCourseHomework,
     fetchCourseTeachers,
