@@ -99,7 +99,7 @@
       input.value = code;
       setStatus(`已自动识别验证码：${code}`, 'success');
       input.focus();
-      if (code.length === 4 && ocrAutoSubmitBudget > 0 && !busy) {
+      if (code.length === 4 && ocrAutoSubmitBudget > 0 && canAutoLogin()) {
         ocrAutoSubmitBudget -= 1;
         void doLogin();
       }
@@ -247,6 +247,11 @@
   function selectedAccountId() {
     const select = element('ecardAccountSelect');
     return select instanceof HTMLSelectElement ? String(select.value || '') : '';
+  }
+
+  function canAutoLogin() {
+    return !busy && (element('ecardCredentialFields')?.hidden === true
+      || !!String(element('ecardPassword')?.value || ''));
   }
 
   async function doLogin() {
@@ -408,7 +413,7 @@
       if (event.isTrusted) ocrAutoSubmitBudget = 1;
       const input = element('ecardCaptcha');
       const value = input instanceof HTMLInputElement ? String(input.value || '').trim() : '';
-      if (value.length >= 4 && !busy) void doLogin();
+      if (value.length >= 4 && canAutoLogin()) void doLogin();
     });
     if (!storageListenerBound && chrome.storage?.onChanged) {
       storageListenerBound = true;
