@@ -45,7 +45,7 @@
       const valid=intervals.find(([a,b])=>at>=a&&at<b);
       if(valid)return {start:at,end:at+seconds,duration:seconds};
     }
-    throw new Error('当前不在有效时段内，或里程、配速不符合规则；不预约未来任务');
+    throw Object.assign(new Error('当前不在有效时段内，或里程、配速不符合规则；不预约未来任务'),{code:'RUN_RULES_MISMATCH'});
   }
   const randomIndex=n=>Math.floor(crypto.getRandomValues(new Uint32Array(1))[0]/4294967296*n);
   function checkpoints(policy,config,at){

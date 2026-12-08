@@ -65,12 +65,19 @@
         signal?.throwIfAborted();
         if(!confirmed)throw new DOMException('已取消开始任务','AbortError');
       }
-      const at=P.now(),slot=P.choose(policy,config,at),assigned=P.checkpoints(policy,config,at);
+      const at=P.now();let slot,freeRun=false;
+      try{slot=P.choose(policy,config,at);}catch(error){
+        if(error.code!=='RUN_RULES_MISMATCH' || !options.confirmFreeRun)throw error;
+        if(!await options.confirmFreeRun(error))throw new DOMException('已取消开始任务','AbortError');
+        signal?.throwIfAborted();freeRun=true;
+        const seconds=P.duration(config);slot={start:at,end:at+seconds,duration:seconds};
+      }
+      const assigned=freeRun?[]:P.checkpoints(policy,config,at);
       onStage('生成并校验路线…');
-      const points=await R.track(config,slot.duration),logs=P.logs(points,config,policy,assigned,at,slot.duration);
+      const points=await R.track(config,slot.duration),logs=freeRun?[]:P.logs(points,config,policy,assigned,at,slot.duration);
       signal?.throwIfAborted();
       // Geometry is a snapshot. It is never changed when the editor changes.
-      let task={id:crypto.randomUUID(),phase:'preparing',uid:current.uid,fingerprint:await api.digest(current.access_token,'SHA-256'),start:at,resume_at:slot.end+1,duration:slot.duration,config,drawn,assigned,points,zone_name:policy.zone_name,background:options.background===true,daily:options.daily===true};
+      let task={id:crypto.randomUUID(),phase:'preparing',uid:current.uid,fingerprint:await api.digest(current.access_token,'SHA-256'),start:at,resume_at:slot.end+1,duration:slot.duration,config,drawn,assigned,points,zone_name:policy.zone_name,freeRun,background:options.background===true,daily:options.daily===true};
       await save(task);
       try{
         await account(task,signal);onStage('获取服务器时间与上传授权…');
@@ -84,7 +91,7 @@
         onStage('上传本次路线…');await api.uploadObject(sts,objectKey,body,signal);
         const count=Math.floor(config.distance_km*1000/.947),uid=Number(current.uid);
         if(!Number.isSafeInteger(uid)||uid<0)throw new Error('账号 UID 无效');
-        const params={school_id:current.school_id,term_id:policy.term_id,game_id:config.game_id,is_running_area_valid:'1',log_data:JSON.stringify(logs),file_img:'1',used_time:String(slot.duration),start_time:String(at),end_time:String(slot.end),distance:config.distance_km.toFixed(2),step_num:String(count),record_file:objectKey,record_img:'',newMobileDeviceId:'',step_info:JSON.stringify(stepInfo(slot.duration,count)),record_str:global.md5(`${current.school_id}${uid}${timestamp.str}${recordKeys[uid%10]}`),pass_total:String(points.length),pass_effective_num:String(points.length),ip,gee_token:'',run_check_res:JSON.stringify([{uid:String(uid),plan:0,inteval_result:'0',inteval_value:'0',is_stop:0,is_cheat:0}]),run_face_verify_id:'1231231231231',is_timeout_zfb:'0',timestamp:String(slot.end)};
+        const params={school_id:current.school_id,term_id:policy.term_id,game_id:config.game_id,is_running_area_valid:freeRun?'0':'1',log_data:JSON.stringify(logs),file_img:'1',used_time:String(slot.duration),start_time:String(at),end_time:String(slot.end),distance:config.distance_km.toFixed(2),step_num:String(count),record_file:objectKey,record_img:'',newMobileDeviceId:'',step_info:JSON.stringify(stepInfo(slot.duration,count)),record_str:global.md5(`${current.school_id}${uid}${timestamp.str}${recordKeys[uid%10]}`),pass_total:String(points.length),pass_effective_num:String(points.length),ip,gee_token:'',run_check_res:JSON.stringify([{uid:String(uid),plan:0,inteval_result:'0',inteval_value:'0',is_stop:0,is_cheat:0}]),run_face_verify_id:'1231231231231',is_timeout_zfb:'0',timestamp:String(slot.end)};
         if(!ip)delete params.ip;
         await account(task,signal);
         if(P.now()>=slot.end)throw new Error('准备耗时超过本次任务时长，请重新开始');

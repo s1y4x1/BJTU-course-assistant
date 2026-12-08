@@ -165,8 +165,8 @@
       const confirm=(field,code,details)=>{if(payload[field]===true)return true;throw Object.assign(new Error('需要用户确认'),{code,details});};
       const result=await T.start(payload.drawn,payload.ip,requestSignal,()=>{},
         p=>confirm('confirmTarget','CONFIRM_TARGET',{count:p.count,target:p.target}),
-        rows=>confirm('confirmToday','CONFIRM_TODAY',{count:rows.length}),{background:true});
-      await status('单次任务已交给后台，关闭页面后仍会调度','running',result);return result;
+        rows=>confirm('confirmToday','CONFIRM_TODAY',{count:rows.length}),{background:true,confirmFreeRun:error=>confirm('confirmFreeRun','CONFIRM_FREE_RUN',{message:error.message})});
+      await status(`${result.freeRun?'自由跑':'单次任务'}已交给后台，关闭页面后仍会调度`,'running',result);return result;
     }finally{requests.delete(requestId);await syncAlarms();}
   }
   chrome.runtime.onMessage.addListener((message,sender,respond)=>{

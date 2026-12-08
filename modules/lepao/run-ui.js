@@ -112,7 +112,7 @@
     $('TaskInfo').hidden=!task;
     if(!task)return;
     const labels={preparing:'正在准备',running:'进行中',submitting:'提交中',uncertain:'结果待核对',completed:'已完成',interrupted:'准备中断',expired:'已错过提交时段',abandoned:'已放弃'};
-    $('TaskPhase').textContent=labels[task.phase]||task.phase;
+    $('TaskPhase').textContent=(task.freeRun?'自由跑 · ':'')+(labels[task.phase]||task.phase);
     if(task.result)$('TaskResult').textContent=`记录：${task.result.record_id??'待查询'} · ${String(task.result.record_status)==='1'?'有效':String(task.result.record_status)==='0'?'无效':'等待乐跑判定'}`;
     else $('TaskResult').textContent=task.message||'';
     if(T.active(task)&&task.points?.length){
