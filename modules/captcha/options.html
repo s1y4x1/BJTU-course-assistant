@@ -94,6 +94,11 @@
     <input type="checkbox" id="ecardCaptchaRecognitionEnabled">
     <span>自动识别填充一卡通验证码</span>
   </label>
+  <label class="cas-captcha-toggle" id="ssoCaptchaModelLabel">
+    <input type="checkbox" id="ssoCaptchaRecognitionEnabled">
+    <span>自动识别填充 SSO 验证码</span>
+  </label>
+  <div class="tip" data-tip-target="#ssoCaptchaModelLabel">与一卡通共用 ddddocr 模型，自动填充 SSO 登录页图片验证码；扩展登录遇到图片验证时也会尝试识别，失败后可手动输入。</div>
   <div class="captcha-core-status">
     <span class="captcha-core-file"><span class="captcha-core-name">common_old.onnx</span><span id="ecardCaptchaModelSize" class="captcha-model-size"></span></span>
     <span class="mis-captcha-status-right">
@@ -103,7 +108,7 @@
     </span>
     <div id="ecardCaptchaModelProgress" class="captcha-core-progress" hidden><div class="captcha-core-progress-track"><div id="ecardCaptchaModelProgressBar" class="captcha-core-progress-bar"></div></div></div>
   </div>
-  <div class="tip" data-tip-target="#ecardCaptchaModelLabel">使用本地 ddddocr 模型识别一卡通验证码；勾选后自动下载未安装的模型，保存在 BJTUCA-Captcha。删除前请先取消勾选。</div>
+  <div class="tip" data-tip-target="#ecardCaptchaModelLabel">使用本地 ddddocr 模型识别并填充一卡通网站及扩展内的验证码；模型保存在 BJTUCA-Captcha，与 SSO 共用。删除前请先取消勾选。</div>
   </div>
 </section>
 <div id="msg"></div>

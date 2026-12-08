@@ -776,9 +776,9 @@
     initialized = true;
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
     const params=new URLSearchParams(location.search),embedded=params.get('embedded')==='1',feature=params.get('feature');
-    if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===feature?'':'none';
-    if (!embedded || feature==='ecard') void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
-    if (embedded && feature==='ecard') return;
+    if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===(feature==='sso'?'ecard':feature)?'':'none';
+    if (!embedded || feature==='ecard' || feature==='sso') void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
+    if (embedded && (feature==='ecard' || feature==='sso')) return;
     const list = document.getElementById('captchaModelList');
     if (!(list instanceof HTMLElement)) return;
     list.addEventListener('change', (event) => {

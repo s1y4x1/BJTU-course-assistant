@@ -2171,9 +2171,9 @@ name: 've.teachers_of_',
       doc: {
         title: '验证码识别',
         blocks: [
-          '识别验证码图片，返回识别结果。图片须为可访问的 URL。支持两类识别模型：Tesseract OCR 模型与 omis.onnx（CAS 验证码识别模型）。',
-          ['parameters', '`{"imageUrl":"图片URL，必填","model":"可选。指定 omis/cas/omis.onnx 时使用 omis.onnx 模型识别（返回 expression/answer）；指定其他值时按 Tesseract OCR 模型版本处理（如 4.0.0_fast，返回 passcode）；省略时使用默认验证码识别（omis.onnx）"}`'],
-          ['example', '`captcha.recognize({"imageUrl": "https://…", "model": "omis.onnx"})` 或 `captcha.recognize({"imageUrl": "https://…", "model": "4.0.0_fast"})`'],
+          '识别 URL 或 data:image 图片。支持 Tesseract（VE）、omis.onnx（CAS 算式）及 common_old.onnx（ddddocr，一卡通 / SSO，共用模型）。模型须先在本地验证码识别选项中下载；直接调用识别不受自动填充开关影响，CAS 仍遵循现有识别开关。',
+          ['parameters', '`{imageUrl: "图片 URL 或 data:image，必填", model?: "omis/cas/omis.onnx（默认，返回 expression/answer）；ddddocr/ecard/sso/common_old.onnx（返回 passcode）；其他值为 Tesseract 版本，如 4.0.0_fast"}`'],
+          ['example', '`captcha.recognize({imageUrl: "data:image/png;base64,…", model: "ddddocr"})`'],
           ['returnExample', '`{"passcode":"1234"}`']
         ]
       },
@@ -2182,6 +2182,11 @@ name: 've.teachers_of_',
         if (!imageUrl) throw new Error('缺少参数 imageUrl');
         const model = String(args?.model || '').trim();
         const lowerModel = model.toLowerCase();
+        if (/^(ddddocr|ecard|sso|common_old\.onnx)$/.test(lowerModel)) {
+          const result=await sendRuntimeMessage({type:'DDDD_CAPTCHA_RECOGNIZE',imageUrl});
+          if (!result?.ok) throw new Error(result?.message || 'ddddocr 识别失败');
+          return withoutOk(result);
+        }
         const isOmis = /^(omis|omis\.onnx|cas|mis)$/.test(lowerModel);
         const recognizer = requireGlobal('BjtuCaptchaRecognizer');
         if (isOmis && typeof recognizer?.recognizeMisCaptcha === 'function') {
@@ -2206,7 +2211,7 @@ name: 've.teachers_of_',
       doc: {
         title: '获取已安装模型',
         blocks: [
-          '列出验证码识别可用模型（Tesseract OCR 与 omis.onnx）及其安装状态，并标识当前选中的 Tesseract 模型。',
+          '列出验证码识别可用模型（Tesseract OCR、omis.onnx 与 common_old.onnx）及其安装状态，并标识当前选中的 Tesseract 模型。一卡通与 SSO 共用 common_old.onnx，不重复存储。',
           ['example', '`captcha.models()`'],
           ['returnExample', '`[{"version":"4.0.0_fast","label":"4.0.0 Fast（原内置模型，推荐）","installed":true,"selected":true},{"version":"omis.onnx","label":"omis.onnx（CAS 验证码识别模型）","installed":true,"selected":false}]`']
         ]
@@ -2242,6 +2247,9 @@ name: 've.teachers_of_',
             selected: false
           });
         }
+        const dddd=await sendRuntimeMessage({type:'DDDD_CAPTCHA_STATUS'});
+        if (!dddd?.ok) throw new Error(dddd?.message || 'ddddocr 模型状态读取失败');
+        models.push({version:'common_old.onnx',label:'ddddocr（一卡通 / SSO 验证码）',installed:dddd?.installed===true,selected:false});
         return models;
       }
     },

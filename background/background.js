@@ -536,6 +536,11 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     runAt: 'document_idle'
   },
   {
+    id: 'bjtu-dddd-captcha-fill', module: 'captcha',
+    matches: ['http://ecard.njtu.edu.cn/servicehall/*', 'https://sso.bjtu.edu.cn/*'],
+    js: ['modules/captcha/image-fill.js'], runAt: 'document_idle', allFrames: true
+  },
+  {
     id: 'bjtu-mj-spider-man-easter-egg',
     module: 'MJ',
     enabledStorageKey: 'mjExternalScriptEnabled',
@@ -552,6 +557,23 @@ const LEGACY_OPTIONAL_CONTENT_SCRIPT_IDS = new Set([
 ]);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  if (message?.type === 'DDDD_CAPTCHA_MODEL_CHANGED') {
+    (async()=>{
+      await globalThis.BjtuOffscreenManager?.reset('captcha');
+      const tabs=await chrome.tabs.query({url:['http://ecard.njtu.edu.cn/servicehall/*','https://sso.bjtu.edu.cn/*']});
+      await Promise.all(tabs.map(tab=>chrome.tabs.sendMessage(tab.id,{type:'DDDD_CAPTCHA_MODEL_READY'}).catch(()=>{})));
+      return {ok:true};
+    })().then(sendResponse).catch(error=>sendResponse({ok:false,message:error.message}));
+    return true;
+  }
+  if (message?.type === 'DDDD_CAPTCHA_RECOGNIZE' || message?.type === 'DDDD_CAPTCHA_STATUS') {
+    const recognizer=globalThis.BjtuCaptchaRecognizer;
+    Promise.resolve().then(()=>message.type==='DDDD_CAPTCHA_STATUS'
+      ? recognizer.ddddModelStatus()
+      : recognizer.recognizeDdddCaptcha(String(message.imageUrl || '')))
+      .then(sendResponse).catch(error=>sendResponse({ok:false,message:String(error?.message || error)}));
+    return true;
+  }
   if (message?.type !== 'MIS_CAPTCHA_RECOGNIZE') return false;
   (async () => {
     try {

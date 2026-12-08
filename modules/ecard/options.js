@@ -10,6 +10,7 @@
   let captchaRequestId = 0;
   let accounts = [];
   let lastRecognizedCaptcha = '';
+  let recognitionAfterDownload = false;
   let ocrAutoSubmitBudget = 1;
   let loginExpired = false;
   let setMessage = () => {};
@@ -36,7 +37,7 @@
   }
 
   const DEFAULT_LABELS = {
-    login: '登录并读取',
+    login: '登录',
     refresh: '刷新余额'
   };
 
@@ -109,25 +110,30 @@
     if (!await api.hasModel().catch(() => false)) {
       await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
       const result=await global.BjtuCaptchaDialog.open({feature:'ecard'});
-      if (result.completed) { lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha({afterDownload:true}); }
+      if (result.completed) { recognitionAfterDownload=true; lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha({afterDownload:true}); }
       return;
     }
-    if (stored?.[CAPTCHA_OCR_KEY] === false && !afterDownload) return;
+    if (stored?.[CAPTCHA_OCR_KEY] === false && !afterDownload && !recognitionAfterDownload) return;
     const source = image.src;
     if (source === lastRecognizedCaptcha) return;
     lastRecognizedCaptcha = source;
+    const initialValue = input.value;
+    input.placeholder = '正在识别验证码…';
     try {
       const code = String(await api.recognize(source) || '').replace(/\s+/g, '').slice(0, 8);
-      if (!code) return;
+      const latest=await chrome.storage.local.get(CAPTCHA_OCR_KEY);
+      if (image.src !== source || input.value !== initialValue || element('ecardLoginFields')?.hidden) return;
+      if (latest[CAPTCHA_OCR_KEY]===false && !recognitionAfterDownload) return;
+      if (!code) throw new Error('未识别出字符');
       input.value = code;
-      setStatus(`已自动识别验证码：${code}`, 'success');
+      input.placeholder = '输入图片中的字符';
       input.focus();
       if (code.length === 4 && ocrAutoSubmitBudget > 0 && canAutoLogin()) {
         ocrAutoSubmitBudget -= 1;
         void doLogin();
       }
     } catch (error) {
-      setStatus(`验证码识别失败：${String(error?.message || error)}`, 'error');
+      if (image.src === source) input.placeholder = `识别失败：${String(error?.message || error)}`;
     }
   }
 
@@ -174,21 +180,23 @@
     const image = element('ecardCaptchaImage');
     if (!(image instanceof HTMLImageElement)) return;
     const requestId = ++captchaRequestId;
-    if (!quiet) setStatus('正在加载验证码…', 'busy');
+    const input = element('ecardCaptcha');
+    if (input && !quiet) input.placeholder = '正在加载验证码…';
     try {
       // 先取登录页公钥（同时建立会话），避免登录时再请求登录页导致验证码会话失效。
       await system().resolvePublicKey().catch(() => '');
       const dataUrl = await system().fetchCaptcha();
       if (requestId !== captchaRequestId) return;
       image.src = dataUrl;
+      lastRecognizedCaptcha = '';
+      if (input) { input.value=''; input.placeholder='输入图片中的字符'; }
       image.hidden = false;
-      if (!quiet) setStatus('');
       void maybeAutoRecognizeCaptcha();
     } catch (error) {
       if (requestId !== captchaRequestId) return;
       image.hidden = true;
       image.removeAttribute('src');
-      setStatus(String(error?.message || error), 'error');
+      if (input) input.placeholder = String(error?.message || error);
     }
   }
 
@@ -312,7 +320,7 @@
       }
     }
     if (!captcha) {
-      setStatus('请输入验证码。', 'error');
+      element('ecardCaptcha').placeholder = '请输入验证码';
       focusCaptcha();
       return;
     }
@@ -340,9 +348,10 @@
         || ['CORE35015', 'WEB10001'].includes(rawMessage);
       if (captchaWrong && captchaInput instanceof HTMLInputElement) captchaInput.value = '';
       if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.value = '';
-      setStatus(message, 'error');
+      if (!captchaWrong) setStatus(message, 'error');
       // 验证码一次性使用，失败后重新获取。
       await loadCaptcha({ quiet: true });
+      if (captchaWrong && captchaInput && !captchaInput.value) captchaInput.placeholder=message;
       if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.focus();
       else focusCaptcha();
     } finally {
@@ -472,7 +481,7 @@
       storageListenerBound = true;
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
-        if (changes[CAPTCHA_OCR_KEY]) { lastRecognizedCaptcha = ''; void maybeAutoRecognizeCaptcha(); }
+        if (changes[CAPTCHA_OCR_KEY]) { recognitionAfterDownload=false; lastRecognizedCaptcha = ''; void maybeAutoRecognizeCaptcha(); }
         if (!changes.academicSystemAccounts && !changes.ecardIdserial) return;
         void refreshAccounts();
       });

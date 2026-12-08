@@ -285,6 +285,14 @@
   });
 
   global.BjtuCaptchaRecognizer = {
+    async recognizeDdddCaptcha(image) {
+      const imageUrl = typeof image === 'string' ? image : await blobToDataUrl(image);
+      return sendRecognitionRequest(imageUrl, '', 'DDDD_CAPTCHA_RECOGNIZE_LOCAL');
+    },
+    async ddddModelStatus() {
+      await ensureOffscreenDocument();
+      return chrome.runtime.sendMessage({type:'DDDD_CAPTCHA_STATUS_LOCAL'});
+    },
     recognize,
     recognizeMisCaptcha,
     isMisRecognitionEnabled

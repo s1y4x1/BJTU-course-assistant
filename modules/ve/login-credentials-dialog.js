@@ -27,6 +27,7 @@
       let captchaLoading = false;
       let captchaVersion = 0;
       let settled = false;
+      let recognitionAfterDownload = false;
 
       const finish = (value) => {
         if (settled) return;
@@ -39,9 +40,10 @@
       const recognizeCurrentCaptcha = async (imageUrl, version) => {
         if (!(passcodeInput instanceof HTMLInputElement) || !recognizeCaptcha || !imageUrl) return;
         const downloaded = await options.ensureCaptchaResources?.();
+        if (downloaded) recognitionAfterDownload = true;
         const settings = await chrome.storage.local.get('veCaptchaRecognitionEnabled');
         if (settled || version !== captchaVersion) return;
-        if (settings.veCaptchaRecognitionEnabled !== true && !downloaded) {
+        if (settings.veCaptchaRecognitionEnabled !== true && !recognitionAfterDownload) {
           passcodeInput.placeholder = '输入 4 位验证码';
           return;
         }
@@ -53,13 +55,13 @@
           const passcode = String(await recognizeCaptcha(imageUrl) || '').replace(/\D/g, '').slice(0, 4);
           const latestSettings = await chrome.storage.local.get('veCaptchaRecognitionEnabled');
           if (settled || version !== captchaVersion) return;
-          if (latestSettings.veCaptchaRecognitionEnabled !== true && !downloaded) return;
+          if (latestSettings.veCaptchaRecognitionEnabled !== true && !recognitionAfterDownload) return;
           if (passcode.length !== 4) throw new Error('未能识别出 4 位数字');
           if (!/^\d{4}$/.test(passcodeInput.value)) passcodeInput.value = passcode;
           if (message instanceof HTMLElement) message.textContent = initialMessageText;
         } catch (error) {
           const latestSettings = await chrome.storage.local.get('veCaptchaRecognitionEnabled');
-          if (settled || version !== captchaVersion || (latestSettings.veCaptchaRecognitionEnabled !== true && !downloaded)) return;
+          if (settled || version !== captchaVersion || (latestSettings.veCaptchaRecognitionEnabled !== true && !recognitionAfterDownload)) return;
           failed = true;
           if (message instanceof HTMLElement) {
             message.textContent = '验证码识别失败：' + String(error?.message || error);

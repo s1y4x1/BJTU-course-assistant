@@ -282,7 +282,7 @@
     return { fields, config: ssoPageJson(html, 'ssoConfig'), error: ssoPageJson(html, 'error') };
   }
 
-  async function ssoCaptchaChallenge(page, loginName, password) {
+  async function ssoCaptchaChallenge(page, loginName, password, alreadyTried = false) {
     const type = page.error?.data?.captchaType;
     if (type !== 'penggle.image') {
       return { ok: false, message: page.error?.msg || 'SSO 要求交互验证，请在 SSO 网站完成验证后重试' };
@@ -307,6 +307,14 @@
       if (!imageResponse.ok) throw new Error(`SSO 验证码图片 HTTP ${imageResponse.status}`);
       page.captchaImageDataUrl = await blobToDataUrl(await imageResponse.blob());
     } else page.captchaImageDataUrl = imageUrl;
+    if (!alreadyTried && (await chrome.storage.local.get('ssoCaptchaRecognitionEnabled')).ssoCaptchaRecognitionEnabled === true) {
+      let code='';
+      try {
+        const result=await global.BjtuCaptchaRecognizer.recognizeDdddCaptcha(page.captchaImageDataUrl);
+        if(result?.ok) code=String(result.passcode || '').trim();
+      } catch (error) { console.info('[bjtu] SSO 验证码识别失败：',error.message); }
+      if(code) return submitSsoLogin(page,loginName,password,code);
+    }
     return keepManualCaptcha({ page, loginName, password, system: 'SSO' }, page.error?.msg || '请输入 SSO 验证码');
   }
 
@@ -340,7 +348,7 @@
     if (!response.ok) throw new Error(`SSO 登录 HTTP ${response.status}`);
     const html = await response.text();
     const next = parseSsoPage(html);
-    if (next.error?.data?.captchaType) return ssoCaptchaChallenge(next, loginName, password);
+    if (next.error?.data?.captchaType) return ssoCaptchaChallenge(next, loginName, password, !!page.captchaId);
     if (next.error) return { ok: false, message: next.error.msg || `登录失败（${next.error.code}）` };
     const url = new URL(response.url);
     if (url.hostname !== 'uc.bjtu.edu.cn' || /\bid=["']loginForm["']/i.test(html)) {

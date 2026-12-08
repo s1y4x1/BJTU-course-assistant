@@ -43,7 +43,7 @@
         'recognizer.js', 'offscreen.html', 'offscreen.js', 'worker.js',
         'options.html', 'options.js', 'core-loader.js',
         'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/ort.min.js',
-        'ecard.js', 'ecard-charset.js', 'ecard-options.js'
+        'ecard.js', 'ecard-charset.js', 'ecard-options.js', 'image-fill.js'
       ],
       options: { fragment: 'options.html', style: 'options.css', scripts: ['ecard-charset.js','ecard.js','ecard-options.js'], script: 'options.js' }
     },

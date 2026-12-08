@@ -185,10 +185,17 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ ok: true, ready: true });
       return false;
     }
+    if (message?.type === 'DDDD_CAPTCHA_STATUS_LOCAL') {
+      globalThis.BjtuEcardCaptcha.hasModel().then(installed=>sendResponse({ok:true,installed})).catch(error=>sendResponse({ok:false,message:error.message}));
+      return true;
+    }
     if (message?.type !== 'VE_CAPTCHA_RECOGNIZE_LOCAL'
+        && message?.type !== 'DDDD_CAPTCHA_RECOGNIZE_LOCAL'
         && message?.type !== 'MIS_CAPTCHA_RECOGNIZE_LOCAL') return false;
     const task = recognitionQueue.catch(() => {}).then(
-      () => (message.type === 'VE_CAPTCHA_RECOGNIZE_LOCAL'
+      () => (message.type === 'DDDD_CAPTCHA_RECOGNIZE_LOCAL'
+        ? globalThis.BjtuEcardCaptcha.recognize(String(message.imageUrl || '')).then(passcode=>({ok:true,passcode}))
+        : message.type === 'VE_CAPTCHA_RECOGNIZE_LOCAL'
         ? recognizePasscode(String(message.imageUrl || ''), message.modelVersion)
         : recognizeMisExpression(String(message.imageUrl || '')))
     );

@@ -1,6 +1,7 @@
 (function(global) {
   'use strict';
   const KEY = 'ecardCaptchaRecognitionEnabled';
+  const SSO_KEY = 'ssoCaptchaRecognitionEnabled';
   let initialized = false, controller = null, message = () => {};
   const el = id => document.getElementById(id);
   const api = () => global.BjtuEcardCaptcha;
@@ -17,9 +18,10 @@
     }
   }
   async function refresh() {
-    const [installed, stored] = await Promise.all([api().hasModel(), chrome.storage.local.get(KEY)]);
-    const enabled = stored[KEY] === true;
-    el('ecardCaptchaRecognitionEnabled').checked = enabled;
+    const [installed, stored] = await Promise.all([api().hasModel(), chrome.storage.local.get([KEY,SSO_KEY])]);
+    const enabled = stored[KEY] === true || stored[SSO_KEY] === true;
+    el(KEY).checked = stored[KEY] === true;
+    el(SSO_KEY).checked = stored[SSO_KEY] === true;
     el('ecardCaptchaModelDownload').hidden = installed && !controller;
     el('ecardCaptchaModelDownload').textContent = controller ? '取消' : '下载';
     el('ecardCaptchaModelDownload').style.background = controller ? '#dc2626' : '';
@@ -53,9 +55,11 @@
         sizeProgress(loaded,total);
         el('ecardCaptchaModelStatus').textContent = loaded >= total ? '正在保存…' : '正在下载…';
       }, {signal});
-      message('一卡通验证码识别模型已下载');
+      await chrome.runtime.sendMessage({type:'DDDD_CAPTCHA_MODEL_CHANGED'});
+      message('ddddocr 验证码识别模型已下载');
       if (new URLSearchParams(location.search).get('embedded')==='1') {
-        if ((await chrome.storage.local.get(KEY))[KEY] !== false) await chrome.storage.local.set({[KEY]:true});
+        const key=new URLSearchParams(location.search).get('feature')==='sso'?SSO_KEY:KEY;
+        if ((await chrome.storage.local.get(key))[key] !== false) await chrome.storage.local.set({[key]:true});
         parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
       }
     } catch (error) {
@@ -71,29 +75,31 @@
     if (initialized || !el('ecardCaptchaModelDownload')) return;
     initialized = true; message = context?.setMessage || message;
     el('ecardCaptchaModelDownload').addEventListener('click',()=>void download().catch(error=>message(error.message,false)));
-    el('ecardCaptchaRecognitionEnabled').addEventListener('change',async event=>{
-      await chrome.storage.local.set({[KEY]:event.target.checked});
+    for (const key of [KEY,SSO_KEY]) el(key).addEventListener('change',async event=>{
+      await chrome.storage.local.set({[key]:event.target.checked});
       const installed = await refresh();
       if (event.target.checked && !installed && !controller) void download();
     });
     el('ecardCaptchaModelDelete').addEventListener('click',async()=>{
-      if ((await chrome.storage.local.get(KEY))[KEY] === true) { message('请先取消勾选「自动识别填充一卡通验证码」再删除',false); return; }
+      const stored=await chrome.storage.local.get([KEY,SSO_KEY]);
+      if (stored[KEY] || stored[SSO_KEY]) { message('请先停用一卡通和 SSO 验证码自动识别再删除',false); return; }
       await api().deleteModel(); await refresh();
     });
     el('ecardCaptchaModelDelete').addEventListener('pointerdown',()=>{
-      if (el('ecardCaptchaModelDelete').disabled) message('请先取消勾选「自动识别填充一卡通验证码」再删除',false);
+      if (el('ecardCaptchaModelDelete').disabled) message('请先停用一卡通和 SSO 验证码自动识别再删除',false);
     });
     chrome.storage.onChanged.addListener((changes,area)=>{
-      if (area==='local' && changes[KEY]) void refresh();
+      if (area==='local' && (changes[KEY] || changes[SSO_KEY])) void refresh();
     });
     const installed = await refresh();
     const embedded=new URLSearchParams(location.search).get('embedded')==='1';
-    if (!installed && (el('ecardCaptchaRecognitionEnabled').checked || embedded)) void download();
+    if (embedded) el(new URLSearchParams(location.search).get('feature')==='sso'?'ecardCaptchaModelLabel':'ssoCaptchaModelLabel').style.display='none';
+    if (!installed && (el(KEY).checked || el(SSO_KEY).checked || embedded)) void download();
     else if (installed && embedded) parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
   }
   async function reset({deleteModels=false}={}) {
     controller?.abort();
-    await chrome.storage.local.remove(KEY);
+    await chrome.storage.local.remove([KEY,SSO_KEY]);
     if (deleteModels) await api().deleteModel();
     if (initialized) await refresh();
   }
