@@ -564,6 +564,7 @@ async function initFullscreenModuleButtons() {
       header.addEventListener('dblclick', (event) => {
         if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
         event.preventDefault();
+        event.stopPropagation();
         if (view.dataset.maximized === '1') {
           delete view.dataset.maximized;
           syncPortraitGroup();
@@ -656,6 +657,9 @@ async function initFullscreenModuleButtons() {
         frame.src = chrome.runtime.getURL(`modules/${moduleId}/${moduleId === 'chatroom' ? 'chat' : 'page'}.html?embedded=1`);
         frame.addEventListener('load', () => {
           frame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
+          const focus = () => { if (!view.hidden && moduleWindows.has(moduleId)) bringToFront(view); };
+          frame.contentDocument?.addEventListener('pointerdown', focus, true);
+          frame.contentWindow?.addEventListener('focus', focus);
         });
         if (moduleId === 'chatroom') {
           const syncChatroomVisibility = () => frame.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY',visible:!view.hidden && moduleWindows.has('chatroom')},location.origin);
