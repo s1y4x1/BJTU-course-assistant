@@ -54,6 +54,10 @@
         el('ecardCaptchaModelStatus').textContent = loaded >= total ? '正在保存…' : '正在下载…';
       }, {signal});
       message('一卡通验证码识别模型已下载');
+      if (new URLSearchParams(location.search).get('embedded')==='1') {
+        await chrome.storage.local.set({[KEY]:true});
+        parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
+      }
     } catch (error) {
       errorText = signal.aborted ? '已取消下载' : String(error?.message || error);
       if (!signal.aborted) message(errorText,false);
@@ -83,7 +87,9 @@
       if (area==='local' && changes[KEY]) void refresh();
     });
     const installed = await refresh();
-    if (!installed && el('ecardCaptchaRecognitionEnabled').checked) void download();
+    const embedded=new URLSearchParams(location.search).get('embedded')==='1';
+    if (!installed && (el('ecardCaptchaRecognitionEnabled').checked || embedded)) void download();
+    else if (installed && embedded) parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
   }
   async function reset({deleteModels=false}={}) {
     controller?.abort();

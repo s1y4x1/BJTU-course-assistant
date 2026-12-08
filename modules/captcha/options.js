@@ -39,6 +39,9 @@
   }
 
   async function refreshOrReturnToApp() {
+    if (new URLSearchParams(location.search).get('embedded') === '1') {
+      parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);return;
+    }
     const params = new URLSearchParams(location.search);
     if (params.get('from') === 'app') {
       setTimeout(() => {
@@ -666,6 +669,8 @@
         await refreshOrReturnToApp();
       } else if (isCaptchaOptionsPopupWindow()) {
         window.close();
+      } else if (new URLSearchParams(location.search).get('embedded') === '1') {
+        parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
       }
       return true;
     } catch (error) {
@@ -770,7 +775,10 @@
     if (initialized) return;
     initialized = true;
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
-    void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
+    const params=new URLSearchParams(location.search),embedded=params.get('embedded')==='1',feature=params.get('feature');
+    if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===feature?'':'none';
+    if (!embedded || feature==='ecard') void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
+    if (embedded && feature==='ecard') return;
     const list = document.getElementById('captchaModelList');
     if (!(list instanceof HTMLElement)) return;
     list.addEventListener('change', (event) => {

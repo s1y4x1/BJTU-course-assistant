@@ -18,6 +18,7 @@
     <a class="module-options-page-link" data-module-options-link="captcha" href="options.html"
       title="在当前页面打开本地验证码识别选项">本地验证码识别</a>
   </div>
+  <div data-captcha-section="ve">
   <label id="captcha-model-label" class="cas-captcha-toggle">
     <input type="checkbox" id="veCaptchaRecognitionEnabled">
     <span>自动识别填充 VE 验证码</span>
@@ -41,6 +42,7 @@
     </div>
   </div>
   <div class="tip" data-tip-target="#captcha-model-label">模型下载后保存在 IndexedDB，只有已下载的模型可以选用；OCR 核心仍需写入扩展安装目录。</div>
+  </div>
   <div class="option-divider" role="separator"></div>
   <div class="mis-captcha-section">
       <label class="cas-captcha-toggle cas-captcha-toggle-row">
@@ -87,6 +89,7 @@
     <div class="tip" data-tip-target=".cas-captcha-toggle-row">CAS 登录验证码为算术表达式（如 12+5=？），由本地模型识别并计算结果，无需联网。模型与 ONNX Runtime 不随扩展内置，勾选启用后如未下载将自动开始下载；删除前请先取消勾选。</div>
   </div>
   <div class="option-divider" role="separator"></div>
+  <div data-captcha-section="ecard">
   <label class="cas-captcha-toggle" id="ecardCaptchaModelLabel">
     <input type="checkbox" id="ecardCaptchaRecognitionEnabled">
     <span>自动识别填充一卡通验证码</span>
@@ -101,6 +104,7 @@
     <div id="ecardCaptchaModelProgress" class="captcha-core-progress" hidden><div class="captcha-core-progress-track"><div id="ecardCaptchaModelProgressBar" class="captcha-core-progress-bar"></div></div></div>
   </div>
   <div class="tip" data-tip-target="#ecardCaptchaModelLabel">使用本地 ddddocr 模型识别一卡通验证码；勾选后自动下载未安装的模型，保存在 BJTUCA-Captcha。删除前请先取消勾选。</div>
+  </div>
 </section>
 <div id="msg"></div>
 <script src="../../core/module-registry.js"></script>

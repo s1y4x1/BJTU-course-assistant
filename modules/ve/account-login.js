@@ -1660,20 +1660,17 @@
     const result = opener
       ? await opener.call(assets, { from: 'app' })
       : null;
-    if (!result?.opened) {
-      location.href = chrome.runtime.getURL('modules/captcha/options.html?from=app');
-    }
-    return true;
+    return result?.completed === true;
   }
 
-  async function recognizeCaptchaImageDataUrl(imageUrl) {
+  async function recognizeCaptchaImageDataUrl(imageUrl, retried = false) {
     const response = await sendRuntimeMessage({
       type: 'VE_LOGIN_RECOGNIZE_CAPTCHA',
       payload: { imageUrl }
     });
     if (!response?.ok || !/^\d{4}$/.test(String(response.passcode || ''))) {
-      if (['captcha-module-missing', 'captcha-resources-missing'].includes(response?.code)) {
-        await openCaptchaOptionsForRecognitionFailure();
+      if (!retried && ['captcha-module-missing', 'captcha-resources-missing'].includes(response?.code)) {
+        if (await openCaptchaOptionsForRecognitionFailure()) return recognizeCaptchaImageDataUrl(imageUrl,true);
       }
       throw new Error(response?.message || '验证码本地识别失败');
     }

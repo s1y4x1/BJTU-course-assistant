@@ -253,43 +253,10 @@
     }
   }
 
-  const POPUP_TRACK_KEY = '__bjtuCaptchaOptionsPopupWindowId';
-
-  function openOptionsPopup(options = {}) {
-    const popupWidth = Math.max(300, Math.min(800, Number(options?.width) || 420));
-    const popupHeight = Math.max(400, Math.min(900, Number(options?.height) || 560));
-    const params = new URLSearchParams();
-    if (options?.from) params.set('from', String(options.from));
-    params.set('popupWindow', '1');
-    const suffix = params.toString() ? `?${params.toString()}` : '';
-    const url = chrome.runtime.getURL(`modules/captcha/options.html${suffix}`);
-    const reuseExisting = async () => {
-      const knownWindowId = Number(global[POPUP_TRACK_KEY] || 0);
-      if (!knownWindowId) return null;
-      const exists = await chrome.windows.get(knownWindowId).then(() => true).catch(() => false);
-      if (!exists) {
-        global[POPUP_TRACK_KEY] = null;
-        return null;
-      }
-      await chrome.windows.update(knownWindowId, { focused: true }).catch(() => {});
-      return knownWindowId;
-    };
-    return (async () => {
-      const reusedWindowId = await reuseExisting();
-      if (reusedWindowId) return { opened: true, reused: true, windowId: reusedWindowId };
-      try {
-        const created = await global.BjtuPopupWindow.openCenteredPopup({
-          url,
-          width: popupWidth,
-          height: popupHeight
-        });
-        global[POPUP_TRACK_KEY] = Number(created?.id || 0) || null;
-        return { opened: Boolean(created?.id), reused: false, windowId: Number(created?.id || 0) || null };
-      } catch {
-        global[POPUP_TRACK_KEY] = null;
-        return { opened: false, reused: false, windowId: null };
-      }
-    })();
+  async function openOptionsPopup(options = {}) {
+    if (typeof document === 'undefined') return {opened:false,completed:false};
+    await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
+    return global.BjtuCaptchaDialog.open(options);
   }
 
   global.BjtuCaptchaAssets = Object.freeze({

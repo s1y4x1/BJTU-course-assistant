@@ -355,7 +355,7 @@
     if (!Number.isFinite(profile.balance) || !profile.idserial) return;
     const check = async () => {
       const stored = await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold','ecardLowBalanceNotified']);
-      if (stored.ecardLowBalanceNotificationEnabled !== true) return;
+      if (stored.ecardLowBalanceNotificationEnabled === false) return;
       const threshold = Number(stored.ecardLowBalanceThreshold ?? 20);
       if (!Number.isFinite(threshold) || threshold < 0) return;
       const accounts = {...stored.ecardLowBalanceNotified};
@@ -423,6 +423,24 @@
     });
   }
 
+  async function fetchTransactions({openid,idserial}={}) {
+    const state=await readState(),id=String(idserial || state.idserial || '').trim(),oid=String(openid ?? state.openid ?? '');
+    if(!id)throw fail('请先登录一卡通','missing-idserial');
+    const body={starttime:'2000-01-01',endtime:new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Shanghai',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()),tradetype:'-1',datetype:'1',pageNumber:0,pageSize:100,idserial:id};
+    await ensureHeaderRule();
+    for(let pass=0;pass<2;pass++){
+      const response=await requestJson(`${BASE}/business/thirdQuerSelfTrade?openid=${encodeURIComponent(oid)}`,{
+        method:'POST',headers:{'Content-Type':'application/json','X-Requested-With':'XMLHttpRequest'},body:JSON.stringify(body)
+      });
+      const payload=cryptoApi().decodeResponse(response);
+      if(payload?.success!==true)throw fail(payload?.message || '读取交易明细失败','trade-query-failed');
+      const data=payload.resultData,total=Number(data?.total || 0);
+      if(!Array.isArray(data?.rows))throw new Error('交易明细响应无效');
+      if(pass===0 && Number.isSafeInteger(total) && total>100){body.pageSize=total;continue;}
+      return data.rows;
+    }
+  }
+
   global.BjtuEcardSystem = Object.freeze({
     BASE,
     readState,
@@ -439,6 +457,7 @@
     fetchCaptcha,
     login,
     fetchCardInfo,
+    fetchTransactions,
     refreshProfile,
     parseCardInfo,
     formatBalance,

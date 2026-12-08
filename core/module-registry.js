@@ -77,8 +77,9 @@
       styles: ['options.css'],
       files: [
         'vendor/crypto.js',
-        'system.js', 'options.html', 'options.js'
+        'system.js', 'options.html', 'options.js', 'page.html'
       ],
+      page: {fragment:'page.html',style:'options.css',scripts:['vendor/crypto.js','system.js'],script:'options.js'},
       options: {
         fragment: 'options.html',
         style: 'options.css',

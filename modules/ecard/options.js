@@ -14,6 +14,25 @@
   let setMessage = () => {};
   const CAPTCHA_OCR_KEY = 'ecardCaptchaRecognitionEnabled';
   const captchaApi = () => global.BjtuEcardCaptcha;
+  let tradeSerial=0;
+  async function loadTrades(profile) {
+    const table=element('ecardTradeRows');if(!table)return;
+    const serial=++tradeSerial;
+    const status=text=>{table.replaceChildren();const tr=table.insertRow(),cell=tr.insertCell();cell.colSpan=5;cell.textContent=text;};
+    status('正在读取交易明细…');
+    try {
+      const rows=await system().fetchTransactions({idserial:profile.idserial});
+      if(serial!==tradeSerial)return;
+      table.replaceChildren();
+      for(const item of rows){
+        const tr=table.insertRow();
+        const amount=value=>value===null||value===undefined?'—':system().formatBalance(value);
+        for(const value of [item.mername || '—',amount(item.txamt),'',item.txname || '—',amount(item.balance)])tr.insertCell().textContent=value;
+        tr.cells[2].innerHTML=global.BjtuDateTime.html(new Date(Number(item.txdate)));
+      }
+      if(!rows.length)status('暂无交易明细');
+    }catch(error){if(serial===tradeSerial)status(String(error?.message || error));}
+  }
 
   const DEFAULT_LABELS = {
     login: '登录并读取',
@@ -62,6 +81,7 @@
     const balanceNode = element('ecardBalance');
     const metaNode = element('ecardProfileMeta');
     if (!profile || typeof profile !== 'object') {
+      tradeSerial++;element('ecardTradeRows')?.replaceChildren();
       if (nameNode) nameNode.textContent = '未登录';
       if (balanceNode) balanceNode.textContent = '—';
       if (metaNode) metaNode.textContent = '';
@@ -89,9 +109,15 @@
     if (!image.src || image.src === lastRecognizedCaptcha) return;
     if (element('ecardLoginFields')?.hidden) return;
     const stored = await chrome.storage.local.get([CAPTCHA_OCR_KEY]).catch(() => ({}));
-    if (stored?.[CAPTCHA_OCR_KEY] !== true) return;
-    if (!await api.hasModel().catch(() => false)) return;
+    if (stored?.[CAPTCHA_OCR_KEY] === false) return;
+    if (!await api.hasModel().catch(() => false)) {
+      await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
+      const result=await global.BjtuCaptchaDialog.open({feature:'ecard'});
+      if (result.completed) { lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha(); }
+      return;
+    }
     const source = image.src;
+    if (source === lastRecognizedCaptcha) return;
     lastRecognizedCaptcha = source;
     try {
       const code = String(await api.recognize(source) || '').replace(/\s+/g, '').slice(0, 8);
@@ -225,6 +251,7 @@
         allowEmptyOpenid: viaSession
       });
       renderProfile(profile);
+      void loadTrades(profile);
       setSessionState(true);
       setStatus(viaSession ? '已使用一卡通网站的登录状态读取余额。' : '已读取一卡通余额。', 'success');
       return true;
@@ -285,6 +312,7 @@
       setStatus('登录成功，正在读取一卡通信息…', 'busy');
       const profile = await system().fetchCardInfo({ openid, idserial });
       renderProfile(profile);
+      void loadTrades(profile);
       setSessionState(true);
       const captchaInput = element('ecardCaptcha');
       if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
@@ -346,6 +374,7 @@
         allowEmptyOpenid: true
       });
       renderProfile(profile);
+      void loadTrades(profile);
       setSessionState(true);
       setStatus(viaSession ? '已使用一卡通网站的登录状态刷新余额。' : '余额已刷新。', 'success');
     } catch (error) {
@@ -450,7 +479,7 @@
     }
     bindEvents();
     const reminderSettings=await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold']);
-    element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled===true;
+    element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled!==false;
     element('ecardLowBalanceThreshold').value=String(reminderSettings.ecardLowBalanceThreshold ?? 20);
     const state = await system().readState();
     renderProfile(state.profile);
@@ -494,7 +523,7 @@
 
   async function reset() {
     await chrome.storage.local.remove(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold','ecardLowBalanceNotified']);
-    element('ecardLowBalanceNotificationEnabled').checked=false;
+    element('ecardLowBalanceNotificationEnabled').checked=true;
     element('ecardLowBalanceThreshold').value='20';
     await system().clearAll();
     renderProfile(null);

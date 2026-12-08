@@ -4505,10 +4505,7 @@ async function openCaptchaOptionsFromApp() {
   const result = opener
     ? await opener.call(assets, { from: 'app' })
     : null;
-  if (!result?.opened) {
-    location.href = chrome.runtime.getURL('modules/captcha/options.html?from=app');
-  }
-  return true;
+  return result?.completed === true;
 }
 
 function doLoginFlow(options = {}) {
@@ -4634,8 +4631,7 @@ async function runLoginFlow({ reloadPlatform = true } = {}) {
           || result?.reason === 'captcha-resources-missing'
           || /本地验证码识别模块未安装/i.test(String(result?.message || ''))) {
         if (await openCaptchaOptionsFromApp()) {
-          await restoreAfterFailure();
-          return { ...result, account: username };
+          continue;
         }
         recoveryMessage = '本地验证码识别模块未安装，请手动输入验证码后继续登录。';
       }

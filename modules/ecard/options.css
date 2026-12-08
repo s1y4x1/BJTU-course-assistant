@@ -111,6 +111,11 @@
   font-size:13px;
   cursor:pointer;
 }
+.ecard-trades { margin-top:12px; }
+.ecard-trade-scroll { overflow-x:auto; }
+.ecard-trades table { width:100%;border-collapse:collapse; }
+.ecard-trades th,.ecard-trades td { padding:6px 9px;border:1px solid var(--bjtu-text-color,#888);text-align:left; }
+.ecard-trades th { white-space:nowrap; }
 .ecard-balance-reminder { display:flex; align-items:center; gap:6px; margin:8px 0 0; flex-wrap:wrap; }
 .ecard-balance-reminder input[type="checkbox"] { width:auto; margin:0; }
 .ecard-balance-reminder input[type="number"] { width:5ch; min-width:0; }
