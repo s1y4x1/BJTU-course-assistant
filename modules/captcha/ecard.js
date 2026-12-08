@@ -8,7 +8,7 @@
     'https://raw.githubusercontent.com/sml2h3/ddddocr/master/ddddocr/common_old.onnx'
   ];
   const MODEL_SIZE = 13606051;
-  const DB_NAME = 'BJTUCA-EcardCaptcha';
+  const DB_NAME = 'BJTUCA-Captcha';
   const STORE_NAME = 'assets';
   const MODEL_KEY = 'ddddocr-common-old.onnx';
   const ORT_VERSION = '1.16.3';
@@ -29,118 +29,40 @@
     });
   }
 
-  function openDatabase() {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(STORE_NAME)) {
-          request.result.createObjectStore(STORE_NAME);
-        }
-      };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error('无法打开一卡通验证码模型数据库'));
-    });
-  }
-
-  async function readModel() {
-    const db = await openDatabase();
-    try {
-      return await new Promise((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readonly');
-        const request = transaction.objectStore(STORE_NAME).get(MODEL_KEY);
-        request.onsuccess = () => resolve(request.result || null);
-        request.onerror = () => reject(request.error || new Error('读取验证码模型失败'));
-      });
-    } finally {
-      db.close();
-    }
-  }
-
-  async function writeModel(blob) {
-    const db = await openDatabase();
-    try {
-      await new Promise((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        transaction.objectStore(STORE_NAME).put(blob, MODEL_KEY);
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error || new Error('保存验证码模型失败'));
-        transaction.onabort = () => reject(transaction.error || new Error('保存验证码模型已中止'));
-      });
-    } finally {
-      db.close();
-    }
-  }
-
+  const assets = global.BjtuAssetStore.create({storageLabel:'一卡通验证码模型',downloadLabel:'一卡通验证码模型'});
+  const readModel = () => assets.readStoreValue(DB_NAME, STORE_NAME, MODEL_KEY);
+  const writeModel = blob => assets.writeStoreValue(DB_NAME, STORE_NAME, MODEL_KEY, blob);
   async function deleteModel() {
+    const previous = sessionPromise;
     sessionPromise = null;
-    const db = await openDatabase();
-    try {
-      await new Promise((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        transaction.objectStore(STORE_NAME).delete(MODEL_KEY);
-        transaction.oncomplete = resolve;
-        transaction.onerror = () => reject(transaction.error || new Error('删除验证码模型失败'));
-      });
-    } finally {
-      db.close();
-    }
+    await assets.deleteStoreValue(DB_NAME, STORE_NAME, MODEL_KEY);
+    if (previous) await previous.then(session => session.release?.()).catch(() => {});
   }
+  async function hasModel() { return !!(await readModel()); }
 
-  async function hasModel() {
-    try {
-      return !!(await readModel());
-    } catch {
-      return false;
-    }
-  }
-
-  async function downloadModel(onProgress) {
-    let response = null;
-    let lastError = null;
-    for (const url of MODEL_URLS) {
+  async function downloadModel(onProgress, {signal} = {}) {
+    for (const [index, url] of MODEL_URLS.entries()) {
       try {
-        const attempt = await fetch(url, {
-          cache: 'no-store',
-          credentials: 'omit',
-          signal: AbortSignal.timeout(180000)
+        const bytes = await assets.fetchBytes(url, onProgress, {
+          signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180000)]) : AbortSignal.timeout(180000),
+          expectedSize: MODEL_SIZE
         });
-        if (attempt.ok) {
-          response = attempt;
-          break;
-        }
-        lastError = new Error(`验证码模型下载失败（HTTP ${attempt.status}）`);
+        signal?.throwIfAborted();
+        if (bytes.byteLength !== MODEL_SIZE) throw new Error('一卡通验证码模型大小不符');
+        const blob = new Blob([bytes], {type:'application/octet-stream'});
+        await writeModel(blob);
+        sessionPromise = null;
+        return blob;
       } catch (error) {
-        lastError = error;
+        if (signal?.aborted || index === MODEL_URLS.length - 1) throw error;
       }
     }
-    if (!response) throw lastError || new Error('验证码模型下载失败');
-    const total = Number(response.headers.get('content-length')) || MODEL_SIZE;
-    const chunks = [];
-    let loaded = 0;
-    if (response.body?.getReader) {
-      const reader = response.body.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        loaded += value.byteLength;
-        onProgress?.({ loaded, total });
-      }
-    } else {
-      const buffer = await response.arrayBuffer();
-      chunks.push(new Uint8Array(buffer));
-      loaded = buffer.byteLength;
-      onProgress?.({ loaded, total });
-    }
-    const blob = new Blob(chunks, { type: 'application/octet-stream' });
-    await writeModel(blob);
-    return blob;
   }
 
   async function ensureOrt() {
     if (!ortPromise) {
       ortPromise = (async () => {
-        if (!global.ort) await ensureScript('modules/ecard/vendor/ort.min.js');
+        if (!global.ort) await ensureScript('modules/captcha/vendor/ort.min.js');
         if (!global.ort) throw new Error('ONNX Runtime 未加载');
         global.ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
         global.ort.env.wasm.numThreads = 1;

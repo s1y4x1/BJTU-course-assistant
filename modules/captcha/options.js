@@ -770,6 +770,7 @@
     if (initialized) return;
     initialized = true;
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
+    void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
     const list = document.getElementById('captchaModelList');
     if (!(list instanceof HTMLElement)) return;
     list.addEventListener('change', (event) => {
@@ -894,6 +895,7 @@
   }
 
   async function reset({ deleteModels = false } = {}) {
+    await global.BjtuEcardCaptchaOptions.reset({deleteModels});
     await chrome.storage.local.remove('veCaptchaRecognitionEnabled');
     const assets = global.BjtuCaptchaAssets;
     if (!assets) return;

@@ -9,7 +9,6 @@
   let busy = '';
   let captchaRequestId = 0;
   let accounts = [];
-  let ocrBusy = false;
   let lastRecognizedCaptcha = '';
   let ocrAutoSubmitBudget = 1;
   let setMessage = () => {};
@@ -82,25 +81,6 @@
     }
   }
 
-  async function refreshOcrState() {
-    const toggle = element('ecardCaptchaRecognitionEnabled');
-    const download = element('ecardCaptchaModelDownload');
-    const remove = element('ecardCaptchaModelDelete');
-    const status = element('ecardCaptchaModelStatus');
-    const api = captchaApi();
-    const installed = !!api && await api.hasModel().catch(() => false);
-    if (download instanceof HTMLButtonElement) download.hidden = installed || ocrBusy;
-    if (remove instanceof HTMLButtonElement) remove.hidden = !installed || ocrBusy;
-    if (download instanceof HTMLButtonElement) download.disabled = ocrBusy;
-    if (remove instanceof HTMLButtonElement) remove.disabled = ocrBusy;
-    if (toggle instanceof HTMLInputElement) toggle.disabled = ocrBusy;
-    if (status instanceof HTMLElement && !ocrBusy) {
-      status.classList.remove('error');
-      status.textContent = installed ? '识别模型已就绪' : '识别模型未下载';
-    }
-    return installed;
-  }
-
   async function maybeAutoRecognizeCaptcha() {
     const api = captchaApi();
     const image = element('ecardCaptchaImage');
@@ -125,51 +105,6 @@
       }
     } catch (error) {
       setStatus(`验证码识别失败：${String(error?.message || error)}`, 'error');
-    }
-  }
-
-  async function downloadOcrModel() {
-    const api = captchaApi();
-    if (!api || ocrBusy) return;
-    ocrBusy = true;
-    const status = element('ecardCaptchaModelStatus');
-    try {
-      if (status instanceof HTMLElement) {
-        status.classList.remove('error');
-        status.textContent = '正在下载识别模型…';
-      }
-      await api.downloadModel(({ loaded, total }) => {
-        if (!(status instanceof HTMLElement)) return;
-        const percent = total > 0 ? Math.min(100, Math.round(loaded / total * 100)) : 0;
-        status.textContent = `正在下载识别模型 ${percent}%`;
-      });
-      await chrome.storage.local.set({ [CAPTCHA_OCR_KEY]: true });
-      const toggle = element('ecardCaptchaRecognitionEnabled');
-      if (toggle instanceof HTMLInputElement) toggle.checked = true;
-      lastRecognizedCaptcha = '';
-    } catch (error) {
-      if (status instanceof HTMLElement) {
-        status.textContent = `下载失败：${String(error?.message || error)}`;
-        status.classList.add('error');
-      }
-      return;
-    } finally {
-      ocrBusy = false;
-      await refreshOcrState();
-    }
-    void maybeAutoRecognizeCaptcha();
-  }
-
-  async function deleteOcrModel() {
-    const api = captchaApi();
-    if (!api || ocrBusy) return;
-    ocrBusy = true;
-    try {
-      await api.deleteModel();
-      lastRecognizedCaptcha = '';
-    } finally {
-      ocrBusy = false;
-      await refreshOcrState();
     }
   }
 
@@ -463,21 +398,6 @@
         await enterCaptchaOnlyMode();
       })();
     });
-    element('ecardCaptchaModelDownload')?.addEventListener('click', () => { void downloadOcrModel(); });
-    element('ecardCaptchaModelDelete')?.addEventListener('click', () => { void deleteOcrModel(); });
-    element('ecardCaptchaRecognitionEnabled')?.addEventListener('change', () => {
-      const toggle = element('ecardCaptchaRecognitionEnabled');
-      const enabled = toggle instanceof HTMLInputElement && toggle.checked;
-      void chrome.storage.local.set({ [CAPTCHA_OCR_KEY]: enabled });
-      if (!enabled) return;
-      void (async () => {
-        if (await captchaApi()?.hasModel?.().catch(() => false)) {
-          void maybeAutoRecognizeCaptcha();
-        } else {
-          setStatus('请先下载验证码识别模型。', 'error');
-        }
-      })();
-    });
     element('ecardCaptcha')?.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -493,7 +413,9 @@
     if (!storageListenerBound && chrome.storage?.onChanged) {
       storageListenerBound = true;
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area !== 'local' || (!changes.academicSystemAccounts && !changes.ecardIdserial)) return;
+        if (area !== 'local') return;
+        if (changes[CAPTCHA_OCR_KEY]) { lastRecognizedCaptcha = ''; void maybeAutoRecognizeCaptcha(); }
+        if (!changes.academicSystemAccounts && !changes.ecardIdserial) return;
         void refreshAccounts();
       });
     }
@@ -503,14 +425,15 @@
     if (initialized) return true;
     initialized = true;
     setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
+    if ((await global.BjtuModuleRegistry.ready).captcha) {
+      for (const path of ['core/stream-response.js','core/asset-store.js','modules/captcha/ecard-charset.js','modules/captcha/ecard.js']) {
+        await global.BjtuModuleRegistry.loadScript(path);
+      }
+    }
     bindEvents();
     const state = await system().readState();
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
-    const ocrStored = await chrome.storage.local.get([CAPTCHA_OCR_KEY]).catch(() => ({}));
-    const ocrToggle = element('ecardCaptchaRecognitionEnabled');
-    if (ocrToggle instanceof HTMLInputElement) ocrToggle.checked = ocrStored?.[CAPTCHA_OCR_KEY] === true;
-    await refreshOcrState();
     setSessionState(false);
     let loaded = false;
     let siteSession = { loggedIn: false, openid: '' };
@@ -550,9 +473,6 @@
 
   async function reset() {
     await system().clearAll();
-    await chrome.storage.local.remove(CAPTCHA_OCR_KEY);
-    const ocrToggle = element('ecardCaptchaRecognitionEnabled');
-    if (ocrToggle instanceof HTMLInputElement) ocrToggle.checked = false;
     renderProfile(null);
     const captchaInput = element('ecardCaptcha');
     if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';

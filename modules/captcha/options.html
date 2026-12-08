@@ -86,6 +86,21 @@
     </div>
     <div class="tip" data-tip-target=".cas-captcha-toggle-row">CAS 登录验证码为算术表达式（如 12+5=？），由本地模型识别并计算结果，无需联网。模型与 ONNX Runtime 不随扩展内置，勾选启用后如未下载将自动开始下载；删除前请先取消勾选。</div>
   </div>
+  <div class="option-divider" role="separator"></div>
+  <label class="cas-captcha-toggle" id="ecardCaptchaModelLabel">
+    <input type="checkbox" id="ecardCaptchaRecognitionEnabled">
+    <span>自动识别填充一卡通验证码</span>
+  </label>
+  <div class="captcha-core-status">
+    <span class="captcha-core-file"><span class="captcha-core-name">common_old.onnx</span><span id="ecardCaptchaModelSize" class="captcha-model-size"></span></span>
+    <span class="mis-captcha-status-right">
+      <span id="ecardCaptchaModelStatus">正在检查…</span>
+      <button id="ecardCaptchaModelDownload" type="button" class="captcha-model-action" hidden>下载</button>
+      <button id="ecardCaptchaModelDelete" type="button" class="captcha-model-action" style="background:#dc2626" hidden>删除</button>
+    </span>
+    <div id="ecardCaptchaModelProgress" class="captcha-core-progress" hidden><div class="captcha-core-progress-track"><div id="ecardCaptchaModelProgressBar" class="captcha-core-progress-bar"></div></div></div>
+  </div>
+  <div class="tip" data-tip-target="#ecardCaptchaModelLabel">使用本地 ddddocr 模型识别一卡通验证码；勾选后自动下载未安装的模型，保存在 BJTUCA-Captcha。删除前请先取消勾选。</div>
 </section>
 <div id="msg"></div>
 <script src="../../core/module-registry.js"></script>
@@ -94,6 +109,9 @@
 <script src="../../core/popup-window.js"></script>
 <script src="../../core/captcha-assets.js"></script>
 <script src="mis-assets.js"></script>
+<script src="ecard-charset.js"></script>
+<script src="ecard.js"></script>
+<script src="ecard-options.js"></script>
 <script src="core-loader.js"></script>
 <script src="../../core/loaders/updater-loader.js"></script>
 <script src="options.js"></script>

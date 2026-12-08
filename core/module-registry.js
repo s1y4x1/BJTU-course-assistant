@@ -42,9 +42,10 @@
       files: [
         'recognizer.js', 'offscreen.html', 'offscreen.js', 'worker.js',
         'options.html', 'options.js', 'core-loader.js',
-        'vendor/tesseract.min.js', 'vendor/worker.min.js'
+        'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/ort.min.js',
+        'ecard.js', 'ecard-charset.js', 'ecard-options.js'
       ],
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
+      options: { fragment: 'options.html', style: 'options.css', scripts: ['ecard-charset.js','ecard.js','ecard-options.js'], script: 'options.js' }
     },
     academic: {
       label: '教务系统',
@@ -75,13 +76,13 @@
       label: '一卡通',
       styles: ['options.css'],
       files: [
-        'captcha-charset.js', 'captcha.js', 'vendor/crypto.js', 'vendor/ort.min.js',
+        'vendor/crypto.js',
         'system.js', 'options.html', 'options.js'
       ],
       options: {
         fragment: 'options.html',
         style: 'options.css',
-        scripts: ['captcha-charset.js', 'captcha.js', 'vendor/crypto.js', 'system.js'],
+        scripts: ['vendor/crypto.js', 'system.js'],
         script: 'options.js'
       }
     },
