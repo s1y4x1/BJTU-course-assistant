@@ -11,6 +11,7 @@
   let accounts = [];
   let lastRecognizedCaptcha = '';
   let ocrAutoSubmitBudget = 1;
+  let loginExpired = false;
   let setMessage = () => {};
   const CAPTCHA_OCR_KEY = 'ecardCaptchaRecognitionEnabled';
   const captchaApi = () => global.BjtuEcardCaptcha;
@@ -257,6 +258,7 @@
       return true;
     } catch (error) {
       if (error?.code === 'login-required') {
+        loginExpired = true;
         await system().clearSession({ clearCookies: false });
         setSessionState(false);
         return false;
@@ -269,6 +271,19 @@
   function focusCaptcha() {
     const input = element('ecardCaptcha');
     if (input instanceof HTMLInputElement) input.focus();
+  }
+
+  async function recoverExpiredLogin() {
+    setBusy('');
+    const state=await system().readState();
+    const id=selectedAccountId() || state.idserial || String(element('ecardIdserial')?.value || '').trim();
+    if(!id)return;
+    try { await system().getAcademicAccountPassword(id); }
+    catch { await enterPasswordMode();setStatus('登录已失效，请填写密码后登录。','error');return; }
+    if(element('ecardIdserial'))element('ecardIdserial').value=id;
+    lastRecognizedCaptcha='';
+    await enterCaptchaOnlyMode();
+    setStatus('登录已失效，正在自动重新登录…','busy');
   }
 
   function selectedAccountId() {
@@ -360,7 +375,7 @@
       }
       if (!openid && !viaSession) {
         setSessionState(false);
-        setStatus('请先登录一卡通，或先在一卡通网站登录。', 'error');
+        await recoverExpiredLogin();
         return;
       }
       if (!idserial) {
@@ -383,7 +398,7 @@
       if (error?.code === 'login-required') {
         renderProfile(null);
         setSessionState(false);
-        if (!silent) setStatus(message, 'error');
+        await recoverExpiredLogin();
       }
     } finally {
       setBusy('');
@@ -518,6 +533,7 @@
     } else {
       setSessionState(true);
     }
+    if (!loaded && (loginExpired || state.idserial)) await recoverExpiredLogin();
     return true;
   }
 
