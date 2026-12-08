@@ -407,11 +407,11 @@
   }
 
   function bindEvents() {
-    element('ecardLowBalanceNotificationEnabled').addEventListener('change',async event=>{
+    element('ecardLowBalanceNotificationEnabled')?.addEventListener('change',async event=>{
       await chrome.storage.local.set({ecardLowBalanceNotificationEnabled:event.target.checked});
       await chrome.storage.local.remove('ecardLowBalanceNotified');
     });
-    element('ecardLowBalanceThreshold').addEventListener('change',async event=>{
+    element('ecardLowBalanceThreshold')?.addEventListener('change',async event=>{
       const input=event.target, value=Number(input.value);
       if (!input.value.trim() || !input.checkValidity() || !Number.isFinite(value)) {
         const stored=await chrome.storage.local.get('ecardLowBalanceThreshold');
@@ -479,8 +479,8 @@
     }
     bindEvents();
     const reminderSettings=await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold']);
-    element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled!==false;
-    element('ecardLowBalanceThreshold').value=String(reminderSettings.ecardLowBalanceThreshold ?? 20);
+    if(element('ecardLowBalanceNotificationEnabled'))element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled!==false;
+    if(element('ecardLowBalanceThreshold'))element('ecardLowBalanceThreshold').value=String(reminderSettings.ecardLowBalanceThreshold ?? 20);
     const state = await system().readState();
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
@@ -523,8 +523,8 @@
 
   async function reset() {
     await chrome.storage.local.remove(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold','ecardLowBalanceNotified']);
-    element('ecardLowBalanceNotificationEnabled').checked=true;
-    element('ecardLowBalanceThreshold').value='20';
+    if(element('ecardLowBalanceNotificationEnabled'))element('ecardLowBalanceNotificationEnabled').checked=true;
+    if(element('ecardLowBalanceThreshold'))element('ecardLowBalanceThreshold').value='20';
     await system().clearAll();
     renderProfile(null);
     const captchaInput = element('ecardCaptcha');
