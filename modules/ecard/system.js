@@ -323,6 +323,7 @@
   }
 
   function normalizeCents(value) {
+    if (value === null || value === undefined || value === '') return null;
     const number = Number(value);
     return Number.isFinite(number) ? Math.round(number) : null;
   }
@@ -348,6 +349,33 @@
       balanceText: formatBalance(balance),
       updatedAt: Date.now()
     };
+  }
+
+  async function notifyLowBalance(profile) {
+    if (!Number.isFinite(profile.balance) || !profile.idserial) return;
+    const check = async () => {
+      const stored = await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold','ecardLowBalanceNotified']);
+      if (stored.ecardLowBalanceNotificationEnabled !== true) return;
+      const threshold = Number(stored.ecardLowBalanceThreshold ?? 20);
+      if (!Number.isFinite(threshold) || threshold < 0) return;
+      const accounts = {...stored.ecardLowBalanceNotified};
+      if (profile.balance >= Math.round(threshold * 100)) {
+        if (Object.hasOwn(accounts,profile.idserial)) {
+          delete accounts[profile.idserial];
+          await chrome.storage.local.set({ecardLowBalanceNotified:accounts});
+        }
+        return;
+      }
+      if (accounts[profile.idserial] === threshold) return;
+      const result = await chrome.runtime.sendMessage({type:'SYSTEM_NOTIFICATION_CREATE',
+        notificationId:`bjtu-ecard-low-balance:${profile.idserial}`, source:'ecard', replaceExisting:true,
+        options:{type:'basic',title:'一卡通余额不足',message:`${profile.name || profile.idserial}（${profile.idserial}）余额 ${formatBalance(profile.balance)}，低于 ${threshold} 元`}});
+      if (result?.ok === false) throw new Error(result.message || '低余额通知失败');
+      accounts[profile.idserial] = threshold;
+      await chrome.storage.local.set({ecardLowBalanceNotified:accounts});
+    };
+    if (global.navigator?.locks) await global.navigator.locks.request('bjtu-ecard-low-balance',check);
+    else await check();
   }
 
   async function fetchCardInfo({ openid, idserial, allowEmptyOpenid = false } = {}) {
@@ -382,6 +410,7 @@
     };
     if (oid) updates[OPENID_KEY] = oid;
     await chrome.storage.local.set(updates);
+    await notifyLowBalance(profile).catch(error=>console.warn('[bjtu] 一卡通低余额通知：',error));
     return profile;
   }
 

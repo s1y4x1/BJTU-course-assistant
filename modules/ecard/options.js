@@ -378,6 +378,19 @@
   }
 
   function bindEvents() {
+    element('ecardLowBalanceNotificationEnabled').addEventListener('change',async event=>{
+      await chrome.storage.local.set({ecardLowBalanceNotificationEnabled:event.target.checked});
+      await chrome.storage.local.remove('ecardLowBalanceNotified');
+    });
+    element('ecardLowBalanceThreshold').addEventListener('change',async event=>{
+      const input=event.target, value=Number(input.value);
+      if (!input.value.trim() || !input.checkValidity() || !Number.isFinite(value)) {
+        const stored=await chrome.storage.local.get('ecardLowBalanceThreshold');
+        input.value=String(stored.ecardLowBalanceThreshold ?? 20);
+        setMessage('请输入不小于0、最多两位小数的余额阈值',false);return;
+      }
+      await chrome.storage.local.set({ecardLowBalanceThreshold:value});
+    });
     element('ecardLoginBtn')?.addEventListener('click', () => { void doLogin(); });
     element('ecardRefreshBtn')?.addEventListener('click', () => { void doRefresh(); });
     element('ecardLogoutBtn')?.addEventListener('click', () => { void doLogout(); });
@@ -436,6 +449,9 @@
       }
     }
     bindEvents();
+    const reminderSettings=await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold']);
+    element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled===true;
+    element('ecardLowBalanceThreshold').value=String(reminderSettings.ecardLowBalanceThreshold ?? 20);
     const state = await system().readState();
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
@@ -477,6 +493,9 @@
   }
 
   async function reset() {
+    await chrome.storage.local.remove(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold','ecardLowBalanceNotified']);
+    element('ecardLowBalanceNotificationEnabled').checked=false;
+    element('ecardLowBalanceThreshold').value='20';
     await system().clearAll();
     renderProfile(null);
     const captchaInput = element('ecardCaptcha');

@@ -111,6 +111,9 @@
   font-size:13px;
   cursor:pointer;
 }
+.ecard-balance-reminder { display:flex; align-items:center; gap:6px; margin:8px 0 0; flex-wrap:wrap; }
+.ecard-balance-reminder input[type="checkbox"] { width:auto; margin:0; }
+.ecard-balance-reminder input[type="number"] { width:5ch; min-width:0; }
 .ecard-actions button:hover:not(:disabled) { background:#f1f5f9; }
 .ecard-actions button:disabled { opacity:.6; cursor:default; }
 /* 与统一身份认证的登录按钮（全局 button 样式）保持一致。 */
