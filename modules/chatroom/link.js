@@ -343,8 +343,24 @@
       return data?.ok === true && data.service === 'bjtuca-chatroom';
     } catch { return false; }
   }
+  async function releaseServerTarget() {
+    for (const source of [
+      'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/release.json',
+      'https://s1y4x1.github.io/release.json'
+    ]) {
+      try {
+        const response = await fetch(source, {signal:AbortSignal.timeout(2500), credentials:'omit', cache:'no-store'});
+        if (!response.ok) continue;
+        const {ip} = await response.json();
+        if (typeof ip !== 'string' || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(ip)
+          || ip.split('.').some(part => Number(part) > 255)) return null;
+        return new URL(`ws://${ip}:1897/chatroom`);
+      } catch { /* Keep scanning local addresses when release metadata is unavailable. */ }
+    }
+    return null;
+  }
   async function findLanServer(base, epoch) {
-    const candidates = [];
+    const candidates = [releaseServerTarget()];
     for (const subnet of [0, 1]) {
       for (let host = 100; host <= 200; host++) {
         const target = new URL(base); target.hostname = `192.168.${subnet}.${host}`; candidates.push(target);
@@ -353,20 +369,21 @@
     const hyperVHost = new URL(base); hyperVHost.hostname = '192.168.137.1'; candidates.push(hyperVHost);
     for (let offset = 0; offset < candidates.length && epoch === generation; offset += 16) {
       const batch = candidates.slice(offset, offset + 16);
-      let done = offset, found = -1;
+      let done = offset, found = null;
       emit('lan-scan-progress', {done, total: candidates.length});
-      await Promise.all(batch.map(async (target, index) => {
-        const ok = await probeServer(target);
+      await Promise.all(batch.map(async candidate => {
+        const target = await candidate;
+        const ok = target && epoch === generation && await probeServer(target);
         if (epoch !== generation) return;
         done++;
-        if (ok && found < 0) {
-          found = index;
+        if (ok && !found) {
+          found = target;
           emit('lan-scan-progress', {done, total: candidates.length, found: true});
-        } else if (found < 0) {
+        } else if (!found) {
           emit('lan-scan-progress', {done, total: candidates.length});
         }
       }));
-      if (found >= 0) return batch[found];
+      if (found) return found;
     }
     emit('lan-scan-end', {found: false});
     return null;
