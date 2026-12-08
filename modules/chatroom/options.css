@@ -86,7 +86,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) dialog { width:min(480px,calc(100vw - 24px)); max-height:85dvh; border:1px solid var(--chat-line); border-radius:12px; padding:22px; background:var(--bjtu-card-background,#fff); color:inherit; }
 :is(.chatroom-options-card,#sidebar-host) dialog::backdrop { background:#0008; }
 :is(.chatroom-options-card,#sidebar-host) #editor-title { overflow-wrap:anywhere; }
-:is(.chatroom-options-card,#sidebar-host) .editor-ip { margin-block:0; }
+:is(.chatroom-options-card,#sidebar-host) :is(.editor-ip,.editor-nickname) { margin-block:0; }
 :is(.chatroom-options-card,#sidebar-host) .editor-personal { display:grid; gap:4px; }
 :is(.chatroom-options-card,#sidebar-host) .editor-info { margin:0; color:var(--chat-muted); font-size:.9em; }
 :is(.chatroom-options-card,#sidebar-host) .editor-accounts { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--chat-line); border-radius:8px; color:var(--chat-muted); font-size:.9em; }

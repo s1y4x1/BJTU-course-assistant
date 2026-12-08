@@ -388,6 +388,7 @@
     if (!peer || $('editor').open) return;
     openEditor(peer.remark || peer.nickname || peer.ip || peer.id, fields => {
       const meta = node('div', undefined, 'editor-personal');
+      if(peer.remark && peer.nickname && peer.remark!==peer.nickname)meta.append(node('p',peer.nickname,'editor-nickname'));
       if (peer.ip) meta.append(node('p', peer.ip, 'editor-ip'));
       if (meta.childElementCount) fields.append(meta);
       const accounts = node('div', undefined, 'editor-accounts');
