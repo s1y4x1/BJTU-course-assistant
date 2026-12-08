@@ -21,7 +21,7 @@
 }
 .campusnet-account-fields > label[for] {
   margin:6px 0 4px;
-  color:#475569;
+  color:inherit;
   font-size:13px;
 }
 #campusNetworkReconnectAccount,
@@ -92,7 +92,6 @@ html[data-color-scheme="dark"] .campusnet-options-card {
   background:#111827;
 }
 html[data-color-scheme="dark"] .campusnet-options-detail > label[for] { color:#cbd5e1; }
-html[data-color-scheme="dark"] .campusnet-account-fields > label[for] { color:#cbd5e1; }
 html[data-color-scheme="dark"] .campusnet-service-info {
   border-color:#1e40af;
   background:linear-gradient(135deg,#172554,#0f172a);

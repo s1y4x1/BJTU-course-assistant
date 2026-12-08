@@ -16,14 +16,6 @@
     <a class="module-options-page-link" data-module-options-link="campusnet" href="options.html"
       title="在当前页面打开校园网选项">校园网</a>
   </div>
-  <div class="campusnet-account-fields">
-    <label for="campusNetworkReconnectAccount">上网账号</label>
-    <input id="campusNetworkReconnectAccount" type="text" autocomplete="username" placeholder="默认使用学号">
-    <label for="campusNetworkReconnectPassword">上网密码</label>
-    <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
-      placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
-  </div>
-  <label class="campusnet-saved-accounts">已保存账号 <select id="campusNetworkServiceAccountSelect" aria-label="已保存账号"><option value="">暂无已保存账号</option></select></label>
   <div id="campusNetworkServiceInfo" class="campusnet-service-info">
     <div class="campusnet-service-head">
       <span id="campusNetworkServiceName" class="campusnet-service-name">未读取账户信息</span>
@@ -33,7 +25,15 @@
     <div id="campusNetworkServiceUpdatedAt" class="campusnet-service-meta"></div>
     <div id="campusNetworkServiceStop" class="campusnet-service-meta" hidden></div>
   </div>
-  <div class="campusnet-service-actions"><button id="campusNetworkServiceRefresh" type="button">刷新账户信息</button></div>
+  <label class="campusnet-saved-accounts">已保存账号 <select id="campusNetworkServiceAccountSelect" aria-label="已保存账号"><option value="">暂无已保存账号</option></select></label>
+  <div class="campusnet-account-fields">
+    <label for="campusNetworkReconnectAccount">上网账号</label>
+    <input id="campusNetworkReconnectAccount" type="text" autocomplete="username" placeholder="默认使用学号">
+    <label for="campusNetworkReconnectPassword">上网密码</label>
+    <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
+      placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
+  </div>
+  <div class="campusnet-service-actions"><button id="campusNetworkServiceRefresh" type="button">登录自助服务系统</button></div>
   <label class="campusnet-option-check">
     <input type="checkbox" id="campusNetworkReconnectEnabled">
     每隔一段时间请求校园网认证接口

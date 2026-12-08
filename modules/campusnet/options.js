@@ -171,7 +171,8 @@
     const stored=await chrome.storage.local.get([SERVICE_ACCOUNTS_KEY,'campusNetworkReconnectAccount']);
     const select=element('campusNetworkServiceAccountSelect');
     const accounts=Object.entries(stored[SERVICE_ACCOUNTS_KEY] || {});
-    select.replaceChildren(new Option(accounts.length?'选择已保存账号':'暂无已保存账号',''));
+    select.replaceChildren();
+    if(!accounts.length)select.append(new Option('暂无已保存账号',''));
     select.disabled=!accounts.length;
     for(const [account,record] of accounts) select.append(new Option([account,record.realName].filter(Boolean).join(' '),account));
     select.value=stored.campusNetworkReconnectAccount || '';
@@ -195,7 +196,7 @@
     const refreshButton = element('campusNetworkServiceRefresh');
     if (refreshButton instanceof HTMLButtonElement) {
       refreshButton.disabled = true;
-      refreshButton.textContent = '读取中…';
+      refreshButton.textContent = '登录中…';
     }
     if (!silent) renderServiceInfo(null, '正在读取校园网账户信息…');
     try {
@@ -263,7 +264,7 @@
       serviceBusy = false;
       if (refreshButton instanceof HTMLButtonElement) {
         refreshButton.disabled = false;
-        refreshButton.textContent = '刷新账户信息';
+        refreshButton.textContent = '登录自助服务系统';
       }
       if(pendingServiceRefresh){const next=pendingServiceRefresh;pendingServiceRefresh=null;void refreshServiceInfo(next);}
     }
@@ -419,7 +420,7 @@
       void refreshServiceInfo({ silent: true, switchAccount: true });
     });
     element('campusNetworkServiceRefresh')?.addEventListener('click', () => {
-      void refreshServiceInfo();
+      void refreshServiceInfo({switchAccount:true});
     });
     element('campusNetworkReconnectNotifyOnSuccess')?.addEventListener('change', async (event) => {
       const enabled = event.currentTarget.checked === true;
