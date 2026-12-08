@@ -177,7 +177,7 @@
     const input = element('ecardCaptcha');
     if (input && !quiet) input.placeholder = '正在加载验证码…';
     try {
-      // 先取登录页公钥（同时建立会话），避免登录时再请求登录页导致验证码会话失效。
+      // 先取登录页公钥（同时建立会话），避免登录时再请求登录页导致验证码会话失效
       await system().resolvePublicKey().catch(() => '');
       const dataUrl = await system().fetchCaptcha();
       if (requestId !== captchaRequestId) return;
@@ -252,7 +252,7 @@
       renderProfile(profile);
       void loadTrades(profile);
       setSessionState(true);
-      if (viaSession) setStatus('已使用一卡通网站的登录状态读取余额。', 'success');
+      if (viaSession) setStatus('已使用一卡通网站的登录状态读取余额', 'success');
       return true;
     } catch (error) {
       if (error?.code === 'login-required') {
@@ -277,7 +277,7 @@
     const id=selectedAccountId() || state.idserial || String(element('ecardIdserial')?.value || '').trim();
     if(!id)return;
     try { await system().getAcademicAccountPassword(id); }
-    catch { await enterPasswordMode();setStatus('登录已失效，请填写密码后登录。','error');return; }
+    catch { await enterPasswordMode();setStatus('登录已失效，请填写密码后登录','error');return; }
     if(element('ecardIdserial'))element('ecardIdserial').value=id;
     lastRecognizedCaptcha='';
     await enterCaptchaOnlyMode();
@@ -302,14 +302,14 @@
     let password = String(passwordInput?.value || '');
     const captcha = String(element('ecardCaptcha')?.value || '').trim();
     if (!idserial) {
-      setStatus('请输入学工号/教工号。', 'error');
+      setStatus('请输入学工号/教工号', 'error');
       return;
     }
     if (!password) {
       try {
         password = await system().getAcademicAccountPassword(idserial);
       } catch {
-        setStatus('请输入密码。', 'error');
+        setStatus('请输入密码', 'error');
         return;
       }
     }
@@ -330,7 +330,7 @@
       const captchaInput = element('ecardCaptcha');
       if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
       if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
-      setStatus('登录成功，已读取一卡通余额。', 'success');
+      setStatus('登录成功，已读取一卡通余额', 'success');
       await loadCaptcha({ quiet: true });
     } catch (error) {
       const message = String(error?.message || error);
@@ -343,7 +343,7 @@
       if (captchaWrong && captchaInput instanceof HTMLInputElement) captchaInput.value = '';
       if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.value = '';
       if (!captchaWrong) setStatus(message, 'error');
-      // 验证码一次性使用，失败后重新获取。
+      // 验证码一次性使用，失败后重新获取
       await loadCaptcha({ quiet: true });
       if (captchaWrong && captchaInput && !captchaInput.value) captchaInput.placeholder=message;
       if (passwordWrong && passwordInput instanceof HTMLInputElement) passwordInput.focus();
@@ -359,7 +359,7 @@
     if (!silent) setStatus('正在刷新余额…', 'busy');
     try {
       const state = await system().readState();
-      // 已有 openid 时必须以它对应的学号查询，切换下拉账号不影响当前登录态。
+      // 已有 openid 时必须以它对应的学号查询，切换下拉账号不影响当前登录态
       const idserial = state.openid
         ? state.idserial
         : (selectedAccountId() || state.idserial);
@@ -379,7 +379,7 @@
       }
       if (!idserial) {
         setSessionState(false);
-        setStatus('请选择教务系统账号后刷新余额。', 'error');
+        setStatus('请选择教务系统账号后刷新余额', 'error');
         return;
       }
       const profile = await system().fetchCardInfo({
@@ -390,7 +390,7 @@
       renderProfile(profile);
       void loadTrades(profile);
       setSessionState(true);
-      setStatus(viaSession ? '已使用一卡通网站的登录状态刷新余额。' : '余额已刷新。', 'success');
+      setStatus(viaSession ? '已使用一卡通网站的登录状态刷新余额' : '余额已刷新', 'success');
     } catch (error) {
       const message = String(error?.message || error);
       if (!silent) setStatus(message, 'error');
@@ -412,7 +412,7 @@
       await system().logout();
       renderProfile(null);
       setSessionState(false);
-      setStatus('已退出登录。');
+      setStatus('已退出登录');
       const captchaInput = element('ecardCaptcha');
       if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';
     } finally {
@@ -453,7 +453,7 @@
     });
     element('ecardAccountSelect')?.addEventListener('change', () => {
       void (async () => {
-        // 切换已保存账号只改变待登录账号，不清除当前登录态和已读取的资料。
+        // 切换已保存账号只改变待登录账号，不清除当前登录态和已读取的资料
         const passwordInput = element('ecardPassword');
         if (passwordInput instanceof HTMLInputElement) passwordInput.value = '';
         await enterCaptchaOnlyMode();
@@ -504,7 +504,7 @@
       loaded = await tryLoadProfile({ openid: state.openid, idserial: state.idserial });
     }
     if (!loaded) {
-      // 用户在浏览器里已登录一卡通时，直接复用网站 Cookie 读取余额。
+      // 用户在浏览器里已登录一卡通时，直接复用网站 Cookie 读取余额
       siteSession = await system().detectSession().catch(() => ({ loggedIn: false, openid: '' }));
       const idserial = selectedAccountId() || state.idserial;
       if (siteSession.loggedIn && idserial) {
@@ -515,7 +515,7 @@
         });
       }
       if (!loaded && await system().hasSessionCookie().catch(() => false)) {
-        // 主页可能拿不到 openid，再直接尝试一次站点会话。
+        // 主页可能拿不到 openid，再直接尝试一次站点会话
         if (idserial) loaded = await tryLoadProfile({ openid: '', idserial, viaSession: true });
       }
     }
@@ -524,9 +524,9 @@
       const stillLoggedIn = !!latest.openid || siteSession.loggedIn;
       setSessionState(stillLoggedIn);
       const idserial = selectedAccountId() || latest.idserial;
-      if (stillLoggedIn) setStatus('已登录，但本次未能读取余额，可点「刷新余额」重试。', 'error');
-      else if (!idserial) setStatus('请选择账号或使用账号密码登录。', 'error');
-      else if (state.openid) setStatus('登录已过期，请重新登录。', 'error');
+      if (stillLoggedIn) setStatus('已登录，但本次未能读取余额，可点「刷新余额」重试', 'error');
+      else if (!idserial) setStatus('请选择账号或使用账号密码登录', 'error');
+      else if (state.openid) setStatus('登录已过期，请重新登录', 'error');
       else setStatus('');
     } else {
       setSessionState(true);

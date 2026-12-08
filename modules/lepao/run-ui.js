@@ -4,6 +4,7 @@
   const $=id=>document.getElementById('lepao'+id);
   let task=null,account=null,policy=null,controller=null,disposed=false,routeKey='',routes={},timer;
   let changingRoute=Promise.resolve();
+  let shownTaskStatus='';
   const formatSeconds=value=>{const s=Math.max(0,Math.ceil(value));return `${Math.floor(s/3600)}:${String(Math.floor(s/60)%60).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;};
   const map=new global.BjtuLepaoMap($('Map'),points=>{saveRoute();$('RouteSummary').textContent=`已画 ${points.length} 个点`;});
   function message(text,error=false){$('RunStatus').textContent=text;$('RunStatus').dataset.error=String(error);}
@@ -109,23 +110,33 @@
   };
   $('CancelRun').onclick=()=>controller?.abort();
   function renderTask(){
+    if(disposed)return;
+    if(task?.phase==='running'){
+      if(!timer)timer=setInterval(tickProgress,500);
+    }else{clearInterval(timer);timer=null;}
     $('TaskInfo').hidden=!task;
-    if(!task)return;
+    if(!task){map.current=null;if(shownTaskStatus)message('');shownTaskStatus='';$('CurrentPosition').textContent='';map.draw();return;}
     const labels={preparing:'正在准备',running:'进行中',submitting:'提交中',uncertain:'结果待核对',completed:'已完成',interrupted:'准备中断',expired:'已错过提交时段',abandoned:'已放弃'};
     $('TaskPhase').textContent=(task.freeRun?'自由跑 · ':'')+(labels[task.phase]||task.phase);
-    if(task.result)$('TaskResult').textContent=`记录：${task.result.record_id??'待查询'} · ${String(task.result.record_status)==='1'?'有效':String(task.result.record_status)==='0'?'无效':'等待乐跑判定'}`;
-    else $('TaskResult').textContent=task.message||'';
+    const status=task.result?`记录：${task.result.record_id??'待查询'} · ${String(task.result.record_status)==='1'?'有效':String(task.result.record_status)==='0'?'无效':'等待乐跑判定'}`:task.message||'';
+    const statusKey=JSON.stringify([task.id,task.phase,status]);
+    if(shownTaskStatus!==statusKey){shownTaskStatus=statusKey;if(status)message(status,['uncertain','interrupted','expired'].includes(task.phase));}
     if(T.active(task)&&task.points?.length){
       map.points=task.drawn.points;map.closed=task.config.closed;map.assigned=task.assigned;map.checkpoints=task.assigned;
       if(!map.taskId||map.taskId!==task.id){map.taskId=task.id;map.fit();}
     }
-    tickProgress();
+    if(task.phase==='completed'&&task.points?.length)renderProgress(task.duration);
+    else if(task.phase==='running')tickProgress();
+    else{map.current=null;$('CurrentPosition').textContent='';map.draw();}
   }
   function tickProgress(){
-    if(!task?.points?.length)return;
-    const elapsed=Math.max(0,Math.min(task.duration,P.now()-task.start)),position=R.progress(task.points,elapsed);
+    if(disposed||task?.phase!=='running'||!task.points?.length)return;
+    renderProgress(Math.max(0,Math.min(task.duration,P.now()-task.start)));
+  }
+  function renderProgress(elapsed){
+    const position=R.progress(task.points,elapsed);
     $('TaskProgress').value=elapsed;$('TaskProgress').max=task.duration;
-    $('TaskProgressText').textContent=`${(position.distance_m/1000).toFixed(3)} / ${task.config.distance_km.toFixed(2)} km · ${(elapsed/task.duration*100).toFixed(1)}% · 剩余 ${formatSeconds(task.resume_at-P.now())}`;
+    $('TaskProgressText').textContent=`${(position.distance_m/1000).toFixed(3)} / ${task.config.distance_km.toFixed(2)} km · ${(elapsed/task.duration*100).toFixed(1)}% · 剩余 ${formatSeconds(task.phase==='completed'?0:task.resume_at-P.now())}`;
     const wgs=R.wgs(position.a,position.o);
     $('CurrentPosition').textContent=`模拟坐标 GCJ02：${position.a.toFixed(7)}, ${position.o.toFixed(7)} · WGS84：${wgs[0].toFixed(7)}, ${wgs[1].toFixed(7)}`;
     map.current=position;map.draw();
@@ -138,9 +149,6 @@
   }
   const onStorage=(changes,area)=>{if(area==='local'&&(changes.lepaoSession||changes.lepaoTask))void refresh();};
   chrome.storage.onChanged.addListener(onStorage);
-  timer=setInterval(()=>{
-    if(disposed)return;tickProgress();
-  },500);
   const ready=refresh().catch(error=>message(error.message,true));
   global.BjtuLepaoTaskUi=Object.freeze({blocksAccountChange:blocked,refresh,ready,loadZones});
   window.addEventListener('pagehide',()=>{disposed=true;controller?.abort();clearInterval(timer);chrome.storage.onChanged.removeListener(onStorage);map.destroy();},{once:true});
