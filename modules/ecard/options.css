@@ -177,3 +177,6 @@ html[data-color-scheme="dark"] #ecardLoginBtn {
   background:var(--bjtu-options-button,#1976d2);
   color:#fff;
 }
+
+html:root #ecardLogoutBtn { background:#dc2626;color:#fff;border-color:#dc2626; }
+html:root #ecardLogoutBtn:hover:not(:disabled) { background:#b91c1c;border-color:#b91c1c; }
