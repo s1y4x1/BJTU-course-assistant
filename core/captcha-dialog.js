@@ -1,26 +1,48 @@
 (function(global){
+  'use strict';
   let pending;
-  function open({feature='ve'}={}){
-    if(pending)return pending;
-    const dialog=document.createElement('dialog'),frame=document.createElement('iframe'),close=document.createElement('button');
-    const heading=document.createElement('div');heading.textContent=`自动识别填充${feature==='ecard'?'一卡通':' VE '}验证码`;
-    dialog.style.cssText='padding:16px;border:1px solid #888;border-radius:10px;background:var(--bjtu-color-background,#fff);color:var(--bjtu-text-color,inherit);width:min(560px,90vw);max-height:85vh';
-    close.textContent='×';close.type='button';close.style.cssText='float:right';
-    frame.style.cssText='width:100%;height:65vh;border:0';frame.title=heading.textContent;
+  async function show({feature='ve'}={}){
+    if(global.BjtuModuleRegistry?.loadStyle)await global.BjtuModuleRegistry.loadStyle('UI/markdown-vendor-editor.css');
+    else {
+      const link=document.createElement('link');link.rel='stylesheet';
+      link.href=chrome.runtime.getURL('UI/markdown-vendor-editor.css');document.head.append(link);
+    }
+    const panel=document.createElement('div'),card=document.createElement('div'),header=document.createElement('div');
+    const frame=document.createElement('iframe'),close=document.createElement('button'),heading=document.createElement('div');
+    panel.className='version-modal-mask markdown-vendor-dialog captcha-download-dialog';
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','captcha-download-title');
+    card.className='version-modal-card';header.className='version-modal-header';heading.className='version-download-title';
+    heading.id='captcha-download-title';heading.textContent=`自动识别填充${feature==='ecard'?'一卡通':' VE '}验证码`;
+    close.textContent='稍后';close.type='button';close.className='markdown-vendor-dialog-close';
+    frame.style.cssText='display:block;width:100%;height:120px;border:0';frame.title=heading.textContent;
     frame.src=chrome.runtime.getURL(`modules/captcha/options.html?embedded=1&feature=${feature}`);
-    dialog.append(close,heading,frame);document.body.append(dialog);
-    pending=new Promise(resolve=>{
-      let completed=false;
+    header.append(heading,close);card.append(header,frame);panel.append(card);
+    return new Promise(resolve=>{
+      let observer,innerDocument;
+      const finish=completed=>{
+        observer?.disconnect();global.removeEventListener('message',onMessage);global.removeEventListener('keydown',onKey,true);
+        innerDocument?.removeEventListener('keydown',onKey,true);panel.remove();resolve({opened:true,completed});
+      };
+      const onKey=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();finish(false);}};
       const onMessage=event=>{
         if(event.source!==frame.contentWindow||event.origin!==location.origin||event.data?.type!=='BJTU_CAPTCHA_DOWNLOAD_READY')return;
-        completed=true;dialog.close();
+        finish(true);
       };
-      global.addEventListener('message',onMessage);
-      close.onclick=()=>dialog.close();
-      dialog.addEventListener('click',e=>{if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();}});
-      dialog.addEventListener('close',()=>{global.removeEventListener('message',onMessage);dialog.remove();pending=null;resolve({opened:true,completed});},{once:true});
-      dialog.showModal();
-    });return pending;
+      frame.addEventListener('load',()=>{
+        innerDocument=frame.contentDocument;if(!innerDocument)return;
+        innerDocument.body.style.cssText+=';margin:0;padding:0;min-height:0;background:transparent';
+        const section=innerDocument.querySelector('[data-options-fragment]') || innerDocument.body;
+        section.style.cssText+=';border:0;padding:0;background:transparent';
+        const resize=()=>{frame.style.height=`${Math.ceil(section.getBoundingClientRect().height)+2}px`;};
+        observer=new ResizeObserver(resize);observer.observe(section);resize();
+        innerDocument.addEventListener('keydown',onKey,true);
+      },{once:true});
+      global.addEventListener('message',onMessage);global.addEventListener('keydown',onKey,true);
+      close.onclick=()=>finish(false);document.body.append(panel);
+    });
+  }
+  function open(options){
+    return pending ||= show(options).finally(()=>{pending=null;});
   }
   global.BjtuCaptchaDialog={open};
 })(globalThis);

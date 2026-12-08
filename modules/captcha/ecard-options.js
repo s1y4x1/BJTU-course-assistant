@@ -55,7 +55,7 @@
       }, {signal});
       message('一卡通验证码识别模型已下载');
       if (new URLSearchParams(location.search).get('embedded')==='1') {
-        await chrome.storage.local.set({[KEY]:true});
+        if ((await chrome.storage.local.get(KEY))[KEY] !== false) await chrome.storage.local.set({[KEY]:true});
         parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
       }
     } catch (error) {

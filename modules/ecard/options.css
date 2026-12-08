@@ -131,22 +131,6 @@
   color:#fff;
 }
 #ecardLoginBtn:hover:not(:disabled) { filter:brightness(.95); }
-.ecard-status { min-height:18px; margin:8px 0 0; color:#64748b; font-size:13px; overflow-wrap:anywhere; }
-.ecard-status.error { color:#dc2626; }
-.ecard-status.success { color:#15803d; }
-.ecard-status.busy::before {
-  content:'';
-  display:inline-block;
-  width:12px;
-  height:12px;
-  margin-right:6px;
-  border:2px solid currentColor;
-  border-right-color:transparent;
-  border-radius:50%;
-  vertical-align:-2px;
-  animation:ecard-spin .8s linear infinite;
-}
-@keyframes ecard-spin { to { transform:rotate(360deg); } }
 
 html[data-color-scheme="dark"] .ecard-options-card {
   border-color:#334155;
@@ -158,10 +142,7 @@ html[data-color-scheme="dark"] .ecard-profile {
 }
 html[data-color-scheme="dark"] .ecard-profile-name { color:#f8fafc; }
 html[data-color-scheme="dark"] .ecard-balance { color:#93c5fd; }
-html[data-color-scheme="dark"] .ecard-profile-meta,
-html[data-color-scheme="dark"] .ecard-status { color:#cbd5e1; }
-html[data-color-scheme="dark"] .ecard-status.error { color:#fca5a5; }
-html[data-color-scheme="dark"] .ecard-status.success { color:#86efac; }
+html[data-color-scheme="dark"] .ecard-profile-meta { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-field input,

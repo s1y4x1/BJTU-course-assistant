@@ -41,12 +41,8 @@
   };
 
   function setStatus(text, kind = '') {
-    const node = element('ecardStatus');
-    if (!(node instanceof HTMLElement)) return;
-    node.textContent = String(text || '');
-    node.classList.toggle('error', kind === 'error');
-    node.classList.toggle('success', kind === 'success');
-    node.classList.toggle('busy', kind === 'busy');
+    if (!text) return;
+    setMessage(String(text),kind !== 'error',{type:kind === 'busy' ? 'info' : undefined,loading:kind === 'busy'});
   }
 
   function setBusy(kind = '') {
@@ -102,7 +98,7 @@
     }
   }
 
-  async function maybeAutoRecognizeCaptcha() {
+  async function maybeAutoRecognizeCaptcha({afterDownload=false}={}) {
     const api = captchaApi();
     const image = element('ecardCaptchaImage');
     const input = element('ecardCaptcha');
@@ -110,13 +106,13 @@
     if (!image.src || image.src === lastRecognizedCaptcha) return;
     if (element('ecardLoginFields')?.hidden) return;
     const stored = await chrome.storage.local.get([CAPTCHA_OCR_KEY]).catch(() => ({}));
-    if (stored?.[CAPTCHA_OCR_KEY] === false) return;
     if (!await api.hasModel().catch(() => false)) {
       await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
       const result=await global.BjtuCaptchaDialog.open({feature:'ecard'});
-      if (result.completed) { lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha(); }
+      if (result.completed) { lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha({afterDownload:true}); }
       return;
     }
+    if (stored?.[CAPTCHA_OCR_KEY] === false && !afterDownload) return;
     const source = image.src;
     if (source === lastRecognizedCaptcha) return;
     lastRecognizedCaptcha = source;

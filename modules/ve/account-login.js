@@ -1677,6 +1677,14 @@
     return String(response.passcode);
   }
 
+  async function ensureRecoveryCaptchaResources() {
+    const assets=global.BjtuCaptchaAssets;
+    if(!assets)return openCaptchaOptionsForRecognitionFailure();
+    const version=await assets.getSelectedModelVersion();
+    const [model,core]=await Promise.all([assets.getCachedModel(version),assets.extensionCoreExists()]);
+    return !model || !core ? openCaptchaOptionsForRecognitionFailure() : false;
+  }
+
   function requestRecovery(loginName, message, options = {}) {
     return global.BjtuVeLoginCredentialsDialog.open({
       modal: document.getElementById('account-recovery-modal'),
@@ -1704,6 +1712,7 @@
       initialCaptchaUrl: options?.captchaImageUrl,
       loadCaptcha: getCaptchaImageDataUrl,
       recognizeCaptcha: recognizeCaptchaImageDataUrl,
+      ensureCaptchaResources: ensureRecoveryCaptchaResources,
       encryptPassword: (plain) => typeof global.strEnc === 'function' ? global.strEnc(plain) : ''
     });
   }
