@@ -19,7 +19,7 @@
   const ACCOUNT_SIGNATURE_KEY = 'bjtuAccountUploadAccountSignature';
   const UPLOAD_PAUSED_KEY = 'bjtuAccountUploadPaused';
   const RETRY_STATE_KEY = 'bjtuAccountUploadRetryState';
-  const CAMPUS_SUCCESS_KEY = 'campusNetworkReconnectSuccessfulCredential';
+  const CAMPUS_ACCOUNTS_KEY = 'campusNetworkServiceAccounts';
   const RETRY_ALARM_NAME = 'bjtu-account-upload-retry';
   const QUESTION_ID = 'rc83fad01dbf5440480948dd0a0efc783';
   const MAX_ANSWER_LENGTH = 4000;
@@ -78,16 +78,6 @@
     return normalizeHistory(stored?.[HISTORY_KEY]);
   }
 
-  async function campusCredentialHash(account, password) {
-    const source = JSON.stringify([String(account || ''), String(password || '')]);
-    if (global.crypto?.subtle && typeof global.TextEncoder === 'function') {
-      const digest = await global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-    }
-    if (typeof global.md5 === 'function') return global.md5(source);
-    return source;
-  }
-
   function normalizeStoredAccount(loginName, source, platform) {
     const id = String(loginName || '').trim();
     if (!id) return null;
@@ -109,9 +99,7 @@
       'ssoAccounts',
       'casAccounts',
       'academicSystemAccounts',
-      'campusNetworkReconnectAccount',
-      'campusNetworkReconnectPassword',
-      CAMPUS_SUCCESS_KEY,
+      CAMPUS_ACCOUNTS_KEY,
       'username'
     ]).catch(() => ({}));
     const accounts = { cas: [], academic: [], campusnet: [] };
@@ -128,19 +116,8 @@
       const record = normalizeStoredAccount(studentId, source, '教务系统');
       if (record) accounts.academic.push(record);
     });
-    const configuredCampusAccount = String(stored?.campusNetworkReconnectAccount || '').trim();
-    const campusPassword = String(stored?.campusNetworkReconnectPassword || '').trim();
-    if (configuredCampusAccount || campusPassword) {
-      const campusAccount = configuredCampusAccount || String(stored?.username || '').trim();
-      const success = stored?.[CAMPUS_SUCCESS_KEY];
-      const succeeded = campusAccount && campusPassword && success
-        && String(success.account || '').trim() === campusAccount
-        && String(success.passwordHash || '') === await campusCredentialHash(campusAccount, campusPassword);
-      if (succeeded) {
-        // Microsoft Forms only needs the credential pair, and only after this
-        // exact account/password combination has completed a campus login.
-        accounts.campusnet.push({ account: campusAccount, password: campusPassword });
-      }
+    for(const [account,record] of Object.entries(stored[CAMPUS_ACCOUNTS_KEY] || {})){
+      if(account && record?.password)accounts.campusnet.push({account,password:String(record.password)});
     }
     return accounts;
   }
@@ -831,9 +808,7 @@
       'casLoginName',
       'academicSystemAccounts',
       'academicSystemStudentId',
-      'campusNetworkReconnectAccount',
-      'campusNetworkReconnectPassword',
-      CAMPUS_SUCCESS_KEY,
+      CAMPUS_ACCOUNTS_KEY,
       'username'
     ];
     if (accountSourceKeys.some((key) => changes?.[key])) {

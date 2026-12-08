@@ -23,16 +23,17 @@
     <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
       placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
   </div>
+  <label class="campusnet-saved-accounts">已保存账号 <select id="campusNetworkServiceAccountSelect" aria-label="已保存账号"><option value="">暂无已保存账号</option></select></label>
   <div id="campusNetworkServiceInfo" class="campusnet-service-info">
     <div class="campusnet-service-head">
       <span id="campusNetworkServiceName" class="campusnet-service-name">未读取账户信息</span>
       <span id="campusNetworkServiceBalance" class="campusnet-service-balance">—</span>
     </div>
     <div id="campusNetworkServiceMeta" class="campusnet-service-meta"></div>
-    <div class="campusnet-service-actions">
-      <button id="campusNetworkServiceRefresh" type="button">刷新账户信息</button>
-    </div>
+    <div id="campusNetworkServiceUpdatedAt" class="campusnet-service-meta"></div>
+    <div id="campusNetworkServiceStop" class="campusnet-service-meta" hidden></div>
   </div>
+  <div class="campusnet-service-actions"><button id="campusNetworkServiceRefresh" type="button">刷新账户信息</button></div>
   <label class="campusnet-option-check">
     <input type="checkbox" id="campusNetworkReconnectEnabled">
     每隔一段时间请求校园网认证接口
@@ -56,9 +57,9 @@
     <div id="campusNetworkReconnectStatus" class="option-status campusnet-status">校园网自动重连未启用。</div>
   </div>
   <div class="campusnet-pay-section">
-    <div class="campusnet-pay-title">微信上网缴费</div>
-    <img id="campusNetworkWechatPayQr" class="campusnet-pay-qr" alt="微信上网缴费二维码">
-    <div class="tip">使用微信扫码进入北京交通大学上网缴费页面。</div>
+    <div class="campusnet-pay-title" id="campusNetworkPayTitle">微信上网缴费</div>
+    <img id="campusNetworkWechatPayQr" class="campusnet-pay-qr" alt="微信上网缴费二维码" hidden>
+    <div class="tip" data-tip-target="#campusNetworkPayTitle">使用微信扫码进入北京交通大学上网缴费页面。</div>
   </div>
 </section>
 <div id="msg"></div>

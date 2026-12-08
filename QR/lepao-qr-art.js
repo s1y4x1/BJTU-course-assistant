@@ -1,4 +1,4 @@
-/* Authorization QR presentation only. QR-Art code stays in its own origin. */
+/* QR presentation only. QR-Art code stays in its own origin. */
 (function(global){
   'use strict';
   const origin='https://s1y4x1.github.io';
@@ -27,7 +27,7 @@
       foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
       overlay:{x:'center',y:'center',width:9,height:9,pixels}};
   }
-  function enhance(image,blob,provider){
+  function enhance(image,input,provider){
     const requestId=crypto.randomUUID(),original=image.src;
     let alive=true,text='',frame=null,timeout=null,verifying=false;
     image.dataset.qrArt='loading';
@@ -57,7 +57,7 @@
     timeout=setTimeout(fail,12000);
     void (async()=>{
       try{
-        text=await decode(blob);if(!alive)return;
+        text=typeof input==='string'?input:await decode(input);if(!alive)return;
         frame=document.createElement('iframe');frame.title='QR-Art 二维码绘制';frame.className='lepao-qr-art-renderer';
         frame.referrerPolicy='no-referrer';frame.setAttribute('sandbox','allow-scripts allow-same-origin');
         frame.addEventListener('error',fail,{once:true});window.addEventListener('message',message);

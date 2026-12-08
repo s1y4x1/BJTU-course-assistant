@@ -12,7 +12,7 @@
     panel.className='version-modal-mask markdown-vendor-dialog captcha-download-dialog';
     panel.setAttribute('role','dialog');panel.setAttribute('aria-labelledby','captcha-download-title');
     card.className='version-modal-card';header.className='version-modal-header';heading.className='version-download-title';
-    heading.id='captcha-download-title';heading.textContent=feature==='ve'?'VE 验证码':feature==='sso'?'SSO 验证码':'一卡通验证码';
+    heading.id='captcha-download-title';heading.textContent=feature==='ve'?'VE 验证码':feature==='campusnet'?'校园网自助服务系统验证码':feature==='sso'?'SSO 验证码':'一卡通验证码';
     close.textContent='稍后';close.type='button';close.className='markdown-vendor-dialog-close';
     frame.style.cssText='display:block;width:100%;height:120px;border:0';frame.title=heading.textContent;
     frame.src=chrome.runtime.getURL(`modules/captcha/options.html?embedded=1&feature=${feature}`);

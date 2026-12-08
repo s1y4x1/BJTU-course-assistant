@@ -524,7 +524,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
   {
     id: 'bjtu-ve-captcha-fill',
     module: 'captcha',
-    matches: ['http://123.121.147.7:88/ve/*', 'http://2071565063:88/ve/*'],
+    matches: ['http://123.121.147.7:88/ve/*', 'http://2071565063:88/ve/*','https://service.bjtu.edu.cn/login*'],
     js: ['modules/captcha/ve-login.js'],
     runAt: 'document_idle'
   },
@@ -574,7 +574,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       .then(sendResponse).catch(error=>sendResponse({ok:false,message:String(error?.message || error)}));
     return true;
   }
-  if (message?.type !== 'MIS_CAPTCHA_RECOGNIZE') return false;
+  if (message?.type !== 'MIS_CAPTCHA_RECOGNIZE' && message?.type !== 'TESSERACT_CAPTCHA_RECOGNIZE') return false;
   (async () => {
     try {
       if (!globalThis.BjtuCaptchaRecognizer?.recognizeMisCaptcha) {
@@ -582,7 +582,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         return;
       }
       const blob = await (await fetch(String(message.imageUrl || ''))).blob();
-      const result = await globalThis.BjtuCaptchaRecognizer.recognizeMisCaptcha(blob);
+      const result = message.type==='TESSERACT_CAPTCHA_RECOGNIZE'
+        ? await globalThis.BjtuCaptchaRecognizer.recognize(blob)
+        : await globalThis.BjtuCaptchaRecognizer.recognizeMisCaptcha(blob);
       sendResponse(result);
     } catch (error) {
       sendResponse({ ok: false, message: String(error?.message || error) });

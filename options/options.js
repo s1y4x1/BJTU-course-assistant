@@ -2637,7 +2637,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       await storage.remove([
         'accountList', 'accountListVersion', 'loginAccountHistory', 'username',
         'ssoAccounts', 'ssoLoginName', 'casAccounts', 'casLoginName',
-        'academicSystemAccounts', 'academicSystemStudentId',
+          'academicSystemAccounts', 'academicSystemStudentId', 'campusNetworkServiceAccounts',
         'mrjzyAccounts', 'citelUsername', 'citelLoginUsername',
         'xuetangxSecondCsrfToken', 'xuetangxSecondSessionId'
       ]);

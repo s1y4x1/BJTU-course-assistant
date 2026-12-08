@@ -106,23 +106,23 @@
     target.classList.toggle('error', error);
   }
 
-  function veRecognitionEnabled() {
+  function tesseractAutoFillEnabled() {
     const toggle = document.getElementById('veCaptchaRecognitionEnabled');
-    return toggle instanceof HTMLInputElement && toggle.checked;
+    return (toggle instanceof HTMLInputElement && toggle.checked) || document.getElementById('campusnetCaptchaRecognitionEnabled')?.checked===true;
   }
 
   function updateCoreDeleteButton() {
     const button = document.getElementById('captchaCoreDelete');
     if (!(button instanceof HTMLButtonElement)) return;
-    const enabled = veRecognitionEnabled();
+    const enabled = tesseractAutoFillEnabled();
     button.hidden = !coreReady;
     button.disabled = enabled;
-    button.title = enabled ? '请先取消勾选「自动识别填充 VE 验证码」再删除' : '删除 tesseract-core-simd.wasm.js';
+    button.title = enabled ? '请先停用 VE 和校园网自助服务系统的网站验证码自动填充再删除' : '删除 tesseract-core-simd.wasm.js';
   }
 
   async function deleteCaptchaCore() {
-    if (veRecognitionEnabled()) {
-      setMessage('请先取消勾选「自动识别填充 VE 验证码」再删除', false);
+    if (tesseractAutoFillEnabled()) {
+      setMessage('请先停用 VE 和校园网自助服务系统的网站验证码自动填充再删除', false);
       return;
     }
     const manager = globalThis.BjtuUpdaterModuleManager;
@@ -511,9 +511,9 @@
       } else if (cached) {
         actions.append(createActionButton('修复', 'download', version));
         const deleteButton = createActionButton('删除', 'uninstall', version, 'captcha-model-uninstall');
-        const lockedByActiveModel = version === selectedVersion && veRecognitionEnabled();
+        const lockedByActiveModel = version === selectedVersion && tesseractAutoFillEnabled();
         deleteButton.disabled = busy || lockedByActiveModel;
-        if (lockedByActiveModel) deleteButton.title = '当前使用的模型不能删除，请先取消勾选「自动识别填充 VE 验证码」';
+        if (lockedByActiveModel) deleteButton.title = '当前使用的模型不能删除，请先停用 VE 和校园网自助服务系统的网站验证码自动填充';
         actions.append(deleteButton);
       } else {
         actions.append(createActionButton('下载', 'download', version));
@@ -720,8 +720,8 @@
 
   async function uninstallModel(version) {
     const assets = global.BjtuCaptchaAssets;
-    if (version === selectedVersion && veRecognitionEnabled()) {
-      setMessage('当前使用的验证码识别模型不能卸载，请先取消勾选「自动识别填充 VE 验证码」', false);
+    if (version === selectedVersion && tesseractAutoFillEnabled()) {
+      setMessage('当前使用的验证码识别模型不能卸载，请先停用 VE 和校园网自助服务系统的网站验证码自动填充', false);
       return;
     }
     busyVersions.add(version);
@@ -776,7 +776,7 @@
     initialized = true;
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
     const params=new URLSearchParams(location.search),embedded=params.get('embedded')==='1',feature=params.get('feature');
-    if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===(feature==='sso'?'ecard':feature)?'':'none';
+    if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===(feature==='sso'?'ecard':feature==='campusnet'?'ve':feature)?'':'none';
     if (!embedded || feature==='ecard' || feature==='sso') void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
     if (embedded && (feature==='ecard' || feature==='sso')) return;
     const list = document.getElementById('captchaModelList');
@@ -832,6 +832,13 @@
       renderModels();
       updateCoreDeleteButton();
     });
+    const campusnetToggle=document.getElementById('campusnetCaptchaRecognitionEnabled');
+    void chrome.storage.local.get('campusnetCaptchaRecognitionEnabled').then(stored=>{campusnetToggle.checked=stored.campusnetCaptchaRecognitionEnabled===true;renderModels();updateCoreDeleteButton();});
+    campusnetToggle.addEventListener('change',()=>{
+      void chrome.storage.local.set({campusnetCaptchaRecognitionEnabled:campusnetToggle.checked});
+      if(campusnetToggle.checked)void prepareModel(selectedVersion);
+      renderModels();updateCoreDeleteButton();
+    });
     document.getElementById('captchaCoreDelete')?.addEventListener('click', () => {
       void deleteCaptchaCore();
     });
@@ -843,6 +850,7 @@
         renderModels();
         updateCoreDeleteButton();
       }
+      if(area==='local' && changes.campusnetCaptchaRecognitionEnabled){campusnetToggle.checked=changes.campusnetCaptchaRecognitionEnabled.newValue===true;renderModels();updateCoreDeleteButton();}
     });
     void initializeMisDownloadSource();
     if (toggle instanceof HTMLInputElement) {
@@ -904,7 +912,7 @@
 
   async function reset({ deleteModels = false } = {}) {
     await global.BjtuEcardCaptchaOptions.reset({deleteModels});
-    await chrome.storage.local.remove('veCaptchaRecognitionEnabled');
+    await chrome.storage.local.remove(['veCaptchaRecognitionEnabled','campusnetCaptchaRecognitionEnabled']);
     const assets = global.BjtuCaptchaAssets;
     if (!assets) return;
     if (deleteModels) {

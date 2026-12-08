@@ -8,11 +8,13 @@
   const SERVICE_LOGIN_URL = 'https://service.bjtu.edu.cn/login';
   const SERVICE_VERIFY_URL = 'https://service.bjtu.edu.cn/login/verify';
   const SERVICE_INFO_KEY = 'campusNetworkServiceInfo';
+  const SERVICE_ACCOUNTS_KEY = 'campusNetworkServiceAccounts';
   const SERVICE_HEADER_RULE_ID = 914317;
   const WECHAT_PAY_URL = 'https://weixin.bjtu.edu.cn/pay/wap/network/recharge-service.html';
   let initialized = false;
   let setMessage = () => {};
   let serviceBusy = false;
+  let pendingServiceRefresh = null;
   let disposePayQrArt = null;
 
   const element = (id) => document.getElementById(id);
@@ -85,6 +87,9 @@
       balance: Number(payload.leftMoney) || 0,
       usedMinutes: Number(payload.useTime) || 0,
       usedFlowMb: Number(payload.useFlow) || 0,
+      stopAdminId: payload.stopAdminId == null ? null : Number(payload.stopAdminId),
+      stopDate: String(payload.stopDate || ''),
+      stopReason: String(payload.stopReason || ''),
       updatedAt: Date.now()
     };
   }
@@ -107,6 +112,7 @@
     const name = element('campusNetworkServiceName');
     const balance = element('campusNetworkServiceBalance');
     const meta = element('campusNetworkServiceMeta');
+    if(!info){element('campusNetworkServiceUpdatedAt').textContent='';element('campusNetworkServiceStop').hidden=true;}
     if (!(name instanceof HTMLElement) || !(balance instanceof HTMLElement) || !(meta instanceof HTMLElement)) return;
     meta.classList.toggle('error', !!error);
     if (error) {
@@ -130,6 +136,45 @@
       `已用时长 ${formatDuration(info.usedMinutes)}`,
       `已用流量 ${formatFlow(info.usedFlowMb)}`
     ].filter(Boolean).join(' · ');
+    const updated=element('campusNetworkServiceUpdatedAt');
+    if(updated) updated.textContent=info.updatedAt?`更新于 ${new Date(info.updatedAt).toLocaleString('zh-CN',{hour12:false})}`:'';
+    const stop=element('campusNetworkServiceStop');
+    if(stop){stop.hidden=info.stopAdminId!==0;stop.textContent=info.stopAdminId===0?[info.stopDate,info.stopReason].filter(Boolean).join(' · '):'';}
+  }
+
+  function serviceNeedsCaptcha(html) {
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    const region=doc.getElementById('randomDiv');
+    return !!(region && !region.classList.contains('hide') && !region.hidden && region.style.display!=='none')
+      || /验证码/.test(serviceLoginError(html));
+  }
+  function serviceLoginError(html) {
+    const doc=new DOMParser().parseFromString(html,'text/html');
+    return doc.querySelector('#errorTip')?.textContent.trim()
+      || /\}\)\(['"]([^'"\n]*)['"]\);/.exec(html)?.[1] || '';
+  }
+  async function recognizeServiceCaptcha() {
+    const response=await fetch('https://service.bjtu.edu.cn/login/randomCode?t='+Math.random(),{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(20000)});
+    if(!response.ok)throw new Error(`验证码 HTTP ${response.status}`);
+    const blob=await response.blob();
+    const imageUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);});
+    const recognize=()=>chrome.runtime.sendMessage({type:'TESSERACT_CAPTCHA_RECOGNIZE',imageUrl});
+    let result=await recognize();
+    if(!result?.ok && /captcha-(?:module|resources)-missing/.test(result?.code || '')){
+      await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
+      if((await global.BjtuCaptchaDialog.open({feature:'campusnet'})).completed)result=await recognize();
+    }
+    if(!result?.ok || !/^\d{4}$/.test(result.passcode))throw new Error(result?.message || '未能识别校园网验证码');
+    return result.passcode;
+  }
+  async function renderServiceAccounts() {
+    const stored=await chrome.storage.local.get([SERVICE_ACCOUNTS_KEY,'campusNetworkReconnectAccount']);
+    const select=element('campusNetworkServiceAccountSelect');
+    const accounts=Object.entries(stored[SERVICE_ACCOUNTS_KEY] || {});
+    select.replaceChildren(new Option(accounts.length?'选择已保存账号':'暂无已保存账号',''));
+    select.disabled=!accounts.length;
+    for(const [account,record] of accounts) select.append(new Option([account,record.realName].filter(Boolean).join(' '),account));
+    select.value=stored.campusNetworkReconnectAccount || '';
   }
 
   async function fetchServicePage(url, options = {}) {
@@ -140,11 +185,12 @@
       signal: AbortSignal.timeout(20000),
       ...options
     });
+    if(!response.ok)throw new Error(`校园网自助服务 HTTP ${response.status}`);
     return { response, text: await response.text(), url: response.url };
   }
 
-  async function refreshServiceInfo({ silent = false } = {}) {
-    if (serviceBusy) return;
+  async function refreshServiceInfo({ silent = false, switchAccount = false } = {}) {
+    if (serviceBusy) { pendingServiceRefresh={silent,switchAccount: switchAccount || pendingServiceRefresh?.switchAccount}; return; }
     serviceBusy = true;
     const refreshButton = element('campusNetworkServiceRefresh');
     if (refreshButton instanceof HTMLButtonElement) {
@@ -153,7 +199,7 @@
     }
     if (!silent) renderServiceInfo(null, '正在读取校园网账户信息…');
     try {
-      const stored = await chrome.storage.local.get(['campusNetworkReconnectAccount', 'campusNetworkReconnectPassword', 'username']);
+      const stored = await chrome.storage.local.get(['campusNetworkReconnectAccount', 'campusNetworkReconnectPassword', SERVICE_ACCOUNTS_KEY, 'username']);
       const account = String(stored.campusNetworkReconnectAccount || stored.username || '').trim();
       const password = String(stored.campusNetworkReconnectPassword || '');
       if (!account || !password) {
@@ -161,35 +207,52 @@
         return;
       }
       await ensureMd5();
+      if(switchAccount) await fetchServicePage('https://service.bjtu.edu.cn/login/logout');
       let page = await fetchServicePage(DASHBOARD_URL);
       let loginHtml = page.text;
-      const onLoginPage = /\/login\/?$/i.test(new URL(page.url).pathname)
+      if(!switchAccount && page.text.includes('window.user') && (parseServiceUser(page.text).userName!==account || stored[SERVICE_ACCOUNTS_KEY]?.[account]?.password!==password)){
+        await fetchServicePage('https://service.bjtu.edu.cn/login/logout');
+        page=await fetchServicePage(SERVICE_LOGIN_URL);loginHtml=page.text;
+      }
+      const onLoginPage = /\/login\/?(?:;.*)?$/i.test(new URL(page.url).pathname)
         || /name=["']checkcode["']/i.test(loginHtml);
+      let verified=false;
       if (onLoginPage) {
-        const checkcode = parseServiceCheckcode(loginHtml);
-        if (!checkcode) throw new Error('登录页中没有找到 checkcode');
-        await ensureServiceHeaderRule();
-        const body = new URLSearchParams({
-          checkcode,
-          account,
-          password: global.md5(password)
-        });
-        await fetch(SERVICE_VERIFY_URL, {
-          method: 'POST',
-          credentials: 'include',
-          cache: 'no-store',
-          redirect: 'follow',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-            Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
-          },
-          body: body.toString(),
-          signal: AbortSignal.timeout(20000)
-        });
+        for(let attempt=0;attempt<2;attempt++){
+          const checkcode = parseServiceCheckcode(loginHtml);
+          if (!checkcode) throw new Error('登录页中没有找到 checkcode');
+          await ensureServiceHeaderRule();
+          const body = new URLSearchParams({
+            checkcode,
+            account,
+            password: global.md5(password)
+          });
+          if(serviceNeedsCaptcha(loginHtml)) body.set('code',await recognizeServiceCaptcha());
+          const result=await fetchServicePage(SERVICE_VERIFY_URL, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+              Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
+            },
+            body: body.toString()
+          });
+          if(result.text.includes('window.user')) {verified=true;break;}
+          if(parseServiceCheckcode(result.text)){
+            if(attempt===0 && !body.has('code') && serviceNeedsCaptcha(result.text)){loginHtml=result.text;continue;}
+            throw new Error(serviceLoginError(result.text) || '校园网自助服务登录失败');
+          }
+          verified=true;break;
+        }
         page = await fetchServicePage(DASHBOARD_URL);
         loginHtml = page.text;
       }
       const info = parseServiceUser(loginHtml);
+      if(info.userName!==account)throw new Error('校园网自助服务返回的账号与所选账号不一致');
+      if(verified){
+        const save=async()=>{const previous=(await chrome.storage.local.get(SERVICE_ACCOUNTS_KEY))[SERVICE_ACCOUNTS_KEY] || {};await chrome.storage.local.set({[SERVICE_ACCOUNTS_KEY]:{...previous,[account]:{password,realName:info.realName,lastLoginAt:Date.now()}}});};
+        if(navigator.locks)await navigator.locks.request('bjtu-campusnet-accounts',save);else await save();
+        await renderServiceAccounts();
+      }
       await chrome.storage.local.set({ [SERVICE_INFO_KEY]: info });
       renderServiceInfo(info);
       if (!silent) setMessage('已刷新校园网账户信息');
@@ -202,6 +265,7 @@
         refreshButton.disabled = false;
         refreshButton.textContent = '刷新账户信息';
       }
+      if(pendingServiceRefresh){const next=pendingServiceRefresh;pendingServiceRefresh=null;void refreshServiceInfo(next);}
     }
   }
 
@@ -234,19 +298,13 @@
     const image = element('campusNetworkWechatPayQr');
     if (!(image instanceof HTMLImageElement)) return;
     try {
-      await Promise.all([
-        ensureScript('QR/vendor/qrcode.min.js'),
-        ensureScript('QR/vendor/jsQR.min.js'),
-        ensureScript('QR/lepao-qr-art.js')
-      ]);
+      await ensureScript('QR/vendor/qrcode.min.js');
       const canvas = buildQrCanvas(WECHAT_PAY_URL, 240);
       image.src = canvas.toDataURL('image/png');
       image.hidden = false;
-      canvas.toBlob((blob) => {
-        if (!blob || !global.BjtuLepaoQrArt?.enhance) return;
-        disposePayQrArt?.();
-        disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, blob, 'wechat');
-      }, 'image/png');
+      await Promise.all([ensureScript('QR/vendor/jsQR.min.js'),ensureScript('QR/lepao-qr-art.js')]);
+      disposePayQrArt?.();
+      disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, WECHAT_PAY_URL, 'wechat');
     } catch (error) {
       console.warn('[bjtu] 校园网缴费二维码生成失败：', error);
     }
@@ -337,19 +395,28 @@
       renderStatus(enabled ? { status: 'waiting' } : null);
       setMessage(enabled ? '已启用校园网自动重连' : '已关闭校园网自动重连');
     });
+    element('campusNetworkServiceAccountSelect')?.addEventListener('change',async event=>{
+      const account=event.target.value;
+      const record=(await chrome.storage.local.get(SERVICE_ACCOUNTS_KEY))[SERVICE_ACCOUNTS_KEY]?.[account];
+      if(!record)return;
+      await chrome.storage.local.set({campusNetworkReconnectAccount:account,campusNetworkReconnectPassword:record.password});
+      element('campusNetworkReconnectAccount').value=account;
+      element('campusNetworkReconnectPassword').value=record.password;
+      void refreshServiceInfo({switchAccount:true});
+    });
     element('campusNetworkReconnectAccount')?.addEventListener('change', async (event) => {
       await chrome.storage.local.set({
         campusNetworkReconnectAccount: String(event.currentTarget.value || '').trim()
       });
       setMessage('已保存校园网上网账号');
-      void refreshServiceInfo({ silent: true });
+      void refreshServiceInfo({ silent: true, switchAccount: true });
     });
     element('campusNetworkReconnectPassword')?.addEventListener('change', async (event) => {
       await chrome.storage.local.set({
         campusNetworkReconnectPassword: String(event.currentTarget.value || '')
       });
       setMessage('已保存校园网密码');
-      void refreshServiceInfo({ silent: true });
+      void refreshServiceInfo({ silent: true, switchAccount: true });
     });
     element('campusNetworkServiceRefresh')?.addEventListener('click', () => {
       void refreshServiceInfo();
@@ -388,6 +455,7 @@
       }
       if (changes.campusNetworkReconnectStatus) renderStatus(changes.campusNetworkReconnectStatus.newValue);
       if (changes[SERVICE_INFO_KEY]) renderServiceInfo(changes[SERVICE_INFO_KEY].newValue);
+      if(changes[SERVICE_ACCOUNTS_KEY])void renderServiceAccounts();
     });
   }
 
@@ -416,6 +484,7 @@
     updateDisabledState();
     renderStatus(stored.campusNetworkReconnectStatus);
     renderServiceInfo(stored[SERVICE_INFO_KEY] || null);
+    await renderServiceAccounts();
     void renderPayQr();
     void refreshServiceInfo({ silent: true });
   }
