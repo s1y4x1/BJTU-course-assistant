@@ -307,7 +307,7 @@
       if (!imageResponse.ok) throw new Error(`SSO 验证码图片 HTTP ${imageResponse.status}`);
       page.captchaImageDataUrl = await blobToDataUrl(await imageResponse.blob());
     } else page.captchaImageDataUrl = imageUrl;
-    if (!alreadyTried && (await chrome.storage.local.get('ssoCaptchaRecognitionEnabled')).ssoCaptchaRecognitionEnabled === true) {
+    if (!alreadyTried) {
       let code='';
       try {
         const result=await global.BjtuCaptchaRecognizer.recognizeDdddCaptcha(page.captchaImageDataUrl);
@@ -559,7 +559,6 @@
   function needsManualCaptcha(error) {
     const code = String(error?.code || '').toLowerCase();
     return code === 'captcha-module-missing'
-      || code === 'mis-captcha-disabled'
       || code.includes('captcha-resources-missing')
       || code.includes('captcha-module-missing');
   }

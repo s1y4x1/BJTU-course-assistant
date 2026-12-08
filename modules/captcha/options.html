@@ -41,7 +41,7 @@
       </div>
     </div>
   </div>
-  <div class="tip" data-tip-target="#captcha-model-label">模型下载后保存在 IndexedDB，只有已下载的模型可以选用；OCR 核心仍需写入扩展安装目录。</div>
+  <div class="tip" data-tip-target="#captcha-model-label">此选项仅控制 VE 网站页面上的自动填充，扩展内部始终尝试识别。模型下载后保存在 IndexedDB，只有已下载的模型可以选用；OCR 核心仍需写入扩展安装目录。</div>
   </div>
   <div class="option-divider" role="separator"></div>
   <div class="mis-captcha-section">
@@ -86,7 +86,7 @@
         </div>
       </div>
     </div>
-    <div class="tip" data-tip-target=".cas-captcha-toggle-row">CAS 登录验证码为算术表达式（如 12+5=？），由本地模型识别并计算结果，无需联网。模型与 ONNX Runtime 不随扩展内置，勾选启用后如未下载将自动开始下载；删除前请先取消勾选。</div>
+    <div class="tip" data-tip-target=".cas-captcha-toggle-row">此选项仅控制 CAS 网站页面上的自动填充，扩展内部始终尝试识别并计算验证码算式。模型与 ONNX Runtime 不随扩展内置，勾选后如未下载将自动下载；删除前请先取消勾选。</div>
   </div>
   <div class="option-divider" role="separator"></div>
   <div data-captcha-section="ecard">
@@ -98,7 +98,7 @@
     <input type="checkbox" id="ssoCaptchaRecognitionEnabled">
     <span>自动识别填充 SSO 验证码</span>
   </label>
-  <div class="tip" data-tip-target="#ssoCaptchaModelLabel">与一卡通共用 ddddocr 模型，自动填充 SSO 登录页图片验证码；扩展登录遇到图片验证时也会尝试识别，失败后可手动输入。</div>
+  <div class="tip" data-tip-target="#ssoCaptchaModelLabel">此选项仅控制 SSO 网站页面上的自动填充，与一卡通共用 ddddocr 模型。扩展内部始终尝试识别，失败后可手动输入。</div>
   <div class="captcha-core-status">
     <span class="captcha-core-file"><span class="captcha-core-name">common_old.onnx</span><span id="ecardCaptchaModelSize" class="captcha-model-size"></span></span>
     <span class="mis-captcha-status-right">
@@ -108,7 +108,7 @@
     </span>
     <div id="ecardCaptchaModelProgress" class="captcha-core-progress" hidden><div class="captcha-core-progress-track"><div id="ecardCaptchaModelProgressBar" class="captcha-core-progress-bar"></div></div></div>
   </div>
-  <div class="tip" data-tip-target="#ecardCaptchaModelLabel">使用本地 ddddocr 模型识别并填充一卡通网站及扩展内的验证码；模型保存在 BJTUCA-Captcha，与 SSO 共用。删除前请先取消勾选。</div>
+  <div class="tip" data-tip-target="#ecardCaptchaModelLabel">此选项仅控制一卡通网站页面上的自动填充，扩展内部始终尝试识别。ddddocr 模型保存在 BJTUCA-Captcha，与 SSO 共用；删除前请先取消勾选。</div>
   </div>
 </section>
 <div id="msg"></div>

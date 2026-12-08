@@ -57,17 +57,6 @@
     };
   }
 
-  async function isMisRecognitionEnabled() {
-    try {
-      const enabledKey = globalThis.BjtuMisAssets?.MIS_CAPTCHA_ENABLED_KEY || '';
-      if (!enabledKey) return false;
-      const stored = await chrome.storage.local.get([enabledKey]);
-      return stored[enabledKey] === true;
-    } catch {
-      return false;
-    }
-  }
-
   async function ensureOffscreenDocument() {
     if (!chrome.offscreen) throw new Error('当前浏览器不支持本地验证码识别');
     if (global.BjtuOffscreenManager) {
@@ -223,12 +212,6 @@
   }
 
   async function recognizeMisCaptcha(image) {
-    if (!(await isMisRecognitionEnabled())) {
-      throw Object.assign(
-        new Error(`${MIS_CAPTCHA_FEATURE_LABEL}已禁用，请在扩展选项中启用`),
-        { code: 'mis-captcha-disabled' }
-      );
-    }
     const runtimeState = await misRuntimeFilesState();
     if (!runtimeState.installed) {
       throw Object.assign(
@@ -294,7 +277,6 @@
       return chrome.runtime.sendMessage({type:'DDDD_CAPTCHA_STATUS_LOCAL'});
     },
     recognize,
-    recognizeMisCaptcha,
-    isMisRecognitionEnabled
+    recognizeMisCaptcha
   };
 })(globalThis);

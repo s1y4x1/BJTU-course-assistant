@@ -58,8 +58,6 @@
       await chrome.runtime.sendMessage({type:'DDDD_CAPTCHA_MODEL_CHANGED'});
       message('ddddocr 验证码识别模型已下载');
       if (new URLSearchParams(location.search).get('embedded')==='1') {
-        const key=new URLSearchParams(location.search).get('feature')==='sso'?SSO_KEY:KEY;
-        if ((await chrome.storage.local.get(key))[key] !== false) await chrome.storage.local.set({[key]:true});
         parent.postMessage({type:'BJTU_CAPTCHA_DOWNLOAD_READY'},location.origin);
       }
     } catch (error) {

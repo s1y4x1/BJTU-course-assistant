@@ -10,11 +10,9 @@
   let captchaRequestId = 0;
   let accounts = [];
   let lastRecognizedCaptcha = '';
-  let recognitionAfterDownload = false;
   let ocrAutoSubmitBudget = 1;
   let loginExpired = false;
   let setMessage = () => {};
-  const CAPTCHA_OCR_KEY = 'ecardCaptchaRecognitionEnabled';
   const captchaApi = () => global.BjtuEcardCaptcha;
   let tradeSerial=0;
   async function loadTrades(profile) {
@@ -99,21 +97,19 @@
     }
   }
 
-  async function maybeAutoRecognizeCaptcha({afterDownload=false}={}) {
+  async function maybeAutoRecognizeCaptcha() {
     const api = captchaApi();
     const image = element('ecardCaptchaImage');
     const input = element('ecardCaptcha');
     if (!api || !(image instanceof HTMLImageElement) || !(input instanceof HTMLInputElement)) return;
     if (!image.src || image.src === lastRecognizedCaptcha) return;
     if (element('ecardLoginFields')?.hidden) return;
-    const stored = await chrome.storage.local.get([CAPTCHA_OCR_KEY]).catch(() => ({}));
     if (!await api.hasModel().catch(() => false)) {
       await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
       const result=await global.BjtuCaptchaDialog.open({feature:'ecard'});
-      if (result.completed) { recognitionAfterDownload=true; lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha({afterDownload:true}); }
+      if (result.completed) { lastRecognizedCaptcha=''; void maybeAutoRecognizeCaptcha(); }
       return;
     }
-    if (stored?.[CAPTCHA_OCR_KEY] === false && !afterDownload && !recognitionAfterDownload) return;
     const source = image.src;
     if (source === lastRecognizedCaptcha) return;
     lastRecognizedCaptcha = source;
@@ -121,9 +117,7 @@
     input.placeholder = '正在识别验证码…';
     try {
       const code = String(await api.recognize(source) || '').replace(/\s+/g, '').slice(0, 8);
-      const latest=await chrome.storage.local.get(CAPTCHA_OCR_KEY);
       if (image.src !== source || input.value !== initialValue || element('ecardLoginFields')?.hidden) return;
-      if (latest[CAPTCHA_OCR_KEY]===false && !recognitionAfterDownload) return;
       if (!code) throw new Error('未识别出字符');
       input.value = code;
       input.placeholder = '输入图片中的字符';
@@ -258,7 +252,7 @@
       renderProfile(profile);
       void loadTrades(profile);
       setSessionState(true);
-      setStatus(viaSession ? '已使用一卡通网站的登录状态读取余额。' : '已读取一卡通余额。', 'success');
+      if (viaSession) setStatus('已使用一卡通网站的登录状态读取余额。', 'success');
       return true;
     } catch (error) {
       if (error?.code === 'login-required') {
@@ -481,7 +475,6 @@
       storageListenerBound = true;
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local') return;
-        if (changes[CAPTCHA_OCR_KEY]) { recognitionAfterDownload=false; lastRecognizedCaptcha = ''; void maybeAutoRecognizeCaptcha(); }
         if (!changes.academicSystemAccounts && !changes.ecardIdserial) return;
         void refreshAccounts();
       });

@@ -2171,7 +2171,7 @@ name: 've.teachers_of_',
       doc: {
         title: '验证码识别',
         blocks: [
-          '识别 URL 或 data:image 图片。支持 Tesseract（VE）、omis.onnx（CAS 算式）及 common_old.onnx（ddddocr，一卡通 / SSO，共用模型）。模型须先在本地验证码识别选项中下载；直接调用识别不受自动填充开关影响，CAS 仍遵循现有识别开关。',
+          '识别 URL 或 data:image 图片。支持 Tesseract（VE）、omis.onnx（CAS 算式）及 common_old.onnx（ddddocr，一卡通 / SSO，共用模型）。模型须先在本地验证码识别选项中下载；扩展内部和 API 识别均不受网站自动填充开关影响。',
           ['parameters', '`{imageUrl: "图片 URL 或 data:image，必填", model?: "omis/cas/omis.onnx（默认，返回 expression/answer）；ddddocr/ecard/sso/common_old.onnx（返回 passcode）；其他值为 Tesseract 版本，如 4.0.0_fast"}`'],
           ['example', '`captcha.recognize({imageUrl: "data:image/png;base64,…", model: "ddddocr"})`'],
           ['returnExample', '`{"passcode":"1234"}`']

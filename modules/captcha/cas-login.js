@@ -35,6 +35,7 @@
   }
 
   (async () => {
+    if ((await chrome.storage.local.get('casCaptchaRecognitionEnabled')).casCaptchaRecognitionEnabled !== true) return;
     log('内容脚本已注入，等待验证码元素…');
     const img = await waitForElement('img[alt="captcha"]');
     if (!img) {
@@ -78,6 +79,7 @@
       return;
     }
     log(`识别结果：${response.expression} = ${response.answer}`);
+    if ((await chrome.storage.local.get('casCaptchaRecognitionEnabled')).casCaptchaRecognitionEnabled !== true) return;
     const value = String(response.answer ?? '');
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
     setter.call(input, value);
