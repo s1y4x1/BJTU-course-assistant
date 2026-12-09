@@ -315,9 +315,14 @@
     ).trim();
     if (!openid) throw fail('登录成功但未返回 openid', 'missing-openid');
     await completeBrowserLogin(openid);
+    const accounts = (await chrome.storage.local.get(ACADEMIC_ACCOUNTS_KEY))[ACADEMIC_ACCOUNTS_KEY] || {};
     await chrome.storage.local.set({
       [IDSERIAL_KEY]: id,
-      [OPENID_KEY]: openid
+      [OPENID_KEY]: openid,
+      [ACADEMIC_ACCOUNTS_KEY]: {
+        ...accounts,
+        [id]: { ...accounts[id], studentId: id, password: secret, updatedAt: Date.now() }
+      }
     });
     return { openid, response: payload };
   }
