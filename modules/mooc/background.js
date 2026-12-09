@@ -14,6 +14,7 @@
     answer: 'https://ginnnnnn.top/api/mooc/test/'
   };
   let headerRulePromise = null;
+  let sessionWakePromise=null,lastSessionWake=0;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const isConcurrencyLimited = (result) => result?.code === 'rate-limit'
@@ -186,9 +187,39 @@
         pageSize = total;
         continue;
       }
-      return { ok: true, data: Array.isArray(result.data?.result?.result) ? result.data.result.result : [] };
+      return { ok: true, data: Array.isArray(result.data?.result?.result) ? result.data.result.result : [], needsSessionWake:result.data?.result?.result===null };
     }
     return { ok: true, data: [] };
+  }
+
+  async function wakeMoocSession() {
+    if(sessionWakePromise)return sessionWakePromise;
+    if(Date.now()-lastSessionWake<30000)return null;
+    lastSessionWake=Date.now();
+    sessionWakePromise=(async()=>{
+      let tab;
+      try{
+        tab=await chrome.tabs.create({url:MOOC_ORIGIN+'/',active:false});
+        await new Promise(resolve=>{
+          const finish=()=>{clearTimeout(timer);chrome.tabs.onUpdated.removeListener(updated);chrome.tabs.onRemoved.removeListener(removed);resolve();};
+          const updated=(id,change)=>{if(id===tab.id&&change.status==='complete')finish();};
+          const removed=id=>{if(id===tab.id)finish();};
+          const timer=setTimeout(finish,15000);
+          chrome.tabs.onUpdated.addListener(updated);chrome.tabs.onRemoved.addListener(removed);
+          chrome.tabs.get(tab.id).then(current=>{if(current.status==='complete')finish();}).catch(finish);
+        });
+        let result=null;
+        for(const delay of [250,750,1500]){
+          await sleep(delay);
+          const csrfKey=await waitForCookie('NTESSTUDYSI');
+          if(!csrfKey)return null;
+          result=await fetchCourseList(csrfKey);
+          if(!result.ok||!result.needsSessionWake)return result;
+        }
+        return result;
+      }finally{if(tab?.id!=null)await chrome.tabs.remove(tab.id).catch(()=>{});}
+    })().finally(()=>{sessionWakePromise=null;});
+    return sessionWakePromise;
   }
 
   async function fetchGinsAnswerPage(tid, page = 0) {
@@ -319,7 +350,15 @@
     if (!csrfKey) throw Object.assign(new Error('无法读取中国大学MOOC的 NTESSTUDYSI Cookie'), { code: 'missing-csrf' });
 
     let result;
-    if (action === 'course-list') result = await fetchCourseList(csrfKey);
+    if (action === 'course-list') {
+      result = await fetchCourseList(csrfKey);
+      if(result.ok&&result.needsSessionWake){
+        try{
+          const restored=await wakeMoocSession();
+          if(restored)result=restored;
+        }catch(error){console.info('[bjtu] MOOC 首页会话恢复失败：',error.message);}
+      }
+    }
     else if (action === 'course-detail') result = await postJson(MOOC_API.courseDetail, { termId: Number(payload?.tid) }, csrfKey);
     else if (action === 'quiz-paper') result = await postJson(MOOC_API.quizPaper, { tid: Number(payload?.tid) }, csrfKey);
     else if (action === 'quiz-info') result = await postJson(MOOC_API.quizInfo, { tid: Number(payload?.tid), targetAid: null, isDraft: false }, csrfKey);
