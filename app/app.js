@@ -740,8 +740,11 @@ async function initFullscreenModuleButtons() {
       }
       const controller = ({ mail: globalThis.BjtuMailOptions, academic: globalThis.BjtuAcademicOptions, sso: globalThis.BjtuSsoOptions, ecard: globalThis.BjtuEcardOptions, campusnet: globalThis.BjtuCampusnetOptions })[moduleId];
       if (!controller?.init) throw new Error('模块选项控制器未加载');
-      await controller.init({ setMessage: showPanelMessage });
-      globalThis.BjtuOptionTips?.setup?.();
+      view.setAttribute('aria-busy', 'true');
+      void Promise.resolve().then(() => controller.init({ setMessage: showPanelMessage }))
+        .then(() => globalThis.BjtuOptionTips?.setup?.())
+        .catch(error => showPanelMessage(`模块初始化失败：${String(error?.message || error)}`, false))
+        .finally(() => view.removeAttribute('aria-busy'));
       return view;
     })().catch((error) => {
       moduleViewPromises.delete(moduleId);
@@ -866,6 +869,9 @@ async function initFullscreenModuleButtons() {
     for(const [id,view] of moduleWindows){if(['mail','academic'].includes(id))positionDependentPanel(view);clampWindow(view);}
   });
   apply(stored);
+  for (const id of ['ecard', 'campusnet']) {
+    if (available[id]) void loadModuleView(id).catch(error => console.warn(`[bjtu] ${id} 预加载失败：`, error));
+  }
   globalThis.BjtuFullscreenModuleWindows = {
     open(id) {
       if (!available[id] || !FULLSCREEN_MODULE_BUTTONS[id]) return Promise.reject(new Error('模块未安装'));
