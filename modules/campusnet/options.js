@@ -137,7 +137,7 @@
       `已用流量 ${formatFlow(info.usedFlowMb)}`
     ].filter(Boolean).join(' · ');
     const updated=element('campusNetworkServiceUpdatedAt');
-    if(updated) updated.textContent=info.updatedAt?`更新于 ${new Date(info.updatedAt).toLocaleString('zh-CN',{hour12:false})}`:'';
+    if(updated) updated.textContent=info.updatedAt?` · 更新于 ${new Date(info.updatedAt).toLocaleString('zh-CN',{hour12:false})}`:'';
     const stop=element('campusNetworkServiceStop');
     if(stop){stop.hidden=info.stopAdminId!==0;stop.textContent=info.stopAdminId===0?[info.stopDate,info.stopReason].filter(Boolean).join(' · '):'';}
   }
