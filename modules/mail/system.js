@@ -260,6 +260,7 @@
     if (mailContentCache.has(cacheKey)) return mailContentCache.get(cacheKey);
     const data = await requestJson(READ_MESSAGE_URL, {
       method: 'POST',
+      cache: 'default',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
         Accept: 'application/json, text/javascript, */*; q=0.01'

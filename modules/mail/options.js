@@ -240,7 +240,7 @@
 
   async function fetchLegacyMailContent(mid, signal) {
     const response = await fetch('https://mail.bjtu.edu.cn/coremail/XT/jsp/readMessage.jsp', {
-      method: 'POST', credentials: 'include', cache: 'no-store', signal,
+      method: 'POST', credentials: 'include', cache: 'default', signal,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
       body: new URLSearchParams({ mid }).toString()
     });
@@ -336,7 +336,7 @@
       };
       try {
         if (markReadOnPreview) { await showLegacyContent(); return; }
-        const response = await fetch(url, { credentials: 'include', cache: 'no-store', signal: controller.signal });
+        const response = await fetch(url, { credentials: 'include', cache: 'default', signal: controller.signal });
         if (response.status === 500) {
           await response.body?.cancel();
           await showLegacyContent();
