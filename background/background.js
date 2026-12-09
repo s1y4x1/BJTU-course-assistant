@@ -578,7 +578,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
     try {
       if (!globalThis.BjtuCaptchaRecognizer?.recognizeMisCaptcha) {
-        sendResponse({ ok: false, message: '验证码识别模块尚未就绪' });
+        sendResponse({ ok: false, code: 'captcha-module-missing', message: '验证码识别模块尚未就绪' });
         return;
       }
       const blob = await (await fetch(String(message.imageUrl || ''))).blob();
@@ -587,7 +587,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         : await globalThis.BjtuCaptchaRecognizer.recognizeMisCaptcha(blob);
       sendResponse(result);
     } catch (error) {
-      sendResponse({ ok: false, message: String(error?.message || error) });
+      sendResponse({ ok: false, code: String(error?.code || ''), message: String(error?.message || error) });
     }
   })();
   return true;

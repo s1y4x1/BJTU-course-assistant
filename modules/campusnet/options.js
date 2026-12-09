@@ -162,7 +162,7 @@
     let result=await recognize();
     if(!result?.ok && /captcha-(?:module|resources)-missing/.test(result?.code || '')){
       await global.BjtuModuleRegistry.loadScript('core/captcha-dialog.js');
-      if((await global.BjtuCaptchaDialog.open({feature:'campusnet'})).completed)result=await recognize();
+      if((await global.BjtuCaptchaDialog.open({feature:'ve'})).completed)result=await recognize();
     }
     if(!result?.ok || !/^\d{4}$/.test(result.passcode))throw new Error(result?.message || '未能识别校园网验证码');
     return result.passcode;
