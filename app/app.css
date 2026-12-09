@@ -2290,8 +2290,6 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
 .lepao-fullscreen-button:hover { background:#099653; }
 .lepao-fullscreen-button-icon { flex-shrink:0; object-fit:contain; }
 .lepao-fullscreen-button-icon[hidden] { display:none !important; }
-.academic-fullscreen-button.use-system-icon { background:#EE4036; box-shadow:0 4px 14px rgba(238,64,54,.35); }
-.academic-fullscreen-button.use-system-icon:hover { background:#d9362d; }
 .academic-fullscreen-button img { display:block; width:26px; height:26px; object-fit:contain; }
 .academic-fullscreen-button-icon[hidden] { display:none !important; }
 .fullscreen-module-button.is-loading::after {

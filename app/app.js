@@ -302,8 +302,13 @@ async function initFullscreenModuleButtons() {
     button.id=config.id;button.type='button';button.hidden=true;button.dataset.module=id;
     button.className='fullscreen-module-button floating-launcher-button';
     button.title=config.label;button.setAttribute('aria-label','打开'+config.label);
-    const paths={sso:'M10 4H4v16h6M14 8l4 4-4 4M8 12h10',campusnet:'M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 20h.01',ecard:'M3 5h18v14H3zM3 9h18M7 14h4'};
+    const campusnetPath=[15,10,5].map(radius=>{
+      const offset=radius*Math.SQRT1_2;
+      return `M${12-offset} ${20-offset}a${radius} ${radius} 0 0 1 ${2*offset} 0`;
+    }).join('');
+    const paths={sso:'M10 4H4v16h6M14 8l4 4-4 4M8 12h10',campusnet:campusnetPath,ecard:'M3 5h18v14H3zM3 9h18M7 14h4'};
     button.innerHTML='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2"><path d="'+paths[id]+'"/></svg>';
+    if(id==='campusnet')button.querySelector('svg').insertAdjacentHTML('beforeend','<circle cx="12" cy="20" r="1.5" fill="currentColor" stroke="none"/>');
     const icon=document.createElement('img');icon.src=config.iconUrl;icon.width=26;icon.height=26;icon.alt='';icon.hidden=true;button.appendChild(icon);
     container.appendChild(button);
   }
@@ -827,9 +832,9 @@ async function initFullscreenModuleButtons() {
       const useSystemIcon = values.academicFullscreenButtonIcon === 'system';
       const graduationIcon = academicButton.querySelector('.academic-fullscreen-button-icon-graduation');
       const systemIcon = academicButton.querySelector('.academic-fullscreen-button-icon-system');
-      academicButton.classList.toggle('use-system-icon', useSystemIcon);
       if (graduationIcon instanceof Element) graduationIcon.toggleAttribute('hidden', useSystemIcon);
       if (systemIcon instanceof Element) systemIcon.toggleAttribute('hidden', !useSystemIcon);
+      applyIconPalette(academicButton,useSystemIcon?systemIcon:null,[67,142,185]);
       const badge = academicButton.querySelector('.fullscreen-module-unread-badge');
       const unread = Math.max(0, Number(values.academicUnreadChanges) || 0);
       badge.hidden = unread === 0;
@@ -840,7 +845,7 @@ async function initFullscreenModuleButtons() {
     for (const [moduleId, config] of Object.entries(FULLSCREEN_MODULE_BUTTONS)) {
       const button = document.getElementById(config.id);
       if (!(button instanceof HTMLButtonElement)) continue;
-      if(config.entry){const systemIcon=['mis','system'].includes(values[config.iconKey]),image=button.querySelector('img');button.querySelector('svg').toggleAttribute('hidden',systemIcon);image.hidden=!systemIcon;applyIconPalette(button,systemIcon?image:null,({sso:[21,101,192],campusnet:[8,145,178],ecard:[15,118,110]})[moduleId]);}
+      if(config.entry){const systemIcon=['mis','system'].includes(values[config.iconKey]),image=button.querySelector('img');button.querySelector('svg').toggleAttribute('hidden',systemIcon);image.hidden=!systemIcon;applyIconPalette(button,systemIcon?image:null,({sso:[21,101,192],campusnet:[8,145,178],ecard:[217,119,6]})[moduleId]);}
       const shouldShow = available[moduleId] === true && buttonEnabled(moduleId,values) && !moduleWindows.has(moduleId);
       if (shouldShow && button.hidden) void animateButton(button, true);
       else if (!shouldShow && !button.hidden && !moduleWindows.has(moduleId)) void animateButton(button, false);
