@@ -2,11 +2,13 @@
 
 北京交通大学课程助手：在一个工作台里聚合课程、作业、文件、教务与邮件。
 
-[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fs1y4x1.github.io%2Frelease.json&query=%24.ver&label=version&color=1976d2)](https://s1y4x1.github.io/release.json)
-[![Chromium](https://img.shields.io/badge/browser-Chromium-4285F4)](#1-准备浏览器和网络)
-[![Android](https://img.shields.io/badge/Android-experimental-3DDC84)](#9-android-运行层实验)
-[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)](LICENSE)
-[![Stars](https://img.shields.io/github/stars/s1y4x1/BJTU-course-assistant?style=flat)](https://github.com/s1y4x1/BJTU-course-assistant/stargazers)
+<p align="center">
+  <a href="https://s1y4x1.github.io/release.json"><img alt="Version" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fs1y4x1.github.io%2Frelease.json&amp;query=%24.ver&amp;label=version&amp;color=1976d2"></a>
+  <a href="#1-准备浏览器和网络"><img alt="Chromium" src="https://img.shields.io/badge/browser-Chromium-4285F4"></a>
+  <a href="#9-android-运行层实验"><img alt="Android" src="https://img.shields.io/badge/Android-experimental-3DDC84"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange"></a>
+  <a href="https://github.com/s1y4x1/BJTU-course-assistant/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/s1y4x1/BJTU-course-assistant?style=flat"></a>
+</p>
 
 <p align="center">
   <a href="#快速开始">快速开始</a> · <a href="https://s1y4x1.github.io/BJTU-course-assistant-main.zip">下载扩展 ZIP</a> · <a href="modules/local-bridge/README.md">Bridge 文档</a>
