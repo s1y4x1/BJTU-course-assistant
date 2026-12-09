@@ -116,7 +116,8 @@
     if (!(button instanceof HTMLButtonElement)) return;
     const enabled = tesseractAutoFillEnabled();
     button.hidden = !coreReady;
-    button.disabled = enabled;
+    button.disabled = false;
+    button.setAttribute('aria-disabled', String(enabled));
     button.title = enabled ? '请先停用 VE 和校园网自助服务系统的网站验证码自动填充再删除' : '删除 tesseract-core-simd.wasm.js';
   }
 

@@ -220,6 +220,11 @@
   opacity: .5;
 }
 
+#captchaCoreDelete[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: .5;
+}
+
 
 html[data-color-scheme="dark"] .mis-captcha-status #casCaptchaStatusValue.error {
   color: #fca5a5;
