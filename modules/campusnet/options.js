@@ -126,7 +126,7 @@
     if (!info) {
       name.textContent = '未读取账户信息';
       balance.textContent = '—';
-      meta.textContent = '填写上网账号和密码后自动读取。';
+      meta.textContent = '填写上网账号和密码后，点击「登录自助服务系统」。';
       return;
     }
     name.textContent = info.realName || info.userName || '校园网用户';
@@ -190,8 +190,8 @@
     return { response, text: await response.text(), url: response.url };
   }
 
-  async function refreshServiceInfo({ silent = false, switchAccount = false } = {}) {
-    if (serviceBusy) { pendingServiceRefresh={silent,switchAccount: switchAccount || pendingServiceRefresh?.switchAccount}; return; }
+  async function refreshServiceInfo({ silent = false, switchAccount = false, savedAccount = '' } = {}) {
+    if (serviceBusy) { pendingServiceRefresh={silent,savedAccount,switchAccount: switchAccount || pendingServiceRefresh?.switchAccount}; return; }
     serviceBusy = true;
     const refreshButton = element('campusNetworkServiceRefresh');
     if (refreshButton instanceof HTMLButtonElement) {
@@ -200,11 +200,11 @@
     }
     if (!silent) renderServiceInfo(null, '正在读取校园网账户信息…');
     try {
-      const stored = await chrome.storage.local.get(['campusNetworkReconnectAccount', 'campusNetworkReconnectPassword', SERVICE_ACCOUNTS_KEY, 'username']);
-      const account = String(stored.campusNetworkReconnectAccount || stored.username || '').trim();
-      const password = String(stored.campusNetworkReconnectPassword || '');
+      const stored = await chrome.storage.local.get(SERVICE_ACCOUNTS_KEY);
+      const account = savedAccount || String(element('campusNetworkReconnectAccount').value || '').trim();
+      const password = savedAccount ? String(stored[SERVICE_ACCOUNTS_KEY]?.[savedAccount]?.password || '') : element('campusNetworkReconnectPassword').value;
       if (!account || !password) {
-        renderServiceInfo(null, '填写上网账号和密码后自动读取账户信息。');
+        renderServiceInfo(null, '填写上网账号和密码后，点击「登录自助服务系统」。');
         return;
       }
       await ensureMd5();
@@ -413,15 +413,11 @@
       await chrome.storage.local.set({
         campusNetworkReconnectAccount: String(event.currentTarget.value || '').trim()
       });
-      setMessage('已保存校园网上网账号');
-      void refreshServiceInfo({ silent: true, switchAccount: true });
     });
     element('campusNetworkReconnectPassword')?.addEventListener('change', async (event) => {
       await chrome.storage.local.set({
         campusNetworkReconnectPassword: String(event.currentTarget.value || '')
       });
-      setMessage('已保存校园网密码');
-      void refreshServiceInfo({ silent: true, switchAccount: true });
     });
     element('campusNetworkServiceRefresh')?.addEventListener('click', () => {
       void refreshServiceInfo({switchAccount:true});
@@ -476,6 +472,7 @@
       'campusNetworkReconnectNotifyOnSuccess',
       'campusNetworkReconnectStatus',
       SERVICE_INFO_KEY,
+      SERVICE_ACCOUNTS_KEY,
       'username'
     ]);
     element('campusNetworkReconnectEnabled').checked = stored.campusNetworkReconnectEnabled === true;
@@ -491,7 +488,8 @@
     renderServiceInfo(stored[SERVICE_INFO_KEY] || null);
     await renderServiceAccounts();
     void renderPayQr();
-    void refreshServiceInfo({ silent: true });
+    const savedAccount = stored[SERVICE_INFO_KEY]?.userName || element('campusNetworkServiceAccountSelect').value;
+    if (stored[SERVICE_ACCOUNTS_KEY]?.[savedAccount]) void refreshServiceInfo({ silent: true, savedAccount });
   }
 
   async function reset() {
