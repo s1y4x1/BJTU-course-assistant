@@ -40,7 +40,7 @@
   };
 
   function setStatus(text, kind = '') {
-    if (!text) return;
+    if (!text || /openid\s*无效[，,]?\s*页面丢失[!！]?/i.test(String(text))) return;
     setMessage(String(text),kind !== 'error',{type:kind === 'busy' ? 'info' : undefined,loading:kind === 'busy'});
   }
 

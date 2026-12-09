@@ -639,7 +639,7 @@
     accountWritePromise = write.catch(() => {});
     return write;
   }
-  async function clearAcademicCookies() {
+  async function clearAcademicSourceCaches() {
     academicScoreSourceCache = null;
     academicScoreSourcePromise = null;
     academicCurrentExamCache = null;
@@ -651,6 +651,9 @@
       ACADEMIC_CURRENT_EXAM_CACHE_KEY,
       ACADEMIC_SEMESTER_CONTEXT_CACHE_KEY
     ]).catch(() => {});
+  }
+  async function clearAcademicCookies() {
+    await clearAcademicSourceCaches();
     const cookies = await chrome.cookies.getAll({ domain: 'aa.bjtu.edu.cn' }).catch(() => []);
     for (const cookie of (cookies || [])) {
       const host = String(cookie.domain || 'aa.bjtu.edu.cn').replace(/^\./, '');
@@ -943,8 +946,10 @@
         && /name\s*=\s*["']loginname["']/i.test(String(html || ''));
   }
 
-  async function fetchCurrentAcademicAccount({ loginRequest = false } = {}) {
-    if (academicAccountCache) return academicAccountCache;
+  async function fetchCurrentAcademicAccount({ loginRequest = false, fresh = false } = {}) {
+    if (!fresh && academicAccountCache) return academicAccountCache;
+    const previousAccount = academicAccountCache;
+    if (fresh) { academicAccountCache = null; academicSessionAccount = null; }
     const stored = await chrome.storage.local.get([STUDENT_ID_KEY, 'username']).catch(() => ({}));
     const fallbackStudentId = String(stored?.[STUDENT_ID_KEY] || stored?.username || '').trim();
     const response = await fetchAcademicWith503Retry(TRAINING_PROGRAM_URL, {
@@ -954,13 +959,15 @@
     const html = await response.text();
     if (!response.ok) throw new Error(`学籍卡片页面 HTTP ${response.status}`);
     if (isLoginPageResponse(response.url, html)) return null;
-    const account = parseCensusAccountPage(html, fallbackStudentId);
+    const account = parseCensusAccountPage(html, fresh ? '' : fallbackStudentId);
     if (!account?.studentId) throw new Error('学籍卡片页面中未找到当前学生信息');
+    if (fresh && account.studentId !== (previousAccount?.studentId || fallbackStudentId)) await clearAcademicSourceCaches();
     await saveAcademicAccount(account.studentId, {
       userName: account.userName,
       ...(account.password ? { password: account.password } : {})
     });
     academicAccountCache = account;
+    if (fresh) academicSessionAccount = account;
     return account;
   }
 
@@ -2501,7 +2508,7 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
         return true;
       }
       if (message?.type === 'ACADEMIC_PRELOAD_ACCOUNT') {
-        fetchCurrentAcademicAccount()
+        fetchCurrentAcademicAccount({ fresh: message.payload?.fresh === true })
           .then((account) => sendResponse(account
             ? { ok: true, studentId: account.studentId, userName: account.userName }
             : { ok: false, code: 'not-logged-in', message: '教务系统未登录' }))

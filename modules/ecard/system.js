@@ -64,7 +64,7 @@
   }
 
   function isLoginExpired(message) {
-    return /登录过期|未登录|重新登录|CORE35018/.test(String(message || ''));
+    return /登录过期|未登录|重新登录|CORE35018|openid\s*无效/i.test(String(message || ''));
   }
 
   function timeout(ms) {
@@ -179,6 +179,7 @@
       return { loggedIn: false, openid: '' };
     }
     const html = await response.text().catch(() => '');
+    if (/openid\s*无效/i.test(html)) return { loggedIn: false, openid: '' };
     const hidden = html.match(/id=["']openid["'][^>]*value=["']([^"']*)["']/i)
       || html.match(/value=["']([^"']*)["'][^>]*id=["']openid["']/i);
     const openid = String(finalUrl?.searchParams.get('openid') || hidden?.[1] || '').trim();

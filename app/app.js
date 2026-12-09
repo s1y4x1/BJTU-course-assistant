@@ -869,7 +869,7 @@ async function initFullscreenModuleButtons() {
     for(const [id,view] of moduleWindows){if(['mail','academic'].includes(id))positionDependentPanel(view);clampWindow(view);}
   });
   apply(stored);
-  for (const id of ['ecard', 'campusnet']) {
+  for (const id of ['ecard', 'campusnet', 'mail', 'academic']) {
     if (available[id]) void loadModuleView(id).catch(error => console.warn(`[bjtu] ${id} 预加载失败：`, error));
   }
   globalThis.BjtuFullscreenModuleWindows = {

@@ -2896,9 +2896,9 @@
     });
   }
 
-  async function autoLoginIfPossible() {
-    // 通过 GET 培养方案页探测登录态；确认未登录才用最近登录的保存账号自动登录。
-    const status = await send('ACADEMIC_LOGIN_STATUS');
+  async function autoLoginIfPossible(status) {
+    // 确认未登录后才用最近登录的保存账号自动登录；可复用启动时的探测结果。
+    status ||= await send('ACADEMIC_LOGIN_STATUS');
     if (!status?.ok || status.loggedIn) return;
     const candidate = (context?.accounts || []).find((account) => account.hasPassword);
     if (!candidate) return;
@@ -2947,23 +2947,19 @@
       return true;
     }
     const cachedStudentId = String(stored[ACADEMIC_STUDENT_ID_KEY] || '').trim();
-    if (cachedStudentId) {
-      context = { studentId: cachedStudentId };
-      if (element('academicStudentId')) element('academicStudentId').value = cachedStudentId;
-      await restoreAcademicDataCache(cachedStudentId).catch(() => false);
-    }
     void (async () => {
+      const browserAccount = await send('ACADEMIC_PRELOAD_ACCOUNT', { fresh: true });
+      if (!browserAccount?.ok && browserAccount?.code !== 'not-logged-in') throw new Error(browserAccount?.message || '无法确认教务系统当前账号');
       await refreshContext();
       let activeStudentId = String(context?.studentId || '').trim();
-      let restored = activeStudentId === renderedAcademicCacheStudentId
-        ? !!renderedAcademicCacheStudentId
-        : await restoreAcademicDataCache(activeStudentId).catch(() => false);
+      const canUseCache = !browserAccount.ok || browserAccount.studentId === cachedStudentId;
+      let restored = canUseCache && await restoreAcademicDataCache(activeStudentId).catch(() => false);
       if (restored && hasCompleteAcademicCache()) return;
-      await autoLoginIfPossible();
+      if (!browserAccount.ok) await autoLoginIfPossible({ ok: true, loggedIn: false });
       activeStudentId = String(context?.studentId || '').trim();
       if (activeStudentId !== renderedAcademicCacheStudentId) {
         invalidateAcademicCaches();
-        restored = await restoreAcademicDataCache(activeStudentId).catch(() => false);
+        restored = canUseCache && await restoreAcademicDataCache(activeStudentId).catch(() => false);
       }
       await loadAll({ preserveRendered: restored });
     })().catch((error) => setMessage(`教务数据后台刷新失败：${String(error?.message || error)}`, false));
