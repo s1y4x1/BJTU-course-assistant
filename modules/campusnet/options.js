@@ -19,21 +19,9 @@
 
   const element = (id) => document.getElementById(id);
 
-  function ensureScript(path) {
-    const url = chrome.runtime.getURL(path);
-    if (Array.from(document.scripts).some((script) => script.src === url)) return Promise.resolve();
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = url;
-      script.onload = () => resolve();
-      script.onerror = () => reject(new Error(`脚本加载失败：${path}`));
-      (document.head || document.documentElement).appendChild(script);
-    });
-  }
-
   async function ensureMd5() {
     if (typeof global.md5 === 'function') return;
-    await ensureScript('core/md5.js');
+    await global.BjtuModuleRegistry.loadScript('core/md5.js');
     if (typeof global.md5 !== 'function') throw new Error('MD5 组件未加载');
   }
 
@@ -302,11 +290,11 @@
     const qrState=state=>{status.hidden=state==='ready';status.textContent=state==='loading'?'正在加载 QR-Art…':state==='original'?'QR-Art 暂不可用，当前为普通二维码':'';};
     qrState('loading');
     try {
-      await ensureScript('QR/vendor/qrcode.min.js');
+      await global.BjtuModuleRegistry.loadScript('QR/vendor/qrcode.min.js');
       const canvas = buildQrCanvas(WECHAT_PAY_URL, 240);
       image.src = canvas.toDataURL('image/png');
       image.hidden = false;
-      await Promise.all([ensureScript('QR/vendor/jsQR.min.js'),ensureScript('QR/lepao-qr-art.js')]);
+      await Promise.all(['QR/vendor/jsQR.min.js','QR/lepao-qr-art.js'].map(path=>global.BjtuModuleRegistry.loadScript(path)));
       disposePayQrArt?.();
       disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, WECHAT_PAY_URL, 'wechat',{onState:qrState});
     } catch (error) {
