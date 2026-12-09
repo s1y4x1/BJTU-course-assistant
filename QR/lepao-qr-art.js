@@ -27,14 +27,15 @@
       foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
       overlay:{x:'center',y:'center',width:9,height:9,pixels}};
   }
-  function enhance(image,input,provider){
+  function enhance(image,input,provider,{onState=()=>{}}={}){
     const requestId=crypto.randomUUID(),original=image.src;
     let alive=true,text='',frame=null,timeout=null,verifying=false;
     image.dataset.qrArt='loading';
+    onState('loading');
     const dispose=()=>{
       alive=false;clearTimeout(timeout);window.removeEventListener('message',message);frame?.remove();frame=null;
     };
-    const fail=()=>{if(alive){image.dataset.qrArt='original';dispose();}};
+    const fail=()=>{if(alive){image.dataset.qrArt='original';onState('original');dispose();}};
     const message=async event=>{
       if(!alive||event.origin!==origin||event.source!==frame?.contentWindow||event.data?.protocol!==2)return;
       if(event.data.type==='QR_ART_READY'){
@@ -49,7 +50,7 @@
           const result=await decode(await (await fetch(png)).blob());
           if(alive&&image.isConnected&&image.src===original){
             if(result!==text)throw new Error('二维码内容校验失败');
-            image.src=png;image.dataset.qrArt='ready';dispose();
+            image.src=png;image.dataset.qrArt='ready';onState('ready');dispose();
           }else dispose();
         }catch{fail();}
       }

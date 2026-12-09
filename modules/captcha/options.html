@@ -23,6 +23,8 @@
     <input type="checkbox" id="veCaptchaRecognitionEnabled">
     <span>自动识别填充 VE 验证码</span>
   </label>
+  <label class="cas-captcha-toggle" id="campusnetCaptchaLabel"><input type="checkbox" id="campusnetCaptchaRecognitionEnabled"><span>自动识别填充校园网自助服务系统验证码</span></label>
+  <div class="tip" data-tip-target="#campusnetCaptchaLabel">与 VE 共用 Tesseract 资源，仅控制 service.bjtu.edu.cn/login/ 页面的自动填充；扩展内部登录需要验证码时始终尝试识别。</div>
   <div id="captchaModelList" class="captcha-model-list" role="radiogroup" aria-label="验证码识别模型版本">
     <div class="captcha-model-loading"><span class="options-page-spinner"></span>正在获取模型列表…</div>
   </div>
@@ -42,8 +44,6 @@
     </div>
   </div>
   <div class="tip" data-tip-target="#captcha-model-label">此选项仅控制 VE 网站页面上的自动填充，扩展内部始终尝试识别。模型下载后保存在 IndexedDB，只有已下载的模型可以选用；OCR 核心仍需写入扩展安装目录。</div>
-  <label class="cas-captcha-toggle" id="campusnetCaptchaLabel"><input type="checkbox" id="campusnetCaptchaRecognitionEnabled"><span>自动识别填充校园网自助服务系统验证码</span></label>
-  <div class="tip" data-tip-target="#campusnetCaptchaLabel">与 VE 共用 Tesseract 资源，仅控制 service.bjtu.edu.cn/login/ 页面的自动填充；扩展内部登录需要验证码时始终尝试识别。</div>
   </div>
   <div class="option-divider" role="separator"></div>
   <div class="mis-captcha-section">

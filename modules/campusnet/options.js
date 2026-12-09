@@ -298,6 +298,9 @@
   async function renderPayQr() {
     const image = element('campusNetworkWechatPayQr');
     if (!(image instanceof HTMLImageElement)) return;
+    const status=element('campusNetworkPayQrStatus');
+    const qrState=state=>{status.hidden=state==='ready';status.textContent=state==='loading'?'正在加载 QR-Art…':state==='original'?'QR-Art 暂不可用，当前为普通二维码':'';};
+    qrState('loading');
     try {
       await ensureScript('QR/vendor/qrcode.min.js');
       const canvas = buildQrCanvas(WECHAT_PAY_URL, 240);
@@ -305,8 +308,9 @@
       image.hidden = false;
       await Promise.all([ensureScript('QR/vendor/jsQR.min.js'),ensureScript('QR/lepao-qr-art.js')]);
       disposePayQrArt?.();
-      disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, WECHAT_PAY_URL, 'wechat');
+      disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, WECHAT_PAY_URL, 'wechat',{onState:qrState});
     } catch (error) {
+      qrState('original');
       console.warn('[bjtu] 校园网缴费二维码生成失败：', error);
     }
   }

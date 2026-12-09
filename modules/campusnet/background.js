@@ -10,7 +10,7 @@
     'username'
   ];
   const STATUS_KEY = 'campusNetworkReconnectStatus';
-  const SUCCESS_KEY = 'campusNetworkReconnectSuccessfulCredential';
+  const ACCOUNTS_KEY = 'campusNetworkServiceAccounts';
   const NOTIFICATION_ID = 'bjtu-campus-network-reconnected';
   const MIN_INTERVAL_SECONDS = 0.1;
   const MAX_INTERVAL_SECONDS = 3600;
@@ -41,22 +41,14 @@
     return `https://login.bjtu.edu.cn:802/eportal/portal/login?${params.toString()}`;
   }
 
-  async function credentialHash(account, password) {
-    const source = JSON.stringify([String(account || ''), String(password || '')]);
-    if (global.crypto?.subtle && typeof global.TextEncoder === 'function') {
-      const digest = await global.crypto.subtle.digest('SHA-256', new TextEncoder().encode(source));
-      return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-    }
-    if (typeof global.md5 === 'function') return global.md5(source);
-    return source;
-  }
-
   async function rememberSuccessfulCredential(account, password) {
     try {
-      const passwordHash = await credentialHash(account, password);
-      await chrome.storage.local.set({
-        [SUCCESS_KEY]: { account, passwordHash, at: Date.now() }
-      });
+      const save=async()=>{
+        const accounts=(await chrome.storage.local.get(ACCOUNTS_KEY))[ACCOUNTS_KEY] || {};
+        if(accounts[account]?.password===password)return;
+        await chrome.storage.local.set({[ACCOUNTS_KEY]:{...accounts,[account]:{...accounts[account],password,lastLoginAt:Date.now()}}});
+      };
+      if(global.navigator?.locks)await global.navigator.locks.request('bjtu-campusnet-accounts',save);else await save();
     } catch (error) {
       console.warn('[bjtu] campus network success state failed:', error);
     }
