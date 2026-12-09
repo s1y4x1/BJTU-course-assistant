@@ -16,6 +16,12 @@
     <a class="module-options-page-link" data-module-options-link="sso" href="options.html"
       title="在当前页面打开统一身份认证选项">统一身份认证</a>
   </div>
+  <div data-fullscreen-entry="sso" class="fullscreen-entry-options" role="radiogroup" aria-label="在扩展全屏页面上">
+    <span>在扩展全屏页面上</span>
+    <label><input type="radio" name="ssoFullscreenEntry" value="follow" checked>跟随邮件系统、教务系统打开</label>
+    <label><input type="radio" name="ssoFullscreenEntry" value="button">显示「统一身份认证」按钮</label>
+    <label class="fullscreen-entry-icon">按钮图标 <select aria-label="统一身份认证按钮图标"><option value="svg">身份认证（自绘SVG）</option><option value="system">统一身份认证网站图标</option></select></label>
+  </div>
   <div class="sso-platform-choice" role="radiogroup" aria-label="平台选择">
     <span>平台选择：</span>
     <label><input type="radio" name="casLoginPlatform" value="CAS">CAS</label>

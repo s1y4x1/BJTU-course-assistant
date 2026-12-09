@@ -2277,6 +2277,9 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
     cursor: pointer;
     transition:transform .18s ease, opacity .18s ease, box-shadow .18s ease, background-color .18s ease;
 }
+.fullscreen-module-button > [hidden] { display:none; }
+.fullscreen-module-button[data-adaptive-icon] { background:var(--launcher-icon-color); box-shadow:0 4px 14px rgb(15 23 42 / .25); }
+.fullscreen-module-button[data-adaptive-icon]:hover { background:var(--launcher-icon-hover); }
 .mail-fullscreen-button { background:#2563eb; box-shadow:0 4px 14px rgba(37,99,235,.35); }
 .mail-fullscreen-button:hover { background:#1d4ed8; }
 .mail-fullscreen-button img { display:block; width:24px; height:24px; }

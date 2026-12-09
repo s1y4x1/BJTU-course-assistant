@@ -55,6 +55,8 @@
       setMessage('模块选项控制器未加载', false);
       return;
     }
+    await global.BjtuModuleRegistry.loadScript('core/fullscreen-entry.js');
+    await global.BjtuFullscreenEntryOptions.bind();
     await controller.init({ setMessage });
   }
 

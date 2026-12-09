@@ -8,6 +8,8 @@
     },
     async initAll(context) {
       await global.__bjtuOptionsModulesReady;
+      await global.BjtuModuleRegistry.loadScript('core/fullscreen-entry.js');
+      await global.BjtuFullscreenEntryOptions.bind();
       await Promise.all([...controllers.entries()].map(async ([id,controller]) => {
         const host = document.querySelector(`[data-options-module="${id}"]`);
         host?.setAttribute('aria-busy','true');
@@ -20,6 +22,7 @@
       }));
     },
     async resetAll(options) {
+      await chrome.storage.local.remove(['ssoFullscreenEntry','campusnetFullscreenEntry','ecardFullscreenEntry','ssoFullscreenButtonIcon','campusnetFullscreenButtonIcon','ecardFullscreenButtonIcon']);
       await Promise.all([...controllers.values()].map((controller) => controller.reset?.(options)));
     }
   };

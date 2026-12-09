@@ -16,6 +16,12 @@
     <a class="module-options-page-link" data-module-options-link="ecard" href="options.html"
       title="在当前页面打开一卡通选项">一卡通</a>
   </div>
+  <div data-fullscreen-entry="ecard" class="fullscreen-entry-options" role="radiogroup" aria-label="在扩展全屏页面上">
+    <span>在扩展全屏页面上</span>
+    <label><input type="radio" name="ecardFullscreenEntry" value="follow" checked>跟随邮件系统、教务系统打开</label>
+    <label><input type="radio" name="ecardFullscreenEntry" value="button">显示「一卡通」按钮</label>
+    <label class="fullscreen-entry-icon">按钮图标 <select aria-label="一卡通按钮图标"><option value="svg">卡片（自绘SVG）</option><option value="mis">一卡通图标（MIS）</option></select></label>
+  </div>
   <div class="ecard-form">
     <div class="ecard-account-row">
       <label for="ecardAccountSelect">已保存账号</label>

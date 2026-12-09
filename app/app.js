@@ -237,6 +237,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
 globalThis.BjtuFloatingWindowAnimations = floatingWindowAnimations;
 
 const syncFloatingLauncherContainer = () => {
+  globalThis.BjtuSortFloatingLauncherButtons?.();
   const container = document.getElementById('fullscreen-module-buttons');
   if (!(container instanceof HTMLElement)) return;
   const buttons = [...container.querySelectorAll(':scope > .floating-launcher-button')];
@@ -247,6 +248,9 @@ const syncFloatingLauncherContainer = () => {
 globalThis.BjtuSyncFloatingLauncherContainer = syncFloatingLauncherContainer;
 
 const FULLSCREEN_MODULE_BUTTONS = Object.freeze({
+  sso: {id:'sso-fullscreen-button',key:'ssoFullscreenEntry',iconKey:'ssoFullscreenButtonIcon',iconUrl:'https://sso.bjtu.edu.cn/favicon.ico',label:'统一身份认证',entry:true},
+  campusnet: {id:'campusnet-fullscreen-button',key:'campusnetFullscreenEntry',iconKey:'campusnetFullscreenButtonIcon',iconUrl:'https://mis.bjtu.edu.cn/media/module/icon/icon_bxzx.png',label:'校园网',entry:true},
+  ecard: {id:'ecard-fullscreen-button',key:'ecardFullscreenEntry',iconKey:'ecardFullscreenButtonIcon',iconUrl:'https://mis.bjtu.edu.cn/media/module/icon/ykt.png',label:'一卡通',entry:true},
   mail: {
     id: 'mail-fullscreen-button',
     key: 'mailFullscreenButtonEnabled',
@@ -292,13 +296,67 @@ async function initFullscreenModuleButtons() {
     window.addEventListener('bjtu-extension-directory-authorized', refreshAcademicScripts);
     refreshAcademicScripts();
   }
-  const keys = ['llmEnabled', 'mailMonitorStatus', 'academicUnreadChanges', ...Object.values(FULLSCREEN_MODULE_BUTTONS)
+  const FOLLOW_MODULES = ['sso','campusnet','ecard'];
+  for (const id of FOLLOW_MODULES) {
+    const config=FULLSCREEN_MODULE_BUTTONS[id],button=document.createElement('button');
+    button.id=config.id;button.type='button';button.hidden=true;button.dataset.module=id;
+    button.className='fullscreen-module-button floating-launcher-button';
+    button.title=config.label;button.setAttribute('aria-label','打开'+config.label);
+    const paths={sso:'M10 4H4v16h6M14 8l4 4-4 4M8 12h10',campusnet:'M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0M12 20h.01',ecard:'M3 5h18v14H3zM3 9h18M7 14h4'};
+    button.innerHTML='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2"><path d="'+paths[id]+'"/></svg>';
+    const icon=document.createElement('img');icon.src=config.iconUrl;icon.width=26;icon.height=26;icon.alt='';icon.hidden=true;button.appendChild(icon);
+    container.appendChild(button);
+  }
+  const keys = ['optionsSectionOrder','llmEnabled', 'mailMonitorStatus', 'academicUnreadChanges', ...Object.values(FULLSCREEN_MODULE_BUTTONS)
     .flatMap((item) => [item.key, item.iconKey].filter(Boolean))];
   const stored = await chrome.storage.local.get(keys);
+  const iconPalettes=new Map();
+  const applyIconPalette=(button,image,fallback)=>{
+    const paint=rgb=>{
+      button.dataset.adaptiveIcon='1';
+      button.style.setProperty('--launcher-icon-color',`rgb(${rgb.join(' ')})`);
+      button.style.setProperty('--launcher-icon-hover',`rgb(${rgb.map(value=>Math.round(value*.87)).join(' ')})`);
+    };
+    paint(fallback);
+    if(!image||image.hidden)return;
+    const url=image.src;
+    if(!iconPalettes.has(url))iconPalettes.set(url,(async()=>{
+      const response=await fetch(url,{cache:'force-cache'});if(!response.ok)throw new Error('图标读取失败');
+      const bitmap=await createImageBitmap(await response.blob());
+      try{
+        const canvas=document.createElement('canvas');canvas.width=canvas.height=32;
+        const context=canvas.getContext('2d',{willReadFrequently:true});context.drawImage(bitmap,0,0,32,32);
+        const data=context.getImageData(0,0,32,32).data,bins=new Map();let opaque=0,light=0;
+        for(let i=0;i<data.length;i+=4){
+          if(data[i+3]<96)continue;opaque++;
+          const rgb=[data[i],data[i+1],data[i+2]],max=Math.max(...rgb),min=Math.min(...rgb);
+          if(min>210)light++;
+          if(max-min<35||max<65)continue;
+          const key=rgb.map(value=>Math.floor(value/32)).join(',');const bin=bins.get(key)||{sum:[0,0,0],count:0};bin.count++;rgb.forEach((value,j)=>bin.sum[j]+=value);bins.set(key,bin);
+        }
+        const dominant=[...bins.values()].sort((a,b)=>b.count-a.count)[0];
+        if(dominant){const rgb=dominant.sum.map(value=>Math.round(value/dominant.count));return opaque<820?rgb.map(value=>Math.round(value*.16+255*.84)):rgb;}
+        return opaque&&light/opaque<.3?[240,244,248]:null;
+      }finally{bitmap.close();}
+    })().catch(()=>null));
+    void iconPalettes.get(url).then(rgb=>{if(rgb&&image.src===url&&!image.hidden)paint(rgb);});
+  };
   const moduleViewPromises = new Map();
   const moduleWindows = new Map();
-  let casPanelOpening = null;
-  let casPanelSourceRect = null;
+  let followersOpening = null;
+  let followerSourceRect = null;
+  const dismissedFollowers=new Set();
+  const follows=id=>FOLLOW_MODULES.includes(id)&&stored[FULLSCREEN_MODULE_BUTTONS[id].key]!=='button';
+  const moduleOrder=()=>globalThis.BjtuUiOrder.normalizeOptionsSections(stored.optionsSectionOrder).filter(id=>id.startsWith('module:')).map(id=>id.slice(7));
+  const followingViews=()=>moduleOrder().filter(id=>available[id]&&follows(id)).map(id=>moduleWindows.get(id)).filter(view=>view&&view.dataset.closing!=='1');
+  const buttonEnabled=(id,values=stored)=>FULLSCREEN_MODULE_BUTTONS[id].entry?values[FULLSCREEN_MODULE_BUTTONS[id].key]==='button':values[FULLSCREEN_MODULE_BUTTONS[id].key]!==false;
+  globalThis.BjtuSortFloatingLauncherButtons=()=>{
+    const order=moduleOrder();
+    for(const button of container.querySelectorAll(':scope > .floating-launcher-button')){
+      const id=button.dataset.module || Object.keys(FULLSCREEN_MODULE_BUTTONS).find(id=>FULLSCREEN_MODULE_BUTTONS[id].id===button.id) || (button.id==='llm-chat-fab'?'llm':'');
+      const index=order.indexOf(id);button.style.order=String(index<0?order.length:index);
+    }
+  };
   let portraitGroup = null;
   let lastFocusedModuleWindow = null;
   const groupAnimations = new WeakMap();
@@ -315,7 +373,7 @@ async function initFullscreenModuleButtons() {
   };
 
   const bringToFront = (view) => {
-    if (view.dataset.module !== 'sso') lastFocusedModuleWindow = view;
+    lastFocusedModuleWindow = view;
     fullscreenWindowLayers.bringToFront(view.parentElement === portraitGroup ? portraitGroup : view);
   };
 
@@ -361,15 +419,15 @@ async function initFullscreenModuleButtons() {
 
   const isPortraitWindow = () => window.innerHeight > window.innerWidth;
   const syncPortraitGroup = () => {
-    const casView = moduleWindows.get('sso');
-    if (isPortraitWindow() && casView && hasDependentWindows()) {
+    const followers=followingViews();
+    if (isPortraitWindow() && followers.length && hasDependentWindows()) {
       if (!portraitGroup) {
         portraitGroup = document.createElement('div');
         portraitGroup.className = 'fullscreen-module-portrait-group floating-launcher-window';
         portraitGroup.dataset.opening = '1';
         document.body.appendChild(portraitGroup);
       }
-      const views = [casView, moduleWindows.get('ecard'), ...['mail', 'academic'].map((id) => moduleWindows.get(id))].filter(Boolean);
+      const views = [...followers, ...['mail', 'academic'].map((id) => moduleWindows.get(id))].filter(Boolean);
       views.slice(1).forEach((view, index) => view.style.setProperty('--portrait-close-offset', `${index * 36}px`));
       for (const view of views) {
         if (view.dataset.maximized === '1') {
@@ -400,8 +458,7 @@ async function initFullscreenModuleButtons() {
   const panelMetrics = () => {
     const top = Math.round(window.innerHeight * PANEL_TOP_RATIO);
     const total = Math.round(window.innerHeight * PANEL_HEIGHT_RATIO);
-    const half = Math.max(160, Math.round((total - PANEL_SPLIT_GAP) / 2));
-    return { top, total, half };
+    return { top, total };
   };
   const panelWidth = () => Math.min(420, Math.max(160, Math.round(window.innerWidth * 0.3)));
   const launcherCollapseRect = () => {
@@ -415,69 +472,43 @@ async function initFullscreenModuleButtons() {
       height: size
     };
   };
-  const positionCasPanel = (view, { split = null } = {}) => {
-    if (!(view instanceof HTMLElement)) return;
-    const width = panelWidth();
-    const { top, total, half } = panelMetrics();
-    const autoSplit = moduleWindows.has('ecard') && moduleWindows.get('ecard') !== view;
-    const shouldSplit = split === null ? autoSplit : !!split;
-    const height = shouldSplit ? half : total;
-    view.style.width = `${width}px`;
-    view.style.minWidth = `${Math.min(320, width)}px`;
-    view.style.height = `${height}px`;
-    view.style.minHeight = `${Math.min(240, height)}px`;
-    view.style.left = '12px';
-    view.style.top = `${top}px`;
+  const layoutFollowingPanels = () => {
+    const views=followingViews().filter(view=>view.dataset.maximized!=='1');
+    const {top,total}=panelMetrics(),width=panelWidth(),height=Math.max(80,(total-PANEL_SPLIT_GAP*Math.max(0,views.length-1))/Math.max(1,views.length));
+    views.forEach((view,index)=>{
+      Object.assign(view.style,{width:width+'px',minWidth:Math.min(320,width)+'px',height:height+'px',minHeight:Math.min(180,height)+'px',left:'12px',top:(top+index*(height+PANEL_SPLIT_GAP))+'px'});
+    });
   };
-  const positionEcardPanel = (view) => {
-    if (!(view instanceof HTMLElement) || view.dataset.maximized === '1') return;
-    const width = panelWidth();
-    const { top, half } = panelMetrics();
-    view.style.width = `${width}px`;
-    view.style.minWidth = `${Math.min(320, width)}px`;
-    view.style.height = `${half}px`;
-    view.style.minHeight = `${Math.min(180, half)}px`;
-    view.style.left = '12px';
-    view.style.top = `${top + half + PANEL_SPLIT_GAP}px`;
+  const positionDependentPanel = view => {
+    if(view.parentElement===portraitGroup||view.dataset.maximized==='1')return;
+    const left=followingViews().length?panelWidth()+12:0;
+    const rightSpace=window.innerWidth-left-24;
+    const width=Math.max(160,Math.min(parseFloat(view.style.width),rightSpace));
+    Object.assign(view.style,{width:width+'px',minWidth:Math.min(320,width)+'px',minHeight:'240px',left:Math.max(12,window.innerWidth-width-12)+'px'});
   };
-  const positionDependentPanel = (view, casView) => {
-    if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
-    const rightSpace = window.innerWidth - (casView ? casView.offsetLeft + casView.offsetWidth : 0) - 24;
-    const width = Math.max(160, Math.min(parseFloat(view.style.width), rightSpace));
-    view.style.width = `${width}px`;
-    view.style.minWidth = `${Math.min(320, width)}px`;
-    view.style.minHeight = '240px';
-    view.style.left = `${Math.max(12, window.innerWidth - width - 12)}px`;
+  const openFollowingPanels = sourceRect => {
+    if(followersOpening)return followersOpening;
+    followersOpening=(async()=>{
+      followerSourceRect=sourceRect || followerSourceRect;
+      const opened=await Promise.all(moduleOrder().filter(id=>available[id]&&follows(id)&&!dismissedFollowers.has(id)).map(async id=>{
+        try{
+          const view=await loadModuleView(id);
+          if(!hasDependentWindows()||!follows(id)||dismissedFollowers.has(id)||view.dataset.closing==='1')return null;
+          if(moduleWindows.has(id))return null;
+          moduleWindows.set(id,view);view.hidden=false;bringToFront(view);return view;
+        }catch(error){showPanelMessage('模块加载失败：'+error.message,false);return null;}
+      }));
+      layoutFollowingPanels();syncPortraitGroup();
+      return opened.filter(Boolean).map(view=>isPortraitWindow()?Promise.resolve():animateWindowFromButton(view,followerSourceRect || launcherCollapseRect(),true));
+    })().finally(()=>{followersOpening=null;});
+    return followersOpening;
   };
 
-  // 打开邮件/教务时，在「统一身份认证」窗口下方打开独立的一卡通窗口，
-  // 两个窗口各占一半高度；未安装一卡通时仍由统一身份认证占满高度。
-  const openEcardPanel = async (sourceRect) => {
-    if (!available.ecard || !hasDependentWindows()) return null;
-    if (moduleWindows.has('ecard')) {
-      return { view: moduleWindows.get('ecard'), animation: Promise.resolve() };
-    }
-    const view = await loadModuleView('ecard');
-    if (!hasDependentWindows() || view.dataset.closing === '1') return null;
-    moduleWindows.set('ecard', view);
-    positionEcardPanel(view);
-    const casView = moduleWindows.get('sso');
-    if (casView) positionCasPanel(casView);
-    view.hidden = false;
-    clampWindow(view);
-    bringToFront(view);
-    return {
-      view,
-      animation: isPortraitWindow()
-        ? Promise.resolve()
-        : animateWindowFromButton(view, sourceRect || launcherCollapseRect(), true)
-    };
-  };
-
-  const closeModuleWindow = async (moduleId, fallbackRect = null) => {
+  const closeModuleWindow = async (moduleId, fallbackRect = null, {automatic=false}={}) => {
     const view = moduleWindows.get(moduleId);
     if (!(view instanceof HTMLElement) || view.dataset.closing === '1') return;
     view.dataset.closing = '1';
+    if(follows(moduleId)&&hasDependentWindows()&&!automatic)dismissedFollowers.add(moduleId);
     // Closing the task UI must stop its timers/requests, not leave an invisible runner.
     if (moduleId === 'lepao') view.querySelector('iframe').src = 'about:blank';
     if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:false}, location.origin);
@@ -485,30 +516,23 @@ async function initFullscreenModuleButtons() {
     const button = config && document.getElementById(config.id);
     const shouldShowButton = button instanceof HTMLButtonElement
       && available[moduleId] === true
-      && stored[config.key] !== false;
+      && buttonEnabled(moduleId);
     const targetRect = shouldShowButton
       ? floatingWindowAnimations.measureVisibleButtonRect(button)
-      : (moduleId === 'sso'
-        ? fallbackRect || casPanelSourceRect
-        : (moduleId === 'ecard' ? launcherCollapseRect() : null));
-    const closesEcard = moduleId === 'sso' && !hasDependentWindows() && moduleWindows.has('ecard');
-    const closesSso = moduleId !== 'sso' && moduleId !== 'ecard' && !hasDependentWindows();
+      : fallbackRect || followerSourceRect || launcherCollapseRect();
+    const closesFollowers=['mail','academic'].includes(moduleId)&&!hasDependentWindows();
     await Promise.all([
-      animateWindowFromButton(view, targetRect, false),
-      shouldShowButton ? animateButton(button, true) : Promise.resolve(),
-      closesEcard ? closeModuleWindow('ecard') : Promise.resolve(),
-      closesSso ? closeModuleWindow('sso', targetRect) : Promise.resolve()
+      animateWindowFromButton(view,targetRect,false),
+      shouldShowButton?animateButton(button,true):Promise.resolve(),
+      ...(closesFollowers?FOLLOW_MODULES.filter(follows).map(id=>closeModuleWindow(id,targetRect,{automatic:true})):[])
     ]);
-    if (moduleId === 'sso' && hasDependentWindows()) {
-      delete view.dataset.closing;
-      return;
-    }
     view.hidden = true;
     delete view.dataset.closing;
     fullscreenWindowLayers.remove(view);
     moduleWindows.delete(moduleId);
     if (view.parentElement === portraitGroup) document.body.appendChild(view);
-    if (moduleId === 'ecard') positionCasPanel(moduleWindows.get('sso'));
+    if(closesFollowers)dismissedFollowers.clear();
+    layoutFollowingPanels();
     syncPortraitGroup();
     if (!shouldShowButton && button instanceof HTMLButtonElement) button.hidden = true;
     refreshButtonContainer();
@@ -518,7 +542,7 @@ async function initFullscreenModuleButtons() {
   window.addEventListener('bjtu-close-floating-windows', (event) => {
     const keep = event instanceof CustomEvent ? event.detail?.keep : null;
     for (const [moduleId, view] of moduleWindows) {
-      if (moduleId !== 'sso' && view !== keep) void closeModuleWindow(moduleId);
+      if (view !== keep) void closeModuleWindow(moduleId);
     }
   });
 
@@ -529,7 +553,7 @@ async function initFullscreenModuleButtons() {
       .some(element => element.getClientRects().length > 0);
     if (hasModal(source) || (source !== document && hasModal(document))) return;
     const layer = view => Number((view.parentElement === portraitGroup ? portraitGroup : view).style.zIndex) || 0;
-    const candidates = [...moduleWindows.entries()].filter(([id, view]) => id !== 'sso' && !view.hidden && view.dataset.closing !== '1');
+    const candidates = [...moduleWindows.entries()].filter(([, view]) => !view.hidden && view.dataset.closing !== '1');
     const top = candidates.reduce((best, entry) => {
       if (!best || layer(entry[1]) > layer(best[1])) return entry;
       if (layer(entry[1]) < layer(best[1])) return best;
@@ -544,7 +568,7 @@ async function initFullscreenModuleButtons() {
   const prepareWindowInteractions = (view, moduleId) => {
     const header = view.querySelector(':scope > .section-title');
     const scrollBody = view.querySelector(':scope > .fullscreen-module-window-body');
-    if (moduleId !== 'sso') {
+    {
       const close = document.createElement('button');
       close.type = 'button';
       close.className = 'fullscreen-module-window-close';
@@ -559,7 +583,7 @@ async function initFullscreenModuleButtons() {
     }
 
     let drag = null;
-    if (moduleId !== 'sso' && header) {
+    if (header) {
       header.title = '双击最大化或恢复';
       header.addEventListener('dblclick', (event) => {
         if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
@@ -568,6 +592,7 @@ async function initFullscreenModuleButtons() {
         if (view.dataset.maximized === '1') {
           delete view.dataset.maximized;
           syncPortraitGroup();
+          layoutFollowingPanels();
           clampWindow(view);
         } else {
           view.dataset.maximized = '1';
@@ -689,6 +714,7 @@ async function initFullscreenModuleButtons() {
       view.classList.add('fullscreen-module-window', 'floating-launcher-window');
       view.dataset.module = moduleId;
       view.hidden = true;
+      view.querySelectorAll('[data-fullscreen-entry]').forEach(element=>element.remove());
       const header = view.querySelector(':scope > .section-title');
       const scrollBody = document.createElement('div');
       scrollBody.className = 'fullscreen-module-window-body';
@@ -706,7 +732,7 @@ async function initFullscreenModuleButtons() {
       for (const script of [...(options.scripts || []), options.script]) {
         await globalThis.BjtuModuleRegistry.loadScript(`modules/${moduleId}/${script}`);
       }
-      const controller = ({ mail: globalThis.BjtuMailOptions, academic: globalThis.BjtuAcademicOptions, sso: globalThis.BjtuSsoOptions, ecard: globalThis.BjtuEcardOptions })[moduleId];
+      const controller = ({ mail: globalThis.BjtuMailOptions, academic: globalThis.BjtuAcademicOptions, sso: globalThis.BjtuSsoOptions, ecard: globalThis.BjtuEcardOptions, campusnet: globalThis.BjtuCampusnetOptions })[moduleId];
       if (!controller?.init) throw new Error('模块选项控制器未加载');
       await controller.init({ setMessage: showPanelMessage });
       globalThis.BjtuOptionTips?.setup?.();
@@ -717,29 +743,6 @@ async function initFullscreenModuleButtons() {
     });
     moduleViewPromises.set(moduleId, promise);
     return promise;
-  };
-
-  const openCasPanel = (sourceRect) => {
-    if (!available.sso) return Promise.resolve(null);
-    if (casPanelOpening) return casPanelOpening;
-    casPanelOpening = (async () => {
-      const view = await loadModuleView('sso');
-      if (!hasDependentWindows()) return null;
-      casPanelSourceRect = sourceRect;
-      if (moduleWindows.has('sso')) {
-        return { view, animation: Promise.resolve() };
-      }
-      moduleWindows.set('sso', view);
-      positionCasPanel(view, { split: available.ecard });
-      view.hidden = false;
-      clampWindow(view);
-      bringToFront(view);
-      return {
-        view,
-        animation: isPortraitWindow() ? Promise.resolve() : animateWindowFromButton(view, sourceRect, true)
-      };
-    })().finally(() => { casPanelOpening = null; });
-    return casPanelOpening;
   };
 
   const openModulePanel = async (moduleId, config) => {
@@ -757,46 +760,36 @@ async function initFullscreenModuleButtons() {
       const usesCas = moduleId === 'mail' || moduleId === 'academic';
       const [view] = await Promise.all([
         loadModuleView(moduleId),
-        usesCas && available.sso ? loadModuleView('sso') : Promise.resolve()
+        ...(usesCas?FOLLOW_MODULES.filter(id=>available[id]&&follows(id)).map(loadModuleView):[])
       ]);
       const sourceRect = button instanceof HTMLButtonElement ? button.getBoundingClientRect() : null;
       moduleWindows.set(moduleId, view);
       if (!view.dataset.positioned) {
         view.dataset.positioned = '1';
-        view.style.width = `${Math.round(window.innerWidth * 0.75)}px`;
+        view.style.width = `${config.entry?Math.min(420,Math.round(window.innerWidth*0.8)):Math.round(window.innerWidth * 0.75)}px`;
         view.style.height = `${Math.round(window.innerHeight * 0.9)}px`;
         view.style.left = `${Math.round(window.innerWidth * 0.125)}px`;
         view.style.top = `${Math.round(window.innerHeight * 0.05)}px`;
       }
-      const casPanel = usesCas ? await openCasPanel(sourceRect) : null;
+      const followerAnimations=usesCas?await openFollowingPanels(sourceRect):[];
       if (view.dataset.closing === '1' || !moduleWindows.has(moduleId)) return;
-      let ecardPanel = null;
-      if (usesCas && available.ecard) {
-        try {
-          ecardPanel = await openEcardPanel(sourceRect);
-        } catch (error) {
-          console.warn('[bjtu] 一卡通窗口加载失败：', error);
-          positionCasPanel(moduleWindows.get('sso'), { split: false });
-        }
-      }
-      if (moduleWindows.has('ecard')) positionCasPanel(moduleWindows.get('sso'));
       if (moduleId === 'lepao') {
         const frame = view.querySelector('iframe');
         const page = chrome.runtime.getURL('modules/lepao/page.html?embedded=1');
         if (frame.src !== page) frame.src = page;
       }
       syncPortraitGroup();
-      if (usesCas) positionDependentPanel(view, casPanel?.view);
+      if (usesCas) positionDependentPanel(view);
       view.hidden = false;
       clampWindow(view);
       bringToFront(view);
       if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:true}, location.origin);
       const buttonAnimation = button instanceof HTMLButtonElement ? animateButton(button, false) : Promise.resolve();
-      await Promise.all([animateWindowFromButton(view, sourceRect, true), buttonAnimation, casPanel?.animation, ecardPanel?.animation]);
+      await Promise.all([animateWindowFromButton(view, sourceRect, true), buttonAnimation, ...followerAnimations]);
       refreshButtonContainer();
     } catch (error) {
       if (moduleWindows.get(moduleId)?.hidden) moduleWindows.delete(moduleId);
-      if (!hasDependentWindows()) await closeModuleWindow('sso');
+      if (!hasDependentWindows()) await Promise.all(FOLLOW_MODULES.filter(follows).map(id=>closeModuleWindow(id,null,{automatic:true})));
       showPanelMessage(`模块加载失败：${String(error?.message || error)}`, false);
     } finally {
       if (button instanceof HTMLButtonElement) {
@@ -815,11 +808,13 @@ async function initFullscreenModuleButtons() {
     }
     const mailButton = document.getElementById(FULLSCREEN_MODULE_BUTTONS.mail.id);
     if (mailButton instanceof HTMLButtonElement) {
-      const useSystemIcon = values.mailFullscreenButtonIcon === 'system';
+      const useSystemIcon = values.mailFullscreenButtonIcon === 'system' || values.mailFullscreenButtonIcon === 'mis';
       const envelopeIcon = mailButton.querySelector('.mail-fullscreen-button-icon-envelope');
       const systemIcon = mailButton.querySelector('.mail-fullscreen-button-icon-system');
+      if(systemIcon)systemIcon.src=values.mailFullscreenButtonIcon==='mis'?'https://mis.bjtu.edu.cn/media/module/icon/yx.png':'https://mail.bjtu.edu.cn/favicon.ico';
       if (envelopeIcon instanceof Element) envelopeIcon.toggleAttribute('hidden', useSystemIcon);
       if (systemIcon instanceof Element) systemIcon.toggleAttribute('hidden', !useSystemIcon);
+      applyIconPalette(mailButton,useSystemIcon?systemIcon:null,[37,99,235]);
       const badge = mailButton.querySelector('.fullscreen-module-unread-badge');
       const unread = Math.max(0, Number(values.mailMonitorStatus?.unreadCount) || 0);
       badge.hidden = unread === 0;
@@ -845,10 +840,11 @@ async function initFullscreenModuleButtons() {
     for (const [moduleId, config] of Object.entries(FULLSCREEN_MODULE_BUTTONS)) {
       const button = document.getElementById(config.id);
       if (!(button instanceof HTMLButtonElement)) continue;
-      const shouldShow = available[moduleId] === true && values[config.key] !== false && !moduleWindows.has(moduleId);
+      if(config.entry){const systemIcon=['mis','system'].includes(values[config.iconKey]),image=button.querySelector('img');button.querySelector('svg').toggleAttribute('hidden',systemIcon);image.hidden=!systemIcon;applyIconPalette(button,systemIcon?image:null,({sso:[21,101,192],campusnet:[8,145,178],ecard:[15,118,110]})[moduleId]);}
+      const shouldShow = available[moduleId] === true && buttonEnabled(moduleId,values) && !moduleWindows.has(moduleId);
       if (shouldShow && button.hidden) void animateButton(button, true);
       else if (!shouldShow && !button.hidden && !moduleWindows.has(moduleId)) void animateButton(button, false);
-      if (values[config.key] === false && moduleWindows.has(moduleId)) void closeModuleWindow(moduleId);
+      if (!config.entry && values[config.key] === false && moduleWindows.has(moduleId)) void closeModuleWindow(moduleId);
       if (button.dataset.bound !== '1') {
         button.dataset.bound = '1';
         button.addEventListener('click', () => {
@@ -859,22 +855,9 @@ async function initFullscreenModuleButtons() {
     }
     refreshButtonContainer();
   };
-  let wasPortrait = isPortraitWindow();
   window.addEventListener('resize', () => {
-    const portrait = isPortraitWindow();
-    const casView = moduleWindows.get('sso');
-    syncPortraitGroup();
-    if (casView && (portrait || portrait !== wasPortrait)) {
-      positionCasPanel(casView);
-      const ecardView = moduleWindows.get('ecard');
-      if (ecardView) positionEcardPanel(ecardView);
-      clampWindow(casView);
-      for (const [id, view] of moduleWindows) {
-        if (id === 'mail' || id === 'academic') positionDependentPanel(view, casView);
-      }
-    }
-    moduleWindows.forEach((view) => clampWindow(view));
-    wasPortrait = portrait;
+    syncPortraitGroup();layoutFollowingPanels();
+    for(const [id,view] of moduleWindows){if(['mail','academic'].includes(id))positionDependentPanel(view);clampWindow(view);}
   });
   apply(stored);
   globalThis.BjtuFullscreenModuleWindows = {
@@ -890,7 +873,18 @@ async function initFullscreenModuleButtons() {
     for (const key of keys) {
       if (changes[key]) stored[key] = changes[key].newValue;
     }
-    apply(stored);
+    const changedEntries=FOLLOW_MODULES.filter(id=>changes[FULLSCREEN_MODULE_BUTTONS[id].key]);
+    void (async()=>{
+      await Promise.all(changedEntries.map(id=>{
+        dismissedFollowers.delete(id);
+        return closeModuleWindow(id,null,{automatic:true});
+      }));
+      apply(stored);
+      if(hasDependentWindows()){
+        await Promise.all(await openFollowingPanels(followerSourceRect));
+        for(const id of ['mail','academic']){const view=moduleWindows.get(id);if(view)positionDependentPanel(view);}
+      }
+    })().catch(error=>showPanelMessage(error.message,false));
   });
 }
 

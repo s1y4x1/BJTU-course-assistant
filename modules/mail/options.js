@@ -505,7 +505,7 @@
     }
     const fullscreenButtonIcon = element(FULLSCREEN_BUTTON_ICON_KEY);
     if (fullscreenButtonIcon instanceof HTMLSelectElement) {
-      fullscreenButtonIcon.value = buttonSettings?.[FULLSCREEN_BUTTON_ICON_KEY] === 'system' ? 'system' : 'envelope';
+      fullscreenButtonIcon.value = ['system','mis'].includes(buttonSettings?.[FULLSCREEN_BUTTON_ICON_KEY]) ? buttonSettings[FULLSCREEN_BUTTON_ICON_KEY] : 'envelope';
     }
     updateDisabledState();
     if (!context?.ok) return null;
@@ -588,9 +588,9 @@
       setMessage(enabled ? '已显示 BJTU 邮件系统按钮' : '已隐藏 BJTU 邮件系统按钮');
     });
     element(FULLSCREEN_BUTTON_ICON_KEY)?.addEventListener('change', async (event) => {
-      const value = event.currentTarget.value === 'system' ? 'system' : 'envelope';
+      const value = ['system','mis'].includes(event.currentTarget.value) ? event.currentTarget.value : 'envelope';
       await chrome.storage.local.set({ [FULLSCREEN_BUTTON_ICON_KEY]: value });
-      setMessage(value === 'system' ? '已使用邮箱网站图标' : '已使用信封图标');
+      setMessage(value==='mis'?'已使用电子邮件图标（MIS）':value === 'system' ? '已使用邮箱网站图标' : '已使用信封图标');
     });
     element(ENABLED_KEY)?.addEventListener('change', async (event) => {
       const enabled = event.currentTarget.checked === true;
@@ -657,8 +657,8 @@
         updateDisabledState();
       }
       if (changes[FULLSCREEN_BUTTON_ICON_KEY] && element(FULLSCREEN_BUTTON_ICON_KEY)) {
-        element(FULLSCREEN_BUTTON_ICON_KEY).value = changes[FULLSCREEN_BUTTON_ICON_KEY].newValue === 'system'
-          ? 'system'
+        element(FULLSCREEN_BUTTON_ICON_KEY).value = ['system','mis'].includes(changes[FULLSCREEN_BUTTON_ICON_KEY].newValue)
+          ? changes[FULLSCREEN_BUTTON_ICON_KEY].newValue
           : 'envelope';
       }
     });
