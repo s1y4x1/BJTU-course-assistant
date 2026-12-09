@@ -199,6 +199,22 @@
     sessionWakePromise=(async()=>{
       let tab;
       try{
+        // 首页响应可以补发 Cookie 或恢复服务端会话；先只请求 HTML，不运行首页脚本。
+        // Cookie 由浏览器接收 Set-Cookie，重试 RPC 时必须重新读取 csrfKey。
+        try{
+          const response=await moocFetch(MOOC_ORIGIN+'/',{
+            headers:{Accept:'text/html,application/xhtml+xml'},signal:AbortSignal.timeout(15000)
+          });
+          await response.text();
+          if(response.ok){
+            const csrfKey=await waitForCookie('NTESSTUDYSI');
+            if(csrfKey){
+              const result=await fetchCourseList(csrfKey);
+              if(!result.ok||!result.needsSessionWake)return result;
+            }
+          }
+        }catch(error){console.info('[bjtu] MOOC 后台首页请求未恢复会话：',error.message);}
+        // 若确实依赖首页脚本，才临时加载不抢焦点的页面。
         tab=await chrome.tabs.create({url:MOOC_ORIGIN+'/',active:false});
         await new Promise(resolve=>{
           const finish=()=>{clearTimeout(timer);chrome.tabs.onUpdated.removeListener(updated);chrome.tabs.onRemoved.removeListener(removed);resolve();};
