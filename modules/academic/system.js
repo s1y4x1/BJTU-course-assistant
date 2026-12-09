@@ -11,7 +11,7 @@
   });
   const BKSY_SEMESTER_URL = 'https://bksy.bjtu.edu.cn/Admin/SemesterHandler.ashx';
   const VE_WEEK_URL = 'http://123.121.147.7:88/ve/back/coursePlatform/course.shtml?method=getTimeList';
-  const TRAINING_PROGRAM_URL = 'https://aa.bjtu.edu.cn/training/training/program/';
+  const TRAINING_PROGRAM_URL = 'https://aa.bjtu.edu.cn/school_census/schoolcensus/stucensuscard/';
   const MIS_MODULE_URL = 'https://mis.bjtu.edu.cn/module/module/10/';
   const ACCOUNTS_KEY = 'academicSystemAccounts';
   const OBSOLETE_BINDING_KEYS = ['academicSystemBindings', 'academicSystemBindToastShown'];
@@ -491,6 +491,25 @@
     };
   }
 
+  // 学籍卡片页：按表头匹配姓名、身份证号（取后 6 位作为初始密码）和学号。
+  function parseCensusAccountPage(html, fallbackStudentId = '') {
+    const source = String(html || '');
+    const readField = (label) => {
+      const pattern = new RegExp(
+        `<th\\b[^>]*>\\s*${label}\\s*<\\/th>\\s*<td\\b[^>]*>([\\s\\S]*?)<\\/td>`,
+        'i'
+      );
+      const matched = source.match(pattern);
+      return matched ? textFromHtml(matched[1]).replace(/\s+/g, ' ').trim() : '';
+    };
+    const userName = readField('姓名');
+    const idNumber = readField('身份证号');
+    const studentId = readField('学号') || String(fallbackStudentId || '').trim();
+    if (!studentId || !userName) return null;
+    const password = idNumber.length >= 6 ? idNumber.slice(-6) : '';
+    return { studentId, userName, password, idNumber };
+  }
+
   function parseCurrentAccountPage(html) {
     const source = String(html || '');
     const table = [...source.matchAll(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi)]
@@ -926,21 +945,26 @@
 
   async function fetchCurrentAcademicAccount({ loginRequest = false } = {}) {
     if (academicAccountCache) return academicAccountCache;
+    const stored = await chrome.storage.local.get([STUDENT_ID_KEY, 'username']).catch(() => ({}));
+    const fallbackStudentId = String(stored?.[STUDENT_ID_KEY] || stored?.username || '').trim();
     const response = await fetchAcademicWith503Retry(TRAINING_PROGRAM_URL, {
       loginRequest,
       credentials: 'include', cache: 'no-store', redirect: 'follow'
     });
     const html = await response.text();
-    if (!response.ok) throw new Error(`培养方案页面 HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`学籍卡片页面 HTTP ${response.status}`);
     if (isLoginPageResponse(response.url, html)) return null;
-    const account = parseCurrentAccountPage(html);
-    if (!account?.studentId) throw new Error('培养方案页面中未找到当前学生信息');
-    await saveAcademicAccount(account.studentId, { userName: account.userName });
+    const account = parseCensusAccountPage(html, fallbackStudentId);
+    if (!account?.studentId) throw new Error('学籍卡片页面中未找到当前学生信息');
+    await saveAcademicAccount(account.studentId, {
+      userName: account.userName,
+      ...(account.password ? { password: account.password } : {})
+    });
     academicAccountCache = account;
     return account;
   }
 
-  // 登录态探测：GET 培养方案页，未被重定向到登录页即视为已登录。
+  // 登录态探测：GET 学籍卡片页，未被重定向到登录页即视为已登录。
   async function probeAcademicLoginState() {
     try {
       const response = await fetchAcademicWith503Retry(TRAINING_PROGRAM_URL, {
@@ -2704,6 +2728,7 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     ),
     extractLoginCredentials,
     parseCurrentAccountPage,
+    parseCensusAccountPage,
     normalizeScoreRow,
     parseScorePage,
     parseScoreSemesters,
