@@ -8,7 +8,9 @@
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-orange)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/s1y4x1/BJTU-course-assistant?style=flat)](https://github.com/s1y4x1/BJTU-course-assistant/stargazers)
 
-[快速开始](#快速开始) · [下载扩展 ZIP](https://s1y4x1.github.io/BJTU-course-assistant-main.zip) · [Bridge 文档](modules/local-bridge/README.md)
+<p align="center">
+  <a href="#快速开始">快速开始</a> · <a href="https://s1y4x1.github.io/BJTU-course-assistant-main.zip">下载扩展 ZIP</a> · <a href="modules/local-bridge/README.md">Bridge 文档</a>
+</p>
 
 > 本项目为非官方、源码公开的辅助工具，不代表北京交通大学或任何平台。请仅使用有权访问的账号与数据；重要作业提交结果和考试信息应回到原站核对。
 
