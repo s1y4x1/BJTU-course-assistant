@@ -45,7 +45,19 @@
     return result;
   }
 
+  const ready = (async () => {
+    if (!global.chrome?.storage?.local) return;
+    const migrationKey = 'optionsSectionOrderDefaultsReset1';
+    const stored = await chrome.storage.local.get(migrationKey);
+    if (stored[migrationKey]) return;
+    await chrome.storage.local.set({
+      [migrationKey]: true,
+      optionsSectionOrder: [...DEFAULT_OPTIONS_SECTION_ORDER]
+    });
+  })().catch(error => console.warn('[bjtu] 默认模块排序迁移失败：', error));
+
   global.BjtuUiOrder = {
+    ready,
     DEFAULT_OPTIONS_SECTION_ORDER,
     DEFAULT_PLATFORM_ORDER,
     normalizeOptionsSections: (raw) => normalize(raw, getOptionsSectionIds()),

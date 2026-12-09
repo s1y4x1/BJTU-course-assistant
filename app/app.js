@@ -314,6 +314,7 @@ async function initFullscreenModuleButtons() {
   }
   const keys = ['optionsSectionOrder','llmEnabled', 'mailMonitorStatus', 'academicUnreadChanges', ...Object.values(FULLSCREEN_MODULE_BUTTONS)
     .flatMap((item) => [item.key, item.iconKey].filter(Boolean))];
+  await globalThis.BjtuUiOrder.ready;
   const stored = await chrome.storage.local.get(keys);
   const iconPalettes=new Map();
   const applyIconPalette=(button,image,fallback)=>{

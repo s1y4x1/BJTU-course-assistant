@@ -749,6 +749,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     console.error('[bjtu] options modules initialization failed:', error);
     setMsg('模块选项初始化失败：' + String(error?.message || error),false);
   });
+  await globalThis.BjtuUiOrder.ready;
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
