@@ -529,6 +529,8 @@ async function setupInstalledModuleOptions() {
   if (!(list instanceof HTMLElement) || !(applyButton instanceof HTMLButtonElement)) return;
 
   const updateProgress = ({ visible = true, label = '', mode = 'plain', completed = 0, total = 0, path = '' } = {}) => {
+    void chrome.runtime.sendMessage({type:'BJTU_UPDATER_ICON_PROGRESS',progress:!visible || mode==='plain'?{status:'complete'}:
+      mode==='download'?{status:'downloading',loaded:completed,total}:{status:'installing',completedBytes:completed,totalBytes:total}}).catch(()=>{});
     if (!(progressElement instanceof HTMLElement)
         || !(progressLabel instanceof HTMLElement)
         || !(progressBar instanceof HTMLElement)) return;

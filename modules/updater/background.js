@@ -1059,7 +1059,7 @@
         return { updated: false, release };
       }
       const autoInstallForced = (await chrome.storage.local.get(INSTALL_FORCED_KEY))[INSTALL_FORCED_KEY] !== false;
-      const autoInstallEnabled = release.force ? autoInstallForced : stored[INSTALL_OPTIONAL_KEY] === true;
+      const autoInstallEnabled = updaterEnabled && (release.force ? autoInstallForced : stored[INSTALL_OPTIONAL_KEY] === true);
       if (!installRequested && !autoInstallEnabled
         && normalizeVersion(stored.ignoredUpdateVersion) === normalizeVersion(release.version)) {
         return { updated: false, ignored: true, release };
@@ -1228,7 +1228,7 @@
     if (!['BACKGROUND_UPDATE_CHECK_NOW', 'BACKGROUND_UPDATE_INSTALL_CLEAN'].includes(message?.type)) return false;
     const task = message.type === 'BACKGROUND_UPDATE_INSTALL_CLEAN'
       ? runManualCleanInstall(message?.payload, sender)
-      : runBackgroundUpdate({ forceCheck: true });
+      : runBackgroundUpdate({ forceCheck: message?.payload?.automatic !== true });
     task
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));

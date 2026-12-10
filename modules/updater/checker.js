@@ -110,6 +110,10 @@ let versionUninstallCountdownTimer = null;
 let versionUninstallHoldTimer = null;
 let versionUninstallHoldLabelTimer = null;
 
+function reportVersionIconProgress(progress) {
+  void chrome.runtime.sendMessage({type:'BJTU_UPDATER_ICON_PROGRESS',progress}).catch(()=>{});
+}
+
 const VERSION_UPDATE_FILE_STATE = Object.freeze({
   pending: { symbol: '○', label: '等待覆盖' },
   extracting: { symbol: '◌', label: '正在解压' },
@@ -1003,6 +1007,7 @@ function setVersionDownloadProgressUi({
   modal.dataset.readOnly = readOnly ? '1' : '0';
   delete modal.dataset.pendingBackgroundReload;
   versionDownloadPhase = String(phase || 'downloading').trim() || 'downloading';
+  if (!readOnly && versionDownloadInProgress) reportVersionIconProgress({status:!visible || ['finished','failed'].includes(phase)?'complete':phase==='extracting'?'installing':'downloading'});
   syncVersionNoticeDownloadButton();
   const forceShow = phase !== 'downloading';
   const shouldShow = visible && (!versionDownloadMinimized || (!floating && forceShow));
@@ -1419,6 +1424,9 @@ function formatVersionDownloadEta(seconds) {
 }
 
 function setVersionDownloadTransferStatus({ loaded = 0, total = 0, speed = 0, eta = null, percent = null } = {}) {
+  if(versionDownloadInProgress)reportVersionIconProgress(versionDownloadPhase==='extracting'
+    ? {status:'installing',completedBytes:loaded,totalBytes:total}
+    : {status:'downloading',loaded,total});
   const statusEl = document.getElementById('version-download-status');
   if (!(statusEl instanceof HTMLElement)) return;
   const loadedBytes = Math.max(0, Number(loaded) || 0);
@@ -3269,6 +3277,34 @@ async function loadVersionInfo(releaseOverride = null) {
 
 // -- 注册版本按钮点击事件 --
 
+function setupBackgroundVersionButton(versionBtn) {
+  const manifest=chrome.runtime.getManifest();
+  const render=status=>{
+    const phase=status?.status || '';
+    const busy=['checking','downloading','installing','reloading'].includes(phase);
+    const mode=busy?'loading':phase==='error'?'failure':['optional-update-available','directory-required'].includes(phase)?'outdated':'latest';
+    setVersionButtonState(mode,{localVersion:manifest.version,latestVersion:status?.ver || status?.version || manifest.version,
+      latestDisplayVersion:status?.name || manifest.version_name || manifest.version});
+    if(busy) {
+      const label=versionBtn.querySelector('span:last-child');
+      label.textContent=({checking:'正在检查更新…',downloading:'正在下载更新…',installing:'正在覆盖解压…',reloading:'正在重新加载…'})[phase];
+    }else if(phase==='awaiting-reload')versionBtn.textContent='更新已完成，等待重新加载';
+    versionBtn.disabled=false;
+    versionBtn.title=status?.error || '点击让后台重新检查更新';
+  };
+  const check=automatic=>{
+    void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic}})
+      .catch(error=>render({status:'error',error:String(error.message || error)}));
+  };
+  let changed=false;
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local'&&changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]){changed=true;render(changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue);}
+  });
+  void chrome.storage.local.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY).then(stored=>{if(!changed)render(stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY]);});
+  versionBtn.addEventListener('click',()=>{globalThis.BjtuAutomaticUpdateProgress?.show();check(false);});
+  check(true);
+}
+
 function setupVersionButton() {
   setupVersionDirectoryPermissionCheck();
   initializeVersionReinstallCommand();
@@ -3283,6 +3319,10 @@ function setupVersionButton() {
   }).catch(() => {});
   const versionBtn = document.getElementById('version-btn');
   if (!versionBtn) return;
+  if(location.pathname==='/app/app.html') {
+    setupBackgroundVersionButton(versionBtn);
+    return;
+  }
 
   let pendingBackgroundVersionClick = false;
   let lastBackgroundPromptVersion = '';
