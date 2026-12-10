@@ -27,5 +27,15 @@
     return Math.max(0, Number(view.unread) || 0);
   }
 
-  global.BjtuChatroomConversations = {visibleConversations, unreadCount};
+  function unreadBadge(views) {
+    let count=0,mutedUnread=false;
+    for(const view of views) {
+      const unread=unreadCount(view);
+      if(view.muted)mutedUnread ||= unread>0;
+      else count+=unread;
+    }
+    return {count,dot:count===0&&mutedUnread};
+  }
+
+  global.BjtuChatroomConversations = {visibleConversations, unreadCount, unreadBadge};
 })(globalThis);

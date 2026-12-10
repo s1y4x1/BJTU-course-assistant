@@ -255,7 +255,7 @@
     if (getSelected) selected = getSelected();
     const editorAccounts = $('editor-fields').querySelector('.editor-accounts');
     if ($('editor').open && editorAccounts?.dataset.peerId) updateEditorAccounts(editorAccounts);
-    const {visibleConversations, unreadCount} = global.BjtuChatroomConversations;
+    const {visibleConversations, unreadBadge} = global.BjtuChatroomConversations;
     const entries = visibleConversations(state,{assistant:global.__bjtuChatroomLlmAvailable?(global.__bjtuLlmActivity || {}):null}).map(entry => {
       const isPublic = entry.id === 'public';
       const members = isPublic ? [state.self.id, ...state.peers.filter(peer => peer.online && !peer.blocked).map(peer => peer.id)].filter(Boolean) : entry.members;
@@ -292,8 +292,11 @@
       link.append(avatar, content);
       if (entry.view.pinnedAt) link.append(node('span', '📌', 'conversation-muted-icon'));
       if (entry.view.muted) link.append(node('span', '🔕', 'conversation-muted-icon'));
-      const unread = unreadCount(entry.view);
-      if (unread) link.append(node('span', unread > 99 ? '99+' : unread, 'conversation-unread-badge'));
+      const {count,dot} = unreadBadge([entry.view]);
+      if (count || dot) {
+        const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
+        badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
+      }
       const hold = bindHold(link,{
         duration:500,
         signal:uiAbort.signal,

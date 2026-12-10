@@ -2615,7 +2615,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   });
 
   // Reset: restore defaults. Platform display/load should only check VE.
-  const restoreDefaultSettings = async (deleteOptions) => {
+  const restoreDefaultSettings = async (deleteOptions, selectedSections) => {
     const deleteModels = deleteOptions.has('models');
     const deleteAccounts = deleteOptions.has('accounts');
     const storage = chrome.storage.local;
@@ -2645,9 +2645,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     }
     if (deleteOptions.has('uploads')) await storage.remove(['savedUploads', 'savedUploadedFiles']);
     if (deleteOptions.has('executionHistory')) await storage.remove('llmExecutionHistory');
-    await globalThis.BjtuOptionsModules?.resetAll({ deleteModels });
-    const defaultPlatform = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false };
-    await chrome.storage.local.set({
+    const modules = new Set([...selectedSections].filter(id=>id.startsWith('module:')).map(id=>id.slice(7)));
+    await globalThis.BjtuOptionsModules?.resetAll({ deleteModels, modules });
+    const defaultPlatform = { ...DEFAULT_PLATFORM_ENABLED };
+    const defaults = {
       platformEnabled: defaultPlatform,
       platformButtonTextAction: 'load',
       veHomeworkTitleLink: 'detail',
@@ -2712,131 +2713,26 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       colorSettings: {},
       homeworkDeadlineGradientEnabled: true,
       homeworkMarqueeEnabled: true
+    };
+    Object.assign(defaults, {
+      openMode:DEFAULT_OPEN_MODE,
+      autoLoadCourseResourcesEnabled:DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED,
+      saveUploadedFilesEnabled:DEFAULT_SAVE_UPLOADS_ENABLED,
+      downloadInExtensionEnabled:DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED,
+      linkQrEnabled:DEFAULT_LINK_QR_ENABLED,headerQrEnabled:true,
+      popupUseFullscreenCacheEnabled:DEFAULT_POPUP_CACHE_ENABLED,
+      sidePanelUseFullscreenCacheEnabled:DEFAULT_SIDE_PANEL_CACHE_ENABLED,
+      injectPortalLoginOnLoginPage:true,injectPortalLoginOnTimeoutPage:true,
+      veThreeScreenLayoutEnabled:false,veBlockAntiDebugEnabled:true,
+      veTeacherClickSwitchEnabled:true,veSupplementCourseMenuEnabled:true,veStudentLiveRoleEnabled:false
     });
-    await chrome.storage.sync.remove(['platformEnabled']);
-    document.getElementById('enableVe').checked = true;
-    document.getElementById('enableYkt').checked = false;
-    document.getElementById('enableMrjzy').checked = false;
-    document.getElementById('mrjzyAutoLoginEnabled').checked = true;
-    Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
-      document.getElementById(id).checked = DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform];
-    });
-    currentMrjzyAutoLoginAccount = '';
-    currentMrjzyAutoLoginClass = '';
-    await renderMrjzyAutoLoginAccounts();
-    document.getElementById('enableJlgj').checked = false;
-    document.getElementById('enableMooc').checked = false;
-    document.getElementById('enableXuetangx').checked = false;
-    document.getElementById('enableCitel').checked = false;
-    if (deleteAccounts) document.getElementById('citelUsername').value = '';
-    document.getElementById('citelAutoLoginOnExpiry').checked = true;
-    document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = ['workshop', 'programming'].includes(input.value); });
-    if (deleteAccounts) {
-      document.getElementById('xuetangxSecondCsrfToken').value = '';
-      document.getElementById('xuetangxSecondSessionId').value = '';
+    await storage.set(Object.fromEntries(Object.entries(defaults).filter(([key])=>selectedSections.has(resetSettingSection(key)))));
+    if(selectedSections.has('platforms')) {
+      await chrome.storage.sync.remove('platformEnabled');
+      await globalThis.BjtuVeFilePreview?.resetOptions();
     }
-    document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
-      setXuetangxSecretVisibility(String(button.dataset.secretInput || ''), button, false);
-    });
-    ['showVe', 'showYkt', 'showMrjzy', 'showJlgj', 'showMooc', 'showXuetangx', 'showCitel'].forEach((id) => {
-      document.getElementById(id).checked = true;
-    });
-    document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
-      input.checked = Number(input.value) === 1;
-    });
-    document.querySelectorAll('.ykt-activity-type').forEach((input) => {
-      input.checked = DEFAULT_YKT_ACTIVITY_TYPES.includes(Number(input.value));
-    });
-    document.querySelectorAll('.mooc-activity-type').forEach((input) => {
-      input.checked = DEFAULT_MOOC_ACTIVITY_TYPES.includes(input.value);
-    });
-    document.querySelectorAll('.xuetangx-activity-type').forEach((input) => {
-      input.checked = DEFAULT_XUETANGX_ACTIVITY_TYPES.includes(Number(input.value));
-    });
-    document.getElementById('injectMoocHelperEnabled').checked = true;
-    for (const key of Object.keys(radioOptions)) setRadioOption(key);
-    document.getElementById('injectMoocPeerReviewEnabled').checked = true;
-    document.getElementById('moocPeerReviewCount').value = String(DEFAULT_MOOC_PEER_REVIEW_COUNT);
-    updateMoocPeerReviewState();
-    setupUiOrderEditor(FALLBACK_OPTIONS_SECTION_ORDER, FALLBACK_PLATFORM_ORDER);
-    document.getElementById('jlgjDarkModeEnabled').checked = true;
-    document.getElementById('jlgjAlwaysDarkModeEnabled').checked = false;
-    document.getElementById('collapseHomeworkDetailsDownward').checked = true;
-    document.getElementById('scrollExpandHomeworkLists').checked = false;
-    document.getElementById('scrollCollapseHomeworkLists').checked = true;
-    document.getElementById('homeworkDetailCollapsedLines').value = String(DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES);
-    document.getElementById('replayDetailCollapsedLines').value = String(DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES);
-    document.getElementById('parallelLimit').value = String(DEFAULT_PARALLEL_LIMIT);
-    document.getElementById('showCourseListDuringLayoutTransition').checked = DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION;
-    document.getElementById('homeworkReminderEnabled').checked = DEFAULT_HOMEWORK_REMINDER_ENABLED;
-    document.getElementById('toolbarPinReminderEnabled').checked = true;
-    document.getElementById('homeworkBackgroundRefreshEnabled').checked = false;
-    document.getElementById('homeworkNewAssignmentNotificationEnabled').checked = false;
-    setScheduleIntervalEditor('homeworkBackgroundRefreshInterval', DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES, DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES);
-    currentHomeworkReminderAccount = '';
-    renderHomeworkReminderAccounts(portalLoginContext);
-    renderHomeworkBackgroundPlatforms();
-    document.getElementById('backgroundAutoUpdateEnabled').checked = DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED;
-    document.getElementById('updateDirectoryStartupCheckEnabled').checked = true;
-    document.getElementById('backgroundAutoInstallOptionalEnabled').checked = DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED;
-    forcedUpdateInput.checked = true;
-    setScheduleIntervalEditor('backgroundAutoUpdateInterval', DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
-    updateBackgroundAutoUpdateOptionsDisabled();
-    renderBackgroundAutoUpdateStatus(null);
-    updateThemeModeUi(DEFAULT_THEME_MODE);
-    updateAnimationUi(DEFAULT_ANIMATION_MODE, DEFAULT_ANIMATION_SPEED);
-    currentFontSizeSettings = { ...DEFAULT_FONT_SIZE_SETTINGS };
-    updateFontSizeUi();
-    currentHomeworkReminderMinutes = [...DEFAULT_HOMEWORK_REMINDER_MINUTES];
-    renderHomeworkReminderNodes();
-    updateHomeworkReminderDisabled();
-    updatePlatformDetailDisabled();
-    document.getElementById('autoLoadCourseResourcesEnabled').checked = DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED;
-    document.getElementById('openModePopup').checked = false;
-    document.getElementById('openModePage').checked = true;
-    document.getElementById('openModeSidePanel').checked = false;
-    document.getElementById('preferExistingFullscreenPage').checked = DEFAULT_PREFER_EXISTING_FULLSCREEN_PAGE;
-    document.getElementById('groupExtensionTabsEnabled').checked = DEFAULT_GROUP_EXTENSION_TABS_ENABLED;
-    document.getElementById('popupWidthPx').value = String(DEFAULT_POPUP_WIDTH_PX);
-    document.getElementById('popupHeightPx').value = String(DEFAULT_POPUP_HEIGHT_PX);
-    document.getElementById('courseHelperExpandedByDefault').checked = DEFAULT_COURSE_HELPER_EXPANDED;
-    document.getElementById('courseHelperIndependentPlatformScroll').checked = true;
-    document.getElementById('fullscreenTopBarFullWidth').checked = false;
-    document.getElementById('swapPageColumns').checked = false;
-    document.getElementById('stickyCourseHeader').checked = true;
-    document.getElementById('saveUploadsEnabled').checked = true;
-    document.getElementById('downloadInExtensionEnabled').checked = DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED;
-    document.getElementById('headerQrEnabled').checked = true;
-    document.getElementById('linkQrEnabled').checked = DEFAULT_LINK_QR_ENABLED;
-    document.getElementById('popupUseFullscreenCacheEnabled').checked = true;
-    document.getElementById('sidePanelUseFullscreenCacheEnabled').checked = DEFAULT_SIDE_PANEL_CACHE_ENABLED;
-    document.getElementById('injectPortalLoginOnLoginPage').checked = true;
-    document.getElementById('injectPortalLoginOnTimeoutPage').checked = true;
-    document.getElementById('veThreeScreenLayoutEnabled').checked = false;
-    document.getElementById('veBlockAntiDebugEnabled').checked = true;
-    document.getElementById('veTeacherClickSwitchEnabled').checked = true;
-    document.getElementById('veSupplementCourseMenuEnabled').checked = true;
-    document.getElementById('veStudentLiveRoleEnabled').checked = false;
-    updatePopupCacheDisabled();
-    await chrome.storage.local.set({ openMode: DEFAULT_OPEN_MODE });
-    await chrome.storage.local.set({ autoLoadCourseResourcesEnabled: DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED });
-    await chrome.storage.local.set({ saveUploadedFilesEnabled: DEFAULT_SAVE_UPLOADS_ENABLED });
-    await chrome.storage.local.set({ downloadInExtensionEnabled: DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED });
-    await chrome.storage.local.set({ linkQrEnabled: DEFAULT_LINK_QR_ENABLED });
-    await chrome.storage.local.set({ headerQrEnabled: true });
-    await globalThis.BjtuVeFilePreview?.resetOptions();
-    await chrome.storage.local.set({ popupUseFullscreenCacheEnabled: DEFAULT_POPUP_CACHE_ENABLED });
-    await chrome.storage.local.set({ sidePanelUseFullscreenCacheEnabled: DEFAULT_SIDE_PANEL_CACHE_ENABLED });
-    await chrome.storage.local.set({
-      injectPortalLoginOnLoginPage: true,
-      injectPortalLoginOnTimeoutPage: true,
-      veThreeScreenLayoutEnabled: false,
-      veBlockAntiDebugEnabled: true,
-      veTeacherClickSwitchEnabled: true,
-      veSupplementCourseMenuEnabled: true,
-      veStudentLiveRoleEnabled: false
-    });
-    setMsg('已恢复默认配置');
+    setMsg('已恢复所选模块的默认配置');
+    location.reload();
   };
 
   const resetConfirmModal = document.getElementById('reset-confirm-modal');
@@ -2849,6 +2745,14 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.getElementById('resetBtn').addEventListener('click', () => {
     if (!(resetConfirmModal instanceof HTMLElement)) return;
     resetDeleteInputs.forEach((input) => { input.checked = false; });
+    const list = document.getElementById('reset-module-options');
+    list.replaceChildren();
+    for (const section of document.querySelectorAll('[data-options-section]')) {
+      const label=document.createElement('label'),input=document.createElement('input');
+      input.type='checkbox';input.value=section.dataset.optionsSection;input.checked=true;
+      label.append(input,section.dataset.optionsLabel || section.querySelector('.section-title')?.textContent.trim() || input.value);
+      list.append(label);
+    }
     resetConfirmModal.style.display = 'flex';
     document.getElementById('reset-confirm-submit')?.focus();
   });
@@ -2857,9 +2761,11 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.getElementById('reset-confirm-submit')?.addEventListener('click', async () => {
     const resetBtn = document.getElementById('resetBtn');
     const selected = new Set(resetDeleteInputs.filter((input) => input.checked).map((input) => input.value));
+    const sections = new Set([...document.querySelectorAll('#reset-module-options input:checked')].map(input=>input.value));
+    if (!sections.size) { setMsg('请至少选择一个模块',false);return; }
     closeResetConfirmModal();
     resetBtn.disabled = true;
-    try { await restoreDefaultSettings(selected); }
+    try { await restoreDefaultSettings(selected,sections); }
     catch (error) { setMsg(`恢复默认失败：${String(error?.message || error)}`, false); }
     finally { resetBtn.disabled = false; }
   });
@@ -2969,6 +2875,28 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.documentElement.classList.remove('options-loading');
 });
 
+function resetSettingSection(key) {
+  const aliases={
+    platformEnabled:'enableVe',platformVisible:'showVe',openMode:'openModePage',
+    optionsSectionOrder:'fontSizeEditor',platformOrder:'fontSizeEditor',fontSizeSettings:'fontSizeEditor',
+    colorSettings:'colorEditor',
+    androidRuntimeRecommendationSeen:'androidRuntimeRecommendationMode',
+    homeworkReminderMinutes:'homeworkReminderValue',
+    homeworkBackgroundRefreshIntervalMinutes:'homeworkBackgroundRefreshIntervalValue',
+    backgroundAutoUpdateIntervalMinutes:'backgroundAutoUpdateIntervalValue',
+    animationSpeed:'animationSpeedValue',dateFormatSettings:'dateSeparator',
+    saveUploadedFilesEnabled:'saveUploadsEnabled',
+    yktActivityTypes:'.ykt-activity-type',moocActivityTypes:'.mooc-activity-type',
+    citelActivityTypes:'.citel-activity-type',xuetangxActivityTypes:'.xuetangx-activity-type',
+    xuetangxCourseStatuses:'.xuetangx-course-status'
+  };
+  const selector=aliases[key] || key;
+  const control=selector.startsWith('.')?document.querySelector(selector):document.getElementById(selector);
+  const section=control?.closest('[data-options-section]');
+  if (!section) throw new Error(`未找到设置所属模块：${key}`);
+  return section.dataset.optionsSection;
+}
+
 function showUninstallAlternatives() {
   document.body.classList.add('uninstall-settings-view');
   const panel = document.createElement('section');
@@ -2987,31 +2915,85 @@ function showUninstallAlternatives() {
   modules.append(document.querySelector('.installed-modules-block'));
   const notifications = group('想减少打扰？');
   const ids = [
-    'homeworkReminderEnabled','homeworkForegroundNewAssignmentNotificationEnabled','homeworkNewAssignmentNotificationEnabled',
+    'homeworkReminderEnabled','homeworkReminderAccount','homeworkReminderOnlySelectedAccount','homeworkForegroundNewAssignmentNotificationEnabled','homeworkNewAssignmentNotificationEnabled',
     'backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled',
     'campusNetworkReconnectNotifyOnSuccess','ecardLowBalanceNotificationEnabled','mailMonitorEnabled',
     'academicScoreMonitorEnabled','academicExamMonitorEnabled','academicClassReminderEnabled',
-    'llmApprovalNotificationMode','llmCompletionNotificationMode','chatroomNotifyNewMessages'
+    'llmApprovalNotificationMode','llmCompletionNotificationMode','chatroomNotifyNewMessages','chatroomNotifyPublicPresence',
+    'campusNetworkReconnectEnabled','llmProactiveEnabled','llmRestyleReminderMode',
+    'androidRuntimeRecommendationMode','lepaoHomeworkReminderEnabled'
   ];
   const sections = new Set();
-  for (const id of ids) {
-    const input = document.getElementById(id);
-    if (!input) continue;
-    const row = input.closest('.llm-setting-row, label');
-    const section = input.closest('[data-options-section]') || input.closest('[data-options-fragment]');
-    if (!row || !section) continue;
+  function keep(row) {
+    if (!row) return;
+    const section = row.closest('[data-options-section]') || row.closest('[data-options-fragment]');
+    if (!section) return;
     row.classList.add('uninstall-keep');
-    for (let node = row.parentElement; node; node = node.parentElement) {
+    row.classList.remove('uninstall-filter-path');
+    row.querySelectorAll('.uninstall-filter-path').forEach(node=>node.classList.remove('uninstall-filter-path'));
+    for (let node=row.parentElement;node;node=node.parentElement) {
       node.classList.add('uninstall-filter-path');
-      if (node === section) break;
+      if(node===section)break;
     }
-    const title = section.querySelector('.section-title');
-    title?.classList.add('uninstall-keep');
+    section.querySelector('.section-title')?.classList.add('uninstall-keep');
     sections.add(section);
+  }
+  for (const id of ids) {
+    const input=document.getElementById(id);
+    keep(input?.closest('.llm-setting-row, label'));
+  }
+  for(const selector of [
+    '#homeworkReminderEditor','#homeworkReminderNodeList','#homeworkBackgroundRefreshDetail',
+    '#backgroundAutoUpdateIntervalEditor','#mailMonitorIntervalEditor','#academicScoreMonitorIntervalEditor',
+    '#academicClassReminderLeadEditor','#campusNetworkReconnectDetail','.llm-proactive-sub-options',
+    '#lepaoReminderUnavailable'
+  ])keep(document.querySelector(selector));
+  const chatroom=document.querySelector('.chatroom-options-card');
+  if(chatroom) {
+    const list=document.createElement('div');list.id='uninstall-conversation-notifications';
+    const heading=document.createElement('h3');heading.textContent='会话免打扰';
+    chatroom.append(heading,list);keep(heading);keep(list);
+    void setupUninstallConversationNotifications(list).catch(error=>setMsg(error.message,false));
   }
   // Keep each module's original subtree and controls intact: its bound
   // listeners and root-scoped selectors must continue to find every input.
   for (const section of sections) notifications.append(section);
   document.body.append(panel);
   globalThis.BjtuOptionTips?.setup?.();
+}
+
+async function setupUninstallConversationNotifications(list) {
+  await globalThis.BjtuModuleRegistry.loadScript('modules/chatroom/conversations.js');
+  const available=await globalThis.BjtuModuleRegistry.ready;
+  let revision=0;
+  async function render() {
+    const current=++revision;
+    const stored=await chrome.storage.local.get(['chatroomState','llmEnabled','llmChatroomActivity']);
+    if(current!==revision||!list.isConnected)return;
+    const state=stored.chatroomState || {};
+    const views=Object.fromEntries(Object.entries(state.conversations || {}).map(([id,value])=>[id,{...value,hidden:false}]));
+    const assistant=available?.llm&&stored.llmEnabled!=='hidden'?stored.llmChatroomActivity || {}:null;
+    const entries=globalThis.BjtuChatroomConversations.visibleConversations({...state,conversations:views},{assistant});
+    list.replaceChildren();
+    for(const entry of entries) {
+      const row=document.createElement('label'),name=document.createElement('span'),toggle=document.createElement('input');
+      name.textContent=entry.view.remark || entry.remark || entry.name || entry.nickname || entry.ip || (entry.id==='public'?'公共群聊':entry.id);
+      toggle.type='checkbox';toggle.checked=entry.view.muted===true;toggle.setAttribute('aria-label',name.textContent+'免打扰');
+      row.append(name,toggle,'免打扰');list.append(row);
+      toggle.addEventListener('change',async()=>{
+        toggle.disabled=true;
+        try {
+          const result=await globalThis.BjtuChatroomTransport.action('conversation-mute',{conversationId:entry.id,muted:toggle.checked});
+          if(result?.ok===false)throw new Error(result.error || '设置免打扰失败');
+        }catch(error){toggle.checked=!toggle.checked;setMsg(error.message,false);}
+        finally{toggle.disabled=false;}
+      });
+    }
+  }
+  const changed=(changes,area)=>{
+    if(!list.isConnected){chrome.storage.onChanged.removeListener(changed);return;}
+    if(area==='local'&&['chatroomState','llmEnabled','llmChatroomActivity'].some(key=>changes[key]))void render();
+  };
+  chrome.storage.onChanged.addListener(changed);
+  await render();
 }

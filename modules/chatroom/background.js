@@ -223,17 +223,18 @@
   }
   async function notifyPresence({peerId,joined,summary,peerIds}) {
     if (summary !== true && (!/^[a-f0-9]{64}$/.test(peerId) || typeof joined !== 'boolean')) return;
-    const {chatroomState:state,chatroomNotifyNewMessages:enabled} = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
+    const {chatroomState:state,chatroomNotifyNewMessages:enabled,chatroomNotifyPublicPresence:presenceEnabled} = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages','chatroomNotifyPublicPresence']);
     const view = state?.conversations?.public, peer = state?.peers?.find(item => item.id === peerId);
-    if (enabled === false || view?.muted || view?.hidden) return;
+    if (enabled === false || presenceEnabled === false || view?.muted || view?.hidden) return;
     const create = global.BjtuSystemNotifications?.create || ((id,options) => chrome.notifications.create(id,options));
     if (summary === true) {
       if (!Array.isArray(peerIds) || peerIds.length > 500) return;
       const ids = new Set(peerIds);
       const names = (state?.peers || []).filter(p => ids.has(p.id) && p.online && !p.blocked).map(p => p.remark || p.nickname || p.ip || '成员');
+      if (!names.length) return;
       const count = names.length + 1;
       await create(presencePrefix+'summary',{type:'basic',iconUrl:chrome.runtime.getURL('icons/128.png'),
-        title:`公共群聊当前 ${count} 人在线`,message:names.length ? names.join(count > 4 ? '、' : '\n') : '暂无其他在线用户'},'chatroom-presence',true);
+        title:`公共群聊当前 ${count} 人在线`,message:names.join(count > 4 ? '、' : '\n')},'chatroom-presence',true);
       return;
     }
     if (!peer || peer.blocked) return;

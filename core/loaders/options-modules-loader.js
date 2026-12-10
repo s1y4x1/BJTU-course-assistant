@@ -22,8 +22,10 @@
       }));
     },
     async resetAll(options) {
-      await chrome.storage.local.remove(['ssoFullscreenEntry','campusnetFullscreenEntry','ecardFullscreenEntry','ssoFullscreenButtonIcon','campusnetFullscreenButtonIcon','ecardFullscreenButtonIcon']);
-      await Promise.all([...controllers.values()].map((controller) => controller.reset?.(options)));
+      const selected = options?.modules;
+      await chrome.storage.local.remove(['sso','campusnet','ecard'].filter(id=>!selected||selected.has(id))
+        .flatMap(id=>[id+'FullscreenEntry',id+'FullscreenButtonIcon']));
+      await Promise.all([...controllers.entries()].filter(([id])=>!selected||selected.has(id)).map(([,controller]) => controller.reset?.(options)));
     }
   };
 

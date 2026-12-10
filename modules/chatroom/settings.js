@@ -6,6 +6,7 @@
     chatroomManageDownloadsEnabled: true,
     chatroomAutoSaveMaxBytes: 20 * 1024 ** 2,
     chatroomNotifyNewMessages: true,
+    chatroomNotifyPublicPresence: true,
     chatroomBackgroundEnabled: true,
     chatroomBackgroundReceiveFiles: true,
     chatroomForegroundProxyEnabled: true,
@@ -14,7 +15,7 @@
     chatroomAutoScanLanEnabled: true,
     chatroomAutoScanLanIntervalSeconds: 300
   });
-  const preferenceKeys = ['chatroomManageDownloadsEnabled', 'chatroomNotifyNewMessages', 'chatroomBackgroundEnabled', 'chatroomBackgroundReceiveFiles', 'chatroomForegroundProxyEnabled', 'chatroomAutoReconnectEnabled', 'chatroomAutoScanLanEnabled'];
+  const preferenceKeys = ['chatroomManageDownloadsEnabled', 'chatroomNotifyNewMessages', 'chatroomNotifyPublicPresence', 'chatroomBackgroundEnabled', 'chatroomBackgroundReceiveFiles', 'chatroomForegroundProxyEnabled', 'chatroomAutoReconnectEnabled', 'chatroomAutoScanLanEnabled'];
   const filePrefix = 'chatroom-file:';
   async function fileHandleEntry(key, operation, handle) {
     if (!key.startsWith(filePrefix)) throw new Error('无效本地文件引用。');
@@ -231,6 +232,7 @@
     }
     function render() {
       for (const key of preferenceKeys) $(key).checked = values[key] !== false;
+      $('chatroomNotifyPublicPresence').disabled = values.chatroomNotifyNewMessages === false;
       $('chatroomBackgroundReceiveFiles').disabled = values.chatroomBackgroundEnabled === false;
       $('chatroomForegroundProxyEnabled').disabled = values.chatroomBackgroundEnabled === false;
       $('chatroomReconnectIntervalSeconds').disabled = values.chatroomAutoReconnectEnabled === false;

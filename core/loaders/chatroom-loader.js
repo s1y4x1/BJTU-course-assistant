@@ -21,13 +21,14 @@
   const unreadBadge = document.createElement('span');
   unreadBadge.className = 'fullscreen-module-unread-badge'; unreadBadge.hidden = true;
   button.append(unreadBadge);
-  const {visibleConversations, unreadCount} = globalThis.BjtuChatroomConversations;
+  const {visibleConversations, unreadBadge:badgeState} = globalThis.BjtuChatroomConversations;
   const values={},observed=new Set();
   const updateUnread = () => {
     const assistant=available.llm && values.llmEnabled===false ? values.llmChatroomActivity || {} : null;
-    const count = visibleConversations(values.chatroomState,{assistant}).reduce((total,{view}) => total + unreadCount(view), 0);
-    unreadBadge.hidden = count === 0; unreadBadge.textContent = count > 99 ? '99+' : String(count);
-    button.title = count ? `局域网聊天室 · ${count} 条未读消息` : '局域网聊天室';
+    const {count,dot} = badgeState(visibleConversations(values.chatroomState,{assistant}).map(entry=>entry.view));
+    unreadBadge.hidden = count === 0 && !dot;unreadBadge.classList.toggle('is-dot',dot);
+    unreadBadge.textContent = dot?'':count>99?'99+':String(count);
+    button.title = count ? `局域网聊天室 · ${count} 条未读消息` : dot?'局域网聊天室 · 有未读消息':'局域网聊天室';
   };
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area !== 'local') return;
