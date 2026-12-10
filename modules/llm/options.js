@@ -355,6 +355,8 @@
   }
 
   async function reset() {
+    await chrome.storage.local.set({llmRestyleReminderMode:'open'});
+    await chrome.storage.local.remove('llmRestyleReminderDismissed');
     await send('LLM_SETTINGS_SET',{proactiveOnStartup:true,proactiveIntervalEnabled:false,proactiveIntervalMinutes:30,proactiveIncludeInContext:false,operationResultLimitBytes:4096});
     const defaults=global.BjtuLlmDefaults.values;
     await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey[defaults.llmApiPreset],apiModel:defaults.llmApiModel, proactiveEnabled:true,enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });

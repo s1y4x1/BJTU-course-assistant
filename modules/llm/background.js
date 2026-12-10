@@ -521,7 +521,7 @@
     await updateAssistantActivity(async(previous,enabled,restoring)=>{
       if(enabled==='hidden')return null;
       if(previous.responseId && previous.responseId===result.responseId)return null;
-      let read=enabled!==false;
+      let read=false;
       if(!restoring)for(const [port,state]of chatViews)if(!await llmViewIsInBackground(port,state())){read=true;break;}
       return {unread:read?0:Math.max(0,Number(previous.unread)||0)+1,lastAt:Date.now(),lastText:text.slice(0,160),responseId:result.responseId || ''};
     },options);
@@ -593,6 +593,7 @@
   async function notifyLlmBackgroundCompletion(port, uiState, result, {proactive=false}={}) {
     const settings = await getSettings();
     if (settings.entry === 'hidden' || settings.completionNotificationMode === 'never') return;
+    if ((await chrome.storage.local.get('chatroomState')).chatroomState?.conversations?.llm?.muted) return;
     if (!proactive && settings.completionNotificationMode === 'background'
       && !await llmViewIsInBackground(port, uiState)) return;
     const responseId = String(result?.responseId || Date.now());
@@ -636,7 +637,17 @@
     const context = String(parts[0] || 'standalone');
     const settings=await getSettings();
     if(settings.entry==='hidden')return;
-    if(settings.chatroomAvailable && (context==='chatroom'||settings.entry==='chatroom')){
+    if(settings.entry==='standalone') {
+      const app=await findOpenLlmAppTab();
+      if(app) {
+        const win=await chrome.windows.get(app.windowId).catch(()=>null);
+        await chrome.windows.update(app.windowId,{focused:true,...(win?.state==='minimized'?{state:'normal'}:{})});
+        await chrome.tabs.update(app.id,{active:true});
+        await chrome.runtime.sendMessage({type:'LLM_OPEN_CHAT_PANEL',targetTabId:app.id}).catch(()=>null);
+        return;
+      }
+    }
+    if(settings.chatroomAvailable && settings.entry==='chatroom'){
       if(global.BjtuChatroomNavigation?.openConversation){await global.BjtuChatroomNavigation.openConversation('llm');return;}
       const target=await chrome.tabs.create({url:chrome.runtime.getURL('modules/chatroom/chat.html?conversation=llm'),active:true});
       if(target?.windowId!=null){const win=await chrome.windows.get(target.windowId);await chrome.windows.update(target.windowId,{focused:true,...(win.state==='minimized'?{state:'normal'}:{})});}
@@ -1062,8 +1073,9 @@
         const task=type==='LLM_PROACTIVE'?proactive.generate(id,message.payload?.snapshot,message.payload?.reason):proactive.save(id,message.payload?.text);
         void task.then(sendResponse,error=>sendResponse({ok:false,message:String(error.message||error)}));return true;
       }
-      if(type==='LLM_MARK_CHATROOM_READ'){
-        void llmViewIsInBackground({sender},{context:'chatroom',visible:true}).then(hidden=>hidden?null:markAssistantRead()).then(()=>sendResponse({ok:true}),error=>sendResponse({ok:false,message:String(error.message)}));
+      if(type==='LLM_MARK_CHATROOM_READ'||type==='LLM_MARK_READ'){
+        const state=type==='LLM_MARK_READ'?message.payload:{context:'chatroom',visible:true};
+        void llmViewIsInBackground({sender},state).then(hidden=>hidden?null:markAssistantRead()).then(()=>sendResponse({ok:true}),error=>sendResponse({ok:false,message:String(error.message)}));
         return true;
       }
       if (type === 'LLM_GET_STATUS') {

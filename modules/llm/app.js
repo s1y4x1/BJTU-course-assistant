@@ -115,6 +115,8 @@
 
   function reportLlmViewState() {
     try { port?.postMessage({ type: 'uiState', ...currentLlmViewState() }); } catch {}
+    const state = currentLlmViewState();
+    if (state.visible) void send('LLM_MARK_READ',state);
   }
 
   async function setEmbeddedPanelOpen(open, { activate = true, focusInput = true } = {}) {
@@ -2243,6 +2245,9 @@
 
   async function init() {
     await global.BjtuModuleRegistry.ready;
+    await global.__bjtuApiReady;
+    await global.BjtuModuleRegistry.loadScript('modules/llm/defaults.js');
+    await global.BjtuLlmDefaults.ensure();
     await global.BjtuMarkdown.ready;
     if(CHATROOM_VIEW)await global.BjtuModuleRegistry.loadScript('UI/message-collapse.js');
     if(CHATROOM_VIEW){
@@ -2320,7 +2325,18 @@
         applyFabColorMode(data?.llmFabColorMode);
         applyEnabled(data?.llmEnabled !== false && data?.llmEnabled !== 'hidden', { animate: false });
       });
+      const updateUnread = async () => {
+        const stored=await chrome.storage.local.get(['llmChatroomActivity','chatroomState']);
+        const fab = el(FAB_ID);
+        if (!fab) return;
+        let badge = fab.querySelector('.fullscreen-module-unread-badge');
+        if (!badge) { badge=document.createElement('span');badge.className='fullscreen-module-unread-badge';fab.append(badge); }
+        const count=Math.max(0,Number(stored.llmChatroomActivity?.unread)||0),muted=stored.chatroomState?.conversations?.llm?.muted===true;
+        badge.hidden=!count;badge.classList.toggle('is-dot',muted&&count>0);badge.textContent=muted?'':count>99?'99+':String(count);
+      };
+      void updateUnread();
       chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && (changes.llmChatroomActivity || changes.chatroomState)) void updateUnread();
         if (area === 'local' && changes.llmEnabled) applyEnabled(changes.llmEnabled.newValue !== false && changes.llmEnabled.newValue !== 'hidden');
         if (area === 'local' && changes.llmFabColorMode) applyFabColorMode(changes.llmFabColorMode.newValue);
       });
@@ -2346,10 +2362,12 @@
     });
     document.addEventListener('visibilitychange', reportLlmViewState);
     global.addEventListener('focus', () => {
+      reportLlmViewState();
       if (panelActivated && !busy) void refreshStatus().catch(() => {});
     });
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if(message?.type==='LLM_PROACTIVE_MESSAGE'){
+        reportLlmViewState();
         if(String(message.chatId||'')===sessionChatId){appendProactiveMessage(message.message);if(message.message?.contextIncluded&&!busy)sessionParentId=String(message.message.id||sessionParentId);maybeAutoScrollMessages(el(MESSAGES_ID));}
         return false;
       }
@@ -2375,11 +2393,17 @@
         });
         return true;
       }
-      if (message?.type === 'LLM_OPEN_CHAT_PANEL' && String(message?.viewId || '') === LLM_VIEW_ID) {
-        void setEmbeddedPanelOpen(true).then(() => sendResponse({ ok: true }));
+      if (message?.type === 'LLM_OPEN_CHAT_PANEL' && (!message.viewId || String(message.viewId) === LLM_VIEW_ID)) {
+        if (message.targetTabId && STANDALONE_CHAT) return false;
+        void (async()=>{
+          if(message.targetTabId && (await chrome.tabs.getCurrent())?.id!==message.targetTabId)return {ignored:true};
+          await setEmbeddedPanelOpen(true);
+          return {ok:true};
+        })().then(sendResponse,error=>sendResponse({ok:false,message:error.message}));
         return true;
       }
       if (message?.type === 'LLM_SHARED_CHAT_UPDATED') {
+        reportLlmViewState();
         if (message.sourceViewId === LLM_VIEW_ID) return false;
         adoptSharedChatId(message?.chatId, { reload: true });
         return false;
@@ -2618,6 +2642,7 @@
     }
 
     if (fab instanceof HTMLButtonElement) {
+      fab.dataset.chatReady='1';
       fab.addEventListener('click', () => {
         void setEmbeddedPanelOpen(true);
       });
@@ -2772,6 +2797,7 @@
 
     // 独立页面模式：面板已展开，直接激活（登录检查 + 历史加载）并聚焦输入框。
     if (STANDALONE_CHAT) {
+      reportLlmViewState();
       void activateLlmPanel();
       if (historyNeedsInitialScroll) {
         scrollMessagesToBottom(el(MESSAGES_ID), { force: true });
@@ -2784,7 +2810,7 @@
 
   let chatInitialization;
   const initChat=()=>chatInitialization ||= init();
-  global.BjtuLlmChat={async sendPrompt(text, options={}){
+  global.BjtuLlmChat={async open(){await initChat();return setEmbeddedPanelOpen(true);},async sendPrompt(text, options={}){
     if(!String(text||'').trim())throw new Error('消息不能为空');
     const withSystemPrompt=options?.withSystemPrompt===true;
     await initChat();

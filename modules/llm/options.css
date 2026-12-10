@@ -15,7 +15,7 @@
 }
 #llmEntryChoices[hidden], #llmStandaloneToggle[hidden] { display:none !important; }
 .llm-options-card [hidden] { display:none !important; }
-#llmEntryChoices { flex-wrap:wrap; gap:8px 18px; }
+#llmEntryChoices { display:flex; flex-wrap:wrap; gap:8px 18px; }
 
 html[data-color-scheme="dark"] .llm-options-card {
   border-color: #334155;
