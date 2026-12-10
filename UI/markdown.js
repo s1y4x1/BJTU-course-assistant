@@ -217,7 +217,7 @@
     const label = language || '代码';
     const attribute = language ? ` data-language="${escapeHtml(language)}"` : '';
     const code = String(text ?? '');
-    const needsHighlight = !global.hljs && code.trim() && code.length <= 65536 &&
+    const needsHighlight = (!global.hljs || (/^(powershell|pwsh|ps|ps1)$/i.test(language) && !hasPowerShell())) && code.trim() && code.length <= 65536 &&
       !/^(?:plain(?:text)?|text|txt|none|nohighlight)$/i.test(language);
     const pending = needsHighlight ? ' data-bjtu-md-vendor="hljs"' + (promptForHighlight ? '' : ' data-bjtu-md-no-prompt') : '';
     return `<div class="bjtu-md-codeblock-wrap"${attribute}${pending}><div class="bjtu-md-codeblock-toolbar"><span class="bjtu-md-codeblock-language">${escapeHtml(label)}</span><button type="button" class="bjtu-md-codeblock-copy" title="复制代码">复制</button></div><pre class="bjtu-md-codeblock"><code class="hljs">${highlightCode(text, language)}</code></pre></div>`;
@@ -225,9 +225,10 @@
   function highlightCode(value, language = '') {
     const text = String(value || ''), engine = global.hljs;
     if (!engine || text.length > 65536) return escapeHtml(text);
+    const hint = String(language).toLowerCase(), alias = {app:'javascript',background:'javascript',sandbox:'javascript',pwsh:'powershell',ps:'powershell',ps1:'powershell'}[hint] || hint;
+    if (alias && !engine.getLanguage(alias)) return escapeHtml(text);
     const key = language + '\0' + text;
     if (highlighted.has(key)) return highlighted.get(key);
-    const hint = String(language).toLowerCase(), alias = {app:'javascript',background:'javascript',sandbox:'javascript',pwsh:'powershell'}[hint] || hint;
     const html = alias ? (engine.getLanguage(alias) ? engine.highlight(text, {language:alias,ignoreIllegals:true}).value : escapeHtml(text))
       : engine.highlightAuto(text, ['javascript','python','json','xml','bash','sql'].filter(name => engine.getLanguage(name))).value;
     const size = key.length + html.length;

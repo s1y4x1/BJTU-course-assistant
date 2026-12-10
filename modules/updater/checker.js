@@ -445,6 +445,7 @@ function initializeVersionReinstallCommand() {
     { promptForHighlight: false }
   );
   globalThis.BjtuMarkdown.bindCopy(container);
+  void globalThis.BjtuMarkdown.ready.then(() => globalThis.BjtuMarkdown.activateVendor('highlight'));
 }
 
 function setupVersionDirectoryPermissionCheck() {
