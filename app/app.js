@@ -849,7 +849,10 @@ async function initFullscreenModuleButtons() {
     for (const [moduleId, config] of Object.entries(FULLSCREEN_MODULE_BUTTONS)) {
       const button = document.getElementById(config.id);
       if (!(button instanceof HTMLButtonElement)) continue;
-      if(config.entry){const systemIcon=['mis','system'].includes(values[config.iconKey]),image=button.querySelector('img');button.querySelector('svg').toggleAttribute('hidden',systemIcon);image.hidden=!systemIcon;applyIconPalette(button,systemIcon?image:null,({sso:[21,101,192],campusnet:[8,145,178],ecard:[217,119,6]})[moduleId]);}
+      if(config.entry){const systemIcon=['mis','system','extension'].includes(values[config.iconKey]),image=button.querySelector('img');
+        const source=values[config.iconKey]==='extension'?chrome.runtime.getURL('icons/128.png'):config.iconUrl;
+        if(image.src!==source)image.src=source;
+        button.querySelector('svg').toggleAttribute('hidden',systemIcon);image.hidden=!systemIcon;applyIconPalette(button,systemIcon?image:null,({sso:[21,101,192],campusnet:[8,145,178],ecard:[217,119,6]})[moduleId]);}
       const shouldShow = available[moduleId] === true && buttonEnabled(moduleId,values) && !moduleWindows.has(moduleId);
       if (shouldShow && button.hidden) void animateButton(button, true);
       else if (!shouldShow && !button.hidden && !moduleWindows.has(moduleId)) void animateButton(button, false);
