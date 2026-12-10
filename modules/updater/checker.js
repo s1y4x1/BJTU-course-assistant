@@ -3287,6 +3287,12 @@ function setupVersionButton() {
   });
   setupVersionDirectoryPermissionCheck();
   initializeVersionReinstallCommand();
+  const restoreUrl = new URL(location.href);
+  if (location.pathname === '/app/app.html' && restoreUrl.searchParams.get('openUninstall') === '1') {
+    restoreUrl.searchParams.delete('openUninstall');
+    history.replaceState(history.state, '', restoreUrl.href);
+    openVersionUninstallModal();
+  }
   void chrome.runtime.sendMessage({ type: 'BACKGROUND_UPDATE_GET_ACTIVE_INSTALL' }).then((result) => {
     if (!backgroundInstallStatusChanged) renderObservedBackgroundInstall(result?.status);
   }).catch(() => {});

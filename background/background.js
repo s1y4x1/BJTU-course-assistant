@@ -816,6 +816,11 @@ async function restoreAppAfterAutomaticExtensionReload() {
       : '');
   const savedAppTabs = Array.isArray(handoff.appTabs) ? handoff.appTabs : [];
   const restoredAppTabs = [];
+  const restoreAppUrl = raw => {
+    const url = new URL(raw);
+    if (handoff.openUninstall && !restoredAppTabs.length) url.searchParams.set('openUninstall', '1');
+    return url.href;
+  };
 
   if (handoff.reopenApp !== false) {
     for (const saved of savedAppTabs) {
@@ -825,16 +830,16 @@ async function restoreAppAfterAutomaticExtensionReload() {
       if (!tab) continue;
       const savedUrl = String(saved?.url || '');
       const url = savedUrl.startsWith(APP_URL) ? savedUrl : APP_URL;
-      const updated = await chrome.tabs.update(tabId, { url, active: false }).catch(() => null);
+      const updated = await chrome.tabs.update(tabId, { url:restoreAppUrl(url), active: false }).catch(() => null);
       if (updated) restoredAppTabs.push(updated);
     }
     if (!restoredAppTabs.length) {
       const existing = await getOpenAppTabs();
       if (existing.length) {
-        const updated = await chrome.tabs.update(existing[0].id, { url: existing[0].url || APP_URL, active: false }).catch(() => null);
+        const updated = await chrome.tabs.update(existing[0].id, { url:restoreAppUrl(existing[0].url || APP_URL), active: false }).catch(() => null);
         if (updated) restoredAppTabs.push(updated);
       } else {
-        const created = await globalThis.BjtuTabs.create({ url: APP_URL, active: !validOptionsPath }).catch(() => null);
+        const created = await globalThis.BjtuTabs.create({ url:restoreAppUrl(APP_URL), active: !validOptionsPath }).catch(() => null);
         if (created) restoredAppTabs.push(created);
       }
     }
