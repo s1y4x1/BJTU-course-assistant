@@ -568,8 +568,8 @@
       if (message.file && message.fileHandleRef) {
         restoreSavedFilePreview(el, message);
       }
-      if (!message.system && !message.draft && message.senderId !== state.self.id) {
-        addMessageCopyButton(el, () => String(message.text || (message.file ? `[文件] ${message.file.name}` : '')));
+      if (!message.system && !message.draft && !message.media && !message.file && message.senderId !== state.self.id) {
+        addMessageCopyButton(el, () => String(message.text || ''));
       }
       if (message.senderId === state.self.id && message.delivery) {
         const deliveries = Object.entries(message.delivery);
@@ -697,7 +697,6 @@
       message = {id, senderId: s.senderId, createdAt: s.createdAt, conversationId: s.conversationId, type: s.type, sessions: new Map(), plannedCount: s.recipientsCount || 1};
       message.card = node('article', undefined, `message media-message${s.outgoing ? ' mine' : ''}`);
       message.card.append(messageHeader(s.senderId, s.createdAt));
-      if (!s.outgoing) addMessageCopyButton(message.card, () => s.type === 'file' ? `[文件] ${s.name}` : '[屏幕共享]');
       mediaMessages.set(id, message);
       message.mediaReady = mutate('media-message', {
         conversationId:s.conversationId,senderId:s.senderId,messageId:s.messageId,
