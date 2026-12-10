@@ -191,6 +191,7 @@
   async function onSignal(message) {
     if (message.type === 'HELLO') {
       if (message.service !== 'bjtuca-chatroom') { socket?.close(); throw new Error('请使用 BJTUCA Bridge 聊天室服务器。'); }
+      engine().setPresenceConnection({connected:true,peerIds:(message.peers || []).slice(0,500).map(p=>p.identityId)});
       socketId = message.client?.id || '';
       canRelay=message.capabilities?.relay===1;
       canRefreshPeers = message.capabilities?.peerSnapshot === 1;
@@ -416,6 +417,7 @@
   async function close(input) {
     const peerId = typeof input === 'string' ? input : input?.peerId;
     if (!peerId) {
+      engine().setPresenceConnection({connected:false});
       peerRefresh?.reject(new Error('发现已取消。'));
       generation++; clearInterval(ping); clearInterval(rotate);
       const old = socket; socket = null; old?.close(); discovered.clear(); socketId = '';canRelay=false; emit('scan-closed');

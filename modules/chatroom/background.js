@@ -221,13 +221,23 @@
       request.type === 'friend' ? `「${who}」请求添加好友` : `「${who}」邀请你加入「${request.room?.name || '群聊'}」`,
       [{title:'接受'},{title:'拒绝'}]);
   }
-  async function notifyPresence({peerId,joined}) {
-    if (!/^[a-f0-9]{64}$/.test(peerId) || typeof joined !== 'boolean') return;
+  async function notifyPresence({peerId,joined,summary,peerIds,selfName}) {
+    if (summary !== true && (!/^[a-f0-9]{64}$/.test(peerId) || typeof joined !== 'boolean')) return;
     const {chatroomState:state,chatroomNotifyNewMessages:enabled} = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
     const view = state?.conversations?.public, peer = state?.peers?.find(item => item.id === peerId);
-    if (enabled === false || view?.muted || view?.hidden || !peer || peer.blocked) return;
-    const who = peer.remark || peer.nickname || peer.ip || '成员';
+    if (enabled === false || view?.muted || view?.hidden) return;
     const create = global.BjtuSystemNotifications?.create || ((id,options) => chrome.notifications.create(id,options));
+    if (summary === true) {
+      if (!Array.isArray(peerIds) || peerIds.length > 500) return;
+      const ids = new Set(peerIds);
+      const names = [state?.settings?.nickname || String(selfName || '我').slice(0,80),
+        ...(state?.peers || []).filter(p => ids.has(p.id) && p.online && !p.blocked).map(p => p.remark || p.nickname || p.ip || '成员')];
+      await create(presencePrefix+'summary',{type:'basic',iconUrl:chrome.runtime.getURL('icons/128.png'),
+        title:`公共群聊当前 ${names.length} 人在线`,message:names.join('\n')},'chatroom-presence',true);
+      return;
+    }
+    if (!peer || peer.blocked) return;
+    const who = peer.remark || peer.nickname || peer.ip || '成员';
     await create(presencePrefix+peerId,{type:'basic',iconUrl:chrome.runtime.getURL('icons/128.png'),
       title:view?.remark || '公共群聊',message:`「${who}」${joined ? '进入了公共群聊' : '离开了公共群聊'}`},'chatroom-presence',true);
   }

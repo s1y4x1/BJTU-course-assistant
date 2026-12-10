@@ -311,11 +311,49 @@
       text: `「${name}」${joined ? '进入了公共群聊' : '离开了公共群聊'}`, createdAt: Date.now()
     }};
   }
+  let presenceBatch = null;
+  const suppressedPresenceLeaves = new Set();
+  function sendPresenceNotification(message) {
+    void G.chrome?.runtime?.sendMessage?.({
+      type:'BJTU_CHATROOM_PUBLIC_PRESENCE', ...message
+    })?.catch(() => {});
+  }
+  function finishPresenceBatch(batch) {
+    if (presenceBatch !== batch) return;
+    clearTimeout(batch.deadline); clearTimeout(batch.settled); presenceBatch = null;
+    sendPresenceNotification({ summary: true,
+      peerIds: data.peers.filter(p => p.online && !p.blocked).map(p => p.id),
+      selfName: publicIdentity.nickname || localIP || '我' });
+  }
+  function settlePresenceBatch() {
+    const batch = presenceBatch;
+    if (!batch || batch.pending.size) return;
+    clearTimeout(batch.settled);
+    batch.settled = setTimeout(() => finishPresenceBatch(batch), 500);
+  }
+  function setPresenceConnection({ connected, peerIds = [] }) {
+    if (presenceBatch) { clearTimeout(presenceBatch.deadline); clearTimeout(presenceBatch.settled); presenceBatch = null; }
+    if (!connected) {
+      for (const p of data?.peers || []) if (p.online) suppressedPresenceLeaves.add(p.id);
+      return;
+    }
+    suppressedPresenceLeaves.clear();
+    const batch = { pending: new Set(peerIds.filter(value => /^[a-f0-9]{64}$/.test(value)
+      && value !== publicIdentity.id && !peer(value)?.online)) };
+    presenceBatch = batch;
+    batch.deadline = setTimeout(() => finishPresenceBatch(batch), 30000);
+    settlePresenceBatch();
+  }
   function publishPublicPresence(event) {
     if (!event) return;
-    void G.chrome?.runtime?.sendMessage?.({
-      type:'BJTU_CHATROOM_PUBLIC_PRESENCE', peerId:event.message.senderId, joined:event.joined
-    })?.catch(() => {});
+    if (event.joined) suppressedPresenceLeaves.delete(event.message.senderId);
+    else if (suppressedPresenceLeaves.delete(event.message.senderId)) return;
+    if (presenceBatch) {
+      presenceBatch.pending.delete(event.message.senderId);
+      settlePresenceBatch();
+      return;
+    }
+    sendPresenceNotification({ peerId:event.message.senderId, joined:event.joined });
   }
   function removeStoredPresenceMessages() {
     const isPresence = m => m.conversationId === 'public' && m.system &&
@@ -1317,7 +1355,7 @@
     },
     subscribe(fn) { if (typeof fn !== 'function') fail('订阅者必须是函数。'); listeners.add(fn); return () => listeners.delete(fn); },
     setLink(adapter) { if (!adapter || typeof adapter.sendPeer !== 'function') fail('连接 adapter 必须提供 sendPeer。'); link = adapter; return ready; },
-    peerOnline, peerOffline, handlePeerPacket,
+    peerOnline, peerOffline, handlePeerPacket, setPresenceConnection,
     refreshAccounts,
     getPublicIdentity: () => serial(() => copy(publicIdentity)),
     setLocalIP(ip) { return serial(() => { localIP = str(ip, 64, true); emit({type:'state', state:snapshot()}); return {ok:true}; }); },
