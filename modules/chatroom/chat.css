@@ -17,6 +17,12 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 #sidebar-host { padding:0; height:100%; min-height:0; overflow:auto; scrollbar-width:thin; }
 .chatroom-page .secondary { background:var(--chat-soft); color:inherit; border:1px solid var(--chat-line); }
 .chatroom-page .danger { background:#b91c1c; color:#fff; }
+.chatroom-code-confirm { width:min(640px,calc(100vw - 24px)); max-height:85dvh; overflow:auto; border:1px solid var(--chat-line); border-radius:12px; padding:18px; background:var(--bjtu-page-background,#fff); color:inherit; }
+.chatroom-code-confirm::backdrop { background:rgb(0 0 0 / .45); }
+.chatroom-code-confirm h2 { margin:0; font-size:var(--bjtu-font-size-secondaryTitle,16px); }
+.chatroom-code-confirm pre,.chatroom-code-result { max-height:30dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--bjtu-font-size-body,13px); }
+.chatroom-code-confirm .actions { justify-content:flex-end; }
+.chatroom-code-result.error { color:#dc2626; }
 .chatroom-page .actions { display:flex; flex-wrap:wrap; gap:6px; }
 .request, .transfer { padding:10px; border:1px solid var(--chat-line); border-radius:8px; margin:8px 0; overflow-wrap:anywhere; }
 .chatroom-page details { border-top:1px solid var(--chat-line); padding:12px 0; margin-top:14px; }

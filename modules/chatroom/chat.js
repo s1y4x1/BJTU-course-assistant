@@ -560,6 +560,9 @@
         if (message.file) content.append(document.createTextNode(message.file.name + ' · '), styledBytes(message.file.size));
         else content.innerHTML = markdown.parse(String(message.text || '').slice(0, 16384));
         el.append(messageHeader(message.senderId, message.createdAt), content);
+        if (!background && !message.draft && !message.file && message.senderId !== state.self.id) {
+          globalThis.BjtuChatroomCodeExecution.bind(content, {senderName:nameOf(message.senderId),senderId:message.senderId,messageId:message.id});
+        }
         if (!message.draft && !message.file) requestAnimationFrame(() => setupMessageCollapse(content));
       }
       if (message.file && message.fileHandleRef) {

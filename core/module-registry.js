@@ -121,7 +121,7 @@
     },
     chatroom: {
       label: '局域网聊天室',
-      files: ['chat.html', 'chat.css', 'chat.js', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
+      files: ['chat.html', 'chat.css', 'chat.js', 'code-execution.js', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
       options: { fragment: 'options.html', style: 'options.css', scripts: ['engine-lease.js', 'transport.js', 'relay.js', 'link.js', 'options-lease.js', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js'], script: 'options.js' }
     },
     'local-bridge': {
