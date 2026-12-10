@@ -952,8 +952,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   document.getElementById('backgroundAutoUpdateEnabled').checked = backgroundAutoUpdateEnabled === undefined
     ? DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED
     : backgroundAutoUpdateEnabled === true;
-  const updatePromptSelect = document.getElementById('updateForegroundPromptMode');
-  const updatePromptStored = await chrome.storage.local.get(['updateForegroundPromptMode', 'backgroundAutoInstallForcedEnabled']);
+  const updatePromptStored = await chrome.storage.local.get(['backgroundAutoInstallForcedEnabled']);
   const forcedUpdateInput = document.getElementById('backgroundAutoInstallForcedEnabled');
   const forcedUpdateModal = document.getElementById('forced-update-confirm-modal');
   forcedUpdateInput.checked = updatePromptStored.backgroundAutoInstallForcedEnabled !== false;
@@ -997,18 +996,10 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   forcedUpdateModal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') cancelForcedUpdateChange();
   });
-  const normalizeUpdatePromptMode = (value) => ['immediate', 'active', 'silent'].includes(value) ? value : 'active';
-  updatePromptSelect.value = normalizeUpdatePromptMode(updatePromptStored.updateForegroundPromptMode);
-  updatePromptSelect.addEventListener('change', () => {
-    void chrome.storage.local.set({ updateForegroundPromptMode: updatePromptSelect.value });
-  });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.backgroundAutoInstallForcedEnabled) {
       forcedUpdateInput.checked = changes.backgroundAutoInstallForcedEnabled.newValue !== false;
       forcedUpdateModal.style.display = 'none';
-    }
-    if (area === 'local' && changes.updateForegroundPromptMode) {
-      updatePromptSelect.value = normalizeUpdatePromptMode(changes.updateForegroundPromptMode.newValue);
     }
   });
   document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
@@ -1250,7 +1241,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 
   const updateBackgroundAutoUpdateOptionsDisabled = () => {
     const parentEnabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
-    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled', 'updateForegroundPromptMode']) {
+    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled']) {
       const child = document.getElementById(id);
       child.disabled = !parentEnabled;
       child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
@@ -2696,7 +2687,6 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       homeworkNewAssignmentNotificationEnabled: false,
       homeworkForegroundNewAssignmentNotificationEnabled: false,
       backgroundAutoUpdateEnabled: DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED,
-      updateForegroundPromptMode: 'active',
       androidRuntimeRecommendationSeen: {},
       updateDirectoryStartupCheckEnabled: true,
       updateFileConcurrency: null,
@@ -2975,5 +2965,53 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   console.error('[bjtu] options initialization failed:',error);
   setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
 }).finally(() => {
+  if (new URL(location.href).searchParams.get('view') === 'uninstall') showUninstallAlternatives();
   document.documentElement.classList.remove('options-loading');
 });
+
+function showUninstallAlternatives() {
+  document.body.classList.add('uninstall-settings-view');
+  const panel = document.createElement('section');
+  panel.id = 'uninstall-alternatives';
+  const group = title => {
+    const section = document.createElement('section');
+    const heading = document.createElement('h2');
+    heading.textContent = title;
+    section.append(heading);
+    panel.append(section);
+    return section;
+  };
+  const reset = group('想重新开始？');
+  reset.append(document.getElementById('resetBtn'));
+  const modules = group('想移除某些模块？');
+  modules.append(document.querySelector('.installed-modules-block'));
+  const notifications = group('想减少打扰？');
+  const ids = [
+    'homeworkReminderEnabled','homeworkForegroundNewAssignmentNotificationEnabled','homeworkNewAssignmentNotificationEnabled',
+    'backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled',
+    'campusNetworkReconnectNotifyOnSuccess','ecardLowBalanceNotificationEnabled','mailMonitorEnabled',
+    'academicScoreMonitorEnabled','academicExamMonitorEnabled','academicClassReminderEnabled',
+    'llmApprovalNotificationMode','llmCompletionNotificationMode','chatroomNotifyNewMessages'
+  ];
+  const sections = new Set();
+  for (const id of ids) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    const row = input.closest('.llm-setting-row, label');
+    const section = input.closest('[data-options-section]') || input.closest('[data-options-fragment]');
+    if (!row || !section) continue;
+    row.classList.add('uninstall-keep');
+    for (let node = row.parentElement; node; node = node.parentElement) {
+      node.classList.add('uninstall-filter-path');
+      if (node === section) break;
+    }
+    const title = section.querySelector('.section-title');
+    title?.classList.add('uninstall-keep');
+    sections.add(section);
+  }
+  // Keep each module's original subtree and controls intact: its bound
+  // listeners and root-scoped selectors must continue to find every input.
+  for (const section of sections) notifications.append(section);
+  document.body.append(panel);
+  globalThis.BjtuOptionTips?.setup?.();
+}

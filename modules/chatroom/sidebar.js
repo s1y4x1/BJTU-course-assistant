@@ -113,12 +113,13 @@
     function updateEditorAccounts(container) {
       const id = container.dataset.peerId;
       const peer = state.peers.find(peer => peer.id === id);
-      const info = peer?.accounts;
-      const signature = JSON.stringify([info, peer?.device, peer?.version]);
+      const visible = state.settings.showAccounts !== false && peer?.showAccounts !== false;
+      const info = visible ? peer?.accounts : null;
+      const signature = JSON.stringify([visible,info, peer?.device, peer?.version]);
       if (container.dataset.accounts === signature) return;
       container.dataset.accounts = signature;
       container.replaceChildren();
-      if (!appendAccounts(container, info)) container.textContent = '未收到对方的账号信息';
+      if (!appendAccounts(container, info)) container.textContent = visible ? '未收到对方的账号信息' : '登录账号显示已关闭';
       const device=deviceText(peer?.device);
       if(device)container.append(node('p',`设备：${device}`,'editor-info'));
       if (peer?.version) container.append(node('p', `扩展版本：${peer.version}`, 'editor-info'));
@@ -138,7 +139,7 @@
     function scheduleState() { if (!getState) refresh().catch(report); }
     function setReady(ready) {
       online = ready;
-      for (const id of ['scan','create-group','nickname','require-friend','invite-policy-stranger','invite-policy-friend']) $(id).disabled = !ready;
+      for (const id of ['scan','create-group','nickname','show-accounts','require-friend','invite-policy-stranger','invite-policy-friend']) $(id).disabled = !ready;
       for (const id of ['pair-create','pair-accept','pair-complete']) $(id).disabled = !ready || pairingBusy || typeof global.BjtuChatroomLink?.pairCreate !== 'function';
       if (ready && $('pair-status').textContent === '等待连接引擎。') $('pair-status').textContent = '引擎已就绪。可生成邀请，或接收对方邀请。';
     }
@@ -340,6 +341,7 @@
     for (const [id, value] of Object.entries({
       nickname: state.settings.nickname ?? '',
       'require-friend': !!state.settings.requireFriend,
+      'show-accounts': state.settings.showAccounts !== false,
       'invite-policy-stranger': state.settings.invitePolicyStranger || 'ask',
       'invite-policy-friend': state.settings.invitePolicyFriend || 'allow'
     })) {
@@ -512,12 +514,13 @@
     function settingsValue(id) {
       if (id === 'nickname') return $('nickname').value.trim();
       if (id === 'require-friend') return $('require-friend').checked;
+      if (id === 'show-accounts') return $('show-accounts').checked;
       return $(id).value;
     }
     function saveSetting(id) {
       const version = dirty.get(id);
       if (!version) return;
-      const value = settingsValue(id), key = {nickname:'nickname','require-friend':'requireFriend','invite-policy-stranger':'invitePolicyStranger','invite-policy-friend':'invitePolicyFriend'}[id];
+      const value = settingsValue(id), key = {nickname:'nickname','show-accounts':'showAccounts','require-friend':'requireFriend','invite-policy-stranger':'invitePolicyStranger','invite-policy-friend':'invitePolicyFriend'}[id];
       saveQueue = saveQueue.catch(() => {}).then(async () => {
         if (dirty.get(id) !== version) return;
         await mutate('settings', {[key]:value});
@@ -526,6 +529,8 @@
           render();
         }
       }).catch(error => {
+        if (dirty.get(id) === version) dirty.delete(id);
+        if (!destroyed) render();
         report(error);
       });
     }
@@ -537,7 +542,7 @@
       if (event.key !== 'Enter' || event.isComposing) return;
       event.preventDefault(); saveSetting('nickname');
     });
-    for (const id of ['require-friend','invite-policy-stranger','invite-policy-friend']) listen(id,'change', () => { dirty.set(id,++revision); saveSetting(id); });
+    for (const id of ['show-accounts','require-friend','invite-policy-stranger','invite-policy-friend']) listen(id,'change', () => { dirty.set(id,++revision); saveSetting(id); });
     listen('settings-form','submit',event => { event.preventDefault(); for (const id of dirty.keys()) saveSetting(id); });
     listen('create-group','click', () => groupEditor(false));
     listen('disconnect','click', () => disconnect().catch(report));

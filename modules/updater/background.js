@@ -5,7 +5,6 @@
   const INSTALL_OPTIONAL_KEY = 'backgroundAutoInstallOptionalEnabled';
   const INSTALL_FORCED_KEY = 'backgroundAutoInstallForcedEnabled';
   const INTERVAL_KEY = 'backgroundAutoUpdateIntervalMinutes';
-  const FOREGROUND_PROMPT_KEY = 'updateForegroundPromptMode';
   const DEFAULT_INTERVAL_MINUTES = 5;
   const STATUS_KEY = 'backgroundAutoUpdateStatus';
   const DETECTED_NOTIFICATION_VERSION_KEY = 'backgroundUpdateDetectedNotifiedVersion';
@@ -28,11 +27,6 @@
   const REQUIRED_MODULE_IDS = new Set(['ve', 'updater']);
   const IGNORED_ARCHIVE_DIRECTORIES = new Set(['.agents', '.git', '.github', '.mimocode', 'downloads']);
   const STALE_RELOAD_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
-  const FOREGROUND_PAGE_PATHS = new Set([
-    'app/app.html',
-    'popup/popup.html',
-    'options/options.html'
-  ]);
   let runningPromise = null;
   let manualInstallPromise = null;
   let activeAutoCleanOwnerId = '';
@@ -63,8 +57,9 @@
   function isForegroundExtensionUrl(rawUrl) {
     try {
       const url = new URL(String(rawUrl || ''));
-      if (url.origin !== new URL(chrome.runtime.getURL('/')).origin) return false;
-      return FOREGROUND_PAGE_PATHS.has(url.pathname.replace(/^\/+/, ''));
+      const extension = new URL(chrome.runtime.getURL('/'));
+      if (url.protocol !== extension.protocol || url.host !== extension.host) return false;
+      return !/\/(?:offscreen|background)(?:[/.]|$)/i.test(url.pathname);
     } catch {
       return false;
     }
@@ -73,24 +68,70 @@
   async function hasOpenForegroundPage() {
     if (typeof chrome.runtime.getContexts === 'function') {
       const contexts = await chrome.runtime.getContexts({}).catch(() => []);
-      if (contexts.some((context) => isForegroundExtensionUrl(context?.documentUrl))) return true;
+      if (contexts.some((context) => context.contextType !== 'OFFSCREEN_DOCUMENT' && context.contextType !== 'BACKGROUND'
+        && isForegroundExtensionUrl(context?.documentUrl))) return true;
     }
     const tabs = await chrome.tabs.query({}).catch(() => []);
     return tabs.some((tab) => isForegroundExtensionUrl(tab?.url));
   }
 
-  async function focusUpdateApp() {
-    const appUrl = chrome.runtime.getURL('app/app.html');
-    const tabs = await chrome.tabs.query({});
-    const existing = tabs.find((tab) => String(tab.url || '').split(/[?#]/, 1)[0] === appUrl);
-    const opened = existing
-      ? await chrome.tabs.update(existing.id, { active: true })
-      : await globalThis.BjtuTabs.create({ url: appUrl, active: true });
-    const window = await chrome.windows.get(opened.windowId);
-    await chrome.windows.update(opened.windowId, {
-      ...(window.state === 'minimized' ? { state: 'normal' } : {}),
-      focused: true
+  async function hasActivePage() {
+    const response = await chrome.runtime.sendMessage({type:'BJTU_UPDATER_PAGE_ACTIVE'}).catch(() => null);
+    if (response?.active) return true;
+    const tabs = await chrome.tabs.query({active:true});
+    for (const tab of tabs) if (isForegroundExtensionUrl(tab.url)) {
+      const window = await chrome.windows.get(tab.windowId).catch(() => null);
+      if (window?.focused && window.state !== 'minimized') return true;
+    }
+    return false;
+  }
+
+  let pendingReloadPromise;
+  function reloadPendingUpdate(force = false) {
+    if (pendingReloadPromise) return pendingReloadPromise;
+    pendingReloadPromise = (async () => {
+      const stored = await chrome.storage.local.get(PENDING_RELOAD_KEY);
+      const record = stored[PENDING_RELOAD_KEY];
+      if (!record?.waitForPages) return false;
+      if (compareVersions(chrome.runtime.getManifest().version,record.ver) >= 0) {
+        await chrome.storage.local.remove(PENDING_RELOAD_KEY);
+        await chrome.storage.local.set({[STATUS_KEY]:{...record,status:'complete',reloaded:true,checkedAt:Date.now()}});
+        await chrome.alarms.clear('bjtu-update-pending-reload');
+        return false;
+      }
+      if (!force && await hasOpenForegroundPage()) return false;
+      const tabs = await chrome.tabs.query({});
+      await chrome.storage.local.set({
+        [RELOAD_HANDOFF_KEY]: {...record, requestedAt:Date.now(),
+          reopenApp:tabs.some(tab => String(tab.url || '').startsWith(chrome.runtime.getURL('app/app.html')))},
+        [PENDING_RELOAD_KEY]: {...record, autoReloadRequestedAt:Date.now()},
+        [STATUS_KEY]: {...record,status:'reloading',checkedAt:Date.now()}
+      });
+      await globalThis.BjtuForegroundAppPages?.prepareReload?.({...record,reason:'background-update',
+        reopenApp:tabs.some(tab => String(tab.url || '').startsWith(chrome.runtime.getURL('app/app.html')))}).catch(() => {});
+      chrome.runtime.reload();
+      return true;
+    })().finally(() => { pendingReloadPromise = null; });
+    return pendingReloadPromise;
+  }
+
+  async function finishAutomaticInstall(record, root) {
+    const pending = {...record, waitForPages:true};
+    await chrome.storage.local.set({
+      [PENDING_RELOAD_KEY]:pending,
+      [APPLIED_WITHOUT_RELOAD_KEY]:record,
+      [INSTALLED_RELEASE_DESCRIPTION_KEY]:{version:record.ver,desc:record.description,updatedAt:Date.now()},
+      [STATUS_KEY]:{...pending,status:'awaiting-reload',checkedAt:Date.now(),directoryName:root.name}
     });
+    chrome.alarms.create('bjtu-update-pending-reload',{periodInMinutes:1});
+    if (await reloadPendingUpdate()) return;
+    if (!await hasActivePage()) {
+      await createSystemNotification(`${COMPLETE_NOTIFICATION_PREFIX}${normalizeVersion(record.ver)}`, {
+        type:'basic',iconUrl:'icons/128.png',title:'BJTU 课程助手已后台更新',
+        message:`已更新到 ${record.name || record.ver}，重新加载后生效。是否现在重新加载？`,
+        buttons:[{title:'重新加载'}],priority:1
+      },'background-update-complete',true).catch(() => {});
+    }
   }
 
   async function setStatus(status, extra = {}) {
@@ -749,7 +790,7 @@
   }
 
   async function installRelease(root, release, { manual = false, tracking = {}, owner } = {}) {
-    const archive = await retryNetworkOperation(() => downloadArchive(release.url, manual || tracking.clean
+    const archive = await retryNetworkOperation(() => downloadArchive(release.url, manual || tracking.automatic || tracking.clean
       ? (transfer) => setStatus('downloading', {
           ...tracking,
           manual,
@@ -891,6 +932,7 @@
         ver: release.version,
         name: release.name,
         description: release.description,
+        hasName:release.hasName,
         fileCount,
         force: release.force,
         reload: release.reload,
@@ -970,9 +1012,13 @@
       const stored = await chrome.storage.local.get([
         ENABLED_KEY, INSTALL_OPTIONAL_KEY, INSTALL_FORCED_KEY, APPLIED_WITHOUT_RELOAD_KEY, PENDING_RELOAD_KEY,
         DETECTED_NOTIFICATION_VERSION_KEY, INSTALLED_RELEASE_DESCRIPTION_KEY,
-        'ignoredUpdateVersion', FOREGROUND_PROMPT_KEY
+        'ignoredUpdateVersion'
       ]);
       const updaterEnabled = stored?.[ENABLED_KEY] === undefined ? true : stored?.[ENABLED_KEY] === true;
+      if (stored[PENDING_RELOAD_KEY]?.waitForPages) {
+        await reloadPendingUpdate();
+        return {updated:true,awaitingReload:true};
+      }
       if (!forceCheck && !updaterEnabled) return { skipped: true };
       const manifestVersion = String(chrome.runtime.getManifest().version || '0');
       const appliedVersion = String(stored?.[APPLIED_WITHOUT_RELOAD_KEY]?.ver || '');
@@ -1007,7 +1053,11 @@
         await setStatus('latest', { localVersion, version: release.version, name: release.name });
         return { updated: false, release };
       }
-      const archive = await retryNetworkOperation(() => downloadArchive(release.url, null, release.version), 2);
+      activeAutoCleanOwnerId = `background:${crypto.randomUUID()}`;
+      tracking = {automatic:true, clean:release.clean, ownerId:activeAutoCleanOwnerId};
+      await setStatus('downloading', {...tracking,version:release.version,name:release.name});
+      const archive = await retryNetworkOperation(() => downloadArchive(release.url,
+        transfer => setStatus('downloading',{...tracking,version:release.version,name:release.name,...transfer}), release.version), 2);
       const directoryHandle = await readDirectoryHandle();
       const root = await validateDirectory(directoryHandle);
       if (await applyMetadataOnlyRelease(root, release, archive)) {
@@ -1018,24 +1068,6 @@
       if (!installRequested && !autoInstallEnabled
         && normalizeVersion(stored.ignoredUpdateVersion) === normalizeVersion(release.version)) {
         return { updated: false, ignored: true, release };
-      }
-      if (!installRequested && await hasOpenForegroundPage()) {
-        const promptMode = ['immediate', 'active', 'silent'].includes(stored[FOREGROUND_PROMPT_KEY])
-          ? stored[FOREGROUND_PROMPT_KEY] : 'active';
-        if (promptMode === 'immediate') await focusUpdateApp();
-        await setStatus('foreground-active', {
-          localVersion,
-          version: release.version,
-          name: release.name,
-          force: release.force,
-          foregroundPromptMode: promptMode
-        });
-        if (promptMode !== 'silent') {
-          await chrome.runtime.sendMessage({
-            type: 'BJTU_UPDATER_OPEN_VERSION_NOTICE', version: release.version
-          }).catch(() => {});
-        }
-        return { updated: false, foregroundActive: true, release };
       }
       const retryingStaleInstallation = normalizeVersion(stored?.[PENDING_RELOAD_KEY]?.ver)
         === normalizeVersion(release.version);
@@ -1061,7 +1093,7 @@
         && normalizeVersion(installedDescription.version) === normalizeVersion(localVersion)
         ? String(installedDescription.desc || '')
         : '';
-      await notifyUpdateDetected(
+      if (!installUpdate || !await hasActivePage()) await notifyUpdateDetected(
         release,
         stored?.[DETECTED_NOTIFICATION_VERSION_KEY],
         installUpdate,
@@ -1077,10 +1109,6 @@
         return { updated: false, optionalUpdateAvailable: true, release };
       }
       await clearUpdateIssueNotificationState('permission');
-      if (release.clean) {
-        activeAutoCleanOwnerId = `background:${crypto.randomUUID()}`;
-        tracking = { clean: true, ownerId: activeAutoCleanOwnerId };
-      }
       await setStatus('downloading', {
         ...tracking,
         localVersion,
@@ -1095,6 +1123,7 @@
         ver: release.version,
         name: release.name,
         description: release.description,
+        hasName:release.hasName,
         fileCount,
         force: release.force,
         reload: reloadRequired,
@@ -1102,50 +1131,8 @@
         appliedAt: Date.now(),
         background: true
       };
-      if (!reloadRequired) {
-        await chrome.storage.local.set({
-          [APPLIED_WITHOUT_RELOAD_KEY]: record,
-          [PENDING_RELOAD_KEY]: null,
-          [INSTALLED_RELEASE_DESCRIPTION_KEY]: {
-            version: release.version,
-            desc: release.description,
-            updatedAt: Date.now()
-          },
-          [STATUS_KEY]: { status: 'complete', ...record, checkedAt: Date.now(), directoryName: root.name }
-        });
-        const refreshedAppCount = await globalThis.BjtuForegroundAppPages?.refresh?.().catch(() => 0) || 0;
-        await notifyUpdateComplete(
-          release,
-          refreshedAppCount > 0
-            ? `已更新到 ${notificationVersion(release)}，并自动刷新已打开的课程助手页面。`
-            : `已更新到 ${notificationVersion(release)}，下次打开课程助手页面时生效。`
-        ).catch(() => {});
-        return { updated: true, reloaded: false, release, fileCount };
-      }
-      const appUrl = chrome.runtime.getURL('app/app.html');
-      const appWasOpen = (await chrome.tabs.query({})).some((tab) => String(tab?.url || '').startsWith(appUrl));
-      const completionNotificationId = await notifyUpdateComplete(
-        release,
-        `已更新到 ${notificationVersion(release)}，正在自动重新加载扩展。`
-      ).catch(() => `${COMPLETE_NOTIFICATION_PREFIX}${normalizeVersion(release.version) || 'unknown'}`);
-      await chrome.storage.local.set({
-        [PENDING_RELOAD_KEY]: { ...record, autoReloadRequestedAt: Date.now() },
-        [INSTALLED_RELEASE_DESCRIPTION_KEY]: {
-          version: release.version,
-          desc: release.description,
-          updatedAt: Date.now()
-        },
-        [RELOAD_HANDOFF_KEY]: {
-          ...record,
-          hasName: release.hasName,
-          requestedAt: Date.now(),
-          reopenApp: appWasOpen,
-          completionNotificationId
-        },
-        [STATUS_KEY]: { status: 'reloading', ...record, checkedAt: Date.now(), directoryName: root.name }
-      });
-      chrome.runtime.reload();
-      return { updated: true, reloaded: true, release, fileCount };
+      await finishAutomaticInstall(record, root);
+      return {updated:true,reloaded:false,release,fileCount};
     })().catch(async (error) => {
       const staleDirectoryState = globalThis.BjtuUpdateFileSystem.isInvalidStateError(error);
       if (staleDirectoryState) await clearStoredDirectoryHandle().catch(() => {});
@@ -1176,6 +1163,10 @@
   }
 
   chrome.notifications.onButtonClicked.addListener((notificationId, buttonIndex) => {
+    if (notificationId.startsWith(COMPLETE_NOTIFICATION_PREFIX) && buttonIndex === 0) {
+      void reloadPendingUpdate(true).catch(console.warn);
+      return;
+    }
     if (!notificationId.startsWith(DETECTED_NOTIFICATION_PREFIX)) return;
     const version = notificationId.slice(DETECTED_NOTIFICATION_PREFIX.length);
     void (async () => {
@@ -1192,6 +1183,7 @@
   });
 
   chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm?.name === 'bjtu-update-pending-reload') void reloadPendingUpdate().catch(console.warn);
     if (alarm?.name === ALARM_NAME) runBackgroundUpdate().catch(() => {});
   });
   chrome.runtime.onInstalled.addListener(() => {
@@ -1208,6 +1200,10 @@
     }
   });
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === 'BJTU_UPDATER_RELOAD' && sender.id === chrome.runtime.id) {
+      reloadPendingUpdate(true).then(ok => sendResponse({ok}),error => sendResponse({ok:false,message:error.message}));
+      return true;
+    }
     if (message?.type === 'VERIFY_UPDATER_DIRECTORY_BACKGROUND_ACCESS') {
       verifyBackgroundDirectoryWriteAccess(message?.expectedForegroundProbe)
         .then((probe) => sendResponse({ ok: true, probe }))
@@ -1223,16 +1219,11 @@
       return false;
     }
     if (message?.type === 'BACKGROUND_UPDATE_GET_ACTIVE_INSTALL') {
-      if (!manualInstallPromise && !activeAutoCleanOwnerId) {
-        sendResponse({ status: null });
-        return false;
-      }
-      chrome.storage.local.get(STATUS_KEY).then((stored) => {
+      chrome.storage.local.get(STATUS_KEY).then(stored => {
         const status = stored[STATUS_KEY];
-        const isActive = status?.manual === true ? !!manualInstallPromise : status?.ownerId === activeAutoCleanOwnerId;
-        sendResponse({ status: isActive && status?.ownerId &&
-          ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(status.status) ? status : null });
-      }, () => sendResponse({ status: null }));
+        sendResponse({status:status?.status === 'awaiting-reload' ||
+          (status?.automatic && runningPromise) || (status?.manual && manualInstallPromise) ? status : null});
+      }, () => sendResponse({status:null}));
       return true;
     }
     if (!['BACKGROUND_UPDATE_CHECK_NOW', 'BACKGROUND_UPDATE_INSTALL_CLEAN'].includes(message?.type)) return false;
@@ -1243,6 +1234,13 @@
       .then((result) => sendResponse({ ok: true, ...result }))
       .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));
     return true;
+  });
+  const checkClosedPages = () => { void reloadPendingUpdate().catch(console.warn); };
+  chrome.tabs.onRemoved.addListener(checkClosedPages);
+  chrome.tabs.onUpdated.addListener((_id, change) => { if (change.url) checkClosedPages(); });
+  chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== 'bjtu-update-page' || port.sender?.id !== chrome.runtime.id) return;
+    port.onDisconnect.addListener(() => { setTimeout(checkClosedPages, 200); });
   });
   void globalThis.BjtuUpdateFileSystem.ensureFileConcurrencyDefaults().then(ensureAlarm)
     .catch((error) => console.warn('[bjtu] updater defaults initialization failed:', error));

@@ -44,8 +44,13 @@ let versionNoticeShownVersion = '';
 let queueAutomaticVersionNotice = () => {};
 
 async function requestAutomaticVersionNotice(version) {
-  const stored = await chrome.storage.local.get('updateForegroundPromptMode');
-  if (stored.updateForegroundPromptMode !== 'silent') queueAutomaticVersionNotice(version);
+  const stored = await chrome.storage.local.get(['backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled']);
+  if (stored.backgroundAutoUpdateEnabled !== false && (versionButtonLatestForce
+    ? stored.backgroundAutoInstallForcedEnabled !== false : stored.backgroundAutoInstallOptionalEnabled === true)) {
+    void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW'}).catch(() => {});
+    return;
+  }
+  queueAutomaticVersionNotice(version);
 }
 let versionDownloadInProgress = false;
 let versionDownloadMinimized = false;
@@ -722,6 +727,8 @@ function openVersionUninstallModal() {
   cancelVersionUninstallHold(confirmBtn);
   modal.style.display = 'flex';
   confirmBtn.dataset.ready = '0';
+  const settings = document.getElementById('version-uninstall-settings');
+  if (!settings.getAttribute('src')) settings.src = chrome.runtime.getURL('options/options.html?view=uninstall');
   confirmBtn.dataset.uninstalling = '0';
   confirmBtn.disabled = true;
   const readyAt = Date.now() + 2000;
@@ -919,6 +926,10 @@ function ensureVersionDownloadModal() {
   const refreshBtn = document.getElementById('version-download-refresh');
   if (refreshBtn instanceof HTMLButtonElement) {
     refreshBtn.addEventListener('click', () => {
+      if (modal.dataset.pendingBackgroundReload === '1') {
+        void chrome.runtime.sendMessage({type:'BJTU_UPDATER_RELOAD'}).catch(console.warn);
+        return;
+      }
       if (typeof versionRefreshCountdownAction === 'function') {
         versionRefreshCountdownAction();
         return;
@@ -989,6 +1000,7 @@ function setVersionDownloadProgressUi({
   if (!modal) return;
   modal.classList.toggle('version-download-floating', floating);
   modal.dataset.readOnly = readOnly ? '1' : '0';
+  delete modal.dataset.pendingBackgroundReload;
   versionDownloadPhase = String(phase || 'downloading').trim() || 'downloading';
   syncVersionNoticeDownloadButton();
   const forceShow = phase !== 'downloading';
@@ -1119,10 +1131,21 @@ async function handleBackgroundModuleSelection(status) {
 }
 
 function renderBackgroundCleanInstallStatus(status, {readOnly = false} = {}) {
-  if ((!status?.manual && !status?.clean) || (!readOnly && status.ownerId !== VERSION_FOREGROUND_SESSION_ID)) return;
+  if ((!status?.manual && !status?.clean && !status?.automatic) || (!readOnly && status.ownerId !== VERSION_FOREGROUND_SESSION_ID)) return;
   const state = String(status.status || '');
-  if (!['downloading', 'selecting-modules', 'installing', 'complete', 'reloading', 'error'].includes(state)) return;
+  if (!['downloading', 'selecting-modules', 'installing', 'complete', 'awaiting-reload', 'reloading', 'error'].includes(state)) return;
   const show = (options) => setVersionDownloadProgressUi({ ...options, readOnly, floating: true });
+  if (state === 'awaiting-reload') {
+    cancelVersionRefreshCountdown();
+    show({visible:true,title:'更新文件已覆盖解压',body:'重新加载扩展后生效；您可以先继续使用当前页面。',status:'已完成',phase:'finished'});
+    const modal = ensureVersionDownloadModal();
+    modal.dataset.pendingBackgroundReload = '1';
+    const button = document.getElementById('version-download-refresh');
+    button.textContent = '重新加载';
+    button.style.display = '';
+    document.getElementById('version-download-actions').style.display = 'flex';
+    return;
+  }
   if (state === 'downloading') {
     if (!readOnly) versionDownloadInProgress = true;
     const loaded = Math.max(0, Number(status.loaded) || 0);
@@ -1136,7 +1159,7 @@ function renderBackgroundCleanInstallStatus(status, {readOnly = false} = {}) {
         ? `${Math.floor(percent)}% · ${formatDownloadBytes(loaded)} / ${formatDownloadBytes(total)}`
         : (loaded > 0 ? `已下载 ${formatDownloadBytes(loaded)}` : '正在连接下载源…'),
       title: '正在后台下载更新压缩包',
-      body: '全新安装正在后台进行；当前页面仅显示进度。',
+      body: '更新正在后台进行；当前页面仅显示进度。',
       phase: 'downloading'
     });
     setVersionDownloadBar({ visible: true, percent: percent || 0, indeterminate: percent === null });
@@ -1173,7 +1196,7 @@ function renderBackgroundCleanInstallStatus(status, {readOnly = false} = {}) {
     show({
       visible: true,
       status: status.clearing ? '正在清理扩展安装目录…' : `正在写入 ${completed} / ${total}`,
-      title: '正在后台进行全新安装',
+      title: status.clean ? '正在后台进行全新安装' : '正在后台覆盖更新',
       body: '扩展目录已交由后台更新任务处理，请勿关闭浏览器。',
       phase: 'extracting'
     });
@@ -1233,10 +1256,17 @@ let observedBackgroundInstall;
 let backgroundInstallStatusChanged = false;
 
 function renderObservedBackgroundInstall(status) {
-  if ((!status?.manual && !status?.clean) || status.ownerId === VERSION_FOREGROUND_SESSION_ID || !status.ownerId || versionDownloadInProgress) return;
+  if (observedBackgroundInstall && !status?.ownerId &&
+      ['latest','optional-update-available','directory-required','complete'].includes(status?.status)) {
+    const modal = document.getElementById('version-download-modal');
+    if (modal?.dataset.readOnly === '1') modal.style.display = 'none';
+    observedBackgroundInstall = null;
+    return;
+  }
+  if ((!status?.manual && !status?.clean && !status?.automatic) || status.ownerId === VERSION_FOREGROUND_SESSION_ID || !status.ownerId || versionDownloadInProgress) return;
   const active = ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(status.status);
   if (observedBackgroundInstall?.ownerId !== status.ownerId) {
-    if (!active) return;
+    if (!active && status.status !== 'awaiting-reload') return;
     observedBackgroundInstall = { ownerId: status.ownerId, dismissed: false };
     versionDownloadMinimized = false;
     setVersionDownloadReleaseNotes('');
@@ -1244,7 +1274,7 @@ function renderObservedBackgroundInstall(status) {
   }
   observedBackgroundInstall.status = status;
   if (!observedBackgroundInstall.dismissed) renderBackgroundCleanInstallStatus(status, { readOnly: true });
-  if (!active) observedBackgroundInstall = null;
+  if (!active && status.status !== 'awaiting-reload') observedBackgroundInstall = null;
 }
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -3042,6 +3072,10 @@ async function loadVersionInfoInternal(releaseOverride = null) {
   const manifestVersion = String(chrome.runtime.getManifest().version || '').trim();
   let appliedWithoutReload = await getLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, null);
   let pendingReload = await getLocal(VERSION_PENDING_RELOAD_KEY, null);
+  if (pendingReload?.waitForPages && compareVersionText(manifestVersion,pendingReload.ver) < 0) {
+    renderObservedBackgroundInstall({...pendingReload,status:'awaiting-reload'});
+    return;
+  }
   let completedAutoReload = await getLocal(VERSION_AUTO_RELOAD_COMPLETED_KEY, null);
   if (appliedWithoutReload?.ver && compareVersionText(manifestVersion, appliedWithoutReload.ver) >= 0) {
     appliedWithoutReload = null;
@@ -3244,6 +3278,12 @@ async function loadVersionInfo(releaseOverride = null) {
 // -- 注册版本按钮点击事件 --
 
 function setupVersionButton() {
+  const pagePort = chrome.runtime.connect({name:'bjtu-update-page'});
+  window.addEventListener('pagehide', () => pagePort.disconnect(), {once:true});
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (sender.id === chrome.runtime.id && message?.type === 'BJTU_UPDATER_PAGE_ACTIVE'
+        && document.visibilityState === 'visible' && document.hasFocus()) respond({active:true});
+  });
   setupVersionDirectoryPermissionCheck();
   initializeVersionReinstallCommand();
   void chrome.runtime.sendMessage({ type: 'BACKGROUND_UPDATE_GET_ACTIVE_INSTALL' }).then((result) => {
@@ -3254,9 +3294,8 @@ function setupVersionButton() {
 
   let pendingBackgroundVersionClick = false;
   let lastBackgroundPromptVersion = '';
-  let updatePromptMode = 'active';
   function queueBackgroundVersionClick(version) {
-    if (location.pathname !== '/app/app.html' || updatePromptMode === 'silent'
+    if (location.pathname !== '/app/app.html'
         || !version || version === lastBackgroundPromptVersion) return;
     pendingBackgroundVersionClick = version;
     triggerPendingVersionClick();
@@ -3264,7 +3303,7 @@ function setupVersionButton() {
   queueAutomaticVersionNotice = queueBackgroundVersionClick;
   function triggerPendingVersionClick() {
     if (location.pathname !== '/app/app.html' || !pendingBackgroundVersionClick || document.visibilityState !== 'visible'
-        || !document.hasFocus() || versionBtn.disabled || updatePromptMode === 'silent') return;
+        || !document.hasFocus() || versionBtn.disabled) return;
     lastBackgroundPromptVersion = pendingBackgroundVersionClick;
     pendingBackgroundVersionClick = false;
     versionBtn.click();
@@ -3289,10 +3328,6 @@ function setupVersionButton() {
       }
       syncVersionNoticeDownloadButton();
     }
-    if (changes.updateForegroundPromptMode) {
-      updatePromptMode = changes.updateForegroundPromptMode.newValue || 'active';
-      if (updatePromptMode === 'silent') pendingBackgroundVersionClick = false;
-    }
     const status = changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]?.newValue;
     if (status?.status === 'complete' && status.metadataOnly === true) {
       pendingBackgroundVersionClick = false;
@@ -3304,12 +3339,6 @@ function setupVersionButton() {
         reload: false
       });
     }
-    if (status?.status === 'foreground-active') queueBackgroundVersionClick(status.version);
-  });
-  void chrome.storage.local.get(['updateForegroundPromptMode', VERSION_BACKGROUND_UPDATE_STATUS_KEY]).then((stored) => {
-    updatePromptMode = stored.updateForegroundPromptMode || 'active';
-    const status = stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY];
-    if (status?.status === 'foreground-active') queueBackgroundVersionClick(status.version);
   });
   chrome.runtime.onMessage.addListener((message, sender) => {
     if (message?.type !== 'BJTU_UPDATER_OPEN_VERSION_NOTICE'

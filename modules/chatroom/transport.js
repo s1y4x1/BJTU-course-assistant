@@ -100,6 +100,7 @@
     if (version) peer.version = version;
   }
   async function readLocalAccounts() {
+    if (data?.settings?.showAccounts === false) return null;
     const store = G.browser?.storage?.local || G.chrome?.storage?.local;
     if (!store) throw new Error('账号存储尚未就绪');
     const stored = await store.get(['username','ssoLoginName','casLoginName','academicSystemStudentId']);
@@ -119,6 +120,7 @@
     return accounts.ve || accounts.mis ? accounts : null;
   }
   function publicAccounts(value) {
+    if (data?.settings?.showAccounts === false || value?.showAccounts === false) return null;
     const source = value?.accounts;
     if (!source || typeof source !== 'object') return null;
     const clean = (text, max) => typeof text === 'string' ? text.slice(0, max) : '';
@@ -172,7 +174,8 @@
     for (const fn of [...listeners]) { try { fn(copy(event)); } catch { /* Subscriber cannot break protocol. */ } }
   }
   function snapshot() {
-    return copy({ self: {...publicIdentity, ip: localIP}, settings: data.settings, peers: data.peers, rooms: data.rooms, requests: data.requests, messages: data.messages, conversations: data.conversations || {} });
+    const peers = data.peers.map(p => data.settings.showAccounts === false || p.showAccounts === false ? {...p,accounts:null} : p);
+    return copy({ self: {...publicIdentity, ip: localIP}, settings: data.settings, peers, rooms: data.rooms, requests: data.requests, messages: data.messages, conversations: data.conversations || {} });
   }
   const storage = G.browser?.storage?.local || G.chrome?.storage?.local;
   const storageEvents = (G.browser || G.chrome)?.storage?.onChanged;
@@ -187,6 +190,11 @@
     data.groupJoinProofs ||= {};
     removeStoredPresenceMessages();
     publicIdentity.nickname = data.settings.nickname;
+    publicIdentity.showAccounts = data.settings.showAccounts !== false;
+    if (!publicIdentity.showAccounts) {
+      delete publicIdentity.accounts;
+      for (const p of data.peers) delete p.accounts;
+    }
   }
   async function save() {
     lastSaved = JSON.stringify(data);
@@ -312,6 +320,7 @@
     }};
   }
   let presenceBatch = null;
+  let presenceConnected = false;
   const suppressedPresenceLeaves = new Set();
   function sendPresenceNotification(message) {
     void G.chrome?.runtime?.sendMessage?.({
@@ -331,6 +340,12 @@
     batch.settled = setTimeout(() => finishPresenceBatch(batch), 500);
   }
   function setPresenceConnection({ connected, peerIds = [] }) {
+    if (presenceConnected !== connected) {
+      presenceConnected = connected;
+      emit({type:'public-presence',joined:connected,self:true,message:{id:crypto.randomUUID(),
+        senderId:publicIdentity.id,conversationId:'public',system:true,selfPresence:true,
+        text:connected ? '你进入了公共群聊' : '你离开了公共群聊',createdAt:Date.now()}});
+    }
     if (presenceBatch) { clearTimeout(presenceBatch.deadline); clearTimeout(presenceBatch.settled); presenceBatch = null; }
     if (!connected) {
       for (const p of data?.peers || []) if (p.online) suppressedPresenceLeaves.add(p.id);
@@ -646,6 +661,7 @@
     data.settings = {
       nickname: str(data.settings?.nickname || '', 40, true),
       requireFriend: data.settings?.requireFriend === true,
+      showAccounts: data.settings?.showAccounts !== false,
       invitePolicyStranger: validInvitePolicy(data.settings?.invitePolicyStranger, 'ask'),
       invitePolicyFriend: validInvitePolicy(data.settings?.invitePolicyFriend, 'allow')
     };
@@ -654,7 +670,8 @@
     if (data.settings.nickname === '设备-' + fingerprint.slice(0, 6)) data.settings.nickname = '';
     publicIdentity = { id: fingerprint, fingerprint, nickname: data.settings.nickname, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
-      background: G.BjtuChatroomBackgroundMode?.enabled === true, device: detectDevice(), accounts: await readLocalAccounts().catch(()=>null) };
+      background: G.BjtuChatroomBackgroundMode?.enabled === true, device: detectDevice(),
+      showAccounts:data.settings.showAccounts, accounts: await readLocalAccounts().catch(()=>null) };
     removeStoredPresenceMessages();
     await importIdentity(publicIdentity);
     const proof = encoder.encode('bjtu-chatroom-identity-check');
@@ -703,10 +720,13 @@
     }
     if (!changes[KEY]?.newValue || JSON.stringify(changes[KEY].newValue) === lastSaved) return;
     void serial(async () => {
-      const nickname = publicIdentity.nickname;
+      const nickname = publicIdentity.nickname, showAccounts = publicIdentity.showAccounts;
       applyStored((await storage.get(KEY))[KEY]);
+      if (showAccounts !== publicIdentity.showAccounts && publicIdentity.showAccounts) {
+        publicIdentity.accounts = await readLocalAccounts();
+      }
       emit({ type: 'state', state: snapshot() });
-      return nickname !== publicIdentity.nickname;
+      return nickname !== publicIdentity.nickname || showAccounts !== publicIdentity.showAccounts;
     }).then(changed => {
       if (!changed || passiveOptions) return;
       return deliver(linkedPeers().map(peerId => ({peerId, type:'profile', payload:{}})));
@@ -755,6 +775,7 @@
       }
       p.nickname = identity.nickname;
       p.background = identity.background === true;
+      p.showAccounts = identity.showAccounts !== false;
       const device = publicDevice(identity);
       if (device) p.device = device; else delete p.device;
       const accounts = publicAccounts(identity);
@@ -927,6 +948,17 @@
         return {};
       }
       case 'settings': {
+        if (args.showAccounts !== undefined) {
+          if (typeof args.showAccounts !== 'boolean') fail('无效账号显示设置。');
+          if (args.showAccounts && data.settings.showAccounts === false &&
+              (presenceConnected || (link?.discoveryStatus && link.discoveryStatus !== 'disconnected') || data.peers.some(p => p.online))) {
+            fail('请先断开连接，再开启「显示登录账号」');
+          }
+          data.settings.showAccounts = args.showAccounts;
+          publicIdentity.showAccounts = args.showAccounts;
+          if (args.showAccounts) publicIdentity.accounts = await readLocalAccounts();
+          else { delete publicIdentity.accounts; for (const p of data.peers) delete p.accounts; }
+        }
         if (args.nickname !== undefined) data.settings.nickname = str(args.nickname, 40, true).trim();
         if (args.requireFriend !== undefined) { if (typeof args.requireFriend !== 'boolean') fail('无效好友策略。'); data.settings.requireFriend = args.requireFriend; }
         for (const key of ['invitePolicyStranger', 'invitePolicyFriend']) {
@@ -1136,6 +1168,7 @@
       case 'profile': {
         peer(from).nickname = packet.identity.nickname;
         peer(from).background = packet.identity.background === true;
+        peer(from).showAccounts = packet.identity.showAccounts !== false;
         const device = publicDevice(packet.identity);
         if (device) peer(from).device = device;
         const accounts = publicAccounts(packet.identity);

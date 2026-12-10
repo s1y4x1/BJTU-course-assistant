@@ -358,7 +358,8 @@ html[data-color-scheme="dark"] .version-install-option-description { color: #94a
 }
 .version-uninstall-open-btn:hover,
 .version-uninstall-confirm-btn:not(:disabled):hover { background-color: #b91c1c; }
-.version-uninstall-card { width: min(480px, calc(100vw - 32px)); }
+.version-uninstall-card { width: min(680px, calc(100vw - 32px)); }
+.version-uninstall-settings { grid-column:1 / -1; width:100%; height:min(52vh,480px); border:0; display:block; margin-bottom:12px; color-scheme:light dark; }
 .version-uninstall-title {
     color: #991b1b;
     font-size: var(--bjtu-font-size-primaryTitle, 20px);
@@ -367,7 +368,7 @@ html[data-color-scheme="dark"] .version-install-option-description { color: #94a
 .version-uninstall-message {
     margin: 10px 0 16px;
     color: #475569;
-    font-size: 14px;
+    font-size: var(--bjtu-font-size-body, 13px);
     line-height: 1.65;
 }
 .version-reinstall-command {

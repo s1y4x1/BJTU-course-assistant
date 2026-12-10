@@ -31,6 +31,7 @@
       <details id="pairing-panel"><summary>离线邀请 / 应答配对</summary><p class="muted">手动交换 WebRTC 连接信息，无需本地程序或信令服务器。甲复制邀请发给乙；乙粘贴邀请并复制应答发回甲；甲粘贴并提交应答。每份信息 5 分钟内有效，含本地网络候选与身份，仅分享给可信的人；网络隔离时可能无法直连。</p><div class="actions"><button id="pair-create" type="button" class="secondary" disabled>复制邀请</button></div><label>对方邀请 / 应答<textarea id="pair-input" rows="4" maxlength="262144" placeholder="粘贴对方发送的完整 JSON 信息"></textarea></label><div class="actions"><button id="pair-accept" type="button" disabled>接受邀请并复制应答</button><button id="pair-complete" type="button" class="secondary" disabled>提交对方应答</button></div><p id="pair-status" class="muted" role="status">等待连接引擎。</p></details>
       <details id="settings-panel"><summary>个人设置与隐私</summary><form id="settings-form">
         <label>昵称<input id="nickname" maxlength="40" autocomplete="nickname" required></label>
+        <label class="check"><input id="show-accounts" type="checkbox" checked><span>显示登录账号</span><span class="tip">开启后与其他开启此项的用户互相显示智慧课程平台、MIS 的登录账号。关闭后停止共享并隐藏他人账号；再次开启前必须先断开连接（包括直连设备）。已被对方看到或另行记录的信息无法撤回。设备信息与扩展版本仍可见。</span></label>
         <label class="check"><input id="require-friend" type="checkbox">仅好友可以联系我</label>
         <label>陌生人的群邀请<select id="invite-policy-stranger"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>
         <label>好友的群邀请<select id="invite-policy-friend"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>

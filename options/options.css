@@ -473,3 +473,14 @@ html[data-color-scheme="dark"] .extension-image-preview {
 .fullscreen-entry-options label { display:inline-flex; align-items:center; gap:4px; margin:0; }
 .fullscreen-entry-options input[type="radio"] { width:auto; margin:0; }
 .fullscreen-entry-options .fullscreen-entry-icon { flex-basis:100%; margin-left:22px; }
+.uninstall-settings-view { padding:0; margin:0; min-width:0; max-width:none; background:transparent; }
+.uninstall-settings-view > .page-header,
+.uninstall-settings-view > #options-controlled-content,
+.uninstall-settings-view > #options-loading-placeholder { display:none !important; }
+#uninstall-alternatives { display:grid; gap:16px; padding:0 4px; }
+#uninstall-alternatives h2 { margin:0 0 8px; font-size:var(--bjtu-font-size-secondaryTitle,16px); }
+#uninstall-alternatives #resetBtn { background:#dc2626; color:white; }
+#uninstall-alternatives .uninstall-filter-path > :not(.uninstall-filter-path):not(.uninstall-keep) { display:none !important; }
+#uninstall-alternatives .uninstall-filter-path { margin:0 !important; padding:0 !important; border:0 !important; background:transparent !important; }
+#uninstall-alternatives .uninstall-keep { margin:8px 0; }
+#uninstall-alternatives label { padding-left:0 !important; }
