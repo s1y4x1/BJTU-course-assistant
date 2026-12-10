@@ -53,6 +53,7 @@
       const code = block.querySelector(':scope > pre > code')?.textContent;
       const toolbar = block.querySelector('.bjtu-md-codeblock-toolbar');
       if (!code?.trim() || !toolbar) continue;
+      let result;
       const button = document.createElement('button');
       button.type = 'button';button.className = 'chatroom-code-execute';button.textContent = '执行';button.title = `确认后在 ${mode} 环境执行`;
       button.addEventListener('click', async () => {
@@ -61,23 +62,29 @@
         try {
           if (!await confirmCode({ code, mode, senderName: senderName || '对方' })) return;
           button.textContent = '执行中…';
-          const result = block.querySelector('.chatroom-code-result') || document.createElement('pre');
-          result.className = 'chatroom-code-result';result.setAttribute('role', 'status');
-          if (!result.parentElement) block.append(result);
+          if (!result) {
+            result = document.createElement('div');result.className = 'chatroom-code-result';result.dataset.codeMode = mode;
+            const heading = document.createElement('div'), label = document.createElement('span'), body = document.createElement('pre');
+            heading.className = 'chatroom-code-result-heading';label.textContent = '执行结果';body.className = 'chatroom-code-result-body';body.setAttribute('role', 'status');
+            heading.append(label, global.BjtuMarkdown.createCopyButton(() => body.textContent || '', undefined, {title:'复制执行结果'}));
+            result.append(heading, body);block.after(result);
+          }
+          const body = result.querySelector('.chatroom-code-result-body');body.textContent = '执行中…';
           let runtime, outcome;
           try {
             runtime = await executionRuntime();
             const value = await runtime.BjtuApiPage.executeCode(code, mode);
             outcome = { ok: true, name: `code.${mode}`, result: value };
           } catch (error) { outcome = { ok: false, name: `code.${mode}`, error: String(error?.message || error) }; }
-          try { result.textContent = JSON.stringify(outcome, null, 2); } catch { result.textContent = String(outcome.result); }
+          const value = outcome.ok ? outcome.result : outcome.error;
+          try { body.textContent = global.BjtuFormatResult(value); } catch { body.textContent = String(value); }
           result.classList.toggle('error', !outcome.ok);
           runtime?.BjtuExecutionHistory?.append({ mode, code, outcome, source: 'chatroom', senderId, senderName, messageId });
         } catch (error) {
           global.BjtuOptionsMessage?.show(String(error?.message || error), false);
         } finally { button.disabled = false;button.textContent = '执行'; }
       });
-      toolbar.append(button);
+      block.querySelector(':scope > pre').after(button);
     }
   }
   global.BjtuChatroomCodeExecution = { bind };

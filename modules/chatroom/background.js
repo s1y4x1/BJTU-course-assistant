@@ -221,7 +221,7 @@
       request.type === 'friend' ? `「${who}」请求添加好友` : `「${who}」邀请你加入「${request.room?.name || '群聊'}」`,
       [{title:'接受'},{title:'拒绝'}]);
   }
-  async function notifyPresence({peerId,joined,summary,peerIds,selfName}) {
+  async function notifyPresence({peerId,joined,summary,peerIds}) {
     if (summary !== true && (!/^[a-f0-9]{64}$/.test(peerId) || typeof joined !== 'boolean')) return;
     const {chatroomState:state,chatroomNotifyNewMessages:enabled} = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
     const view = state?.conversations?.public, peer = state?.peers?.find(item => item.id === peerId);
@@ -230,10 +230,10 @@
     if (summary === true) {
       if (!Array.isArray(peerIds) || peerIds.length > 500) return;
       const ids = new Set(peerIds);
-      const names = [state?.settings?.nickname || String(selfName || '我').slice(0,80),
-        ...(state?.peers || []).filter(p => ids.has(p.id) && p.online && !p.blocked).map(p => p.remark || p.nickname || p.ip || '成员')];
+      const names = (state?.peers || []).filter(p => ids.has(p.id) && p.online && !p.blocked).map(p => p.remark || p.nickname || p.ip || '成员');
+      const count = names.length + 1;
       await create(presencePrefix+'summary',{type:'basic',iconUrl:chrome.runtime.getURL('icons/128.png'),
-        title:`公共群聊当前 ${names.length} 人在线`,message:names.join('\n')},'chatroom-presence',true);
+        title:`公共群聊当前 ${count} 人在线`,message:names.length ? names.join(count > 4 ? '、' : '\n') : '暂无其他在线用户'},'chatroom-presence',true);
       return;
     }
     if (!peer || peer.blocked) return;

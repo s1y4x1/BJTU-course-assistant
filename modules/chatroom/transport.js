@@ -322,8 +322,7 @@
     if (presenceBatch !== batch) return;
     clearTimeout(batch.deadline); clearTimeout(batch.settled); presenceBatch = null;
     sendPresenceNotification({ summary: true,
-      peerIds: data.peers.filter(p => p.online && !p.blocked).map(p => p.id),
-      selfName: publicIdentity.nickname || localIP || '我' });
+      peerIds: data.peers.filter(p => p.online && !p.blocked).map(p => p.id) });
   }
   function settlePresenceBatch() {
     const batch = presenceBatch;
