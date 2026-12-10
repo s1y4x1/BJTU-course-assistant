@@ -1132,21 +1132,11 @@ async function handleBackgroundModuleSelection(status) {
 }
 
 function renderBackgroundCleanInstallStatus(status, {readOnly = false} = {}) {
-  if ((!status?.manual && !status?.clean && !status?.automatic) || (!readOnly && status.ownerId !== VERSION_FOREGROUND_SESSION_ID)) return;
+  if (status?.automatic) return;
+  if ((!status?.manual && !status?.clean) || (!readOnly && status.ownerId !== VERSION_FOREGROUND_SESSION_ID)) return;
   const state = String(status.status || '');
   if (!['downloading', 'selecting-modules', 'installing', 'complete', 'awaiting-reload', 'reloading', 'error'].includes(state)) return;
   const show = (options) => setVersionDownloadProgressUi({ ...options, readOnly, floating: true });
-  if (state === 'awaiting-reload') {
-    cancelVersionRefreshCountdown();
-    show({visible:true,title:'更新文件已覆盖解压',body:'重新加载扩展后生效；您可以先继续使用当前页面。',status:'已完成',phase:'finished'});
-    const modal = ensureVersionDownloadModal();
-    modal.dataset.pendingBackgroundReload = '1';
-    const button = document.getElementById('version-download-refresh');
-    button.textContent = '重新加载';
-    button.style.display = '';
-    document.getElementById('version-download-actions').style.display = 'flex';
-    return;
-  }
   if (state === 'downloading') {
     if (!readOnly) versionDownloadInProgress = true;
     const loaded = Math.max(0, Number(status.loaded) || 0);
@@ -1257,6 +1247,7 @@ let observedBackgroundInstall;
 let backgroundInstallStatusChanged = false;
 
 function renderObservedBackgroundInstall(status) {
+  if (status?.automatic) return;
   if (observedBackgroundInstall && !status?.ownerId &&
       ['latest','optional-update-available','directory-required','complete'].includes(status?.status)) {
     const modal = document.getElementById('version-download-modal');
@@ -1264,7 +1255,7 @@ function renderObservedBackgroundInstall(status) {
     observedBackgroundInstall = null;
     return;
   }
-  if ((!status?.manual && !status?.clean && !status?.automatic) || status.ownerId === VERSION_FOREGROUND_SESSION_ID || !status.ownerId || versionDownloadInProgress) return;
+  if ((!status?.manual && !status?.clean) || status.ownerId === VERSION_FOREGROUND_SESSION_ID || !status.ownerId || versionDownloadInProgress) return;
   const active = ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(status.status);
   if (observedBackgroundInstall?.ownerId !== status.ownerId) {
     if (!active && status.status !== 'awaiting-reload') return;
@@ -3279,12 +3270,6 @@ async function loadVersionInfo(releaseOverride = null) {
 // -- 注册版本按钮点击事件 --
 
 function setupVersionButton() {
-  const pagePort = chrome.runtime.connect({name:'bjtu-update-page'});
-  window.addEventListener('pagehide', () => pagePort.disconnect(), {once:true});
-  chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (sender.id === chrome.runtime.id && message?.type === 'BJTU_UPDATER_PAGE_ACTIVE'
-        && document.visibilityState === 'visible' && document.hasFocus()) respond({active:true});
-  });
   setupVersionDirectoryPermissionCheck();
   initializeVersionReinstallCommand();
   const restoreUrl = new URL(location.href);
@@ -3359,6 +3344,7 @@ function setupVersionButton() {
   versionBtn.style.display = '';
 
   versionBtn.addEventListener('click', async () => {
+    if (globalThis.BjtuAutomaticUpdateProgress?.show()) return;
     if (observedBackgroundInstall && !versionDownloadInProgress) {
       observedBackgroundInstall.dismissed = false;
       renderObservedBackgroundInstall(observedBackgroundInstall.status);

@@ -116,6 +116,16 @@
   }
 
   async function finishAutomaticInstall(record, root) {
+    if (record.reload === false) {
+      await chrome.storage.local.set({
+        [APPLIED_WITHOUT_RELOAD_KEY]:record,[PENDING_RELOAD_KEY]:null,
+        [INSTALLED_RELEASE_DESCRIPTION_KEY]:{version:record.ver,desc:record.description,updatedAt:Date.now()},
+        [STATUS_KEY]:{...record,status:'complete',checkedAt:Date.now(),directoryName:root.name}
+      });
+      await notifyUpdateComplete({version:record.ver,name:record.name,hasName:record.hasName},
+        `已更新到 ${record.hasName ? `${record.name} (${record.ver})` : record.ver}，刷新页面后生效。`).catch(() => {});
+      return;
+    }
     const pending = {...record, waitForPages:true};
     await chrome.storage.local.set({
       [PENDING_RELOAD_KEY]:pending,
@@ -714,7 +724,7 @@
     }
   }
 
-  async function applyMetadataOnlyRelease(root, release, archive) {
+  async function applyMetadataOnlyRelease(root, release, archive, {tracking = {}} = {}) {
     if (!root) return false;
     return globalThis.BjtuUpdateFileSystem.withInstallLock(async () => {
       const archiveFiles = selectFiles(normalizeZipFiles(parseZipEntries(archive)));
@@ -776,15 +786,10 @@
       else delete localManifest.version_name;
       await writeFile(root, 'manifest.json', new TextEncoder().encode(`${JSON.stringify(localManifest, null, 2)}\n`));
       const record = {
-        ver: release.version, name: release.name, description: release.description,
-        reload: false, fileCount: 1, appliedAt: Date.now(), background: true
+        ...tracking,ver: release.version, name: release.name, description: release.description,hasName:release.hasName,
+        reload: release.reload, fileCount: 1, appliedAt: Date.now(), background: true,metadataOnly:true
       };
-      await chrome.storage.local.set({
-        [APPLIED_WITHOUT_RELOAD_KEY]: record,
-        [PENDING_RELOAD_KEY]: null,
-        [INSTALLED_RELEASE_DESCRIPTION_KEY]: { version: release.version, desc: release.description, updatedAt: Date.now() }
-      });
-      await setStatus('complete', { ...record, metadataOnly: true });
+      await finishAutomaticInstall(record,root);
       return true;
     });
   }
@@ -1053,16 +1058,6 @@
         await setStatus('latest', { localVersion, version: release.version, name: release.name });
         return { updated: false, release };
       }
-      activeAutoCleanOwnerId = `background:${crypto.randomUUID()}`;
-      tracking = {automatic:true, clean:release.clean, ownerId:activeAutoCleanOwnerId};
-      await setStatus('downloading', {...tracking,version:release.version,name:release.name});
-      const archive = await retryNetworkOperation(() => downloadArchive(release.url,
-        transfer => setStatus('downloading',{...tracking,version:release.version,name:release.name,...transfer}), release.version), 2);
-      const directoryHandle = await readDirectoryHandle();
-      const root = await validateDirectory(directoryHandle);
-      if (await applyMetadataOnlyRelease(root, release, archive)) {
-        return { updated: true, reloaded: false, metadataOnly: true, release };
-      }
       const autoInstallForced = (await chrome.storage.local.get(INSTALL_FORCED_KEY))[INSTALL_FORCED_KEY] !== false;
       const autoInstallEnabled = release.force ? autoInstallForced : stored[INSTALL_OPTIONAL_KEY] === true;
       if (!installRequested && !autoInstallEnabled
@@ -1072,22 +1067,6 @@
       const retryingStaleInstallation = normalizeVersion(stored?.[PENDING_RELOAD_KEY]?.ver)
         === normalizeVersion(release.version);
       const installUpdate = installRequested || autoInstallEnabled || (!release.force && retryingStaleInstallation);
-      if (!root) {
-        await notifyUpdateIssue(
-          'permission',
-          directoryHandle
-            ? '扩展安装目录没有写入权限，请在全屏页面重新选择并授权目录。'
-            : '尚未授权扩展安装目录，请先在全屏页面手动更新一次并选择目录。',
-          release.version
-        );
-        await setStatus('directory-required', {
-          localVersion,
-          version: release.version,
-          name: release.name,
-          force: release.force
-        });
-        return { updated: false, directoryRequired: true, release };
-      }
       const installedDescription = stored?.[INSTALLED_RELEASE_DESCRIPTION_KEY];
       const previousDescription = installedDescription
         && normalizeVersion(installedDescription.version) === normalizeVersion(localVersion)
@@ -1108,14 +1087,34 @@
         });
         return { updated: false, optionalUpdateAvailable: true, release };
       }
+      const directoryHandle = await readDirectoryHandle();
+      const root = await validateDirectory(directoryHandle);
+      if (!root) {
+        await notifyUpdateIssue(
+          'permission',
+          directoryHandle
+            ? '扩展安装目录没有写入权限，请在全屏页面重新选择并授权目录。'
+            : '尚未授权扩展安装目录，请先在全屏页面手动更新一次并选择目录。',
+          release.version
+        );
+        await setStatus('directory-required', {
+          localVersion,
+          version: release.version,
+          name: release.name,
+          force: release.force
+        });
+        return { updated: false, directoryRequired: true, release };
+      }
+      activeAutoCleanOwnerId = `background:${crypto.randomUUID()}`;
+      tracking = {automatic:true, clean:release.clean, ownerId:activeAutoCleanOwnerId};
+      await setStatus('downloading', {...tracking,version:release.version,name:release.name});
+      const archive = await retryNetworkOperation(() => downloadArchive(release.url,
+        transfer => setStatus('downloading',{...tracking,version:release.version,name:release.name,...transfer}), release.version), 2);
+      await setStatus('installing',{...tracking,version:release.version,name:release.name,preparing:true});
+      if (await applyMetadataOnlyRelease(root, release, archive, {tracking})) {
+        return {updated:true,metadataOnly:true,release};
+      }
       await clearUpdateIssueNotificationState('permission');
-      await setStatus('downloading', {
-        ...tracking,
-        localVersion,
-        version: release.version,
-        name: release.name,
-        directoryName: root.name
-      });
       const fileCount = await installRelease(root, release, { tracking });
       const reloadRequired = release.reload;
       const record = {

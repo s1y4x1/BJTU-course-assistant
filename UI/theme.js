@@ -442,4 +442,11 @@
     apply: applyFontSizeSettings,
     getSettings: () => ({ ...fontSizeSettings })
   });
+  if (globalThis.chrome?.runtime?.getURL && globalThis.top === globalThis) {
+    const own=new URL(chrome.runtime.getURL('/'),location.href);
+    if(own.protocol===location.protocol && own.host===location.host) {
+      const script=document.createElement('script');script.src=chrome.runtime.getURL('core/update-progress.js');
+      document.head.append(script);
+    }
+  }
 })();
