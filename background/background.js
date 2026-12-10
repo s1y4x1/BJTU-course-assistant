@@ -14,6 +14,7 @@ const BJTU_ACTION_ICON_PATHS = Object.freeze({
 let bjtuBridgeIndicatorConnected = false;
 let bjtuBridgeIndicatorRevision = 0;
 let bjtuBridgeActionIconsPromise = null;
+let bjtuActionUpdateProgress = null;
 
 async function createBjtuBridgeActionIcons() {
   const sourceEntries = await Promise.all(['icons/16.png', 'icons/128.png'].map(async (path) => {
@@ -58,7 +59,30 @@ async function setBjtuBridgeActionIndicator(connected) {
     bjtuBridgeActionIconsPromise ||= createBjtuBridgeActionIcons();
     const icons = await bjtuBridgeActionIconsPromise;
     if (revision !== bjtuBridgeIndicatorRevision || bjtuBridgeIndicatorConnected !== nextConnected) return;
-    await chrome.action.setIcon({ imageData: nextConnected ? icons.connected : icons.original });
+    const base=nextConnected ? icons.connected : icons.original;
+    const progress=bjtuActionUpdateProgress;
+    let imageData=base;
+    if(progress) {
+      imageData={};
+      for(const size of [16,32,48,128]) {
+        const source=new OffscreenCanvas(size,size),canvas=new OffscreenCanvas(size,size);
+        source.getContext('2d').putImageData(base[size],0,0);
+        const context=canvas.getContext('2d',{willReadFrequently:true});
+        context.drawImage(source,size*.16,size*.16,size*.68,size*.68);
+        context.lineWidth=Math.max(1,size*.045);context.lineCap='round';
+        for(const [radius,value,color] of [[size*.46,progress.download,'#1976d2'],[size*.36,progress.extraction,'#22c55e']]) {
+          context.beginPath();context.arc(size/2,size/2,radius,0,Math.PI*2);context.strokeStyle='#94a3b866';context.stroke();
+          if(value>0) {context.beginPath();context.arc(size/2,size/2,radius,-Math.PI/2,-Math.PI/2+Math.PI*2*value);context.strokeStyle=color;context.stroke();}
+        }
+        imageData[size]=context.getImageData(0,0,size,size);
+      }
+    }
+    await chrome.action.setIcon({ imageData });
+    if (revision !== bjtuBridgeIndicatorRevision) return;
+    const label=value=>value===null?'未知':`${Math.round(value*100)}%`;
+    await chrome.action.setTitle({title:progress
+      ? `后台更新：外圈下载 ${label(progress.download)} · 内圈解压 ${label(progress.extraction)}`
+      : chrome.runtime.getManifest().name});
   } catch (error) {
     bjtuBridgeActionIconsPromise = null;
     if (!nextConnected && revision === bjtuBridgeIndicatorRevision) {
@@ -71,6 +95,23 @@ async function setBjtuBridgeActionIndicator(connected) {
 globalThis.BjtuActionBridgeIndicator = Object.freeze({
   setConnected: setBjtuBridgeActionIndicator
 });
+
+function updateBjtuActionProgress(status) {
+  const fraction=(loaded,total)=>Number(total)>0?Math.max(0,Math.min(1,Number(loaded)/Number(total)||0)):null;
+  bjtuActionUpdateProgress=status?.automatic && ['downloading','installing'].includes(status.status)
+    ? {download:status.status==='installing'?1:fraction(status.loaded,status.total),
+       extraction:status.status==='installing'?fraction(status.completedBytes,status.totalBytes):0}
+    : null;
+  return setBjtuBridgeActionIndicator(bjtuBridgeIndicatorConnected);
+}
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&changes.backgroundAutoUpdateStatus) {
+    void updateBjtuActionProgress(changes.backgroundAutoUpdateStatus.newValue);
+  }
+});
+// Transfer work does not survive worker termination; clear an old progress
+// ring on startup. New progress and Bridge changes supersede this render.
+void updateBjtuActionProgress(null);
 
 let bjtuTabGroupingQueue = Promise.resolve();
 
