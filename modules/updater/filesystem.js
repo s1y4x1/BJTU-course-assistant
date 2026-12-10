@@ -302,7 +302,25 @@
     }
   }
 
+  async function removeModuleDirectory(modulesDirectory, id, sharedFiles = []) {
+    if (!/^[a-z0-9_-]+$/i.test(id)) throw new Error('无效模块目录');
+    const prefix = `modules/${id}/`;
+    const keep = new Set([...sharedFiles].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)));
+    if (!keep.size) return removeEntry(modulesDirectory, id, {recursive:true});
+    const directory = await modulesDirectory.getDirectoryHandle(id);
+    async function clean(parent, relative = '') {
+      for await (const [name, handle] of parent.entries()) {
+        const path = relative + name;
+        if (keep.has(path)) continue;
+        if (handle.kind === 'directory' && [...keep].some(item => item.startsWith(path + '/'))) await clean(handle, path + '/');
+        else await removeEntry(parent, name, {recursive:true});
+      }
+    }
+    await clean(directory);
+  }
+
   global.BjtuUpdateFileSystem = {
+    removeModuleDirectory,
     applyReleaseVersionName,
     readArchiveRelease,
     processFiles,

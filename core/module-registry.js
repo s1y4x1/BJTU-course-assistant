@@ -102,7 +102,8 @@
     api: {
       label: '扩展接口',
       styles: ['options.css', 'operations-ui.css'],
-      files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css'],
+      files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'code-execution-ui.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css'],
+      sharedFiles: ['modules/chatroom/operation-result.css'],
       options: {
         fragment: 'options.html', style: 'options.css', script: 'options.js',
         styles: ['operations-ui.css'], scripts: ['operations-ui.js']
@@ -121,7 +122,7 @@
     },
     chatroom: {
       label: '局域网聊天室',
-      files: ['chat.html', 'chat.css', 'chat.js', 'code-execution.js', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
+      files: ['chat.html', 'chat.css', 'chat.js', 'code-execution.js', 'operation-result.css', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
       options: { fragment: 'options.html', style: 'options.css', scripts: ['engine-lease.js', 'transport.js', 'relay.js', 'link.js', 'options-lease.js', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js'], script: 'options.js' }
     },
     'local-bridge': {
@@ -138,9 +139,10 @@
   async function exists(id) {
     if (!MODULES[id]) return false;
     try {
-      const files = ['module.json', ...(MODULES[id].styles || []), ...(MODULES[id].files || [])];
+      const files = ['module.json', ...(MODULES[id].styles || []), ...(MODULES[id].files || [])].map(path => `modules/${id}/${path}`);
+      files.push(...(MODULES[id].sharedFiles || []));
       const responses = await Promise.all(files.map((path) => fetch(
-        chrome.runtime.getURL(`modules/${id}/${path}`),
+        chrome.runtime.getURL(path),
         { cache: 'no-store' }
       )));
       return responses.every((response) => response.ok);
@@ -270,5 +272,6 @@
     });
   }
 
-  global.BjtuModuleRegistry = { definitions: MODULES, installed, ready, has, exists, withDependencies, syncSelection, assertDependencies, loadScript, loadStyle };
+  const getSharedFiles = selected => new Set([...selected].flatMap(id => MODULES[id]?.sharedFiles || []));
+  global.BjtuModuleRegistry = { definitions: MODULES, installed, ready, has, exists, withDependencies, syncSelection, assertDependencies, loadScript, loadStyle, getSharedFiles };
 })(globalThis);

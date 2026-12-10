@@ -585,7 +585,9 @@
   }
 
   function filterFilesByModules(files, selectedModules) {
+    const sharedFiles = globalThis.BjtuModuleRegistry.getSharedFiles(selectedModules);
     return files.filter(({ path }) => {
+      if (sharedFiles.has(path)) return true;
       const match = String(path || '').match(/^modules\/([^/]+)\//i);
       if (!match || REQUIRED_MODULE_IDS.has(match[1].toLowerCase())) return true;
       const id = match[1].toLowerCase();
@@ -602,7 +604,7 @@
     }
     for (const id of await getInstalledOptionalModuleIds(root)) {
       if (selectedModules.has(id)) continue;
-      await globalThis.BjtuUpdateFileSystem.removeEntry(modulesDirectory, id, { recursive: true }).catch((error) => {
+      await globalThis.BjtuUpdateFileSystem.removeModuleDirectory(modulesDirectory, id, globalThis.BjtuModuleRegistry.getSharedFiles(selectedModules)).catch((error) => {
         if (error?.name !== 'NotFoundError') throw error;
       });
     }

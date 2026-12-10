@@ -5,6 +5,9 @@
     if (!available.api) return false;
     await global.BjtuModuleRegistry.loadScript('modules/api/execution-history.js');
     await global.BjtuModuleRegistry.loadScript('modules/api/page.js');
+    await global.BjtuModuleRegistry.loadScript('core/format-result.js');
+    await global.BjtuModuleRegistry.loadScript('modules/api/code-execution-ui.js');
+    await global.BjtuModuleRegistry.loadStyle('modules/chatroom/operation-result.css');
     return true;
   })().catch((error) => {
     console.error('[bjtu] 扩展接口加载失败：', error);

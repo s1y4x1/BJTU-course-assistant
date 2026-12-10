@@ -70,6 +70,7 @@ html[data-color-scheme="dark"] .bjtu-md-inline-code {
 .message-text-collapsed { overflow:auto; }
 
 .bjtu-md-codeblock-wrap {
+  --bjtu-code-toolbar-height:28px;
   position: relative;
   overflow: hidden;
   margin: .5em 0;
@@ -86,7 +87,7 @@ html[data-color-scheme="dark"] .bjtu-md-inline-code {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 28px;
+  min-height: var(--bjtu-code-toolbar-height);
   box-sizing: border-box;
   padding: 4px 10px;
   border-radius: 8px 8px 0 0;

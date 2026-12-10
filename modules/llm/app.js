@@ -342,14 +342,13 @@
 
   const createCopyButton = global.BjtuMarkdown.createCopyButton;
 
-  function createOperationResultSize(text) {
-    const bytes = new TextEncoder().encode(String(text || '')).byteLength;
-    const size = document.createElement('span');
-    size.className = 'llm-chat-op-size file-size-emphasis';
-    size.dataset.fileSizeBytes = String(bytes);
-    size.textContent = global.BjtuFileSizeEmphasis.formatBytes(bytes);
-    global.BjtuFileSizeEmphasis.applyBytes(size, bytes);
-    return size;
+  function createOperationCard(title = '操作结果', loading = false) {
+    const card = global.BjtuCodeExecutionUI.createResultCard({title,loading});
+    card.classList.add('llm-chat-op');
+    card.querySelector('.execution-result-heading').classList.add('llm-chat-op-name');
+    const body = card.querySelector('.execution-result-body');body.classList.add('llm-chat-op-result');
+    if (loading) body.classList.add('llm-chat-op-result-loading');
+    return card;
   }
 
   function completeOperationCard(card) {
@@ -358,16 +357,8 @@
     const result = card.querySelector(':scope > .llm-chat-op-result');
     if (!(name instanceof HTMLElement) || !(result instanceof HTMLElement)) return;
     result.classList.remove('llm-chat-op-result-loading');
-    let actions = name.querySelector(':scope > .llm-chat-op-actions');
-    if (!(actions instanceof HTMLElement)) {
-      actions = document.createElement('span');
-      actions.className = 'llm-chat-op-actions';
-      name.appendChild(actions);
-    }
-    actions.replaceChildren(
-      createOperationResultSize(result.textContent || ''),
-      createCopyButton(() => result.textContent || '')
-    );
+    name.querySelector(':scope > .llm-chat-op-actions')?.remove();
+    global.BjtuCodeExecutionUI.completeResultCard(card, {heading:name,body:result});
   }
 
   function enhanceOperationResultControls(container) {
@@ -502,17 +493,9 @@
   function appendResCard(text) {
     const messages = el(MESSAGES_ID);
     if (!(messages instanceof HTMLElement)) return null;
-    const card = document.createElement('div');
-    card.className = 'llm-chat-op';
-    const name = document.createElement('div');
-    name.className = 'llm-chat-op-name';
-    const nameText = document.createElement('span');
-    nameText.textContent = '操作结果';
-    const content = document.createElement('div');
-    content.className = 'llm-chat-op-result';
+    const card = createOperationCard();
+    const content = card.querySelector('.llm-chat-op-result');
     content.textContent = extractResJson(text);
-    name.appendChild(nameText);
-    card.append(name, content);
     completeOperationCard(card);
     messages.appendChild(card);
     maybeAutoScrollMessages(messages);
@@ -533,37 +516,22 @@
     const messages = el(MESSAGES_ID);
     if (!(messages instanceof HTMLElement) || !Array.isArray(blocks) || !blocks.length) return;
     hideHistoryExecuteButton();
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'btn llm-chat-execute-btn';
-    button.textContent = '执行';
-    button.addEventListener('click', async () => {
+    const parsed = parseExecutionBlock(blocks.at(-1));
+    if (!parsed?.code) return;
+    const button = global.BjtuCodeExecutionUI.createExecuteButton({...parsed,confirmation:false,className:'btn llm-chat-execute-btn',onExecute:async () => {
       if (busy) return;
       hideHistoryExecuteButton();
-      const parsed = parseExecutionBlock(blocks.at(-1));
-      if (!parsed?.code) return;
       setBusy(true);
       setStatus('操作中…');
       const card = appendOperationCard({ name: `code.${parsed.mode}`, mode: parsed.mode, code: parsed.code });
-      let outcome;
-      try {
-        const value = await global.BjtuApiPage.executeCode(parsed.code, parsed.mode);
-        outcome = { ok: true, name: `code.${parsed.mode}`, result: value };
-      } catch (error) {
-        outcome = {
-          ok: false,
-          name: `code.${parsed.mode}`,
-          code: String(error?.code || 'CODE_EXECUTION_FAILED'),
-          error: String(error?.message || error)
-        };
-      }
+      const outcome = await global.BjtuCodeExecutionUI.execute({...parsed,runtime:global,remember:false});
       updateOperationResult(card, outcome);
       const resultText = formatOutcomeText(outcome);
       startStream({
         text: `\`\`\`res: ${parsed.mode}\n${resultText}\n\`\`\``,
         showUserBubble: false
       });
-    });
+    }});
     messages.appendChild(button);
     maybeAutoScrollMessages(messages);
   }
@@ -1280,23 +1248,8 @@
   function appendOperationCard(operation) {
     const messages = el(MESSAGES_ID);
     if (!(messages instanceof HTMLElement)) return;
-    const card = document.createElement('div');
-    card.className = 'llm-chat-op';
+    const card = createOperationCard('操作结果', true);
     card._execution = { mode: String(operation?.mode || ''), code: String(operation?.code || '') };
-    const name = document.createElement('div');
-    name.className = 'llm-chat-op-name';
-    const nameText = document.createElement('span');
-    nameText.textContent = '操作结果';
-    name.appendChild(nameText);
-    const content = document.createElement('div');
-    content.className = 'llm-chat-op-result llm-chat-op-result-loading';
-    const spinner = document.createElement('span');
-    spinner.className = 'llm-chat-op-spinner';
-    spinner.setAttribute('aria-hidden', 'true');
-    const loadingText = document.createElement('span');
-    loadingText.textContent = '执行中…';
-    content.append(spinner, loadingText);
-    card.append(name, content);
     messages.appendChild(card);
     maybeAutoScrollMessages(messages);
     return card;
@@ -1305,21 +1258,15 @@
   function appendFunctionCallCard(call) {
     const messages = el(MESSAGES_ID);
     if (!(messages instanceof HTMLElement)) return null;
-    const card = document.createElement('div');
-    card.className = 'llm-chat-op llm-chat-function-call';
+    const card = createOperationCard(String(call?.name || 'function_call'));
+    card.classList.add('llm-chat-function-call');
     card.dataset.functionId = String(call?.id || '');
-    const name = document.createElement('div');
-    name.className = 'llm-chat-op-name';
-    const nameText = document.createElement('span');
-    nameText.textContent = String(call?.name || 'function_call');
-    name.appendChild(nameText);
-    const content = document.createElement('div');
-    content.className = 'llm-chat-op-result llm-chat-function-body';
+    const content = card.querySelector('.llm-chat-op-result');
+    content.classList.add('llm-chat-function-body');
     const argumentsEl = document.createElement('div');
     argumentsEl.className = 'llm-chat-function-arguments';
     argumentsEl.textContent = String(call?.arguments || '');
     content.appendChild(argumentsEl);
-    card.append(name, content);
     messages.appendChild(card);
     maybeAutoScrollMessages(messages);
     return card;
@@ -1401,39 +1348,19 @@
     maybeAutoScrollMessages(el(MESSAGES_ID));
   }
 
-  const formatResult = global.BjtuFormatResult;
-
   function formatOutcomeText(outcome) {
-    if (outcome && typeof outcome === 'object' && typeof outcome.ok === 'boolean') {
-      if (outcome.ok) return formatResult(outcome.result);
-      const parts = [];
-      if (outcome.code) parts.push(`错误代码：${outcome.code}`);
-      parts.push(String(outcome.error || '操作失败'));
-      return parts.join('\n');
-    }
-    return formatResult(outcome);
+    return global.BjtuCodeExecutionUI.formatOutcome(outcome);
   }
 
   function rememberExecution(result, execution = {}) {
-    try {
-      const normalized = global.BjtuApiPage.serializeValue(result);
-      const mode = String(execution.mode || result?.name?.replace(/^code\./, '') || '');
-      const code = String(execution.code || '');
-      global.BjtuExecutionHistory.append({ mode, code, outcome: normalized });
-    } catch {
-      // 操作结果历史仅用于后续工作流复用，写入失败不影响当前操作。
-    }
+    const mode = String(execution.mode || result?.name?.replace(/^code\./, '') || '');
+    global.BjtuCodeExecutionUI.rememberExecution(result, {mode,code:String(execution.code || ''),runtime:global});
   }
 
   function updateOperationResult(card, result, { remember = true } = {}) {
     if (!(card instanceof HTMLElement)) return;
-    const existing = card.querySelector(':scope > .llm-chat-op-result');
-    if (existing instanceof HTMLElement) existing.remove();
-    const content = document.createElement('div');
-    content.className = 'llm-chat-op-result';
-    content.textContent = formatOutcomeText(result);
-    card.appendChild(content);
-    completeOperationCard(card);
+    card.querySelector('.llm-chat-op-result')?.classList.remove('llm-chat-op-result-loading');
+    global.BjtuCodeExecutionUI.setResult(card, result);
     if (remember) rememberExecution(result, card._execution);
     const messages = el(MESSAGES_ID);
     maybeAutoScrollMessages(messages);

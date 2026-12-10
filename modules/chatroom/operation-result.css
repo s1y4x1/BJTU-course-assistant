@@ -1,0 +1,17 @@
+/* Shared by the chatroom and AI assistant, including standalone assistant pages. */
+.execution-result-card { display:flex; flex-direction:column; gap:4px; align-self:flex-start; max-width:100%; margin:0 0 12px; padding:8px 12px; border:1px solid rgba(97,92,237,.4); border-radius:10px; background:rgba(97,92,237,.08); color:#334155; font-size:var(--bjtu-font-size-body,13px); }
+html[data-color-scheme="dark"] .execution-result-card { color:#cbd5e1; }
+.execution-result-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; font-weight:600; }
+.execution-result-actions { display:inline-flex; align-items:baseline; gap:6px; margin-left:auto; white-space:nowrap; }
+.execution-result-size { line-height:1.4; }
+.execution-result-card .execution-result-body { margin:0; padding:0; max-height:48px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; color:var(--chat-muted,#64748b); font-size:var(--bjtu-font-size-auxiliary,11px); }
+.execution-result-body.execution-result-loading { display:flex; align-items:center; gap:6px; min-width:72px; min-height:16px; overflow:hidden; }
+.execution-result-card.error,.execution-result-card.error .execution-result-body { color:#dc2626; }
+.execution-result-spinner { display:inline-block; box-sizing:border-box; width:10px; height:10px; min-width:10px; min-height:10px; border:1px solid rgba(97,92,237,.35); border-top-color:#615ced; border-radius:50%; animation:execution-result-spin .8s linear infinite; }
+@keyframes execution-result-spin { to { transform:rotate(360deg); } }
+.bjtu-md-codeblock-wrap > .code-execute-button { display:block; box-sizing:border-box; width:100%; height:var(--bjtu-code-toolbar-height,28px); min-height:var(--bjtu-code-toolbar-height,28px); margin:0; padding:0 10px; border:0; border-radius:0 0 8px 8px; font:11px/1.4 system-ui,sans-serif; }
+.api-code-confirm { box-sizing:border-box; width:min(640px,calc(100vw - 24px)); max-height:85dvh; overflow:auto; border:1px solid var(--chat-line,#dce3eb); border-radius:12px; padding:18px; background:var(--bjtu-page-background,#fff); color:inherit; }
+.api-code-confirm::backdrop { background:rgb(0 0 0 / .45); }
+.api-code-confirm h2 { margin:0; font-size:var(--bjtu-font-size-secondaryTitle,16px); }
+.api-code-confirm pre { max-height:30dvh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; font-size:var(--bjtu-font-size-body,13px); }
+.api-code-confirm .actions { display:flex; justify-content:flex-end; gap:6px; }

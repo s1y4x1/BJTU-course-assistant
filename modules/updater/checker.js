@@ -2411,6 +2411,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
   const selectedSet = globalThis.BjtuModuleRegistry.withDependencies(selected.map((id) => String(id || '').toLowerCase()));
   const installedSet = new Set(installed.map((id) => String(id || '').toLowerCase()));
   selectedSet.add('updater');
+  const sharedFiles = globalThis.BjtuModuleRegistry.getSharedFiles(selectedSet);
   const additions = [...selectedSet].filter((id) => id !== 'updater' && !installedSet.has(id));
   const removals = [...installedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id) && !selectedSet.has(id));
   if (!additions.length && !removals.length) {
@@ -2426,7 +2427,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
     const root = getZipCommonRoot(entries);
     archiveFiles = entries.filter((entry) => !entry.directory)
       .map((entry) => ({ entry, path: normalizeUpdateEntryPath(entry.name, root) }))
-      .filter((item) => item.path && additions.some((id) => item.path.toLowerCase().startsWith(`modules/${id}/`)));
+      .filter((item) => item.path && (sharedFiles.has(item.path) || additions.some((id) => item.path.toLowerCase().startsWith(`modules/${id}/`))));
     for (const id of additions) {
       if (!archiveFiles.some((item) => item.path.toLowerCase().startsWith(`modules/${id}/`))) {
         throw new Error(`更新包中未找到 ${getModuleDisplayName(id)} 模块`);
@@ -2451,7 +2452,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
       throw markVersionUpdateError(error, 'directory');
     }
     for (const id of additions) {
-      await globalThis.BjtuUpdateFileSystem.removeEntry(modulesDirectory, id, { recursive: true }).catch((error) => {
+      await globalThis.BjtuUpdateFileSystem.removeModuleDirectory(modulesDirectory, id, sharedFiles).catch((error) => {
         if (error?.name !== 'NotFoundError') throw error;
       });
     }
@@ -2466,7 +2467,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
     });
     const orderedRemovals = removals.sort((a, b) => (a === 'updater' ? 1 : 0) - (b === 'updater' ? 1 : 0));
     for (const id of orderedRemovals) {
-      await globalThis.BjtuUpdateFileSystem.removeEntry(modulesDirectory, id, { recursive: true }).catch((error) => {
+      await globalThis.BjtuUpdateFileSystem.removeModuleDirectory(modulesDirectory, id, sharedFiles).catch((error) => {
         if (error?.name !== 'NotFoundError') throw error;
       });
     }
@@ -2508,7 +2509,9 @@ globalThis.BjtuUpdaterModuleManager = Object.freeze({
 });
 
 function filterFilesByModules(files, selectedModules) {
+  const sharedFiles = globalThis.BjtuModuleRegistry.getSharedFiles(selectedModules);
   return files.filter((item) => {
+    if (sharedFiles.has(item?.path)) return true;
     const match = String(item?.path || '').match(/^modules\/([^/]+)\//i);
     if (!match || VERSION_REQUIRED_MODULE_IDS.has(match[1].toLowerCase())) return true;
     const id = match[1].toLowerCase();
@@ -2526,7 +2529,7 @@ async function removeUnselectedModuleDirectories(selectedModules) {
   }
   for (const id of await getLocalOptionalModuleIds(root)) {
     if (selectedModules.has(id)) continue;
-    await globalThis.BjtuUpdateFileSystem.removeEntry(modulesDirectory, id, { recursive: true }).catch((error) => {
+    await globalThis.BjtuUpdateFileSystem.removeModuleDirectory(modulesDirectory, id, globalThis.BjtuModuleRegistry.getSharedFiles(selectedModules)).catch((error) => {
       if (error?.name !== 'NotFoundError') throw error;
     });
   }
