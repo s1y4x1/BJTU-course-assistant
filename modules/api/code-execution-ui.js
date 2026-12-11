@@ -24,14 +24,13 @@
     })().catch(error => { runtimeReady = null; throw error; });
     return runtimeReady;
   }
-  function confirmCode({ code, mode, senderName }) {
+  function confirmCode({ mode, senderName }) {
     return new Promise(resolve => {
       const dialog = document.createElement('dialog');
       dialog.className = 'api-code-confirm';
-      const title = document.createElement('h2'), warning = document.createElement('p'), preview = document.createElement('pre');
+      const title = document.createElement('h2'), warning = document.createElement('p');
       title.textContent = `执行「${senderName}」发送的 ${mode} 代码？`;
-      warning.textContent = '代码可能读取账号数据、修改页面或设置，请先核对内容。执行结果仅在本机显示，不会自动发送给对方';
-      preview.textContent = code;
+      warning.textContent = '代码可能读取账号数据、修改页面或设置，请确认是否执行。执行结果仅在本机显示，不会自动发送给对方';
       const actions = document.createElement('div'), cancel = document.createElement('button'), accept = document.createElement('button');
       actions.className = 'actions';cancel.type = accept.type = 'button';
       cancel.className = 'secondary';cancel.textContent = '取消';accept.textContent = '执行';
@@ -43,7 +42,7 @@
         const rect = dialog.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) finish(false);
       });
-      actions.append(cancel, accept);dialog.append(title, warning, preview, actions);document.body.append(dialog);dialog.showModal();cancel.focus();
+      actions.append(cancel, accept);dialog.append(title, warning, actions);document.body.append(dialog);dialog.showModal();cancel.focus();
     });
   }
   function formatOutcome(outcome) {
