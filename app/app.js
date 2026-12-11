@@ -158,6 +158,7 @@ const fullscreenWindowLayers = globalThis.BjtuFullscreenWindowLayers || (() => {
 globalThis.BjtuFullscreenWindowLayers = fullscreenWindowLayers;
 
 const openingWindowAnimations = new WeakMap();
+const launcherIntroAnimations = new WeakMap();
 const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Object.freeze({
   measureVisibleButtonRect(button) {
     if (!(button instanceof HTMLButtonElement)) return null;
@@ -173,8 +174,10 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
     if (container instanceof HTMLElement) container.hidden = containerWasHidden;
     return rect;
   },
-  animateButton(button, showing) {
+  async animateButton(button, showing) {
     if (!(button instanceof HTMLButtonElement)) return Promise.resolve();
+    const intro = launcherIntroAnimations.get(button);
+    if (!showing && intro) await intro;
     const container = button.closest('.fullscreen-module-buttons');
     if (showing && container instanceof HTMLElement) container.hidden = false;
     if (globalThis.BjtuMotion?.isEnabled?.() === false) {
@@ -192,7 +195,8 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
     return new Promise((resolve) => {
       let settled = false;
       let timer = 0;
-      const finish = () => {
+      const finish = (event) => {
+        if (event && event.target !== button) return;
         if (settled) return;
         settled = true;
         clearTimeout(timer);
@@ -207,9 +211,86 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
         globalThis.BjtuSyncFloatingLauncherContainer?.();
         resolve();
       };
-      button.addEventListener('animationend', finish, { once: true });
+      button.addEventListener('animationend', finish);
       timer = setTimeout(finish, globalThis.BjtuMotion?.duration?.(240) ?? 240);
     });
+  },
+  playLauncherIconIntro(button, moduleId) {
+    if (!(button instanceof HTMLButtonElement) || button.hidden) return Promise.resolve();
+    const existing = launcherIntroAnimations.get(button);
+    if (existing) return existing;
+    // A previously scheduled appear/disappear completion must not hide this click.
+    delete button.dataset.floatingAnimationToken;
+    button.classList.remove('is-appearing', 'is-disappearing');
+    const task = (async () => {
+      button.classList.remove('is-loading');
+      const icon = button.querySelector(':scope > svg:not([hidden])');
+      if (!(icon instanceof SVGElement) || typeof icon.animate !== 'function') return;
+      const container = button.closest('.fullscreen-module-buttons');
+      const layer = Math.max(10004, ...[...document.querySelectorAll('.floating-launcher-window')].map(view=>Number(view.style.zIndex)||0)) + 10;
+      container?.style.setProperty('--launcher-intro-layer', String(layer));
+      container?.classList.add('launcher-intro-elevated');
+      button.classList.add('launcher-intro-playing');
+      button.dataset.launcherIntro = moduleId;
+      const animations = [];
+      const animate = (element, frames, duration=620, delay=0) => {
+        if (!element) return;
+        const animation = element.animate(frames, {
+          duration:Math.max(900,duration*1.5), delay,
+          easing:'cubic-bezier(.33,0,.2,1)', fill:'both'
+        });
+        // Do not let synchronous module initialization consume the animation
+        // before the browser has painted even its first frame.
+        animation.pause();
+        animation.currentTime = 0;
+        animations.push(animation);
+      };
+      const slide = (selector,x,y=0) => animate(icon.querySelector(selector), [
+        {transform:'translate(0,0)',opacity:1,offset:0},
+        {transform:`translate(${x}px,${y}px)`,opacity:1,offset:.6},
+        {transform:`translate(${x}px,${y}px)`,opacity:0,offset:.75},
+        {transform:'translate(0,0)',opacity:0,offset:.76},
+        {transform:'translate(0,0)',opacity:1}
+      ]);
+      if (moduleId === 'sso') slide('.launcher-intro-arrow',14);
+      else if (moduleId === 'ecard') slide('.launcher-intro-ecard-line',8);
+      else if (moduleId === 'academic') slide('.launcher-intro-academic-tassel',-12,-6.5);
+      else if (moduleId === 'campusnet') [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse().forEach((path,i)=>animate(path,[{transform:'translateY(5px)',opacity:0},{transform:'translateY(0)',opacity:1}],500,i*70));
+      else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],500,i*120));
+      else if (moduleId === 'mail') animate(icon.querySelector('.launcher-intro-mail-flap'),[
+        {transform:'perspective(100px) rotateX(0)'},
+        {transform:'perspective(100px) rotateX(160deg)',offset:.45},
+        {transform:'perspective(100px) rotateX(160deg)',offset:.65},
+        {transform:'perspective(100px) rotateX(0)'}
+      ],700);
+      else if (moduleId === 'lepao') {
+        animate(icon,[{transform:'translateY(0)'},{transform:'translateY(-1.5px)',offset:.25},{transform:'translateY(0)',offset:.5},{transform:'translateY(-1.5px)',offset:.75},{transform:'translateY(0)'}]);
+        icon.querySelectorAll('.launcher-intro-lepao-leg,.launcher-intro-lepao-arm').forEach((part,i)=>{
+          const angle=i%2 ? 26 : -26;
+          animate(part,[{transform:'rotate(0)'},{transform:`rotate(${angle}deg)`,offset:.25},{transform:`rotate(${-angle}deg)`,offset:.5},{transform:`rotate(${angle}deg)`,offset:.75},{transform:'rotate(0)'}]);
+        });
+      }
+      if (!animations.length) animate(icon,[{transform:'scale(1)'},{transform:'scale(1.12)',offset:.5},{transform:'scale(1)'}]);
+      try {
+        await new Promise(requestAnimationFrame);
+        await new Promise(requestAnimationFrame);
+        animations.forEach(animation=>animation.play());
+        await Promise.all(animations.map(animation=>animation.finished.catch(()=>{})));
+      }
+      finally {
+        animations.forEach(animation=>animation.cancel());
+        button.classList.remove('launcher-intro-playing');
+        delete button.dataset.launcherIntro;
+        if (!container?.querySelector('.launcher-intro-playing')) {
+          container?.classList.remove('launcher-intro-elevated');
+          container?.style.removeProperty('--launcher-intro-layer');
+        }
+      }
+    })().finally(()=>{
+      if (launcherIntroAnimations.get(button) === task) launcherIntroAnimations.delete(button);
+    });
+    launcherIntroAnimations.set(button, task);
+    return task;
   },
   async animateWindowFromButton(view, buttonRect, opening) {
     if (!(view instanceof HTMLElement) || !buttonRect || typeof view.animate !== 'function'
@@ -305,9 +386,13 @@ async function initFullscreenModuleButtons() {
     const campusnetPath=[15,10,5].map(radius=>{
       const offset=radius*Math.SQRT1_2;
       return `M${12-offset} ${20-offset}a${radius} ${radius} 0 0 1 ${2*offset} 0`;
-    }).join('');
-    const paths={sso:'M10 4H4v16h6M14 8l4 4-4 4M8 12h10',campusnet:campusnetPath,ecard:'M3 5h18v14H3zM3 9h18M7 14h4'};
-    button.innerHTML='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2"><path d="'+paths[id]+'"/></svg>';
+    });
+    const icons={
+      sso:'<path d="M10 4H4v16h6"/><g class="launcher-intro-arrow"><path d="M14 8l4 4-4 4M8 12h10"/></g>',
+      campusnet:'<g class="launcher-intro-arcs">'+campusnetPath.map(path=>'<path d="'+path+'"/>').join('')+'</g>',
+      ecard:'<path d="M3 5h18v14H3zM3 9h18"/><path class="launcher-intro-ecard-line" d="M7 14h4"/>'
+    };
+    button.innerHTML='<svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="2">'+icons[id]+'</svg>';
     if(id==='campusnet')button.querySelector('svg').insertAdjacentHTML('beforeend','<circle cx="12" cy="20" r="1.5" fill="currentColor" stroke="none"/>');
     const icon=document.createElement('img');icon.src=config.iconUrl;icon.width=26;icon.height=26;icon.alt='';icon.hidden=true;button.appendChild(icon);
     container.appendChild(button);
@@ -349,6 +434,7 @@ async function initFullscreenModuleButtons() {
   };
   const moduleViewPromises = new Map();
   const moduleWindows = new Map();
+  const openingModules = new Map();
   let followersOpening = null;
   let followerSourceRect = null;
   const dismissedFollowers=new Set();
@@ -540,7 +626,7 @@ async function initFullscreenModuleButtons() {
     if(closesFollowers)dismissedFollowers.clear();
     layoutFollowingPanels();
     syncPortraitGroup();
-    if (!shouldShowButton && button instanceof HTMLButtonElement) button.hidden = true;
+    if (!shouldShowButton && button instanceof HTMLButtonElement) await animateButton(button, false);
     refreshButtonContainer();
     if (moduleId === 'mail') void chrome.runtime.sendMessage({type:'MAIL_REFRESH_UNREAD_COUNT'}).catch(() => {});
   };
@@ -754,17 +840,23 @@ async function initFullscreenModuleButtons() {
     return promise;
   };
 
-  const openModulePanel = async (moduleId, config) => {
+  const playLauncherIconIntro = (button, moduleId) => floatingWindowAnimations.playLauncherIconIntro(button, moduleId);
+
+  const openModulePanelNow = async (moduleId, config) => {
     const button = document.getElementById(config.id);
     if (moduleWindows.has(moduleId)) {
       const current = moduleWindows.get(moduleId);
       if (current instanceof HTMLElement) bringToFront(current);
       return;
     }
-    if (button instanceof HTMLButtonElement) {
-      button.disabled = true;
-      button.classList.add('is-loading');
-    }
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+    let panelSettled = false;
+    const intro = playLauncherIconIntro(button, moduleId);
+    if (button instanceof HTMLButtonElement) intro.then(() => {
+      if (panelSettled) return;
+      const opened = moduleWindows.get(moduleId);
+      if (!(opened instanceof HTMLElement) || opened.hidden) button.classList.add('is-loading');
+    }).catch(() => {});
     try {
       const usesCas = moduleId === 'mail' || moduleId === 'academic';
       const [view] = await Promise.all([
@@ -790,10 +882,13 @@ async function initFullscreenModuleButtons() {
       syncPortraitGroup();
       if (usesCas) positionDependentPanel(view);
       view.hidden = false;
+      button?.classList.remove('is-loading');
       clampWindow(view);
       bringToFront(view);
       if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:true}, location.origin);
-      const buttonAnimation = button instanceof HTMLButtonElement ? animateButton(button, false) : Promise.resolve();
+      const buttonAnimation = button instanceof HTMLButtonElement ? intro.then(() => {
+        if (moduleWindows.get(moduleId) === view && !view.hidden) return animateButton(button, false);
+      }) : Promise.resolve();
       await Promise.all([animateWindowFromButton(view, sourceRect, true), buttonAnimation, ...followerAnimations]);
       refreshButtonContainer();
     } catch (error) {
@@ -801,11 +896,20 @@ async function initFullscreenModuleButtons() {
       if (!hasDependentWindows()) await Promise.all(FOLLOW_MODULES.filter(follows).map(id=>closeModuleWindow(id,null,{automatic:true})));
       showPanelMessage(`模块加载失败：${String(error?.message || error)}`, false);
     } finally {
+      panelSettled = true;
+      await intro;
       if (button instanceof HTMLButtonElement) {
         button.disabled = false;
         button.classList.remove('is-loading');
       }
     }
+  };
+
+  const openModulePanel = (moduleId, config) => {
+    if (openingModules.has(moduleId)) return openingModules.get(moduleId);
+    const task = openModulePanelNow(moduleId, config).finally(()=>openingModules.delete(moduleId));
+    openingModules.set(moduleId, task);
+    return task;
   };
 
   const apply = (values) => {

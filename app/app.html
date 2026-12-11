@@ -345,7 +345,8 @@
             type="button" title="BJTU 邮件系统" aria-label="打开 BJTU 邮件系统">
             <svg class="mail-fullscreen-button-icon mail-fullscreen-button-icon-envelope"
                 viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-                <path fill="currentColor" d="M20 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 4-8 5-8-5V6l8 5 8-5v2z"/>
+                <rect x="2" y="5" width="20" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/>
+                <path class="launcher-intro-mail-flap" d="m3 6 9 7 9-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
             </svg>
             <img class="mail-fullscreen-button-icon mail-fullscreen-button-icon-system"
                 src="https://mail.bjtu.edu.cn/favicon.ico" width="24" height="24" alt="" hidden>
@@ -355,7 +356,8 @@
             type="button" title="教务系统" aria-label="打开教务系统">
             <svg class="academic-fullscreen-button-icon academic-fullscreen-button-icon-graduation"
                 viewBox="0 0 24 24" width="23" height="23" aria-hidden="true">
-                <path fill="currentColor" d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6L21 10.09V17h2V9L12 3zm0 2.27L18.85 9 12 12.73 5.15 9 12 5.27zM7 12.27l5 2.73 5-2.73V16l-5 2.73L7 16v-3.73z"/>
+                <path fill="currentColor" d="M12 3 1 9l4 2.18v6L12 21l7-3.82v-6L21 10.09V9h2L12 3zm0 2.27L18.85 9 12 12.73 5.15 9 12 5.27zM7 12.27l5 2.73 5-2.73V16l-5 2.73L7 16v-3.73z"/>
+                <path class="launcher-intro-academic-tassel" fill="currentColor" d="M21 9h2v8h-2z"/>
             </svg>
             <img class="academic-fullscreen-button-icon academic-fullscreen-button-icon-system"
                 src="https://mis.bjtu.edu.cn/media/module/icon/yjszhjw.png" width="26" height="26" alt="" hidden>
@@ -364,7 +366,12 @@
         <button id="lepao-fullscreen-button" class="fullscreen-module-button floating-launcher-button lepao-fullscreen-button" data-module="lepao"
             type="button" title="步道乐跑" aria-label="打开步道乐跑" hidden>
             <svg class="lepao-fullscreen-button-icon lepao-fullscreen-button-icon-running" viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="15" cy="4" r="2"/><path d="m12 8 4 3 4-1M5 11l4-3 3 1-2 6 5 3 1 4M10 15l-4 5H2"/>
+                <circle cx="15" cy="4" r="2"/>
+                <path class="launcher-intro-lepao-arm launcher-intro-lepao-arm-back" d="M5 11l4-3l3 1"/>
+                <path class="launcher-intro-lepao-arm launcher-intro-lepao-arm-front" d="m12 8 4 3 4-1"/>
+                <path d="M12 9l-2 6"/>
+                <path class="launcher-intro-lepao-leg launcher-intro-lepao-leg-back" d="M10 15l-4 5H2"/>
+                <path class="launcher-intro-lepao-leg launcher-intro-lepao-leg-front" d="M10 15l5 3 1 4"/>
             </svg>
             <img class="lepao-fullscreen-button-icon lepao-fullscreen-button-icon-system" src="https://www.lptiyu.com//lptiyu_web_new/public/themes/simpleboot3/public/assets/images/favicon.png" width="26" height="26" alt="" hidden>
         </button>

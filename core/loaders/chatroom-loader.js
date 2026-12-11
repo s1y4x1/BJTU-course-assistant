@@ -16,7 +16,7 @@
   button.setAttribute('aria-label','打开局域网聊天室');
   button.style.background = '#0f766e';
   button.style.color = '#fff';
-  button.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-4 3V11a9 9 0 0 1 19 0Z"/><path d="M7 10h8M7 14h5"/></svg>';
+  button.innerHTML = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M20 11a8 8 0 0 1-8 8H5l-4 3V11a9 9 0 0 1 19 0Z"/><path class="launcher-intro-chat-line launcher-intro-chat-line-1" d="M7 10h8"/><path class="launcher-intro-chat-line launcher-intro-chat-line-2" d="M7 14h5"/></svg>';
   container.append(button);
   const unreadBadge = document.createElement('span');
   unreadBadge.className = 'fullscreen-module-unread-badge'; unreadBadge.hidden = true;

@@ -138,12 +138,13 @@
           return;
         }
         fab.style.removeProperty('display');
+        const intro = animations?.playLauncherIconIntro?.(fab, 'llm') || Promise.resolve();
         const sourceRect = fab.getBoundingClientRect();
         panel.hidden = false;
         global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
         await Promise.all([
           animations?.animateWindowFromButton?.(panel, sourceRect, true),
-          animateButton(false)
+          intro.then(()=>animateButton(false))
         ]);
         if (activate) void activateLlmPanel();
         if (historyNeedsInitialScroll) {

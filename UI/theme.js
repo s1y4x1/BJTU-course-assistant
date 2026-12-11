@@ -121,6 +121,7 @@
     const target = animationTargetElement(animation);
     return !!target && (
       !!target.closest('.llm-chat-msg.assistant')
+      || !!target.closest('.launcher-intro-playing')
       ||
       target.matches('[class*="spinner"], .checking .dot, .content-loading .dot, .is-loading, [class*="progress-bar"], [role="progressbar"], .is-indeterminate')
       || !!target.closest('[class*="spinner"], .checking, .content-loading, .is-loading, [role="progressbar"], .is-indeterminate')
