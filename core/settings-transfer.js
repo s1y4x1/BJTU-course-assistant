@@ -1,6 +1,6 @@
 (function(global){
   'use strict';
-  const dataKeys=new Set(['llmSettingsMigrated1','chatroomState','llmProactiveMessages','llmExecutionHistory','homeworkBackgroundKnownAssignments','versionAutoReloadCompleted','savedUploads','savedUploadedFiles','extensionDownloads','lepaoSession','lepaoDevice','lepaoTask','lepaoRoutes','lepaoHostingDailyState']);
+  const dataKeys=new Set(['llmSettingsMigrated1','chatroomState','llmProactiveMessages','llmExecutionHistory','homeworkBackgroundKnownAssignments','updateTask','installedRelease','updateNotifications','versionAutoReloadHandoff','savedUploads','savedUploadedFiles','extensionDownloads','lepaoSession','lepaoDevice','lepaoTask','lepaoRoutes','lepaoHostingDailyState']);
   function isSetting(key){
     return !dataKeys.has(key)
       && !/(?:cache|snapshots?)(?::|$)/i.test(key)

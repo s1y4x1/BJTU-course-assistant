@@ -5,7 +5,7 @@
   const own=new URL(chrome.runtime.getURL('/'),location.href),page=new URL(location.href);
   if (own.protocol!==page.protocol || own.host!==page.host || /\/(?:offscreen|background|sandbox)(?:[/.]|$)/i.test(page.pathname)) return;
   global.__bjtuAutomaticUpdateObserver=true;
-  const key='backgroundAutoUpdateStatus';
+  const key='updateTask.progress';
   let status=null,cardPromise=null,revision=0,dismissed='',disposed=false;
   const active=()=>document.visibilityState==='visible' && document.hasFocus();
   const port=chrome.runtime.connect({name:'bjtu-update-page'});
@@ -95,14 +95,14 @@
   }
   const observe=(value)=>{status=value;void render().catch(error=>console.warn('[bjtu] automatic update progress:',error));};
   const changed=(changes,area)=>{if(area==='local'&&changes[key])observe(changes[key].newValue);};
-  chrome.storage.onChanged.addListener(changed);
+  BjtuUpdateState.onChanged.addListener(changed);
   const initialRevision=revision;
-  void chrome.storage.local.get(key).then(stored=>{if(revision===initialRevision)observe(stored[key]);});
+  void BjtuUpdateState.storage.get(key).then(stored=>{if(revision===initialRevision)observe(stored[key]);});
   global.BjtuAutomaticUpdateProgress={show(){
     if(!status?.automatic || !['downloading','installing','awaiting-reload'].includes(status.status))return false;
     dismissed='';void render();return true;
   }};
   global.addEventListener('pagehide',()=>{
-    disposed=true;port.disconnect();chrome.storage.onChanged.removeListener(changed);chrome.runtime.onMessage.removeListener(respondActive);
+    disposed=true;port.disconnect();BjtuUpdateState.onChanged.removeListener(changed);chrome.runtime.onMessage.removeListener(respondActive);
   },{once:true});
 })(globalThis);

@@ -1,3 +1,4 @@
+importScripts('../core/update-state.js');
 const SYSTEM_NOTIFICATION_STATUS_KEY = 'systemNotificationStatus';
 const SYSTEM_NOTIFICATION_TEST_ID = 'bjtu-system-notification-test';
 const ACADEMIC_BB_NOTIFICATION_PREFIX = 'bjtu-academic-bb-availability:';
@@ -102,9 +103,9 @@ function updateBjtuActionProgress(status) {
     : null;
   return setBjtuBridgeActionIndicator(bjtuBridgeIndicatorConnected);
 }
-chrome.storage.onChanged.addListener((changes,area)=>{
-  if(area==='local'&&changes.backgroundAutoUpdateStatus) {
-    void updateBjtuActionProgress(changes.backgroundAutoUpdateStatus.newValue);
+BjtuUpdateState.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&changes['updateTask.progress']) {
+    void updateBjtuActionProgress(changes['updateTask.progress'].newValue);
   }
 });
 // Transfer work does not survive worker termination; clear an old progress
@@ -749,7 +750,7 @@ void forceCurrentFontSizeDefaultsOnce();
 
 const APP_URL = chrome.runtime.getURL('app/app.html');
 const VERSION_AUTO_RELOAD_HANDOFF_KEY = 'versionAutoReloadHandoff';
-const VERSION_AUTO_RELOAD_COMPLETED_KEY = 'versionAutoReloadCompleted';
+const VERSION_AUTO_RELOAD_COMPLETED_KEY = 'updateTask.reloadCompleted';
 const EXTENSION_RELOAD_RESTORE_ALARM = 'bjtu-extension-reload-restore';
 const RELOAD_REOPEN_PATHS = new Set([
   'options/options.html',
@@ -818,7 +819,7 @@ async function restoreAppAfterAutomaticExtensionReload() {
   const handoff = stored?.[VERSION_AUTO_RELOAD_HANDOFF_KEY];
   if (!handoff) return;
   await chrome.alarms.clear(EXTENSION_RELOAD_RESTORE_ALARM).catch(() => false);
-  await chrome.storage.local.set({
+  await BjtuUpdateState.storage.set({
     [VERSION_AUTO_RELOAD_COMPLETED_KEY]: {
       ver: String(handoff.ver || ''),
       completedAt: Date.now()
@@ -829,10 +830,10 @@ async function restoreAppAfterAutomaticExtensionReload() {
     const localVersion = String(chrome.runtime.getManifest().version || '').replace(/^v/i, '');
     const targetVersion = String(handoff.ver || '').replace(/^v/i, '');
     if (localVersion && targetVersion && localVersion === targetVersion) {
-      await chrome.storage.local.remove(['pendingUpdateReload']).catch(() => {});
+      await BjtuUpdateState.storage.remove(['updateTask.pendingReload']).catch(() => {});
     }
-    await chrome.storage.local.set({
-      backgroundAutoUpdateStatus: {
+    await BjtuUpdateState.storage.set({
+      ['updateTask.progress']: {
         status: 'complete',
         ver: String(handoff.ver || ''),
         name: String(handoff.name || handoff.ver || ''),
@@ -1452,7 +1453,7 @@ async function refreshActionPopupFromStorage() {
   }
 }
 
-chrome.storage.onChanged.addListener((changes, area) => {
+BjtuUpdateState.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
   if (changes.veSupplementCourseMenuEnabled) {
     void syncOptionalContentScripts();

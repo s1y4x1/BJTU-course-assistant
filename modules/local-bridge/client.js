@@ -159,8 +159,8 @@
 
   async function extensionVersion() {
     const manifestVersion = chrome.runtime.getManifest().version;
-    const stored = await chrome.storage.local.get('appliedUpdateWithoutReload').catch(() => ({}));
-    const applied = String(stored.appliedUpdateWithoutReload?.ver || '').replace(/^v/i, '');
+    const stored = await BjtuUpdateState.storage.get('installedRelease.applied').catch(() => ({}));
+    const applied = String(stored['installedRelease.applied']?.ver || '').replace(/^v/i, '');
     if (!/^\d+(?:\.\d+){0,3}$/.test(applied)) return manifestVersion;
     const appliedParts = applied.split('.').map(Number);
     const manifestParts = manifestVersion.split('.').map(Number);
@@ -654,8 +654,8 @@
     return false;
   });
 
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'local' && changes.appliedUpdateWithoutReload) {
+  BjtuUpdateState.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'local' && changes['installedRelease.applied']) {
       const current = socket;
       void extensionVersion().then((version) => {
         if (socket === current && current?.readyState === WebSocket.OPEN) {

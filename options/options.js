@@ -703,7 +703,7 @@ async function goBackToApp() {
   }
 }
 
-const EXTENSION_RUNTIME_STORAGE_KEYS = ['extensionInstalledAt', 'extensionLastReloadedAt', 'appliedUpdateWithoutReload'];
+const EXTENSION_RUNTIME_STORAGE_KEYS = ['extensionInstalledAt', 'extensionLastReloadedAt', 'installedRelease.applied'];
 
 function formatExtensionRuntimeTime(value) {
   const timestamp = Number(value);
@@ -720,8 +720,8 @@ async function renderExtensionRuntimeInfo() {
   const reloadedEl = document.getElementById('extension-reloaded-at');
   if (!versionEl || !installedEl || !reloadedEl) return;
   const manifest = chrome.runtime.getManifest();
-  const stored = await chrome.storage.local.get(EXTENSION_RUNTIME_STORAGE_KEYS).catch(() => ({}));
-  const appliedVersion = String(stored.appliedUpdateWithoutReload?.ver || '').replace(/^v/i, '');
+  const stored = await BjtuUpdateState.storage.get(EXTENSION_RUNTIME_STORAGE_KEYS).catch(() => ({}));
+  const appliedVersion = String(stored['installedRelease.applied']?.ver || '').replace(/^v/i, '');
   const appliedParts = appliedVersion.split('.').map(Number);
   const runtimeParts = String(manifest.version || '').split('.').map(Number);
   const versionDifference = Array.from({ length: 4 }, (_, index) => (
@@ -732,7 +732,7 @@ async function renderExtensionRuntimeInfo() {
   reloadedEl.textContent = formatExtensionRuntimeTime(stored.extensionLastReloadedAt);
 }
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
+BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && EXTENSION_RUNTIME_STORAGE_KEYS.some((key) => changes[key])) {
     void renderExtensionRuntimeInfo();
   }
@@ -757,8 +757,8 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry } = await chrome.storage.local.get([
-    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'backgroundAutoUpdateStatus', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
+  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
+    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
   ]);
   const { xuetangxSecondCsrfToken, xuetangxSecondSessionId } = await chrome.storage.local.get([
     'xuetangxSecondCsrfToken',
@@ -1000,7 +1000,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   forcedUpdateModal.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') cancelForcedUpdateChange();
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes.backgroundAutoInstallForcedEnabled) {
       forcedUpdateInput.checked = changes.backgroundAutoInstallForcedEnabled.newValue !== false;
       forcedUpdateModal.style.display = 'none';
@@ -1033,7 +1033,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       androidRecommendationSelect.disabled = false;
     }
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
     if (area === 'local' && changes[androidRecommendationKey]) renderAndroidRecommendation(changes[androidRecommendationKey].newValue);
   });
   if (globalThis.BjtuUpdateFileSystem) {
@@ -1046,7 +1046,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       await chrome.storage.local.set({ updateFileConcurrency: count });
       setMsg('已应用更改');
     });
-    chrome.storage.onChanged.addListener((changes, area) => {
+    BjtuUpdateState.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes.updateFileConcurrency) {
         updateFileConcurrencyInput.value = String(normalizeFileConcurrency(changes.updateFileConcurrency.newValue) ?? '');
       }
@@ -1610,7 +1610,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
   }
 
   try {
-    chrome.storage.onChanged.addListener((changes, area) => {
+    BjtuUpdateState.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.platformEnabled || changes.popupFullscreenCourseCache || changes.homeworkBackgroundRefreshPlatforms) {
         void renderHomeworkBackgroundPlatforms();
@@ -1849,7 +1849,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       if (changes.backgroundAutoUpdateEnabled) {
         applyBooleanUi('backgroundAutoUpdateEnabled', changes.backgroundAutoUpdateEnabled.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED);
         updateBackgroundAutoUpdateOptionsDisabled();
-        if (!changes.backgroundAutoUpdateStatus) renderBackgroundAutoUpdateStatus();
+        if (!changes['updateTask.progress']) renderBackgroundAutoUpdateStatus();
       }
       if (changes.backgroundAutoInstallOptionalEnabled) {
         applyBooleanUi('backgroundAutoInstallOptionalEnabled', changes.backgroundAutoInstallOptionalEnabled.newValue, DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED);
@@ -1860,7 +1860,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
       if (changes.backgroundAutoUpdateIntervalMinutes) {
         setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
       }
-      if (changes.backgroundAutoUpdateStatus) renderBackgroundAutoUpdateStatus(changes.backgroundAutoUpdateStatus.newValue ?? null);
+      if (changes['updateTask.progress']) renderBackgroundAutoUpdateStatus(changes['updateTask.progress'].newValue ?? null);
     });
   } catch {
     // ignore non-extension contexts

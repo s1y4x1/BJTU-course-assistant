@@ -6,10 +6,10 @@
   const INSTALL_FORCED_KEY = 'backgroundAutoInstallForcedEnabled';
   const INTERVAL_KEY = 'backgroundAutoUpdateIntervalMinutes';
   const DEFAULT_INTERVAL_MINUTES = 5;
-  const STATUS_KEY = 'backgroundAutoUpdateStatus';
-  const DETECTED_NOTIFICATION_VERSION_KEY = 'backgroundUpdateDetectedNotifiedVersion';
-  const INSTALLED_RELEASE_DESCRIPTION_KEY = 'installedReleaseDescription';
-  const ISSUE_NOTIFICATIONS_KEY = 'backgroundUpdateIssueNotifications';
+  const STATUS_KEY = 'updateTask.progress';
+  const DETECTED_NOTIFICATION_VERSION_KEY = 'updateNotifications.detectedVersion';
+  const INSTALLED_RELEASE_DESCRIPTION_KEY = 'installedRelease.description';
+  const ISSUE_NOTIFICATIONS_KEY = 'updateNotifications.issues';
   const ALARM_NAME = 'bjtu-background-update-check';
   const DETECTED_NOTIFICATION_PREFIX = 'bjtu-background-update-detected:';
   const COMPLETE_NOTIFICATION_PREFIX = 'bjtu-background-update-complete:';
@@ -18,8 +18,8 @@
     'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/release.json',
     'https://s1y4x1.github.io/release.json'
   ];
-  const APPLIED_WITHOUT_RELOAD_KEY = 'appliedUpdateWithoutReload';
-  const PENDING_RELOAD_KEY = 'pendingUpdateReload';
+  const APPLIED_WITHOUT_RELOAD_KEY = 'installedRelease.applied';
+  const PENDING_RELOAD_KEY = 'updateTask.pendingReload';
   const RELOAD_HANDOFF_KEY = 'versionAutoReloadHandoff';
   const MODULE_SELECTION_KEY = 'updateModuleSelection';
   const MODULE_KNOWN_IDS_KEY = 'updateModuleKnownIds';
@@ -90,18 +90,18 @@
   function reloadPendingUpdate(force = false) {
     if (pendingReloadPromise) return pendingReloadPromise;
     pendingReloadPromise = (async () => {
-      const stored = await chrome.storage.local.get(PENDING_RELOAD_KEY);
+      const stored = await BjtuUpdateState.storage.get(PENDING_RELOAD_KEY);
       const record = stored[PENDING_RELOAD_KEY];
       if (!record?.waitForPages) return false;
       if (record.autoReloadRequestedAt || compareVersions(chrome.runtime.getManifest().version,record.ver) >= 0) {
-        await chrome.storage.local.remove(PENDING_RELOAD_KEY);
-        await chrome.storage.local.set({[STATUS_KEY]:{...record,status:'complete',reloaded:true,checkedAt:Date.now()}});
+        await BjtuUpdateState.storage.remove(PENDING_RELOAD_KEY);
+        await BjtuUpdateState.storage.set({[STATUS_KEY]:{...record,status:'complete',reloaded:true,checkedAt:Date.now()}});
         await chrome.alarms.clear('bjtu-update-pending-reload');
         return false;
       }
       if (!force && await hasOpenForegroundPage()) return false;
       const tabs = await chrome.tabs.query({});
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [RELOAD_HANDOFF_KEY]: {...record, requestedAt:Date.now(),
           reopenApp:tabs.some(tab => String(tab.url || '').startsWith(chrome.runtime.getURL('app/app.html')))},
         [PENDING_RELOAD_KEY]: {...record, autoReloadRequestedAt:Date.now()},
@@ -117,7 +117,7 @@
 
   async function finishAutomaticInstall(record, root) {
     if (record.reload === false) {
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [APPLIED_WITHOUT_RELOAD_KEY]:record,[PENDING_RELOAD_KEY]:null,
         [INSTALLED_RELEASE_DESCRIPTION_KEY]:{version:record.ver,desc:record.description,updatedAt:Date.now()},
         [STATUS_KEY]:{...record,status:'complete',checkedAt:Date.now(),directoryName:root.name}
@@ -127,7 +127,7 @@
       return;
     }
     const pending = {...record, waitForPages:true};
-    await chrome.storage.local.set({
+    await BjtuUpdateState.storage.set({
       [PENDING_RELOAD_KEY]:pending,
       [APPLIED_WITHOUT_RELOAD_KEY]:record,
       [INSTALLED_RELEASE_DESCRIPTION_KEY]:{version:record.ver,desc:record.description,updatedAt:Date.now()},
@@ -145,7 +145,7 @@
   }
 
   async function setStatus(status, extra = {}) {
-    await chrome.storage.local.set({
+    await BjtuUpdateState.storage.set({
       [STATUS_KEY]: { status, ...extra, checkedAt: Date.now() }
     });
   }
@@ -230,7 +230,7 @@
           ? { buttons: [{ title: '安装' }, { title: '忽略' }] } : {}),
         priority: 1
       }, 'background-update-detected');
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [DETECTED_NOTIFICATION_VERSION_KEY]: String(release?.version || '')
       });
       return true;
@@ -282,7 +282,7 @@
     if (category !== 'permission') return false;
     const detail = String(message || '无法写入扩展安装目录');
     const signature = `${normalizeVersion(version)}|${detail}`;
-    const stored = await chrome.storage.local.get([ISSUE_NOTIFICATIONS_KEY]).catch(() => ({}));
+    const stored = await BjtuUpdateState.storage.get([ISSUE_NOTIFICATIONS_KEY]).catch(() => ({}));
     const notified = stored?.[ISSUE_NOTIFICATIONS_KEY] && typeof stored[ISSUE_NOTIFICATIONS_KEY] === 'object'
       ? { ...stored[ISSUE_NOTIFICATIONS_KEY] }
       : {};
@@ -296,7 +296,7 @@
         priority: 2
       }, 'background-update-issue', true);
       notified[category] = signature;
-      await chrome.storage.local.set({ [ISSUE_NOTIFICATIONS_KEY]: notified });
+      await BjtuUpdateState.storage.set({ [ISSUE_NOTIFICATIONS_KEY]: notified });
       return true;
     } catch {
       return false;
@@ -304,13 +304,13 @@
   }
 
   async function clearUpdateIssueNotificationState(category) {
-    const stored = await chrome.storage.local.get([ISSUE_NOTIFICATIONS_KEY]).catch(() => ({}));
+    const stored = await BjtuUpdateState.storage.get([ISSUE_NOTIFICATIONS_KEY]).catch(() => ({}));
     const notified = stored?.[ISSUE_NOTIFICATIONS_KEY] && typeof stored[ISSUE_NOTIFICATIONS_KEY] === 'object'
       ? { ...stored[ISSUE_NOTIFICATIONS_KEY] }
       : {};
     if (!Object.prototype.hasOwnProperty.call(notified, category)) return;
     delete notified[category];
-    await chrome.storage.local.set({ [ISSUE_NOTIFICATIONS_KEY]: notified }).catch(() => {});
+    await BjtuUpdateState.storage.set({ [ISSUE_NOTIFICATIONS_KEY]: notified }).catch(() => {});
   }
 
   async function fetchRelease(sourceUrl) {
@@ -347,7 +347,15 @@
   async function fetchLatestRelease() {
     const results = await Promise.allSettled(SOURCE_URLS.map(sourceUrl => retryNetworkOperation(() => fetchRelease(sourceUrl), 2)));
     const preferred = results.find(result => result.status === 'fulfilled');
-    if (preferred) return preferred.value;
+    if (preferred) {
+      const release = {...preferred.value};
+      if (results.every(result=>result.status === 'fulfilled')
+          && compareVersions(results[0].value.version,results[1].value.version)>0
+          && release.url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
+        release.url = 'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/BJTU-course-assistant-main.zip';
+      }
+      return release;
+    }
     const reason = results[0].reason;
     throw new Error(`无法连接更新源${reason ? `：${String(reason.message || reason)}` : ''}`);
   }
@@ -729,7 +737,7 @@
       const archiveFiles = selectFiles(normalizeZipFiles(parseZipEntries(archive)));
       if (!archiveFiles.some(({ path }) => path === 'manifest.json')) throw new Error('更新包缺少 manifest.json');
       const installed = await getInstalledOptionalModuleIds(root);
-      const inventory = await chrome.storage.local.get([MODULE_KNOWN_IDS_KEY, MODULE_KNOWN_IDS_INITIALIZED_KEY]);
+      const inventory = await BjtuUpdateState.storage.get([MODULE_KNOWN_IDS_KEY, MODULE_KNOWN_IDS_INITIALIZED_KEY]);
       const known = new Set(inventory[MODULE_KNOWN_IDS_INITIALIZED_KEY] === true
         ? inventory[MODULE_KNOWN_IDS_KEY] || [] : installed);
       installed.forEach((id) => known.add(id));
@@ -810,7 +818,7 @@
       const archiveFiles = normalizeZipFiles(entries);
       Object.assign(release, await globalThis.BjtuUpdateFileSystem.readArchiveRelease(archiveFiles, inflateEntry, release));
       const packagedModuleIds = getArchiveModuleIds(archiveFiles);
-      const storedKnownModules = await chrome.storage.local.get([
+      const storedKnownModules = await BjtuUpdateState.storage.get([
         MODULE_KNOWN_IDS_KEY,
         MODULE_KNOWN_IDS_INITIALIZED_KEY
       ]).catch(() => ({}));
@@ -887,7 +895,7 @@
       }
       await reportProgress(completed);
       packagedModuleIds.forEach((id) => knownModules.add(id));
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [MODULE_SELECTION_KEY]: [...selectedModules].filter((id) => !REQUIRED_MODULE_IDS.has(id)),
         [MODULE_KNOWN_IDS_KEY]: [...knownModules],
         [MODULE_KNOWN_IDS_INITIALIZED_KEY]: true
@@ -946,7 +954,7 @@
         manual: true,
         ownerId: release.ownerId
       };
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [INSTALLED_RELEASE_DESCRIPTION_KEY]: {
           version: release.version,
           desc: release.description,
@@ -954,7 +962,7 @@
         }
       });
       if (!release.reload) {
-        await chrome.storage.local.set({
+        await BjtuUpdateState.storage.set({
           [APPLIED_WITHOUT_RELOAD_KEY]: record,
           [PENDING_RELOAD_KEY]: null,
           [STATUS_KEY]: {
@@ -973,7 +981,7 @@
         const sourcePath = new URL(sourceUrl).pathname.replace(/^\/+/, '');
         if (sourcePath === 'options/options.html') restoreOptionsPath = sourcePath;
       } catch {}
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [PENDING_RELOAD_KEY]: { ...record, autoReloadRequestedAt: Date.now() },
         [STATUS_KEY]: {
           status: 'reloading',
@@ -1013,7 +1021,7 @@
     if (manualInstallPromise) return { skipped: true };
     let tracking = {};
     runningPromise = (async () => {
-      const stored = await chrome.storage.local.get([
+      const stored = await BjtuUpdateState.storage.get([
         ENABLED_KEY, INSTALL_OPTIONAL_KEY, INSTALL_FORCED_KEY, APPLIED_WITHOUT_RELOAD_KEY, PENDING_RELOAD_KEY,
         DETECTED_NOTIFICATION_VERSION_KEY, INSTALLED_RELEASE_DESCRIPTION_KEY,
         'ignoredUpdateVersion'
@@ -1046,7 +1054,7 @@
       const installRequested = !!installVersion && normalizeVersion(installVersion) === normalizeVersion(release.version);
       if (compareVersions(release.version, localVersion) <= 0) {
         if (compareVersions(release.version, localVersion) === 0) {
-          await chrome.storage.local.set({
+          await BjtuUpdateState.storage.set({
             [INSTALLED_RELEASE_DESCRIPTION_KEY]: {
               version: release.version,
               desc: release.description,
@@ -1057,7 +1065,7 @@
         await setStatus('latest', { localVersion, version: release.version, name: release.name });
         return { updated: false, release };
       }
-      const autoInstallForced = (await chrome.storage.local.get(INSTALL_FORCED_KEY))[INSTALL_FORCED_KEY] !== false;
+      const autoInstallForced = (await BjtuUpdateState.storage.get(INSTALL_FORCED_KEY))[INSTALL_FORCED_KEY] !== false;
       const autoInstallEnabled = updaterEnabled && (release.force ? autoInstallForced : stored[INSTALL_OPTIONAL_KEY] === true);
       if (!installRequested && !autoInstallEnabled
         && normalizeVersion(stored.ignoredUpdateVersion) === normalizeVersion(release.version)) {
@@ -1153,7 +1161,7 @@
   }
 
   async function ensureAlarm() {
-    const stored = await chrome.storage.local.get([INTERVAL_KEY]).catch(() => ({}));
+    const stored = await BjtuUpdateState.storage.get([INTERVAL_KEY]).catch(() => ({}));
     const interval = normalizeIntervalMinutes(stored?.[INTERVAL_KEY]);
     const existing = await chrome.alarms.get(ALARM_NAME).catch(() => null);
     if (existing && Number(existing.periodInMinutes || 0) === interval) return existing;
@@ -1171,7 +1179,7 @@
     const version = notificationId.slice(DETECTED_NOTIFICATION_PREFIX.length);
     void (async () => {
       if (buttonIndex === 1) {
-        await chrome.storage.local.set({ ignoredUpdateVersion: version });
+        await BjtuUpdateState.storage.set({ ignoredUpdateVersion: version });
       } else if (buttonIndex === 0) {
         await chrome.notifications.clear(notificationId);
         if (runningPromise) await runningPromise;
@@ -1192,7 +1200,7 @@
   chrome.runtime.onStartup.addListener(() => {
     ensureAlarm().then(() => runBackgroundUpdate({ suppressRecentReloadRetry: true })).catch(() => {});
   });
-  chrome.storage.onChanged.addListener((changes, area) => {
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
     if (area !== 'local' || (!changes[ENABLED_KEY] && !changes[INSTALL_OPTIONAL_KEY] && !changes[INSTALL_FORCED_KEY] && !changes[INTERVAL_KEY])) return;
     void ensureAlarm();
     if (changes[ENABLED_KEY]?.newValue === true || changes[INSTALL_OPTIONAL_KEY]?.newValue === true || changes[INSTALL_FORCED_KEY]?.newValue === true) {
@@ -1219,7 +1227,7 @@
       return false;
     }
     if (message?.type === 'BACKGROUND_UPDATE_GET_ACTIVE_INSTALL') {
-      chrome.storage.local.get(STATUS_KEY).then(stored => {
+      BjtuUpdateState.storage.get(STATUS_KEY).then(stored => {
         const status = stored[STATUS_KEY];
         sendResponse({status:status?.status === 'awaiting-reload' ||
           (status?.automatic && runningPromise) || (status?.manual && manualInstallPromise) ? status : null});

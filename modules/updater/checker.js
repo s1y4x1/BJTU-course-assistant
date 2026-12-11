@@ -6,6 +6,12 @@
 
 // 标记模块已加载
 window.__updateCheckerLoaded = true;
+async function getUpdateLocal(key, fallback = '') {
+  return (await BjtuUpdateState.storage.get(key))[key] ?? fallback;
+}
+function setUpdateLocal(key, value) {
+  return BjtuUpdateState.storage.set({[key]:value});
+}
 const escapeVersionHtml = globalThis.BjtuMarkdown.escapeHtml;
 
 // -- 版本比较工具函数 --
@@ -44,7 +50,7 @@ let versionNoticeShownVersion = '';
 let queueAutomaticVersionNotice = () => {};
 
 async function requestAutomaticVersionNotice(version) {
-  const stored = await chrome.storage.local.get(['backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled']);
+  const stored = await BjtuUpdateState.storage.get(['backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled']);
   if (stored.backgroundAutoUpdateEnabled !== false && (versionButtonLatestForce
     ? stored.backgroundAutoInstallForcedEnabled !== false : stored.backgroundAutoInstallOptionalEnabled === true)) {
     void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW'}).catch(() => {});
@@ -80,13 +86,13 @@ const VERSION_LATEST_FALLBACK_URL = 'https://s1y4x1.github.io/release.json';
 const VERSION_COMMITS_URL = 'https://api.github.com/repos/s1y4x1/BJTU-course-assistant/commits';
 const VERSION_IGNORE_KEY = 'ignoredUpdateVersion';
 const VERSION_UPDATE_NOTIFICATION_ID = 'bjtu-update-download-complete';
-const VERSION_INSTALLED_RELEASE_DESCRIPTION_KEY = 'installedReleaseDescription';
-const VERSION_APPLIED_WITHOUT_RELOAD_KEY = 'appliedUpdateWithoutReload';
-const VERSION_PENDING_RELOAD_KEY = 'pendingUpdateReload';
-const VERSION_BACKGROUND_UPDATE_STATUS_KEY = 'backgroundAutoUpdateStatus';
+const VERSION_INSTALLED_RELEASE_DESCRIPTION_KEY = 'installedRelease.description';
+const VERSION_APPLIED_WITHOUT_RELOAD_KEY = 'installedRelease.applied';
+const VERSION_PENDING_RELOAD_KEY = 'updateTask.pendingReload';
+const VERSION_BACKGROUND_UPDATE_STATUS_KEY = 'updateTask.progress';
 const VERSION_FOREGROUND_SESSION_ID = crypto.randomUUID();
 const VERSION_AUTO_RELOAD_HANDOFF_KEY = 'versionAutoReloadHandoff';
-const VERSION_AUTO_RELOAD_COMPLETED_KEY = 'versionAutoReloadCompleted';
+const VERSION_AUTO_RELOAD_COMPLETED_KEY = 'updateTask.reloadCompleted';
 const VERSION_FULLSCREEN_REQUEST_KEY = 'fullscreenUpdateRequest';
 const VERSION_MODULE_SELECTION_KEY = 'updateModuleSelection';
 const VERSION_MODULE_KNOWN_IDS_KEY = 'updateModuleKnownIds';
@@ -427,7 +433,7 @@ function openVersionDownloadProgressModal() {
 }
 
 async function handoffUpdateToFullscreen(url, source, installOptions = null) {
-  await setLocal(VERSION_FULLSCREEN_REQUEST_KEY, {
+  await setUpdateLocal(VERSION_FULLSCREEN_REQUEST_KEY, {
     url: String(url || '').trim(),
     source: String(source || 'zipball').trim(),
     clean: installOptions?.clean === true,
@@ -640,7 +646,7 @@ function ensureVersionNoticeModal() {
         return;
       }
       versionIgnoredTag = tag;
-      await setLocal(VERSION_IGNORE_KEY, tag);
+      await setUpdateLocal(VERSION_IGNORE_KEY, tag);
       modal.style.display = 'none';
       showToast(`已忽略 ${tag} 的更新提示`, 'warning', 1600);
     });
@@ -801,7 +807,7 @@ function openVersionNoticeModal(overrideMode) {
     if (currentEl instanceof HTMLElement) {
       currentEl.textContent = manifest.version_name || versionButtonLocalVersion || manifest.version || '未知';
     }
-    chrome.storage.local.get(['extensionInstalledAt', 'extensionLastReloadedAt'])
+    BjtuUpdateState.storage.get(['extensionInstalledAt', 'extensionLastReloadedAt'])
       .then((stored) => {
         if (installedEl instanceof HTMLElement) installedEl.textContent = formatVersionRuntimeTime(stored?.extensionInstalledAt);
         if (reloadedEl instanceof HTMLElement) reloadedEl.textContent = formatVersionRuntimeTime(stored?.extensionLastReloadedAt);
@@ -1274,7 +1280,7 @@ function renderObservedBackgroundInstall(status) {
   if (!active && status.status !== 'awaiting-reload') observedBackgroundInstall = null;
 }
 
-chrome.storage.onChanged.addListener((changes, areaName) => {
+BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   if (areaName !== 'local' || !changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]) return;
   backgroundInstallStatusChanged = true;
   const status = changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue;
@@ -1354,7 +1360,7 @@ function showVersionReloadMismatchUi(localVersion, sourceVersion) {
 async function scheduleAutomaticExtensionReload({ fileCount, displayVersion } = {}) {
   const { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion } = getVersionDownloadRelease();
   const writtenFileCount = Math.max(0, Number(fileCount) || 0);
-  await setLocal(VERSION_AUTO_RELOAD_HANDOFF_KEY, {
+  await setUpdateLocal(VERSION_AUTO_RELOAD_HANDOFF_KEY, {
     ver: versionButtonLatestVersion,
     name: String(displayVersion || versionButtonLatestDisplayVersion || versionButtonLatestVersion),
     fileCount: writtenFileCount,
@@ -1385,7 +1391,7 @@ async function scheduleAutomaticExtensionReload({ fileCount, displayVersion } = 
   startVersionRefreshCountdown({
     reloadExtension: true,
     onReloadError: (error) => {
-      setLocal(VERSION_AUTO_RELOAD_HANDOFF_KEY, null).catch(() => {});
+      setUpdateLocal(VERSION_AUTO_RELOAD_HANDOFF_KEY, null).catch(() => {});
       setVersionDownloadCompletionUi({ reloadRequired: true, fileCount: writtenFileCount, displayVersion });
       showUpdateDownloadCompleteNotification();
       showToast(`自动重新加载扩展失败：${String(error?.message || error || '未知错误')}`, 'error', 4000);
@@ -2112,7 +2118,7 @@ function buildModuleSizeStyle(bytes) {
 }
 
 async function rememberUpdateModuleIds(moduleIds, { markInitialized = false } = {}) {
-  const stored = await chrome.storage.local.get([
+  const stored = await BjtuUpdateState.storage.get([
     VERSION_MODULE_KNOWN_IDS_KEY,
     VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY
   ]).catch(() => ({}));
@@ -2123,7 +2129,7 @@ async function rememberUpdateModuleIds(moduleIds, { markInitialized = false } = 
     const normalized = String(id || '').toLowerCase();
     if (normalized && !VERSION_REQUIRED_MODULE_IDS.has(normalized)) known.add(normalized);
   }
-  await chrome.storage.local.set({
+  await BjtuUpdateState.storage.set({
     [VERSION_MODULE_KNOWN_IDS_KEY]: [...known],
     [VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY]: markInitialized
       || stored?.[VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY] === true
@@ -2207,7 +2213,7 @@ function presentUpdateModuleChoices(choices, { autoConfirm = true, requireConfir
       confirmInProgress = true;
       cancelAutoConfirm();
       const selected = globalThis.BjtuModuleRegistry.syncSelection(list);
-      await chrome.storage.local.set({
+      await BjtuUpdateState.storage.set({
         [VERSION_MODULE_SELECTION_KEY]: [...selected].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id))
       }).catch(() => {});
       mask.remove();
@@ -2256,7 +2262,7 @@ async function chooseUpdateModules(archiveFiles) {
     ...packaged
   ].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id)))];
   if (!candidates.length) return new Set();
-  const stored = await chrome.storage.local.get([
+  const stored = await BjtuUpdateState.storage.get([
     VERSION_MODULE_KNOWN_IDS_KEY,
     VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY
   ]).catch(() => ({}));
@@ -2502,7 +2508,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
       });
     }
   });
-  await chrome.storage.local.set({ [VERSION_MODULE_SELECTION_KEY]: [...selectedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id)) });
+  await BjtuUpdateState.storage.set({ [VERSION_MODULE_SELECTION_KEY]: [...selectedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id)) });
   await rememberUpdateModuleIds([...installedSet, ...selectedSet]);
   return {
     added: additions,
@@ -2699,13 +2705,13 @@ async function downloadVersionByUrlWithProgress(url) {
     appliedAt: Date.now(),
     autoReloadRequestedAt: reloadRequired ? Date.now() : 0
   };
-  await setLocal(VERSION_INSTALLED_RELEASE_DESCRIPTION_KEY, {
+  await setUpdateLocal(VERSION_INSTALLED_RELEASE_DESCRIPTION_KEY, {
     version: versionButtonLatestVersion,
     desc: versionButtonLatestBodyMarkdown,
     updatedAt: Date.now()
   });
   if (reloadRequired) {
-    await setLocal(VERSION_PENDING_RELOAD_KEY, appliedRecord);
+    await setUpdateLocal(VERSION_PENDING_RELOAD_KEY, appliedRecord);
     suppressVersionNoticeForDownload();
     await scheduleAutomaticExtensionReload({
       fileCount,
@@ -2713,8 +2719,8 @@ async function downloadVersionByUrlWithProgress(url) {
     });
     return;
   } else {
-    await setLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, appliedRecord);
-    await setLocal(VERSION_PENDING_RELOAD_KEY, null);
+    await setUpdateLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, appliedRecord);
+    await setUpdateLocal(VERSION_PENDING_RELOAD_KEY, null);
     versionButtonLocalVersion = versionButtonLatestVersion;
     setVersionButtonState('latest', {
       localVersion: versionButtonLatestVersion,
@@ -3040,7 +3046,15 @@ async function fetchFallbackLatestRelease() {
 async function fetchPreferredLatestRelease() {
   const results = await Promise.allSettled([VERSION_LATEST_URL, VERSION_LATEST_FALLBACK_URL].map(fetchLatestReleaseFromUrl));
   const preferred = results.find(result => result.status === 'fulfilled');
-  if (preferred) return preferred.value;
+  if (preferred) {
+    const release = {...preferred.value};
+    if (results.every(result=>result.status === 'fulfilled')
+        && compareVersionText(results[0].value.tag_name,results[1].value.tag_name)>0
+        && release.zipball_url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
+      release.zipball_url = 'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/BJTU-course-assistant-main.zip';
+    }
+    return release;
+  }
   throw results[0].reason;
 }
 
@@ -3054,7 +3068,7 @@ function queueHigherVersionRelease(release) {
 }
 
 async function loadVersionInfoInternal(releaseOverride = null) {
-  versionAutoInstallForcedEnabled = (await getLocal('backgroundAutoInstallForcedEnabled', true)) !== false;
+  versionAutoInstallForcedEnabled = (await getUpdateLocal('backgroundAutoInstallForcedEnabled', true)) !== false;
   const isPopupPage = typeof popupMode !== 'undefined' && popupMode;
   const autoUpdateParam = !isPopupPage ? (() => {
     try {
@@ -3067,32 +3081,32 @@ async function loadVersionInfoInternal(releaseOverride = null) {
   const autoUpdateChannel = autoUpdateParam === '2' ? 2 : 1;
   let fullscreenUpdateRequest = null;
   if (autoUpdateRequested) {
-    fullscreenUpdateRequest = await getLocal(VERSION_FULLSCREEN_REQUEST_KEY, null);
-    await setLocal(VERSION_FULLSCREEN_REQUEST_KEY, null);
+    fullscreenUpdateRequest = await getUpdateLocal(VERSION_FULLSCREEN_REQUEST_KEY, null);
+    await setUpdateLocal(VERSION_FULLSCREEN_REQUEST_KEY, null);
     removeAutoUpdateQueryParameter();
   }
   const manifestVersion = String(chrome.runtime.getManifest().version || '').trim();
-  let appliedWithoutReload = await getLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, null);
-  let pendingReload = await getLocal(VERSION_PENDING_RELOAD_KEY, null);
+  let appliedWithoutReload = await getUpdateLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, null);
+  let pendingReload = await getUpdateLocal(VERSION_PENDING_RELOAD_KEY, null);
   if (pendingReload?.waitForPages && compareVersionText(manifestVersion,pendingReload.ver) < 0) {
     renderObservedBackgroundInstall({...pendingReload,status:'awaiting-reload'});
     return;
   }
-  let completedAutoReload = await getLocal(VERSION_AUTO_RELOAD_COMPLETED_KEY, null);
+  let completedAutoReload = await getUpdateLocal(VERSION_AUTO_RELOAD_COMPLETED_KEY, null);
   if (appliedWithoutReload?.ver && compareVersionText(manifestVersion, appliedWithoutReload.ver) >= 0) {
     appliedWithoutReload = null;
-    await setLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, null);
+    await setUpdateLocal(VERSION_APPLIED_WITHOUT_RELOAD_KEY, null);
   }
   if (pendingReload?.ver && compareVersionText(manifestVersion, pendingReload.ver) >= 0) {
     pendingReload = null;
-    await setLocal(VERSION_PENDING_RELOAD_KEY, null);
+    await setUpdateLocal(VERSION_PENDING_RELOAD_KEY, null);
     completedAutoReload = null;
-    await setLocal(VERSION_AUTO_RELOAD_COMPLETED_KEY, null);
+    await setUpdateLocal(VERSION_AUTO_RELOAD_COMPLETED_KEY, null);
   }
   const localVersion = appliedWithoutReload?.ver && compareVersionText(appliedWithoutReload.ver, manifestVersion) > 0
     ? String(appliedWithoutReload.ver)
     : manifestVersion;
-  versionIgnoredTag = String(await getLocal(VERSION_IGNORE_KEY, '') || '').trim();
+  versionIgnoredTag = String(await getUpdateLocal(VERSION_IGNORE_KEY, '') || '').trim();
   setVersionButtonState('loading', { localVersion });
 
   try {
@@ -3173,7 +3187,7 @@ async function loadVersionInfoInternal(releaseOverride = null) {
         }
         if (Date.now() - lastAutoReloadAt >= 60 * 1000) {
           pendingReload = { ...pendingReload, autoReloadRequestedAt: Date.now() };
-          await setLocal(VERSION_PENDING_RELOAD_KEY, pendingReload);
+          await setUpdateLocal(VERSION_PENDING_RELOAD_KEY, pendingReload);
           await scheduleAutomaticExtensionReload({
             fileCount: Number(pendingReload?.fileCount) > 0 ? Number(pendingReload.fileCount) : 0,
             displayVersion: latestDisplayVersion
@@ -3224,7 +3238,7 @@ async function loadVersionInfoInternal(releaseOverride = null) {
     }
     if (versionIgnoredTag) {
       versionIgnoredTag = '';
-      await setLocal(VERSION_IGNORE_KEY, '');
+      await setUpdateLocal(VERSION_IGNORE_KEY, '');
     }
     const localRelease = (Array.isArray(releases) ? releases : []).find((r) => {
       if (r?.draft) return false;
@@ -3299,10 +3313,10 @@ function setupBackgroundVersionButton(versionBtn) {
       .catch(error=>render({status:'error',error:String(error.message || error)}));
   };
   let changed=false;
-  chrome.storage.onChanged.addListener((changes,area)=>{
+  BjtuUpdateState.onChanged.addListener((changes,area)=>{
     if(area==='local'&&changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]){changed=true;render(changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue);}
   });
-  void chrome.storage.local.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY).then(stored=>{if(!changed)render(stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY]);});
+  void BjtuUpdateState.storage.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY).then(stored=>{if(!changed)render(stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY]);});
   versionBtn.addEventListener('click',async()=>{
     await loadVersionInfo().catch(()=>{});
     openVersionNoticeModal(versionButtonMode === 'ahead' ? 'ahead' : undefined);
@@ -3349,7 +3363,7 @@ function setupVersionButton() {
   document.addEventListener('visibilitychange', triggerPendingVersionClick);
   document.addEventListener('pointerdown', triggerPendingVersionClick);
   document.addEventListener('keydown', triggerPendingVersionClick);
-  chrome.storage.onChanged.addListener((changes, area) => {
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
     if (changes.backgroundAutoInstallForcedEnabled) {
       versionAutoInstallForcedEnabled = changes.backgroundAutoInstallForcedEnabled.newValue !== false;
