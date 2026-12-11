@@ -171,6 +171,7 @@
     return key;
   }
   function emit(event) {
+    if (event.type === 'public-presence' && !event.self && (!presenceConnected || presenceBatch)) return;
     for (const fn of [...listeners]) { try { fn(copy(event)); } catch { /* Subscriber cannot break protocol. */ } }
   }
   function snapshot() {
@@ -311,6 +312,8 @@
       ...(suppressNotification ? { suppressNotification } : {}) });
   }
   function publicPresenceEvent(p, joined) {
+    // Bulk peer transitions when we join/leave are represented by our own event.
+    if (!presenceConnected || (!joined && suppressedPresenceLeaves.has(p.id))) return;
     const view = data.conversations?.public;
     if (view?.hidden) view.hidden = false;
     const name = p.remark || p.nickname || p.ip || p.id;
@@ -359,7 +362,7 @@
     settlePresenceBatch();
   }
   function publishPublicPresence(event) {
-    if (!event) return;
+    if (!event || !presenceConnected) return;
     if (event.joined) suppressedPresenceLeaves.delete(event.message.senderId);
     else if (suppressedPresenceLeaves.delete(event.message.senderId)) return;
     if (presenceBatch) {

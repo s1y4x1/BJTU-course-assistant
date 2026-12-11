@@ -3038,8 +3038,10 @@ async function fetchFallbackLatestRelease() {
 }
 
 async function fetchPreferredLatestRelease() {
-  try { return await fetchLatestReleaseFromUrl(VERSION_LATEST_URL); }
-  catch { return await fetchLatestReleaseFromUrl(VERSION_LATEST_FALLBACK_URL); }
+  const results = await Promise.allSettled([VERSION_LATEST_URL, VERSION_LATEST_FALLBACK_URL].map(fetchLatestReleaseFromUrl));
+  const preferred = results.find(result => result.status === 'fulfilled');
+  if (preferred) return preferred.value;
+  throw results[0].reason;
 }
 
 function queueHigherVersionRelease(release) {
@@ -3290,7 +3292,7 @@ function setupBackgroundVersionButton(versionBtn) {
       label.textContent=({checking:'正在检查更新…',downloading:'正在下载更新…',installing:'正在覆盖解压…',reloading:'正在重新加载…'})[phase];
     }else if(phase==='awaiting-reload')versionBtn.textContent='更新已完成，等待重新加载';
     versionBtn.disabled=false;
-    versionBtn.title=status?.error || '点击让后台重新检查更新';
+    versionBtn.title=status?.error || '点击查看更新信息';
   };
   const check=automatic=>{
     void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic}})
@@ -3301,7 +3303,10 @@ function setupBackgroundVersionButton(versionBtn) {
     if(area==='local'&&changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]){changed=true;render(changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue);}
   });
   void chrome.storage.local.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY).then(stored=>{if(!changed)render(stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY]);});
-  versionBtn.addEventListener('click',()=>{globalThis.BjtuAutomaticUpdateProgress?.show();check(false);});
+  versionBtn.addEventListener('click',async()=>{
+    await loadVersionInfo().catch(()=>{});
+    openVersionNoticeModal(versionButtonMode === 'ahead' ? 'ahead' : undefined);
+  });
   check(true);
 }
 

@@ -93,7 +93,7 @@
       const stored = await chrome.storage.local.get(PENDING_RELOAD_KEY);
       const record = stored[PENDING_RELOAD_KEY];
       if (!record?.waitForPages) return false;
-      if (compareVersions(chrome.runtime.getManifest().version,record.ver) >= 0) {
+      if (record.autoReloadRequestedAt || compareVersions(chrome.runtime.getManifest().version,record.ver) >= 0) {
         await chrome.storage.local.remove(PENDING_RELOAD_KEY);
         await chrome.storage.local.set({[STATUS_KEY]:{...record,status:'complete',reloaded:true,checkedAt:Date.now()}});
         await chrome.alarms.clear('bjtu-update-pending-reload');
@@ -345,11 +345,10 @@
   }
 
   async function fetchLatestRelease() {
-    let reason;
-    for (const sourceUrl of SOURCE_URLS) {
-      try { return await retryNetworkOperation(() => fetchRelease(sourceUrl), 2); }
-      catch (error) { reason = error; }
-    }
+    const results = await Promise.allSettled(SOURCE_URLS.map(sourceUrl => retryNetworkOperation(() => fetchRelease(sourceUrl), 2)));
+    const preferred = results.find(result => result.status === 'fulfilled');
+    if (preferred) return preferred.value;
+    const reason = results[0].reason;
     throw new Error(`无法连接更新源${reason ? `：${String(reason.message || reason)}` : ''}`);
   }
 
@@ -1110,6 +1109,8 @@
       await setStatus('downloading', {...tracking,version:release.version,name:release.name});
       const archive = await retryNetworkOperation(() => downloadArchive(release.url,
         transfer => setStatus('downloading',{...tracking,version:release.version,name:release.name,...transfer}), release.version), 2);
+      // Validate before metadata-only writes or directory cleanup as well.
+      await globalThis.BjtuUpdateFileSystem.readArchiveRelease(normalizeZipFiles(parseZipEntries(archive)), inflateEntry, release);
       await setStatus('installing',{...tracking,version:release.version,name:release.name,preparing:true});
       if (await applyMetadataOnlyRelease(root, release, archive, {tracking})) {
         return {updated:true,metadataOnly:true,release};

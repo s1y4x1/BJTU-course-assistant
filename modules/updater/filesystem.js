@@ -265,6 +265,11 @@
     if (!file) throw new Error('更新包缺少 manifest.json');
     const manifest = JSON.parse(new TextDecoder().decode(await inflate(file.entry)));
     if (typeof manifest.version !== 'string' || !manifest.version.trim()) throw new Error('更新包缺少扩展版本号');
+    const packaged = manifest.version.split('.').map(Number), advertised = String(release.version || '').split('.').map(Number);
+    const difference = Array.from({length:Math.max(packaged.length,advertised.length)}, (_,i)=>(packaged[i] || 0)-(advertised[i] || 0)).find(value=>value!==0) || 0;
+    if (!release.commit && release.version && difference < 0) {
+      throw new Error(`更新包版本 ${manifest.version} 低于更新信息 ${release.version}，已停止安装，请等待下载源同步后重试`);
+    }
     const name = manifest.version_name || manifest.version;
     return {
       ...release,
