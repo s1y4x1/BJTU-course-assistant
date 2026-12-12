@@ -2703,6 +2703,10 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
   }
 
   global.BjtuAcademicSystemInternals = {
+    currentIdentity: () => {
+      const account = academicSessionAccount || academicAccountCache;
+      return account && {username:account.studentId,name:account.userName};
+    },
     getContext: () => buildAcademicContext(),
     probeLoginState: () => probeAcademicLoginState(),
     loadScores: (args) => enqueueAcademicRequest(

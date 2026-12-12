@@ -782,6 +782,7 @@
   }
 
   global.BjtuMailSystemInternals = {
+    currentIdentity: () => cachedSid ? fetchMailUser(cachedSid) : null,
     getContext: () => buildMailContext(),
     checkNow: (args) => checkMailForUi(args),
     getUserInfo: (args) => getCurrentMailUser(args),

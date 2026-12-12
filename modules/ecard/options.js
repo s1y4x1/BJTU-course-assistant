@@ -5,6 +5,7 @@
   const system = () => global.BjtuEcardSystem;
 
   let initialized = false;
+  let currentIdentity = null;
   let storageListenerBound = false;
   let busy = '';
   let captchaRequestId = 0;
@@ -73,6 +74,7 @@
   }
 
   function renderProfile(profile) {
+    currentIdentity = profile?.idserial ? {username:profile.idserial,name:profile.name} : null;
     const nameNode = element('ecardName');
     const balanceNode = element('ecardBalance');
     const metaNode = element('ecardProfileMeta');
@@ -207,6 +209,7 @@
   }
 
   function setSessionState(loggedIn) {
+    if (!loggedIn) currentIdentity = null;
     const refreshButton = element('ecardRefreshBtn');
     const logoutButton = element('ecardLogoutBtn');
     if (refreshButton instanceof HTMLElement) refreshButton.hidden = !loggedIn;
@@ -558,6 +561,6 @@
     setSessionState(false);
   }
 
-  global.BjtuEcardOptions = { init, reset };
+  global.BjtuEcardOptions = { init, reset, currentIdentity:()=>currentIdentity };
   global.BjtuOptionsModules?.register('ecard', global.BjtuEcardOptions);
 })(globalThis);

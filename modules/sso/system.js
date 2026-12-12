@@ -987,6 +987,13 @@
   void migrateLegacySsoStorage().catch(() => {});
 
   global.BjtuSsoSystemInternals = {
+    async currentIdentity() {
+      const sso = await fetchSsoProfile('', {allowSessionRetry:false}).catch(() => null);
+      if (sso) return sso;
+      const cas = await fetchCasProfile();
+      const loginName = cas?.email?.match(/^([^@]+)@bjtu\.edu\.cn$/i)?.[1];
+      return loginName ? {loginName,userName:cas.userName} : null;
+    },
     openLoginOptions,
     loginSelectedSavedAccount,
     getContext: () => buildSsoContext(),

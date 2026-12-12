@@ -7773,6 +7773,7 @@ globalThis.__bjtuLlmPageSnapshot=()=>{
   platforms:PLATFORM_IDS.map(id=>({id,enabled:isPlatformEnabled(id),state:window.platformLoginState?.[id],loaded:window.platformLoadedOnce?.[id]})),
   currentVeAccount:currentVeAccountInfo && Object.fromEntries(['loginName','userName','userId','roleName','roleCode'].map(key=>[key,currentVeAccountInfo[key]])),
   citelAccount:window.BjtuCitelPlatform?.currentAccount?.(),
+  ecardAccount:window.BjtuEcardOptions?.currentIdentity?.(),
   courses,
   assignments:Object.fromEntries(PLATFORM_IDS.map(id=>[id,pending
     .filter(item=>item.platform===window.BjtuHomeworkReminders.labels[id])
