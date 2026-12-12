@@ -31,9 +31,15 @@
     <div data-options-section="appearance" data-options-label="外观"
       style="padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:#f9fafb;">
       <div class="section-title">外观</div>
-      <label class="mist-theme-choice">
-        <input type="checkbox" role="switch" id="mistThemeEnabled">
-        <span>青岚主题</span>
+      <label style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <span>主题</span>
+        <select id="appearanceSkin">
+          <option value="classic">经典</option>
+          <option value="mist">青岚</option>
+          <option value="christmas">圣诞</option>
+          <option value="spring">新春</option>
+          <option value="sakura">樱花</option>
+        </select>
       </label>
       <label style="display:flex; align-items:center; gap:10px; margin:0;">
         <span>颜色模式</span>

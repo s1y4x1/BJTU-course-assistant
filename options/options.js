@@ -918,8 +918,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     MAX_POPUP_HEIGHT_PX
   ));
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
-  const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'mistThemeEnabled']);
-  document.getElementById('mistThemeEnabled').checked = appearance.mistThemeEnabled === true;
+  const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'appearanceSkin', 'mistThemeEnabled']);
+  const skinSelect = document.getElementById('appearanceSkin');
+  skinSelect.value = appearance.appearanceSkin ?? (appearance.mistThemeEnabled ? 'mist' : 'classic');
+  skinSelect.addEventListener('change', () => chrome.storage.local.set({appearanceSkin:skinSelect.value}));
   document.getElementById('swapPageColumns').checked = appearance.swapPageColumns === true;
   document.getElementById('courseHelperIndependentPlatformScroll').checked = appearance.courseHelperIndependentPlatformScroll !== false;
   document.getElementById('fullscreenTopBarFullWidth').checked = fullscreenTopBarFullWidth === true;
@@ -1739,7 +1741,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         applyBooleanUi('courseHelperIndependentPlatformScroll', changes.courseHelperIndependentPlatformScroll.newValue, true);
       }
       if (changes.swapPageColumns) applyBooleanUi('swapPageColumns', changes.swapPageColumns.newValue, false);
-      if (changes.mistThemeEnabled) applyBooleanUi('mistThemeEnabled', changes.mistThemeEnabled.newValue, false);
+      if (changes.appearanceSkin) skinSelect.value = changes.appearanceSkin.newValue || 'classic';
       if (changes.fullscreenTopBarFullWidth) {
         applyBooleanUi('fullscreenTopBarFullWidth', changes.fullscreenTopBarFullWidth.newValue, false);
       }
@@ -2052,7 +2054,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await chrome.storage.local.set({ courseHelperExpandedByDefault: event.currentTarget.checked });
     setMsg('已应用更改');
   });
-  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'mistThemeEnabled']) {
+  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
       setMsg('已应用更改');
@@ -2708,7 +2710,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       courseHelperIndependentPlatformScroll: true,
       fullscreenTopBarFullWidth: false,
       swapPageColumns: false,
-      mistThemeEnabled: false,
+      appearanceSkin: 'classic',
       stickyCourseHeader: true,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
       deadlineCountdownStyle: DEFAULT_DEADLINE_COUNTDOWN_STYLE,

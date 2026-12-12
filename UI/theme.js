@@ -121,7 +121,6 @@
     const target = animationTargetElement(animation);
     return !!target && (
       !!target.closest('.llm-chat-msg.assistant')
-      || !!target.closest('.launcher-intro-playing')
       ||
       target.matches('[class*="spinner"], .checking .dot, .content-loading .dot, .is-loading, [class*="progress-bar"], [role="progressbar"], .is-indeterminate')
       || !!target.closest('[class*="spinner"], .checking, .content-loading, .is-loading, [role="progressbar"], .is-indeterminate')
@@ -369,8 +368,8 @@
   applyFontSizeSettings();
 
   try {
-    chrome.storage.local.get([STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
-      document.documentElement.toggleAttribute('data-mist', data?.mistThemeEnabled === true);
+    chrome.storage.local.get([STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'appearanceSkin', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
+      applySkin(data.appearanceSkin ?? (data.mistThemeEnabled ? 'mist' : 'classic'));
       applyDateSettings(data?.[DATE_FORMAT_KEY]);
       applyBackgroundColors(data?.colorSettings);
       applyTheme(data?.[STORAGE_KEY]);
@@ -381,7 +380,7 @@
       if (area !== 'local') return;
       if (changes[DATE_FORMAT_KEY]) applyDateSettings(changes[DATE_FORMAT_KEY].newValue);
       if (changes.colorSettings) applyBackgroundColors(changes.colorSettings.newValue);
-      if (changes.mistThemeEnabled) document.documentElement.toggleAttribute('data-mist', changes.mistThemeEnabled.newValue === true);
+      if (changes.appearanceSkin) applySkin(changes.appearanceSkin.newValue);
       if (changes[STORAGE_KEY]) applyTheme(changes[STORAGE_KEY].newValue);
       if (changes[ANIMATION_STORAGE_KEY] || changes[ANIMATION_SPEED_STORAGE_KEY]) {
         applyAnimation(
@@ -411,6 +410,14 @@
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installFontSizeCategories, { once: true });
   else installFontSizeCategories();
+
+  function applySkin(value) {
+    const skin = ['mist','christmas','spring','sakura'].includes(value) ? value : 'classic';
+    const root = document.documentElement;
+    if (root.dataset.skin === skin) return;
+    root.dataset.skin = skin;
+    window.dispatchEvent(new Event('bjtu-skin-change'));
+  }
 
   globalThis.BjtuTheme = Object.freeze({
     storageKey: STORAGE_KEY,

@@ -185,11 +185,12 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
     if (!showing && intro?.animations.length) {
       const remaining = Math.max(0, ...intro.animations
         .map(a => a.effect.getComputedTiming().endTime - a.currentTime));
-      // Keep the icon full-size and legible until its last frame.
+      // Collapse the row as the button moves, without clipping the SVG.
       const departure = intro.departure ??= button.animate([
-        {transform:'translateX(0)', opacity:1},
-        {transform:'translateX(-10px)', opacity:.55}
+        {width:'48px', flexBasis:'48px', marginRight:'8px', transform:'translateX(0)', opacity:1},
+        {width:'24px', flexBasis:'24px', marginRight:'4px', transform:'translateX(-6px)', opacity:.55}
       ], {duration:remaining, fill:'forwards'});
+      departure.playbackRate = globalThis.BjtuMotion?.getSpeed?.() ?? 1;
       await intro.finished;
       if (intro.departure !== departure) return;
       delete intro.departure;
@@ -234,7 +235,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
     });
   },
   playLauncherIconIntro(button, moduleId) {
-    if (!(button instanceof HTMLButtonElement) || button.hidden) return Promise.resolve();
+    if (!(button instanceof HTMLButtonElement) || button.hidden || globalThis.BjtuMotion?.isEnabled?.() === false) return Promise.resolve();
     const existing = launcherIntroAnimations.get(button);
     if (existing) return existing.finished;
     // A previously scheduled appear/disappear completion must not hide this click.
@@ -301,7 +302,10 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       try {
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
-        animations.forEach(animation=>animation.play());
+        animations.forEach(animation=>{
+          animation.playbackRate = globalThis.BjtuMotion?.getSpeed?.() ?? 1;
+          animation.play();
+        });
         await Promise.all(animations.map(animation=>animation.finished.catch(()=>{})));
       }
       finally {

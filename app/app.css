@@ -528,8 +528,8 @@ body.course-helper-focus .column-collapse-toggle {
     animation-name: floatingLauncherFinish;
 }
 @keyframes floatingLauncherFinish {
-    from { width:48px; flex-basis:48px; margin-right:8px; opacity:.55; transform:translateX(-10px); }
-    to { width:0; flex-basis:0; margin-right:0; opacity:0; transform:translateX(-18px); }
+    from { width:24px; flex-basis:24px; margin-right:4px; opacity:.55; transform:translateX(-6px); }
+    to { width:0; flex-basis:0; margin-right:0; opacity:0; transform:translateX(-10px); }
 }
 .floating-launcher-button.is-measuring-visible {
     width:48px !important;
@@ -2483,3 +2483,87 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
 html[data-color-scheme="dark"] .fullscreen-module-window .fullscreen-module-window-close { color:#cbd5e1; }
 html[data-color-scheme="dark"] .fullscreen-module-window .fullscreen-module-window-close:hover { background:#1e293b; color:#fff; }
+.season-flakes {
+    position:fixed;
+    inset:0;
+    overflow:hidden;
+    pointer-events:none;
+    z-index:9980;
+}
+.season-flakes i {
+    position:absolute;
+    aspect-ratio:1;
+    background:#ffc450;
+    border-radius:50%;
+    animation:seasonFall linear infinite;
+}
+@keyframes seasonFall {
+    from { transform:translateY(-5vh); opacity:0; }
+    15%,85% { opacity:.7; }
+    to { transform:translate(65px,105vh) rotate(430deg); opacity:0; }
+}
+html[data-skin="sakura"] .season-flakes i {
+    border-radius:85% 0 85% 0;
+    background:linear-gradient(45deg,#ff81ac,#ffcfe7);
+    aspect-ratio:.65;
+}
+html[data-skin="christmas"] .season-flakes {
+    background:linear-gradient(transparent calc(100% - 55px),#ffffff8a);
+}
+html[data-skin="christmas"] .season-flakes i {
+    background:repeating-conic-gradient(white 0deg 10deg,transparent 10deg 60deg);
+    filter:drop-shadow(0 0 1px #86b6d5);
+}
+html[data-skin="christmas"] .btn[data-action="videos"] { background:#ffd54a !important; color:#171609 !important; }
+html[data-skin="christmas"] .btn[data-action="courseware"] {
+    background:#202000 !important;
+    color:#ffd54a !important;
+    box-shadow:inset 0 0 0 1px #ffd54a,0 0 6px #ffd54a55;
+}
+.season-ornament, .season-scene audio {
+    position:fixed;
+    right:18px;
+    bottom:8px;
+    z-index:9981;
+}
+.season-scene audio { width:220px; height:36px; }
+.season-ornament {
+    background:none;
+    border:0;
+    padding:0;
+    width:clamp(76px,10vw,120px);
+    cursor:pointer;
+    filter:drop-shadow(0 4px 6px #03221842);
+    transform-origin:bottom;
+    transition:transform .25s;
+}
+html[data-skin="christmas"] .season-ornament { bottom:42px; }
+.season-ornament:hover { transform:scale(1.08); }
+.season-star { animation:seasonGlow 1.6s ease-in-out infinite alternate; }
+@keyframes seasonGlow { to { filter:drop-shadow(0 0 6px #ffbc00); } }
+.season-greeting {
+    border:0;
+    padding:0;
+    width:100vw;
+    height:100vh;
+    max-width:none;
+    max-height:none;
+    background:transparent;
+    color:#fff1c3;
+    cursor:pointer;
+}
+.season-greeting[open] { display:grid; place-items:center; }
+.season-greeting::backdrop { background:#080a14df; }
+.season-greeting svg { width:min(94vw,1400px); filter:drop-shadow(0 0 8px #ff6363); }
+.season-greeting[open] tspan { stroke-dasharray:1200; animation:seasonWrite .65s linear both; }
+@keyframes seasonWrite {
+    from { opacity:0; stroke-dashoffset:1200; }
+    1% { opacity:1; }
+    to { stroke-dashoffset:0; }
+}
+html[data-animation-enabled="false"] .season-flakes i { display:none; }
+@media (max-width:720px) {
+    .season-scene audio { bottom:80px; }
+    .season-ornament { bottom:80px; }
+    html[data-skin="christmas"] .season-ornament { bottom:120px; }
+}

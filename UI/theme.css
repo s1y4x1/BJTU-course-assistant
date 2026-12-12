@@ -712,61 +712,76 @@ html[data-color-scheme="dark"] .account-progress-card { background:#111827 !impo
 html[data-color-scheme="dark"] #msg.ok { background:#123524; color:#86efac; border-color:#166534; }
 html[data-color-scheme="dark"] #msg.err { background:#3b171b; color:#fca5a5; border-color:#991b1b; }
 
-/* 青岚 — tint the user's surfaces, leaving typography and semantic colors intact. */
-html[data-mist] {
-  --mist-jade:#007f77;
-  --mist-iris:#5156bc;
-  --mist-line:color-mix(in srgb, var(--bjtu-text-color) 13%, transparent);
-  --mist-edge:color-mix(in srgb, var(--mist-jade) 34%, transparent);
-  --mist-shadow:0 3px 5px #172f5205, 0 10px 28px #17335c0b;
-  --mist-wash:linear-gradient(115deg, color-mix(in srgb,var(--mist-jade) 10%,transparent), transparent 58%, color-mix(in srgb,var(--mist-iris) 9%,transparent));
-  --mist-landscape:
-    radial-gradient(ellipse 75% 420px at 0 0, color-mix(in srgb,var(--mist-jade) 13%,transparent), transparent),
-    radial-gradient(ellipse 70% 540px at 100% 0, color-mix(in srgb,var(--mist-iris) 12%,transparent), transparent);
-  --mist-ripple:repeating-radial-gradient(ellipse 160px 95px at 95% 155%, transparent 0 12px, color-mix(in srgb,var(--mist-iris) 10%,transparent) 13px 14px, transparent 15px 21px);
-  --bjtu-select-border:var(--mist-line);
-  accent-color:var(--mist-jade);
+/* Themes — tint the user's surfaces, leaving typography and semantic colors intact. */
+html[data-skin]:not([data-skin="classic"]) {
+  --skin-primary:#007f77;
+  --skin-secondary:#5156bc;
+  --skin-line:color-mix(in srgb, var(--bjtu-text-color) 13%, transparent);
+  --skin-edge:color-mix(in srgb, var(--skin-primary) 34%, transparent);
+  --skin-shadow:0 3px 5px #172f5205, 0 10px 28px #17335c0b;
+  --skin-wash:linear-gradient(115deg, color-mix(in srgb,var(--skin-primary) 10%,transparent), transparent 58%, color-mix(in srgb,var(--skin-secondary) 9%,transparent));
+  --skin-landscape:
+    radial-gradient(ellipse 75% 420px at 0 0, color-mix(in srgb,var(--skin-primary) 13%,transparent), transparent),
+    radial-gradient(ellipse 70% 540px at 100% 0, color-mix(in srgb,var(--skin-secondary) 12%,transparent), transparent);
+  --skin-ripple:repeating-radial-gradient(ellipse 160px 95px at 95% 155%, transparent 0 12px, color-mix(in srgb,var(--skin-secondary) 10%,transparent) 13px 14px, transparent 15px 21px);
+  --bjtu-select-border:var(--skin-line);
+  accent-color:var(--skin-primary);
 }
-html[data-mist][data-color-scheme="dark"] {
-  --mist-jade:#55dec7;
-  --mist-iris:#a7a6ff;
-  --mist-shadow:0 6px 20px #02061838;
+html[data-skin="mist"][data-color-scheme="dark"] {
+  --skin-primary:#55dec7;
+  --skin-secondary:#a7a6ff;
+  --skin-shadow:0 6px 20px #02061838;
 }
-html[data-mist][data-color-scheme] {
-  background-image:var(--mist-landscape) !important;
+html[data-skin="christmas"][data-color-scheme] {
+  --skin-primary:light-dark(#116443,#61d698);
+  --skin-secondary:light-dark(#b42f3c,#ffba59);
+  --skin-ripple:radial-gradient(circle at 50% 50%,#eab44545 1.5px,transparent 2px) 0 0 / 25px 25px;
+}
+html[data-skin="spring"][data-color-scheme] {
+  --skin-primary:light-dark(#b32126,#ff8878);
+  --skin-secondary:light-dark(#b9700a,#ffcf60);
+  --skin-ripple:repeating-radial-gradient(circle at 50% 100%,transparent 0 6px,#e5ae3826 7px 8px) 0 0 / 48px 24px;
+}
+html[data-skin="sakura"][data-color-scheme] {
+  --skin-primary:light-dark(#b63b73,#ffa4cb);
+  --skin-secondary:light-dark(#8656bf,#ceafff);
+  --skin-ripple:radial-gradient(ellipse at 82% 110%,#f094bf38,transparent 65%);
+}
+html[data-skin]:not([data-skin="classic"])[data-color-scheme] {
+  background-image:var(--skin-landscape) !important;
   background-attachment:fixed !important;
 }
-html[data-mist][data-color-scheme] :is(body,.left-column,.right-column) {
+html[data-skin]:not([data-skin="classic"])[data-color-scheme] :is(body,.left-column,.right-column) {
   background:transparent !important;
 }
-html[data-mist][data-color-scheme] :is(.page-top-config,.course-header,.options-page > .page-header) {
-  background:var(--mist-wash), var(--bjtu-page-background) !important;
+html[data-skin]:not([data-skin="classic"])[data-color-scheme] :is(.page-top-config,.course-header,.options-page > .page-header) {
+  background:var(--skin-wash), var(--bjtu-page-background) !important;
   border-radius:14px;
-  border-bottom:1px solid var(--mist-edge);
+  border-bottom:1px solid var(--skin-edge);
 }
-html[data-mist] :is(.page-top-config,.course-header) {
+html[data-skin]:not([data-skin="classic"]) :is(.page-top-config,.course-header) {
   padding-inline:10px;
   box-sizing:border-box;
 }
-html[data-mist] .course-header { padding-top:10px; }
-html[data-mist] .options-page > .page-header {
+html[data-skin]:not([data-skin="classic"]) .course-header { padding-top:10px; }
+html[data-skin]:not([data-skin="classic"]) .options-page > .page-header {
   padding:16px;
   flex-wrap:wrap;
-  background-image:var(--mist-ripple),var(--mist-wash) !important;
+  background:var(--skin-ripple),var(--skin-wash),var(--bjtu-page-background) !important;
 }
-html[data-mist] :is(#options-controlled-content > [data-options-section],body.module-options-standalone > [data-options-fragment]) {
+html[data-skin]:not([data-skin="classic"]) :is(#options-controlled-content > [data-options-section],body.module-options-standalone > [data-options-fragment]) {
   padding:16px !important;
-  border:1px solid var(--mist-line) !important;
+  border:1px solid var(--skin-line) !important;
   border-radius:18px !important;
-  box-shadow:var(--mist-shadow);
-  background-image:linear-gradient(160deg,color-mix(in srgb,var(--mist-jade) 5%,transparent),transparent 180px) !important;
+  box-shadow:var(--skin-shadow);
+  background-image:linear-gradient(160deg,color-mix(in srgb,var(--skin-primary) 5%,transparent),transparent 180px) !important;
 }
-html[data-mist] :is([data-options-section],[data-options-fragment]) > .section-title {
+html[data-skin]:not([data-skin="classic"]) :is([data-options-section],[data-options-fragment]) > .section-title {
   padding-bottom:10px;
   margin-bottom:12px;
-  border-bottom:1px solid var(--mist-line);
+  border-bottom:1px solid var(--skin-line);
 }
-html[data-mist] :is([data-options-section] > .section-title, [data-options-fragment] > .section-title,
+html[data-skin]:not([data-skin="classic"]) :is([data-options-section] > .section-title, [data-options-fragment] > .section-title,
   .workspace-section-title, .course-header > span:first-child)::before {
   content:"";
   display:inline-block;
@@ -777,44 +792,44 @@ html[data-mist] :is([data-options-section] > .section-title, [data-options-fragm
   margin-inline:.12em .45em;
   border-radius:1em;
   transform:skew(-14deg);
-  background:linear-gradient(var(--mist-jade),var(--mist-iris));
+  background:linear-gradient(var(--skin-primary),var(--skin-secondary));
 }
-html[data-mist] #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)) {
-  border-color:var(--mist-edge);
-  background-image:var(--mist-ripple),var(--mist-wash) !important;
-  color:var(--mist-jade);
+html[data-skin]:not([data-skin="classic"]) #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)) {
+  border-color:var(--skin-edge);
+  background:var(--skin-ripple),var(--skin-wash),var(--bjtu-card-background) !important;
+  color:var(--skin-primary);
 }
-html[data-mist] #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)):hover {
-  border-color:var(--mist-jade);
+html[data-skin]:not([data-skin="classic"]) #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)):hover {
+  border-color:var(--skin-primary);
 }
-html[data-mist] :is(#course-list,#file-list,.platform-course-column-body,.resource-space-list,.saved-uploads-list) > .file-item {
+html[data-skin]:not([data-skin="classic"]) :is(#course-list,#file-list,.platform-course-column-body,.resource-space-list,.saved-uploads-list) > .file-item {
   border-radius:15px;
-  border-color:var(--mist-line) !important;
-  box-shadow:var(--mist-shadow);
+  border-color:var(--skin-line) !important;
+  box-shadow:var(--skin-shadow);
 }
-html[data-mist] :is(.hw-card-item,.btn,.platform-status-btn,.bjtu-text-input,select,
+html[data-skin]:not([data-skin="classic"]) :is(.hw-card-item,.btn,.platform-status-btn,.bjtu-text-input,select,
     .options-page .page-header-actions button,.options-page .option-action-button) {
   border-radius:10px !important;
 }
-html[data-mist] :is(.options-page,.layout-container,.chatroom-page,.llm-chat-panel)
+html[data-skin]:not([data-skin="classic"]) :is(.options-page,.layout-container,.chatroom-page,.llm-chat-panel)
   :is(button,input,select,textarea):focus-visible {
-  outline:2px solid var(--mist-jade);
+  outline:2px solid var(--skin-primary);
   outline-offset:2px;
 }
-html[data-mist] :is(.chatroom-page .card,.llm-chat-panel,.version-modal-card,
+html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page .card,.llm-chat-panel,.version-modal-card,
   body > .fullscreen-module-window:not([data-maximized="1"])) {
   border-radius:18px;
-  border-color:var(--mist-line);
+  border-color:var(--skin-line);
 }
-html[data-mist] :is(.conversation-header,.llm-chat-header,.fullscreen-module-window > .section-title) {
-  background-image:var(--mist-wash);
-  border-bottom-color:var(--mist-edge);
+html[data-skin]:not([data-skin="classic"]) :is(.conversation-header,.llm-chat-header,.fullscreen-module-window > .section-title) {
+  background-image:var(--skin-wash);
+  border-bottom-color:var(--skin-edge);
 }
-html[data-mist] :is(.chatroom-page,.llm-chat-panel) .message:not(.system) {
+html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .message:not(.system) {
   border-radius:16px 16px 16px 4px;
-  box-shadow:var(--mist-shadow);
+  box-shadow:var(--skin-shadow);
 }
-html[data-mist] :is(.chatroom-page,.llm-chat-panel) .message.mine {
+html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .message.mine {
   border-radius:16px 16px 4px 16px;
-  background-image:var(--mist-wash);
+  background-image:var(--skin-wash);
 }
