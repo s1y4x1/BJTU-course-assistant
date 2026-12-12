@@ -23,13 +23,8 @@
   <p><a class="option-action-link" href="/modules/api/page.html">打开命令控制台</a></p>
   <div data-operation-ui-mount></div>
   <div class="option-divider"></div>
-  <h3>启动、临时与定时脚本</h3>
-  <div class="api-startup-toggle">
-    <select id="apiScriptChoice" aria-label="选择脚本"></select>
-    <label class="api-startup-toggle"><input id="apiStartupEnabled" type="checkbox" disabled><span>启用</span></label>
-  </div>
-  <div class="api-startup-status" id="apiScriptHint"></div>
-  <textarea id="apiStartupCode" class="api-code-editor" rows="7" aria-label="启动时执行的 JavaScript 代码" placeholder="例如：await dom.set('#username-input', 'title', '账号');" spellcheck="false" disabled></textarea>
+  <div class="api-history-heading"><h3>启动、临时与定时脚本</h3><button type="button" id="apiAddScript">添加脚本</button></div>
+  <div id="apiScripts"></div>
   <div id="apiStartupStatus" class="api-startup-status" role="status">正在读取…</div>
   <div class="option-divider"></div>
   <details class="api-history-panel">

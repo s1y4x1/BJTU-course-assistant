@@ -381,12 +381,22 @@
   async function runStartupScript() {
     if (!/\/app\/app\.html$/i.test(global.location?.pathname || '')) return;
     if (document.readyState === 'loading') await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once:true }));
-    await global.__bjtuAppInitialization;
     await consoleNamespacesReady;
+    global.sendProactiveMessage = async (reason='script') => {
+      await global.__bjtuLlmAppReady;
+      if (!global.BjtuGenerateProactive) throw Error('AI 助手未就绪');
+      return global.BjtuGenerateProactive(reason);
+    };
     await global.BjtuScriptLibrary.start(runPageScript);
   }
 
-  async function runPageScript(code) {
+  async function runPageScript(code, timing) {
+    if (timing==='startup') await global.__bjtuAppInitialization;
+    if (code.trim() === 'await sendProactiveMessage();') {
+      await global.__bjtuLlmAppReady;
+      if (!global.BjtuGenerateProactive) return;
+      return global.sendProactiveMessage(timing==='startup'?'startup':'script');
+    }
     let outcome;
     try {
       outcome = { ok:true, name:'code.app', result:await executeCode(code, 'app') };

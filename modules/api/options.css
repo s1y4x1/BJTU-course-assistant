@@ -20,6 +20,13 @@ html[data-color-scheme="dark"] .api-options-card {
 
 .api-startup-toggle { display:flex; align-items:center; gap:6px; }
 .api-startup-toggle input { width:auto; margin:0; }
+#apiScripts details { border-bottom:1px solid #8884; padding:8px 0; }
+#apiScripts summary { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+#apiScripts summary strong { flex:1; overflow-wrap:anywhere; }
+#apiScripts .script-fields { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:8px; }
+#apiScripts input.script-name { width:100%; box-sizing:border-box; margin-top:8px; }
+#apiScripts .script-fields input { width:auto; max-width:100%; }
+#apiScripts .script-fields input[type=number] { width:10em; }
 .api-code-editor { display:block; width:100%; box-sizing:border-box; margin:8px 0; padding:8px; resize:vertical; border:1px solid #cbd5e1; border-radius:6px; background:var(--bjtu-card-background,#fff); color:inherit; font-family:Consolas,monospace; font-size:var(--bjtu-font-size-body,13px); }
 .api-history-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; }
 .api-history-title { display:inline-flex; align-items:center; }

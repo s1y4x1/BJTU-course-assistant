@@ -1,19 +1,42 @@
+// Only literal reminder.send(JSON) calls can run without an app page.
 (() => {
-  if (!chrome.alarms || !globalThis.BJTUCA) return;
-  const key = 'apiPaymentScript';
-  async function schedule(due = false) {
-    const config = (await chrome.storage.local.get(key))[key];
-    if (!config?.enabled) return chrome.alarms.clear(key);
-    const now = new Date();
-    const next = new Date(now.getFullYear(),now.getMonth()+1,1);
-    await chrome.alarms.create(key,{when:next.getTime()});
-    if (due) await globalThis.reminder.send(JSON.parse(config.code));
+  const lib=globalThis.BjtuScriptLibrary;
+  if(!chrome.alarms||!globalThis.BJTUCA||!lib)return;
+  const alarm='bjtu-script-reminders';
+  let running=false, pending=false;
+  async function check(){
+    if(running){pending=true;return;}
+    running=true;
+    try{
+      const now=new Date();
+      let next=Infinity;
+      for(const entry of await lib.list()){
+        if(!entry.enabled||!lib.background(entry))continue;
+        const s=entry.schedule;
+        if(lib.due(entry,now,false)&&await lib.claim(entry,false)){
+          entry.lastRun=Date.now();
+          await globalThis.reminder.send(lib.notification(entry)).catch(console.error);
+        }
+        if(s.type==='interval')next=Math.min(next,lib.nextInterval(entry.lastRun||entry.created,s));
+        else{
+          next=Math.min(next,new Date().setHours(24,0,0,0));
+          if(s.type==='daily'){
+            const [h,m]=s.time.split(':').map(Number), time=new Date().setHours(h,m,0,0);
+            if(time>Date.now())next=Math.min(next,time);
+          }
+        }
+      }
+      if(Number.isFinite(next))await chrome.alarms.create(alarm,{when:Math.max(Date.now()+1000,next)});
+      else await chrome.alarms.clear(alarm);
+    }finally{
+      running=false;
+      if(pending){pending=false;wake();}
+    }
   }
-  chrome.alarms.onAlarm.addListener(alarm => {
-    if (alarm.name === key) schedule(true).catch(console.error);
-  });
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[key]) schedule().catch(console.error);
-  });
-  chrome.alarms.get(key).then(alarm => { if (!alarm) return schedule(); }).catch(console.error);
+  const wake=()=>check().catch(console.error);
+  chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarm)wake();});
+  chrome.runtime.onStartup.addListener(wake);
+  chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&lib.changed(changes))wake();});
+  chrome.alarms.clear('apiPaymentScript');
+  wake();
 })();

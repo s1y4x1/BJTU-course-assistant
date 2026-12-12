@@ -3,8 +3,7 @@
 
   let initialized = false;
   let setMessage = (...args) => global.BjtuOptionsMessage.show(...args);
-  let saveTimer = null, saveRevision = 0, codeDirty = false;
-  let saveQueue = Promise.resolve();
+  let resetScripts;
 
   function setStartupStatus(message) {
     const status = document.getElementById('apiStartupStatus');
@@ -34,74 +33,163 @@
     }
   }
 
-  let selectedScript;
-  async function updateStartup(config) {
-    if (codeDirty) return;
-    const entry = selectedScript;
-    const value = await global.BjtuScriptLibrary.source(entry, config);
-    if (entry !== selectedScript || codeDirty) return;
-    document.getElementById('apiStartupEnabled').checked = config?.enabled === true;
-    document.getElementById('apiStartupCode').value = value;
-    document.getElementById('apiScriptHint').textContent = entry.hint || '指定日期首次打开全屏页面或跨过零点时执行，每天一次。';
+  const timings={startup:'每次打开全屏页面',once:'仅执行一次',date:'日期或连续日期',spring:'除夕和春节',daily:'每天固定时间',weekly:'每周',monthly:'每月',interval:'每隔'};
+  const units={second:'秒',minute:'分',hour:'时',day:'天',week:'周',month:'月',year:'年'};
+  function control(tag,attrs={},choices){
+    const node=Object.assign(document.createElement(tag),attrs);
+    if(choices)for(const [value,label] of Object.entries(choices))node.add(new Option(label,value));
+    return node;
   }
-
-  function flushStartupSave() {
-    clearTimeout(saveTimer); saveTimer = null;
-    if (!codeDirty) return saveQueue;
-    const revision = saveRevision, key = selectedScript.key;
-    const config = { enabled:document.getElementById('apiStartupEnabled').checked, code:document.getElementById('apiStartupCode').value };
-    saveQueue = saveQueue.catch(() => {}).then(async () => {
-      if (revision !== saveRevision) return;
-      if (selectedScript.background) {
-        const params = JSON.parse(config.code);
-        if (!params?.title || !params?.message) throw new Error('通知需要 title 和 message');
+  function describe(s){
+    if(s.type==='date')return s.from+(s.to&&s.to!==s.from?' 至 '+s.to:'');
+    if(s.type==='interval')return '每 '+s.count+' '+units[s.unit];
+    if(s.type==='weekly')return '每周'+'日一二三四五六'[s.weekday];
+    if(s.type==='monthly')return '每月 '+s.days+' 日';
+    if(s.type==='daily')return '每天 '+s.time;
+    return timings[s.type];
+  }
+  async function initScripts(){
+    const lib=global.BjtuScriptLibrary;
+    const host=document.getElementById('apiScripts');
+    const rows=new Map();
+    async function addRow(item,fresh=false){
+      const key=item.key;
+      const row=control('details',{className:'api-history-panel',open:fresh});
+      const summary=control('summary');
+      const title=control('strong',{textContent:item.title});
+      const stamp=control('span',{className:'api-startup-status'});
+      const enabled=control('input',{type:'checkbox',checked:item.enabled});
+      const toggle=control('label',{className:'api-startup-toggle'});
+      toggle.append(enabled,'启用');
+      toggle.onclick=e=>e.stopPropagation();
+      summary.append(title,stamp,toggle);
+      const name=control('input',{className:'script-name',value:item.title,placeholder:'脚本名称'});
+      const type=control('select',{ariaLabel:'执行时机'},timings);
+      type.value=item.schedule.type;
+      const fields=control('div',{className:'script-fields'});
+      const hint=control('div',{className:'api-startup-status'});
+      const code=control('textarea',{className:'api-code-editor',rows:6,spellcheck:false,ariaLabel:'脚本代码',value:await lib.source(item)});
+      const remove=control('button',{className:'api-history-delete',type:'button',textContent:'删除'});
+      const error=control('span',{role:'status'});
+      row.append(summary,name,fields,hint,code,remove,error);
+      host.append(row);
+      let timer,dirty=false,revision=0;
+      function setup(s){
+        fields.replaceChildren('执行时机',type);
+        hint.textContent='使用 app 环境，页面未打开时等待下次打开。';
+        function input(id,value,kind='text',opts){
+          const el=opts?control('select',{},opts):control('input',{type:kind});
+          el.name=id;el.value=value;fields.append(el);return el;
+        }
+        switch(s.type){
+          case 'date':{
+            const from=s.from||lib.dateKey(new Date());
+            input('from',from);fields.append('至');input('to',s.to||'').placeholder='可留空';
+            hint.textContent='填写 YYYY-MM-DD 或每年重复的 MM-DD，结束日期可留空。范围内每天执行一次。';break;
+          }
+          case 'daily':input('time',s.time||'08:00','time');break;
+          case 'weekly':input('weekday',s.weekday??1,'',Array.from('日一二三四五六',c=>'星期'+c));break;
+          case 'monthly':input('days',s.days||'1');fields.append('日');hint.textContent='可填写多个日期，如 1,15,30。当天尽早执行，不存在的日期跳过。';break;
+          case 'interval':input('count',s.count||1,'number').min=1;input('unit',s.unit||'hour','',units);break;
+          case 'once':hint.textContent='下次打开全屏页面时执行一次，随后自动停用。';break;
+        }
+        stamp.textContent=describe(s);
       }
-      const previous = (await chrome.storage.local.get(key))[key];
-      await chrome.storage.local.set({ [key]:{...previous,...config} });
-      if (revision === saveRevision) {
-        codeDirty = false;
-        setStartupStatus('已自动保存');
+      setup(item.schedule);
+      function read(){
+        const s={type:type.value};
+        for(const el of fields.querySelectorAll('[name]'))s[el.name]=el.value.trim();
+        if(s.type==='interval'&&(!Number.isSafeInteger(+s.count)||+s.count<1||!Number.isFinite(lib.nextInterval(Date.now(),s))))throw Error('请填写有效的正整数间隔');
+        if(s.type==='monthly'&&(!s.days||!s.days.split(/[,，\s]+/).every(d=>/^([1-9]|[12]\d|3[01])$/.test(d))))throw Error('日期应为 1 至 31，用逗号分隔');
+        if(s.type==='daily'&&!s.time)throw Error('请选择时间');
+        if(s.type==='date'){
+          const valid=v=>{
+            const date=v.length===5?'2000-'+v:v;
+            return /^\d{4}-\d\d-\d\d$/.test(date)&&lib.dateKey(new Date(date+'T12:00'))===date;
+          };
+          if(!valid(s.from)||s.to&&(!valid(s.to)||s.to.length!==s.from.length||s.from.length===10&&s.from>s.to))throw Error('请检查起止日期及格式');
+        }
+        return s;
       }
-    }).catch(error => {
-      setStartupStatus(`保存失败：${error.message}`);
+      async function save(){
+        clearTimeout(timer);
+        if(!dirty)return;
+        const rev=revision;
+        try{
+          const schedule=read();
+          const data={title:name.value.trim()||'未命名脚本',enabled:enabled.checked,code:code.value,schedule};
+          await lib.lock(key,async()=>{
+            const previous=(await chrome.storage.local.get(key))[key]||{};
+            if(rev!==revision)return;
+            const before=previous.schedule||item.schedule;
+            const restart=Object.keys(schedule).some(k=>String(schedule[k])!==String(before[k]))||(!item.enabled&&data.enabled);
+            data.created=restart?Date.now():previous.created||Date.now();
+            data.lastRun=restart?0:previous.lastRun||0;
+            await chrome.storage.local.set({[key]:data});
+          });
+          if(rev!==revision)return;
+          item=data;dirty=false;error.textContent='';title.textContent=data.title;stamp.textContent=describe(schedule);
+          setStartupStatus('已自动保存');
+        }catch(e){error.textContent=' 未保存：'+e.message;}
+      }
+      function edit(e){
+        if(e.target===type)setup({type:type.value});
+        dirty=true;revision++;clearTimeout(timer);
+        timer=setTimeout(save,e.target===code||e.target===name?300:0);
+      }
+      row.addEventListener('input',edit);
+      row.addEventListener('focusout',save);
+      remove.onclick=async()=>{
+        if(!confirm('删除「'+title.textContent+'」？'))return;
+        revision++;dirty=false;clearTimeout(timer);
+        await lib.lock(key,async()=>{
+          if(key.startsWith('apiCustomScript')){
+            const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
+            await chrome.storage.local.set({[lib.index]:ids.filter(id=>id!==key)});
+            await chrome.storage.local.remove(key);
+          }else await chrome.storage.local.set({[key]:{deleted:true,enabled:false}});
+        });
+        rows.delete(key);row.remove();
+      };
+      rows.set(key,{save,dispose(){revision++;dirty=false;clearTimeout(timer);row.remove();},sync(config){
+        if(dirty||!config||config.deleted)return;
+        enabled.checked=config.enabled!==false;
+        if(typeof config.code==='string'&&code.value!==config.code)code.value=config.code;
+      }});
+      if(fresh)name.select();
+    }
+    async function render(){
+      for(const item of await lib.list())await addRow(item);
+      setStartupStatus('编辑后自动保存。单独调用 reminder.send(JSON) 的定时脚本可在后台执行。');
+    }
+    document.getElementById('apiAddScript').onclick=async()=>{
+      const key='apiCustomScript'+crypto.randomUUID();
+      const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
+      const item={key,title:'新脚本',enabled:true,schedule:{type:'once'},code:'',created:Date.now()};
+      await chrome.storage.local.set({[lib.index]:[...ids,key],[key]:item});
+      await addRow(item,true);
+    };
+    global.addEventListener('pagehide',()=>rows.forEach(row=>row.save()));
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if(area==='local')for(const [key,change] of Object.entries(changes))rows.get(key)?.sync(change.newValue);
     });
-    return saveQueue;
+    resetScripts=async()=>{
+      rows.forEach(row=>row.dispose());rows.clear();
+      const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
+      await chrome.storage.local.remove([lib.index,'apiProactiveIntervalScript',...ids,...lib.defaults.map(e=>e.key)]);
+      await render();
+    };
+    await render();
   }
 
   async function initScriptAndHistory() {
     await global.__bjtuApiReady;
-    const choice = document.getElementById('apiScriptChoice');
-    const entries = global.BjtuScriptLibrary.entries;
-    choice.replaceChildren(...entries.map(entry => new Option(entry.title,entry.key)));
-    const code = document.getElementById('apiStartupCode'), enabled = document.getElementById('apiStartupEnabled');
-    async function select() {
-      choice.disabled = code.disabled = enabled.disabled = true;
-      try {
-        await flushStartupSave();
-        if (codeDirty) { choice.value = selectedScript.key; return; }
-        selectedScript = entries.find(entry => entry.key === choice.value);
-        await updateStartup((await chrome.storage.local.get(selectedScript.key))[selectedScript.key]);
-        setStartupStatus('编辑后自动保存');
-      } finally { choice.disabled = code.disabled = enabled.disabled = false; }
-    }
-    choice.addEventListener('change',select);
-    await select();
-    const schedule = (delay) => {
-      saveRevision++; codeDirty = true;
-      setStartupStatus('正在保存…');
-      clearTimeout(saveTimer); saveTimer = setTimeout(flushStartupSave, delay);
-    };
-    code.addEventListener('input', () => schedule(300));
-    code.addEventListener('blur', flushStartupSave);
-    enabled.addEventListener('change', () => schedule(0));
-    global.addEventListener('pagehide', flushStartupSave);
+    await initScripts();
     global.addEventListener('bjtu-execution-history-change', renderHistory);
     global.addEventListener('storage', event => {
       if (event.key === global.BjtuExecutionHistory?.storageKey || event.key === null) renderHistory();
     });
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes[selectedScript.key]) updateStartup(changes[selectedScript.key].newValue);
-    });
+
     document.getElementById('apiExecutionHistoryClear').addEventListener('click', () => {
       try { global.BjtuExecutionHistory.clear(); }
       catch (error) { setMessage(`清空失败：${error.message}`, false); }
@@ -135,9 +223,7 @@
   }
 
   async function reset() {
-    clearTimeout(saveTimer); saveTimer = null; saveRevision++; codeDirty = false;
-    await saveQueue;
-    await chrome.storage.local.remove(global.BjtuScriptLibrary.entries.map(entry => entry.key));
+    await resetScripts?.();
     const response = await new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage({

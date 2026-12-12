@@ -85,6 +85,17 @@
     extensionThemeMode = global.BjtuTheme?.normalizeMode(themeSettings?.themeMode) || 'system';
     chatroomAvailable=status.chatroomAvailable===true;
     document.getElementById('llmProactiveEnabled').checked=status.proactiveEnabled!==false;
+    if ((await global.BjtuModuleRegistry?.ready)?.api) {
+      const startup=document.getElementById('llmProactiveOnStartup').closest('label');
+      startup.hidden=true;
+      document.getElementById('llmProactiveIntervalEditor').hidden=true;
+      if(!document.getElementById('llmScriptHint')){
+        const hint=document.createElement('div');
+        hint.id='llmScriptHint';
+        hint.textContent='发送时机请在「扩展接口 → 启动、临时与定时脚本」中设置。';
+        startup.before(hint);
+      }
+    }
     document.getElementById('llmProactiveOnStartup').checked=status.proactiveOnStartup!==false;
     document.getElementById('llmProactiveIntervalEnabled').checked=status.proactiveIntervalEnabled===true;
     document.getElementById('llmProactiveIncludeInContext').checked=status.proactiveIncludeInContext===true;

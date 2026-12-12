@@ -151,7 +151,7 @@
       if(requests.has(id))return {ok:true,skipped:true};
       requests.set(id,{starting:true});
       if(requests.size>100)requests.delete(requests.keys().next().value);
-      const settings=await getSettings();if(proactiveDisabled(settings)||(reason==='startup'&&settings.proactiveOnStartup===false)||(reason==='interval'&&settings.proactiveIntervalEnabled!==true)){requests.delete(id);return {ok:true,skipped:true};}
+      const settings=await getSettings();if(proactiveDisabled(settings)||(reason==='interval'&&settings.proactiveIntervalEnabled!==true)){requests.delete(id);return {ok:true,skipped:true};}
       const client=settings.provider==='openai'?global.BjtuLlmCompatibleClient.create():settings.provider==='local'?global.BjtuLlmLocalClient.create():global.BjtuQwenClient;
       let model=settings.provider==='openai'?settings.apiModel:settings.provider==='local'?'browser-local':settings.modelId;
       if(!model)model=String((await client.fetchModels())[0]?.id||'');
@@ -171,7 +171,7 @@
           request.initializingAt=Date.now();
         }
         if(request.initializingAt)request.systemPrompt=await buildSystemPrompt();
-        const occasion=reason==='interval'?'到了定时提醒时间':'用户刚打开此扩展页面';
+        const occasion=reason==='startup'?'用户刚打开此扩展页面':'到了定时提醒时间';
         const prompt=[
           `你是 BJTU 课程助手中的 AI 助手。${occasion}，请根据下列数据，用中文自然地说一小段贴心的话（约40至120字），可简短提及临期未交作业、未读邮件、本学期考试成绩或符合当前日期时间的问候。`,
           '不要罗列全部数据，不要输出可执行代码、工具调用或操作建议。课表只含今天未结束的课程，或今天已上完后明天的课程，按其date和day描述；仅当noClassesTomorrow为true时可恭喜用户明天没课。',

@@ -34,6 +34,7 @@ html[data-color-scheme="dark"] .llm-options-card {
 }
 .llm-proactive-sub-options { display:flex; flex-direction:column; gap:0; margin:4px 0 6px; padding-left:22px; }
 .llm-proactive-sub-options .llm-toggle { margin-block:0 !important; }
+.llm-proactive-sub-options > [hidden] { display:none !important; }
 .llm-proactive-sub-options .schedule-interval-editor { display:flex; flex-wrap:wrap; margin:0; padding-left:0; gap:8px; }
 .llm-fab-color-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 4px 22px; }
 .llm-fab-color-option > .llm-setting-label { font-size:var(--bjtu-font-size-body,13px); }
