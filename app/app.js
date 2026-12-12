@@ -7763,11 +7763,17 @@ void appInitializationPromise.then(() => consumePendingHomeworkReminder());
 globalThis.__bjtuAppInitialization=appInitializationPromise;
 globalThis.__bjtuLlmPageSnapshot=()=>{
   const pending=collectPendingHomeworkItems();
+  const courses={};
+  for(const title of courseListDiv.querySelectorAll('.course-card-title')){
+    const id=getCourseCardPlatform(title.closest('.file-item'));
+    const name=title.textContent.replace(/\s+/g,' ').trim();
+    if(id && name)(courses[id]??=[]).push(name);
+  }
   return {
   platforms:PLATFORM_IDS.map(id=>({id,enabled:isPlatformEnabled(id),state:window.platformLoginState?.[id],loaded:window.platformLoadedOnce?.[id]})),
   currentVeAccount:currentVeAccountInfo && Object.fromEntries(['loginName','userName','userId','roleName','roleCode'].map(key=>[key,currentVeAccountInfo[key]])),
   citelAccount:window.BjtuCitelPlatform?.currentAccount?.(),
-  courses:[...document.querySelectorAll('.course-card-title')].map(el=>el.textContent.replace(/\s+/g,' ').trim()).filter(Boolean),
+  courses,
   assignments:Object.fromEntries(PLATFORM_IDS.map(id=>[id,pending
     .filter(item=>item.platform===window.BjtuHomeworkReminders.labels[id])
     .map(({courseName,title,deadline,detail})=>({courseName,title,deadline,detail,overdue:!!deadline&&deadline<=Date.now()}))]))

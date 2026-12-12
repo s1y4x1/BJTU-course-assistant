@@ -12,6 +12,7 @@
   }
   const termId=value=>String(value||'').trim().match(/^(\d{4})-(\d{4})-(\d+)/)?.[0] || '';
   const dateText=date=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+  const timeText=date=>date.toTimeString().slice(0,8);
   function dailySchedule(cache,term,now){
     const schedule=cache?.scheduleCache?.results?.find(item=>item.type==='semester'&&termId(item.xnxq)===term);
     const anchorWeek=Number(schedule?.currentWeek),checkedAt=Number(schedule?.weekCheckedAt || cache?.scheduleCache?.checkedAt || cache?.updatedAt);
@@ -78,19 +79,34 @@
       const assignments=Object.fromEntries((snapshot?.platforms||[]).filter(platform=>platform.enabled&&platform.state==='online').map(({id})=>{
         const cache=id==='ve'?stored.homeworkReminderSnapshot?.ve?.[snapshot.currentVeAccount?.loginName]:stored.homeworkReminderSnapshot?.[id];
         const items=Array.isArray(snapshot?.assignments)?snapshot.assignments.filter(item=>item.platform===id||item.platform===labels[id]):snapshot?.assignments?.[id] ?? cache?.items ?? [];
-        const seen=new Set();
-        return [id,items.map(item=>({courseName:item.courseName,title:item.title,deadline:item.deadline,detail:item.detail,overdue:item.overdue ?? (!!item.deadline&&Number(item.deadline)<=now.getTime())}))
-          .filter(item=>{const key=JSON.stringify([item.courseName,item.title,item.deadline]);if(seen.has(key))return false;seen.add(key);return true;})];
+        const seen=new Set(),courses=Object.create(null);
+        for(const name of snapshot.courses?.[id] ?? [])courses[name]=[];
+        for(const item of items){
+          const course=item.courseName?.trim() || '未命名课程';
+          const key=JSON.stringify([course,item.title,item.deadline]);
+          if(seen.has(key))continue;
+          seen.add(key);
+          const raw=item.deadline;
+          const date=new Date(Number(raw)||raw);
+          const valid=!!raw && Number.isFinite(date.getTime());
+          (courses[course]??=[]).push(sanitize({
+            title:item.title,detail:item.detail,
+            deadline:valid ? `${dateText(date)} ${timeText(date)}` : null,
+            overdue:item.overdue ?? (valid && date<=now)
+          }));
+        }
+        return [id,courses];
       }));
       const academic=academicContext(stored,account,now),mail=unreadMailContext(stored,mailKey);
-      const {assignments:_assignments,homework:_homework,...page}=snapshot || {};
-      const data={...sanitize(page),clock:{date:now.toLocaleDateString('sv-SE'),time:now.toLocaleTimeString(),iso:now.toISOString(),timestamp:now.getTime(),unixTimestamp:Math.floor(now.getTime()/1000),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone},
-        identity:{account:loginName,name:user?.userName || user?.name},assignments,
+      const {assignments:_assignments,homework:_homework,platforms:_platforms,courses:_courses,...page}=snapshot || {};
+      const data={...sanitize(page),clock:{date:dateText(now),time:timeText(now)},
+        identity:{account:loginName,name:user?.userName || user?.name},
         platformAccounts:{ve:snapshot?.currentVeAccount,mrjzy:mrjzy&&{phone:mrjzy.phone || stored.mrjzyAutoLoginAccount,name:mrjzy.userName,identities:mrjzy.identities},citel:online('citel')?snapshot?.citelAccount || {username:stored.citelUsername}:undefined},
         ...(academic?{academic}:{}),...(mail?{mail}:{})};
       // The page snapshot contains the current visible account; do not send other
       // accounts' reminder snapshots or their historical private data.
-      return sanitize(data);
+      // Course titles are user-facing text, not field names for the sensitive-key filter.
+      return {...sanitize(data),assignments};
     }
     async function save(id,text){
       const request=requests.get(id);if(!request||request.saved)return {ok:true,skipped:true};
