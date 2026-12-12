@@ -369,7 +369,8 @@
   applyFontSizeSettings();
 
   try {
-    chrome.storage.local.get([STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', DATE_FORMAT_KEY]).then((data) => {
+    chrome.storage.local.get([STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
+      document.documentElement.toggleAttribute('data-mist', data?.mistThemeEnabled === true);
       applyDateSettings(data?.[DATE_FORMAT_KEY]);
       applyBackgroundColors(data?.colorSettings);
       applyTheme(data?.[STORAGE_KEY]);
@@ -380,6 +381,7 @@
       if (area !== 'local') return;
       if (changes[DATE_FORMAT_KEY]) applyDateSettings(changes[DATE_FORMAT_KEY].newValue);
       if (changes.colorSettings) applyBackgroundColors(changes.colorSettings.newValue);
+      if (changes.mistThemeEnabled) document.documentElement.toggleAttribute('data-mist', changes.mistThemeEnabled.newValue === true);
       if (changes[STORAGE_KEY]) applyTheme(changes[STORAGE_KEY].newValue);
       if (changes[ANIMATION_STORAGE_KEY] || changes[ANIMATION_SPEED_STORAGE_KEY]) {
         applyAnimation(

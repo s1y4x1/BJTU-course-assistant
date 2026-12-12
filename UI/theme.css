@@ -711,3 +711,110 @@ html[data-color-scheme="dark"] .reminder-node { background:#172554; border-color
 html[data-color-scheme="dark"] .account-progress-card { background:#111827 !important; color:#e5e7eb; }
 html[data-color-scheme="dark"] #msg.ok { background:#123524; color:#86efac; border-color:#166534; }
 html[data-color-scheme="dark"] #msg.err { background:#3b171b; color:#fca5a5; border-color:#991b1b; }
+
+/* 青岚 — tint the user's surfaces, leaving typography and semantic colors intact. */
+html[data-mist] {
+  --mist-jade:#007f77;
+  --mist-iris:#5156bc;
+  --mist-line:color-mix(in srgb, var(--bjtu-text-color) 13%, transparent);
+  --mist-edge:color-mix(in srgb, var(--mist-jade) 34%, transparent);
+  --mist-shadow:0 3px 5px #172f5205, 0 10px 28px #17335c0b;
+  --mist-wash:linear-gradient(115deg, color-mix(in srgb,var(--mist-jade) 10%,transparent), transparent 58%, color-mix(in srgb,var(--mist-iris) 9%,transparent));
+  --mist-landscape:
+    radial-gradient(ellipse 75% 420px at 0 0, color-mix(in srgb,var(--mist-jade) 13%,transparent), transparent),
+    radial-gradient(ellipse 70% 540px at 100% 0, color-mix(in srgb,var(--mist-iris) 12%,transparent), transparent);
+  --mist-ripple:repeating-radial-gradient(ellipse 160px 95px at 95% 155%, transparent 0 12px, color-mix(in srgb,var(--mist-iris) 10%,transparent) 13px 14px, transparent 15px 21px);
+  --bjtu-select-border:var(--mist-line);
+  accent-color:var(--mist-jade);
+}
+html[data-mist][data-color-scheme="dark"] {
+  --mist-jade:#55dec7;
+  --mist-iris:#a7a6ff;
+  --mist-shadow:0 6px 20px #02061838;
+}
+html[data-mist][data-color-scheme] {
+  background-image:var(--mist-landscape) !important;
+  background-attachment:fixed !important;
+}
+html[data-mist][data-color-scheme] :is(body,.left-column,.right-column) {
+  background:transparent !important;
+}
+html[data-mist][data-color-scheme] :is(.page-top-config,.course-header,.options-page > .page-header) {
+  background:var(--mist-wash), var(--bjtu-page-background) !important;
+  border-radius:14px;
+  border-bottom:1px solid var(--mist-edge);
+}
+html[data-mist] :is(.page-top-config,.course-header) {
+  padding-inline:10px;
+  box-sizing:border-box;
+}
+html[data-mist] .course-header { padding-top:10px; }
+html[data-mist] .options-page > .page-header {
+  padding:16px;
+  flex-wrap:wrap;
+  background-image:var(--mist-ripple),var(--mist-wash) !important;
+}
+html[data-mist] :is(#options-controlled-content > [data-options-section],body.module-options-standalone > [data-options-fragment]) {
+  padding:16px !important;
+  border:1px solid var(--mist-line) !important;
+  border-radius:18px !important;
+  box-shadow:var(--mist-shadow);
+  background-image:linear-gradient(160deg,color-mix(in srgb,var(--mist-jade) 5%,transparent),transparent 180px) !important;
+}
+html[data-mist] :is([data-options-section],[data-options-fragment]) > .section-title {
+  padding-bottom:10px;
+  margin-bottom:12px;
+  border-bottom:1px solid var(--mist-line);
+}
+html[data-mist] :is([data-options-section] > .section-title, [data-options-fragment] > .section-title,
+  .workspace-section-title, .course-header > span:first-child)::before {
+  content:"";
+  display:inline-block;
+  flex:none;
+  width:.36em;
+  height:.92em;
+  vertical-align:-.06em;
+  margin-inline:.12em .45em;
+  border-radius:1em;
+  transform:skew(-14deg);
+  background:linear-gradient(var(--mist-jade),var(--mist-iris));
+}
+html[data-mist] #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)) {
+  border-color:var(--mist-edge);
+  background-image:var(--mist-ripple),var(--mist-wash) !important;
+  color:var(--mist-jade);
+}
+html[data-mist] #drop-zone:not(:is(.dragover,.dragover-invalid,.dragover-text)):hover {
+  border-color:var(--mist-jade);
+}
+html[data-mist] :is(#course-list,#file-list,.platform-course-column-body,.resource-space-list,.saved-uploads-list) > .file-item {
+  border-radius:15px;
+  border-color:var(--mist-line) !important;
+  box-shadow:var(--mist-shadow);
+}
+html[data-mist] :is(.hw-card-item,.btn,.platform-status-btn,.bjtu-text-input,select,
+    .options-page .page-header-actions button,.options-page .option-action-button) {
+  border-radius:10px !important;
+}
+html[data-mist] :is(.options-page,.layout-container,.chatroom-page,.llm-chat-panel)
+  :is(button,input,select,textarea):focus-visible {
+  outline:2px solid var(--mist-jade);
+  outline-offset:2px;
+}
+html[data-mist] :is(.chatroom-page .card,.llm-chat-panel,.version-modal-card,
+  body > .fullscreen-module-window:not([data-maximized="1"])) {
+  border-radius:18px;
+  border-color:var(--mist-line);
+}
+html[data-mist] :is(.conversation-header,.llm-chat-header,.fullscreen-module-window > .section-title) {
+  background-image:var(--mist-wash);
+  border-bottom-color:var(--mist-edge);
+}
+html[data-mist] :is(.chatroom-page,.llm-chat-panel) .message:not(.system) {
+  border-radius:16px 16px 16px 4px;
+  box-shadow:var(--mist-shadow);
+}
+html[data-mist] :is(.chatroom-page,.llm-chat-panel) .message.mine {
+  border-radius:16px 16px 4px 16px;
+  background-image:var(--mist-wash);
+}

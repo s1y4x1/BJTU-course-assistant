@@ -918,9 +918,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     MAX_POPUP_HEIGHT_PX
   ));
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
-  const independentPlatformScrollSettings = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns']);
-  document.getElementById('swapPageColumns').checked = independentPlatformScrollSettings.swapPageColumns === true;
-  document.getElementById('courseHelperIndependentPlatformScroll').checked = independentPlatformScrollSettings.courseHelperIndependentPlatformScroll !== false;
+  const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'mistThemeEnabled']);
+  document.getElementById('mistThemeEnabled').checked = appearance.mistThemeEnabled === true;
+  document.getElementById('swapPageColumns').checked = appearance.swapPageColumns === true;
+  document.getElementById('courseHelperIndependentPlatformScroll').checked = appearance.courseHelperIndependentPlatformScroll !== false;
   document.getElementById('fullscreenTopBarFullWidth').checked = fullscreenTopBarFullWidth === true;
   document.getElementById('stickyCourseHeader').checked = stickyCourseHeader !== false;
   document.getElementById('showCourseListDuringLayoutTransition').checked = showCourseListDuringLayoutTransition === true;
@@ -1738,6 +1739,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         applyBooleanUi('courseHelperIndependentPlatformScroll', changes.courseHelperIndependentPlatformScroll.newValue, true);
       }
       if (changes.swapPageColumns) applyBooleanUi('swapPageColumns', changes.swapPageColumns.newValue, false);
+      if (changes.mistThemeEnabled) applyBooleanUi('mistThemeEnabled', changes.mistThemeEnabled.newValue, false);
       if (changes.fullscreenTopBarFullWidth) {
         applyBooleanUi('fullscreenTopBarFullWidth', changes.fullscreenTopBarFullWidth.newValue, false);
       }
@@ -2050,7 +2052,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await chrome.storage.local.set({ courseHelperExpandedByDefault: event.currentTarget.checked });
     setMsg('已应用更改');
   });
-  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns']) {
+  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'mistThemeEnabled']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
       setMsg('已应用更改');
@@ -2706,6 +2708,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       courseHelperIndependentPlatformScroll: true,
       fullscreenTopBarFullWidth: false,
       swapPageColumns: false,
+      mistThemeEnabled: false,
       stickyCourseHeader: true,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
       deadlineCountdownStyle: DEFAULT_DEADLINE_COUNTDOWN_STYLE,

@@ -496,3 +496,35 @@ html[data-color-scheme="dark"] .extension-image-preview {
 #uninstall-alternatives .uninstall-keep { margin:8px 0; }
 #uninstall-alternatives .chatroom-presence-notification-option { margin-left:22px; }
 #uninstall-alternatives .campusnet-options-detail { margin-left:22px !important; }
+.mist-theme-choice {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  width:fit-content;
+  margin-bottom:10px;
+  cursor:pointer;
+}
+.mist-theme-choice #mistThemeEnabled {
+  appearance:none;
+  box-sizing:border-box;
+  width:36px;
+  height:20px;
+  border:0;
+  border-radius:20px;
+  margin:0;
+  padding:3px;
+  background:#8393a5 !important;
+  cursor:pointer;
+}
+.mist-theme-choice #mistThemeEnabled:checked { background:linear-gradient(115deg,#00897e,#5059c4) !important; }
+#mistThemeEnabled::after {
+  content:"";
+  display:block;
+  width:14px;
+  height:14px;
+  border-radius:50%;
+  background:white;
+  box-shadow:0 1px 3px #16384d40;
+  transition:transform .18s;
+}
+#mistThemeEnabled:checked::after { transform:translateX(16px); }
