@@ -21,10 +21,7 @@
         if(s.type==='interval')next=Math.min(next,lib.nextInterval(entry.lastRun||entry.created,s));
         else{
           next=Math.min(next,new Date().setHours(24,0,0,0));
-          if(s.type==='daily'){
-            const [h,m]=s.time.split(':').map(Number), time=new Date().setHours(h,m,0,0);
-            if(time>Date.now())next=Math.min(next,time);
-          }
+          if(s.type==='daily')next=Math.min(next,lib.nextDaily(s,now));
         }
       }
       if(Number.isFinite(next))await chrome.alarms.create(alarm,{when:Math.max(Date.now()+1000,next)});

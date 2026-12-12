@@ -23,6 +23,18 @@
     });
   }
   function normalize(s){
+    if(s.type==='daily'&&!s.times)return {type:'daily',times:[s.time]};
+    if(s.type==='date'&&s.from?.length===5){
+      const dates=[],end=s.to||s.from;
+      const d=new Date('2000-'+s.from+'T12:00');
+      for(let i=0;i<366;i++){
+        const md=dateKey(d).slice(5);
+        dates.push(md);
+        if(md===end)return {type:'yearly',dates};
+        d.setDate(d.getDate()+1);
+        if(d.getFullYear()!==2000)d.setFullYear(2000);
+      }
+    }
     if(s.type==='spring')return {type:'holiday',holidays:['eve','spring']};
     if(s.type==='weekly'&&!s.weekdays)return {type:'weekly',weekdays:[Number(s.weekday)]};
     if(s.type==='monthly'&&!Array.isArray(s.days))return {type:'monthly',days:String(s.days).split(/[,，\s]+/).map(Number)};
@@ -42,11 +54,21 @@
     d.setDate(Math.min(day,new Date(d.getFullYear(),d.getMonth()+1,0).getDate()));
     return d.getTime();
   }
+  function dailyTimes(s,now){
+    return s.times.map(value=>{
+      const [h,m]=value.split(':').map(Number);
+      return new Date(now).setHours(h,m,0,0);
+    }).filter(Number.isFinite);
+  }
+  function nextDaily(s,now){
+    return Math.min(...dailyTimes(s,now).filter(t=>t>now),new Date(now).setHours(24,0,0,0));
+  }
   function due(entry,now,startup){
     const s=normalize(entry.schedule), day=dateKey(now);
     if (!entry.enabled || !entry.code?.trim()) return false;
     if (s.type==='startup' || s.type==='once') return startup;
     if (s.type==='interval') return now.getTime()>=nextInterval(entry.lastRun || entry.created,s);
+    if (s.type==='daily') return dailyTimes(s,now).some(t=>t<=now&&t>(entry.lastRun||0));
     if (entry.lastRun && dateKey(new Date(entry.lastRun))===day) return false;
     if (s.type==='holiday') return holidayMatches(now,s.holidays);
     if (s.type==='date'){
@@ -54,7 +76,7 @@
       const end=s.to||s.from;
       return s.from<=end ? current>=s.from&&current<=end : current.length===5&&(current>=s.from||current<=end);
     }
-    if (s.type==='daily') return now.toTimeString().slice(0,5)>=s.time;
+    if (s.type==='yearly') return s.dates.includes(day.slice(5));
     if (s.type==='weekly') return s.weekdays.includes(now.getDay());
     if (s.type==='monthly') return s.days.includes(now.getDate());
     return false;
@@ -137,10 +159,7 @@
             Promise.resolve(run(entry.code,s.type)).catch(console.error);
           }
           if(s.type==='interval'&&entry.code.trim())next=Math.min(next,nextInterval(entry.lastRun||entry.created,s));
-          if(s.type==='daily'){
-            const [h,m]=s.time.split(':').map(Number), time=new Date().setHours(h,m,0,0);
-            if(time>Date.now())next=Math.min(next,time);
-          }
+          if(s.type==='daily')next=Math.min(next,nextDaily(s,new Date()));
         }
       }finally{
         busy=false;
@@ -158,5 +177,5 @@
     return check(true);
   }
   const changed=changes=>!!changes[files.eventKey];
-  globalThis.BjtuScriptLibrary={list,save,remove,reset,startup,notification,background,claim,due,nextInterval,start,changed,lock,dateKey,holidays,normalize};
+  globalThis.BjtuScriptLibrary={list,save,remove,reset,startup,notification,background,claim,due,nextInterval,nextDaily,start,changed,lock,dateKey,holidays,normalize};
 })();

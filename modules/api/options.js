@@ -33,7 +33,7 @@
     }
   }
 
-  const timings={startup:'每次打开全屏页面',once:'仅执行一次',date:'连续日期',holiday:'节假日',daily:'每天固定时间',weekly:'每周',monthly:'每月',interval:'每隔'};
+  const timings={startup:'每次打开全屏页面',once:'仅执行一次',yearly:'每年',monthly:'每月',weekly:'每周',daily:'每天',holiday:'节假日',interval:'每隔'};
   const units={second:'秒',minute:'分',hour:'时',day:'天',week:'周',month:'月',year:'年'};
   function control(tag,attrs={},choices){
     const node=Object.assign(document.createElement(tag),attrs);
@@ -41,12 +41,13 @@
     return node;
   }
   function describe(s){
+    if(s.type==='yearly')return '每年 '+s.dates.join('、');
     if(s.type==='date')return s.from+(s.to&&s.to!==s.from?' 至 '+s.to:'');
     if(s.type==='interval')return '每 '+s.count+' '+units[s.unit];
     if(s.type==='holiday')return s.holidays.map(id=>global.BjtuScriptLibrary.holidays[id]).join('、');
     if(s.type==='weekly')return '每周'+s.weekdays.map(i=>'日一二三四五六'[i]).join('、');
     if(s.type==='monthly')return '每月 '+s.days.join('、')+' 日';
-    if(s.type==='daily')return '每天 '+s.time;
+    if(s.type==='daily')return '每天 '+s.times.join('、');
     return timings[s.type];
   }
   async function initScripts(){
@@ -66,6 +67,7 @@
       summary.append(title,stamp,toggle);
       const name=control('input',{className:'script-name',value:item.title,placeholder:'脚本名称'});
       const type=control('select',{ariaLabel:'执行时机'},timings);
+      if(item.schedule.type==='date')type.add(new Option('指定年份日期','date'));
       type.value=item.schedule.type;
       const fields=control('div',{className:'script-fields'});
       const hint=control('div',{className:'api-startup-status'});
@@ -94,13 +96,34 @@
           fields.append(group);
           hint.textContent='可多选，命中多个条件时当天只执行一次。';
         }
+        function points(yearly){
+          const label=yearly?'日期':'时间';
+          const add=control('button',{type:'button',textContent:'添加'+label});
+          fields.append(add);
+          function append(value){
+            const wrap=control('span',{className:'api-startup-toggle'});
+            const el=control('input',{type:yearly?'text':'time',value,ariaLabel:label});
+            if(yearly){el.placeholder='MM-DD';el.size=5;el.maxLength=5;}
+            const del=control('button',{type:'button',textContent:'×',ariaLabel:'移除'+label});
+            del.onclick=()=>{
+              if(fields.querySelectorAll('input').length===1)return;
+              wrap.remove();edit({target:del});
+            };
+            wrap.append(el,del);add.before(wrap);
+            return el;
+          }
+          for(const value of (yearly?s.dates:s.times)||[yearly?lib.dateKey(new Date()).slice(5):'08:00'])append(value);
+          add.onclick=()=>append('').focus();
+          hint.textContent=yearly?'按 MM-DD 填写，可添加多个不连续的日期。':'每个时间点执行一次。错过多个时间点时，只补执行一次。';
+        }
         switch(s.type){
+          case 'yearly':points(true);break;
           case 'date':{
             const from=s.from||lib.dateKey(new Date());
             input('from',from);fields.append('至');input('to',s.to||'').placeholder='可留空';
-            hint.textContent='填写 YYYY-MM-DD 或每年重复的 MM-DD，结束日期可留空。范围内每天执行一次。';break;
+            hint.textContent='填写 YYYY-MM-DD，结束日期可留空。范围内每天执行一次。';break;
           }
-          case 'daily':input('time',s.time||'08:00','time');break;
+          case 'daily':points(false);break;
           case 'holiday':multiple('holidays',Object.entries(lib.holidays),s.holidays||['eve','spring']);break;
           case 'weekly':multiple('weekdays',[1,2,3,4,5,6,0].map(i=>[i,'星期'+'日一二三四五六'[i]]),s.weekdays||[1]);break;
           case 'monthly':
@@ -113,9 +136,9 @@
           }
           case 'once':hint.textContent='下次打开全屏页面时执行一次，随后自动停用。';break;
         }
-        stamp.textContent=describe(s);
       }
       setup(item.schedule);
+      stamp.textContent=describe(item.schedule);
       function read(){
         const s={type:type.value};
         for(const el of fields.querySelectorAll('[name]'))s[el.name]=el.value.trim();
@@ -126,7 +149,16 @@
           if(!values.length)throw Error('请至少勾选一项');
           s[group.dataset.key]=values;
         }
-        if(s.type==='daily'&&!s.time)throw Error('请选择时间');
+        if(s.type==='daily'||s.type==='yearly'){
+          const values=Array.from(fields.querySelectorAll('input'),el=>el.value.trim());
+          if(s.type==='daily'){
+            if(values.some(v=>!v))throw Error('请选择时间');
+            s.times=[...new Set(values)].sort();
+          }else{
+            if(values.some(v=>!/^\d\d-\d\d$/.test(v)||lib.dateKey(new Date('2000-'+v+'T12:00'))!=='2000-'+v))throw Error('请按 MM-DD 填写有效日期');
+            s.dates=[...new Set(values)].sort();
+          }
+        }
         if(s.type==='date'){
           const valid=v=>{
             const date=v.length===5?'2000-'+v:v;
@@ -175,7 +207,7 @@
         if(dirty)return;
         if(!config){row.remove();rows.delete(key);return;}
         if(JSON.stringify(config.schedule)!==JSON.stringify(item.schedule)){
-          type.value=config.schedule.type;setup(config.schedule);
+          type.value=config.schedule.type;setup(config.schedule);stamp.textContent=describe(config.schedule);
         }
         item=config;
         path.textContent=item.path;
