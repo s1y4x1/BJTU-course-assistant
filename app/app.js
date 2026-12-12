@@ -188,19 +188,25 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       // Collapse the row as the button moves, without clipping the SVG.
       const departure = intro.departure ??= button.animate([
         {width:'48px', flexBasis:'48px', marginRight:'8px', transform:'translateX(0)', opacity:1},
-        {width:'24px', flexBasis:'24px', marginRight:'4px', transform:'translateX(-6px)', opacity:.55}
-      ], {duration:remaining, fill:'forwards'});
+        {width:'4px', flexBasis:'4px', marginRight:'0px', transform:'translateX(-4px)', opacity:.06}
+      ], {duration:remaining, easing:'cubic-bezier(.42,0,.78,.45)', fill:'forwards'});
       departure.playbackRate = globalThis.BjtuMotion?.getSpeed?.() ?? 1;
+      if (intro.animations[0].playState === 'paused') {
+        departure.pause();
+        departure.currentTime = 0;
+      }
       await intro.finished;
       if (intro.departure !== departure) return;
       delete intro.departure;
       departure.cancel();
-      button.classList.add('launcher-intro-finishing');
+      button.hidden = true;
+      globalThis.BjtuSyncFloatingLauncherContainer?.();
+      return;
     }
     const container = button.closest('.fullscreen-module-buttons');
     if (showing && container instanceof HTMLElement) container.hidden = false;
     if (globalThis.BjtuMotion?.isEnabled?.() === false) {
-      button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
+      button.classList.remove('is-appearing', 'is-disappearing');
       button.hidden = !showing;
       globalThis.BjtuSyncFloatingLauncherContainer?.();
       return Promise.resolve();
@@ -225,7 +231,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
           return;
         }
         delete button.dataset.floatingAnimationToken;
-        button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
+        button.classList.remove('is-appearing', 'is-disappearing');
         if (!showing) button.hidden = true;
         globalThis.BjtuSyncFloatingLauncherContainer?.();
         resolve();
@@ -240,7 +246,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
     if (existing) return existing.finished;
     // A previously scheduled appear/disappear completion must not hide this click.
     delete button.dataset.floatingAnimationToken;
-    button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
+    button.classList.remove('is-appearing', 'is-disappearing');
     const intro = {animations:[], departure:null};
     intro.finished = (async () => {
       button.classList.remove('is-loading');
@@ -253,10 +259,10 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       button.classList.add('launcher-intro-playing');
       button.dataset.launcherIntro = moduleId;
       const {animations} = intro;
-      const animate = (element, frames, duration=620, delay=0) => {
+      const animate = (element, frames, delay=0) => {
         if (!element) return;
         const animation = element.animate(frames, {
-          duration:Math.max(900,duration*1.5), delay,
+          duration:900-delay, delay,
           easing:'cubic-bezier(.33,0,.2,1)', fill:'both'
         });
         // Do not let synchronous module initialization consume the animation
@@ -279,18 +285,18 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
         const arc = [[0,22,9,0],[.16,21,8,-20],[.36,17,12,-36],[.52,12,15,-24],
           [.68,7,12,-12],[.8,2,9,22],[.91,2,9,-10],[1,2,9,0]];
         animate(icon.querySelector('.launcher-intro-academic-cord'), arc.map(([offset,x,y]) =>
-          ({offset,d:`path("M12 9 L${x} ${y}")`})), 760);
+          ({offset,d:`path("M12 9 L${x} ${y}")`})));
         animate(icon.querySelector('.launcher-intro-academic-tassel'), arc.map(([offset,x,y,angle]) =>
-          ({offset,transform:`translate(${x}px,${y}px) rotate(${angle}deg)`})), 760);
+          ({offset,transform:`translate(${x}px,${y}px) rotate(${angle}deg)`})));
       }
-      else if (moduleId === 'campusnet') [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse().forEach((path,i)=>animate(path,[{transform:'translateY(5px)',opacity:0},{transform:'translateY(0)',opacity:1}],500,i*70));
-      else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],500,i*120));
+      else if (moduleId === 'campusnet') [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse().forEach((path,i)=>animate(path,[{transform:'translateY(5px)',opacity:0},{transform:'translateY(0)',opacity:1}],i*70));
+      else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],i*120));
       else if (moduleId === 'mail') animate(icon.querySelector('.launcher-intro-mail-flap'),[
         {transform:'perspective(100px) rotateX(0)'},
         {transform:'perspective(100px) rotateX(160deg)',offset:.45},
         {transform:'perspective(100px) rotateX(160deg)',offset:.65},
         {transform:'perspective(100px) rotateX(0)'}
-      ],700);
+      ]);
       else if (moduleId === 'lepao') {
         animate(icon,[{transform:'translateY(0)'},{transform:'translateY(-1.5px)',offset:.25},{transform:'translateY(0)',offset:.5},{transform:'translateY(-1.5px)',offset:.75},{transform:'translateY(0)'}]);
         icon.querySelectorAll('.launcher-intro-lepao-leg,.launcher-intro-lepao-arm').forEach((part,i)=>{
@@ -302,6 +308,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       try {
         await new Promise(requestAnimationFrame);
         await new Promise(requestAnimationFrame);
+        intro.departure?.play();
         animations.forEach(animation=>{
           animation.playbackRate = globalThis.BjtuMotion?.getSpeed?.() ?? 1;
           animation.play();

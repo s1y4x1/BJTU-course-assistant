@@ -776,6 +776,13 @@ html[data-skin]:not([data-skin="classic"]) :is(#options-controlled-content > [da
   box-shadow:var(--skin-shadow);
   background-image:linear-gradient(160deg,color-mix(in srgb,var(--skin-primary) 5%,transparent),transparent 180px) !important;
 }
+html[data-skin]:not([data-skin="classic"]) #options-controlled-content > [data-options-module] > [data-options-fragment] {
+  margin:0 !important;
+  padding:0 !important;
+  border:0 !important;
+  background:transparent !important;
+  box-shadow:none !important;
+}
 html[data-skin]:not([data-skin="classic"]) :is([data-options-section],[data-options-fragment]) > .section-title {
   padding-bottom:10px;
   margin-bottom:12px;

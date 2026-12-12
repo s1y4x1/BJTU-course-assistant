@@ -524,13 +524,6 @@ body.course-helper-focus .column-collapse-toggle {
     animation: floatingLauncherDisappear .18s cubic-bezier(.4,0,1,1) both;
     pointer-events: none;
 }
-.floating-launcher-button.launcher-intro-finishing.is-disappearing {
-    animation-name: floatingLauncherFinish;
-}
-@keyframes floatingLauncherFinish {
-    from { width:24px; flex-basis:24px; margin-right:4px; opacity:.55; transform:translateX(-6px); }
-    to { width:0; flex-basis:0; margin-right:0; opacity:0; transform:translateX(-10px); }
-}
 .floating-launcher-button.is-measuring-visible {
     width:48px !important;
     flex-basis:48px !important;
@@ -2314,13 +2307,11 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
 .fullscreen-module-button.is-loading > * { visibility:hidden; }
 .fullscreen-module-button[data-launcher-intro] { overflow:visible; }
 .fullscreen-module-buttons.launcher-intro-elevated { z-index:var(--launcher-intro-layer,10020); }
-.floating-launcher-button[data-launcher-intro] > svg { overflow:visible; transform-box:fill-box; transform-origin:center; }
+.floating-launcher-button[data-launcher-intro] > svg { flex-shrink:0; overflow:visible; transform-box:fill-box; transform-origin:center; }
 .fullscreen-module-button[data-launcher-intro] > svg * { transform-box:fill-box; transform-origin:center; }
 .fullscreen-module-button[data-launcher-intro] .launcher-intro-mail-flap { transform-origin:center top; }
 .fullscreen-module-button[data-launcher-intro] :is(.launcher-intro-ecard-line,.launcher-intro-academic-tassel,.launcher-intro-lepao-leg,.launcher-intro-lepao-arm) { transform-box:view-box; }
 .fullscreen-module-button[data-launcher-intro] .launcher-intro-academic-tassel { transform-origin:0 0; }
-.launcher-intro-finishing .launcher-intro-academic-tassel { transform:translate(2px,9px); }
-.launcher-intro-finishing .launcher-intro-academic-cord { d:path("M12 9 L2 9"); }
 .fullscreen-module-button[data-launcher-intro] .launcher-intro-lepao-leg { transform-origin:41.667% 62.5%; }
 .fullscreen-module-button[data-launcher-intro] .launcher-intro-lepao-arm-back { transform-origin:50% 37.5%; }
 .fullscreen-module-button[data-launcher-intro] .launcher-intro-lepao-arm-front { transform-origin:50% 33.333%; }
