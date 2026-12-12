@@ -34,23 +34,33 @@
     }
   }
 
-  function updateStartup(config) {
+  let selectedScript;
+  async function updateStartup(config) {
     if (codeDirty) return;
+    const entry = selectedScript;
+    const value = await global.BjtuScriptLibrary.source(entry, config);
+    if (entry !== selectedScript || codeDirty) return;
     document.getElementById('apiStartupEnabled').checked = config?.enabled === true;
-    if (!codeDirty) document.getElementById('apiStartupCode').value = typeof config?.code === 'string' ? config.code : '';
+    document.getElementById('apiStartupCode').value = value;
+    document.getElementById('apiScriptHint').textContent = entry.hint || '指定日期首次打开全屏页面或跨过零点时执行，每天一次。';
   }
 
   function flushStartupSave() {
     clearTimeout(saveTimer); saveTimer = null;
     if (!codeDirty) return saveQueue;
-    const revision = saveRevision;
+    const revision = saveRevision, key = selectedScript.key;
     const config = { enabled:document.getElementById('apiStartupEnabled').checked, code:document.getElementById('apiStartupCode').value };
     saveQueue = saveQueue.catch(() => {}).then(async () => {
       if (revision !== saveRevision) return;
-      await chrome.storage.local.set({ apiStartupScript:config });
+      if (selectedScript.background) {
+        const params = JSON.parse(config.code);
+        if (!params?.title || !params?.message) throw new Error('通知需要 title 和 message');
+      }
+      const previous = (await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({ [key]:{...previous,...config} });
       if (revision === saveRevision) {
         codeDirty = false;
-        setStartupStatus('已自动保存，下次打开扩展全屏页面时生效');
+        setStartupStatus('已自动保存');
       }
     }).catch(error => {
       setStartupStatus(`保存失败：${error.message}`);
@@ -60,11 +70,22 @@
 
   async function initScriptAndHistory() {
     await global.__bjtuApiReady;
-    const stored = await chrome.storage.local.get('apiStartupScript');
-    updateStartup(stored.apiStartupScript);
+    const choice = document.getElementById('apiScriptChoice');
+    const entries = global.BjtuScriptLibrary.entries;
+    choice.replaceChildren(...entries.map(entry => new Option(entry.title,entry.key)));
     const code = document.getElementById('apiStartupCode'), enabled = document.getElementById('apiStartupEnabled');
-    code.disabled = false; enabled.disabled = false;
-    setStartupStatus('编辑后自动保存');
+    async function select() {
+      choice.disabled = code.disabled = enabled.disabled = true;
+      try {
+        await flushStartupSave();
+        if (codeDirty) { choice.value = selectedScript.key; return; }
+        selectedScript = entries.find(entry => entry.key === choice.value);
+        await updateStartup((await chrome.storage.local.get(selectedScript.key))[selectedScript.key]);
+        setStartupStatus('编辑后自动保存');
+      } finally { choice.disabled = code.disabled = enabled.disabled = false; }
+    }
+    choice.addEventListener('change',select);
+    await select();
     const schedule = (delay) => {
       saveRevision++; codeDirty = true;
       setStartupStatus('正在保存…');
@@ -79,7 +100,7 @@
       if (event.key === global.BjtuExecutionHistory?.storageKey || event.key === null) renderHistory();
     });
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.apiStartupScript) updateStartup(changes.apiStartupScript.newValue);
+      if (area === 'local' && changes[selectedScript.key]) updateStartup(changes[selectedScript.key].newValue);
     });
     document.getElementById('apiExecutionHistoryClear').addEventListener('click', () => {
       try { global.BjtuExecutionHistory.clear(); }
@@ -116,7 +137,7 @@
   async function reset() {
     clearTimeout(saveTimer); saveTimer = null; saveRevision++; codeDirty = false;
     await saveQueue;
-    await chrome.storage.local.set({ apiStartupScript:{ enabled:false, code:'' } });
+    await chrome.storage.local.remove(global.BjtuScriptLibrary.entries.map(entry => entry.key));
     const response = await new Promise((resolve) => {
       try {
         chrome.runtime.sendMessage({
