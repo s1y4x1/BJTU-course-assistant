@@ -420,7 +420,10 @@
     }
   }
 
-  function bindEvents() {
+  async function initReminderSettings() {
+    const settings = await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold']);
+    element('ecardLowBalanceNotificationEnabled').checked = settings.ecardLowBalanceNotificationEnabled !== false;
+    element('ecardLowBalanceThreshold').value = String(settings.ecardLowBalanceThreshold ?? 20);
     element('ecardLowBalanceNotificationEnabled')?.addEventListener('change',async event=>{
       await chrome.storage.local.set({ecardLowBalanceNotificationEnabled:event.target.checked});
       await chrome.storage.local.remove('ecardLowBalanceNotified');
@@ -434,6 +437,9 @@
       }
       await chrome.storage.local.set({ecardLowBalanceThreshold:value});
     });
+  }
+
+  function bindEvents() {
     element('ecardLoginBtn')?.addEventListener('click', () => { void doLogin(); });
     element('ecardRefreshBtn')?.addEventListener('click', () => { void doRefresh(); });
     element('ecardLogoutBtn')?.addEventListener('click', () => { void doLogout(); });
@@ -484,6 +490,10 @@
   async function init(options = {}) {
     if (initialized) return true;
     initialized = true;
+    if (!element('ecardProfile')) {
+      await initReminderSettings();
+      return true;
+    }
     setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
     if ((await global.BjtuModuleRegistry.ready).captcha) {
       for (const path of ['core/stream-response.js','core/asset-store.js','modules/captcha/ecard-charset.js','modules/captcha/ecard.js']) {
@@ -491,9 +501,6 @@
       }
     }
     bindEvents();
-    const reminderSettings=await chrome.storage.local.get(['ecardLowBalanceNotificationEnabled','ecardLowBalanceThreshold']);
-    if(element('ecardLowBalanceNotificationEnabled'))element('ecardLowBalanceNotificationEnabled').checked=reminderSettings.ecardLowBalanceNotificationEnabled!==false;
-    if(element('ecardLowBalanceThreshold'))element('ecardLowBalanceThreshold').value=String(reminderSettings.ecardLowBalanceThreshold ?? 20);
     const state = await system().readState();
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
@@ -540,6 +547,7 @@
     if(element('ecardLowBalanceNotificationEnabled'))element('ecardLowBalanceNotificationEnabled').checked=true;
     if(element('ecardLowBalanceThreshold'))element('ecardLowBalanceThreshold').value='20';
     await system().clearAll();
+    if (!element('ecardProfile')) return;
     renderProfile(null);
     const captchaInput = element('ecardCaptcha');
     if (captchaInput instanceof HTMLInputElement) captchaInput.value = '';

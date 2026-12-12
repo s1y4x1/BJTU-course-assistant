@@ -23,50 +23,11 @@
     <label><input type="radio" name="ecardFullscreenEntry" value="button">显示「一卡通」按钮</label>
     <label class="fullscreen-entry-icon">按钮图标 <select aria-label="一卡通按钮图标"><option value="svg">卡片（自绘SVG）</option><option value="mis">一卡通图标（MIS）</option></select></label>
   </div>
-  <div class="ecard-form">
-    <div class="ecard-account-row">
-      <label for="ecardAccountSelect">已保存账号</label>
-      <select id="ecardAccountSelect" class="bjtu-content-sized-select"
-        aria-label="从教务系统已保存账号中选择一卡通登录账号">
-        <option value="">暂无已保存账号</option>
-      </select>
-    </div>
-    <div id="ecardCredentialFields" class="ecard-credential-fields" hidden>
-      <label class="ecard-field" for="ecardIdserial">
-        <span>学工号/教工号</span>
-        <input id="ecardIdserial" type="text" autocomplete="username" placeholder="一卡通证件号">
-      </label>
-      <label class="ecard-field" for="ecardPassword">
-        <span>密码</span>
-        <input id="ecardPassword" type="password" autocomplete="current-password" placeholder="身份证号后六位">
-      </label>
-    </div>
-    <div class="ecard-actions">
-      <button id="ecardShowLoginBtn" type="button">使用账号密码登录</button>
-    </div>
-    <div id="ecardLoginFields" class="ecard-login-fields" hidden>
-      <div id="ecardCaptchaRow" class="ecard-captcha-row">
-        <label class="ecard-field ecard-captcha-field" for="ecardCaptcha">
-          <span>验证码</span>
-          <input id="ecardCaptcha" type="text" inputmode="text" autocomplete="off" spellcheck="false"
-            placeholder="输入图片中的字符">
-        </label>
-        <img id="ecardCaptchaImage" class="ecard-captcha-image" alt="验证码" title="点击刷新验证码">
-      </div>
-      <div class="ecard-actions">
-        <button id="ecardLoginBtn" type="button">登录</button>
-      </div>
-    </div>
-    <div class="ecard-actions">
-      <button id="ecardLogoutBtn" type="button" hidden>退出登录</button>
-    </div>
-  </div>
   <label class="ecard-balance-reminder">
     <input id="ecardLowBalanceNotificationEnabled" type="checkbox">
     <span>余额低于</span><input id="ecardLowBalanceThreshold" type="number" min="0" step="0.01" value="20" aria-label="低余额通知阈值（元）"><span>元时通知</span>
   </label>
   <div class="tip" data-tip-target=".ecard-balance-reminder">成功读取余额后检查；持续低于阈值不重复通知，恢复后再次跌破时重新提醒。不额外定时查询。</div>
-  <div class="tip" data-tip-target=".ecard-account-row">账号与密码与「教务系统」共用（密码为身份证号后六位）。浏览器已在一卡通网站登录时会直接读取余额；也可使用学工号/教工号与密码登录，并需要输入图片验证码。</div>
   <a class="option-action-link" data-module-page-link="ecard" href="page.html">打开一卡通</a>
 </section>
 <div id="msg"></div>
