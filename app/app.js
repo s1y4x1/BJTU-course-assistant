@@ -504,6 +504,13 @@ async function initFullscreenModuleButtons() {
 
   const bringToFront = (view) => {
     lastFocusedModuleWindow = view;
+    if (portraitGroup && view.parentElement === portraitGroup) {
+      for (const panel of portraitGroup.children) {
+        panel.inert = panel !== view;
+        const picker = panel.querySelector('.portrait-module-picker');
+        if (picker) picker.value = view.dataset.module;
+      }
+    }
     fullscreenWindowLayers.bringToFront(view.parentElement === portraitGroup ? portraitGroup : view);
   };
 
@@ -532,7 +539,7 @@ async function initFullscreenModuleButtons() {
 
   const clampWindow = (view, edgeGap = 12) => {
     if (!(view instanceof HTMLElement) || view.hidden) return;
-    if (view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
+    if (isPortraitWindow() || view.parentElement === portraitGroup || view.dataset.maximized === '1') return;
     const availableWidth = Math.max(240, window.innerWidth - edgeGap * 2);
     const availableHeight = Math.max(200, window.innerHeight - edgeGap * 2);
     const rect = view.getBoundingClientRect();
@@ -547,7 +554,12 @@ async function initFullscreenModuleButtons() {
     view.style.bottom = 'auto';
   };
 
-  const isPortraitWindow = () => window.innerHeight > window.innerWidth;
+  const isPortraitWindow = () => window.matchMedia('(orientation: portrait)').matches;
+  const detachPortrait = view => {
+    view.inert = false;
+    view.querySelector('.portrait-module-picker')?.remove();
+    document.body.appendChild(view);
+  };
   const syncPortraitGroup = () => {
     const followers=followingViews();
     if (isPortraitWindow() && followers.length && hasDependentWindows()) {
@@ -558,23 +570,25 @@ async function initFullscreenModuleButtons() {
         document.body.appendChild(portraitGroup);
       }
       const views = [...followers, ...['mail', 'academic'].map((id) => moduleWindows.get(id))].filter(Boolean);
-      views.slice(1).forEach((view, index) => view.style.setProperty('--portrait-close-offset', `${index * 36}px`));
+      const active = views.includes(lastFocusedModuleWindow) ? lastFocusedModuleWindow : views.at(-1);
       for (const view of views) {
-        if (view.dataset.maximized === '1') {
-          if (view.parentElement === portraitGroup) document.body.appendChild(view);
-          continue;
+        let picker = view.querySelector('.portrait-module-picker');
+        if (!picker) {
+          picker = document.createElement('select');
+          picker.className = 'portrait-module-picker';
+          picker.setAttribute('aria-label','切换窗口');
+          picker.addEventListener('change', () => bringToFront(moduleWindows.get(picker.value)));
+          view.querySelector(':scope > .section-title .fullscreen-module-window-close').before(picker);
         }
+        picker.replaceChildren(...views.map(({dataset:{module:id}}) => new Option(FULLSCREEN_MODULE_BUTTONS[id].label,id)));
         if (view.parentElement === portraitGroup) continue;
         fullscreenWindowLayers.remove(view);
         portraitGroup.appendChild(view);
       }
-      fullscreenWindowLayers.bringToFront(portraitGroup);
-      for (const view of views) {
-        if (!view.hidden && view.dataset.maximized === '1') fullscreenWindowLayers.bringToFront(view);
-      }
+      bringToFront(active);
     } else if (portraitGroup) {
       for (const view of [...portraitGroup.children]) {
-        document.body.appendChild(view);
+        detachPortrait(view);
         if (!view.hidden) fullscreenWindowLayers.bringToFront(view);
       }
       fullscreenWindowLayers.remove(portraitGroup);
@@ -637,6 +651,15 @@ async function initFullscreenModuleButtons() {
   const closeModuleWindow = async (moduleId, fallbackRect = null, {automatic=false}={}) => {
     const view = moduleWindows.get(moduleId);
     if (!(view instanceof HTMLElement) || view.dataset.closing === '1') return;
+    if (!automatic && portraitGroup && view.parentElement === portraitGroup) {
+      const group = portraitGroup;
+      if (group.dataset.closing) return;
+      group.dataset.closing = '1';
+      const ids = Array.from(group.children, panel => panel.dataset.module);
+      await Promise.all(ids.map(id => closeModuleWindow(id, fallbackRect, {automatic:true})));
+      syncPortraitGroup();
+      return;
+    }
     view.dataset.closing = '1';
     if(follows(moduleId)&&hasDependentWindows()&&!automatic)dismissedFollowers.add(moduleId);
     // Closing the task UI must stop its timers/requests, not leave an invisible runner.
@@ -650,20 +673,23 @@ async function initFullscreenModuleButtons() {
     const targetRect = shouldShowButton
       ? floatingWindowAnimations.measureVisibleButtonRect(button)
       : fallbackRect || followerSourceRect || launcherCollapseRect();
-    const closesFollowers=['mail','academic'].includes(moduleId)&&!hasDependentWindows();
+    const closingGroup = portraitGroup?.dataset.closing && view.parentElement === portraitGroup;
+    const closesFollowers=!closingGroup && ['mail','academic'].includes(moduleId)&&!hasDependentWindows();
     await Promise.all([
-      animateWindowFromButton(view,targetRect,false),
+      (closingGroup && view.inert ? Promise.resolve() : animateWindowFromButton(view,targetRect,false))
+        .then(() => { view.hidden = true; }),
       shouldShowButton?animateButton(button,true):Promise.resolve(),
       ...(closesFollowers?FOLLOW_MODULES.filter(follows).map(id=>closeModuleWindow(id,targetRect,{automatic:true})):[])
     ]);
-    view.hidden = true;
     delete view.dataset.closing;
     fullscreenWindowLayers.remove(view);
     moduleWindows.delete(moduleId);
-    if (view.parentElement === portraitGroup) document.body.appendChild(view);
-    if(closesFollowers)dismissedFollowers.clear();
-    layoutFollowingPanels();
-    syncPortraitGroup();
+    if (view.parentElement === portraitGroup) detachPortrait(view);
+    if(closesFollowers || closingGroup)dismissedFollowers.clear();
+    if (!closingGroup) {
+      layoutFollowingPanels();
+      syncPortraitGroup();
+    }
     if (!shouldShowButton && button instanceof HTMLButtonElement) await animateButton(button, false);
     refreshButtonContainer();
     if (moduleId === 'mail') void chrome.runtime.sendMessage({type:'MAIL_REFRESH_UNREAD_COUNT'}).catch(() => {});
@@ -683,7 +709,7 @@ async function initFullscreenModuleButtons() {
       .some(element => element.getClientRects().length > 0);
     if (hasModal(source) || (source !== document && hasModal(document))) return;
     const layer = view => Number((view.parentElement === portraitGroup ? portraitGroup : view).style.zIndex) || 0;
-    const candidates = [...moduleWindows.entries()].filter(([, view]) => !view.hidden && view.dataset.closing !== '1');
+    const candidates = [...moduleWindows.entries()].filter(([, view]) => !view.hidden && !view.inert && view.dataset.closing !== '1');
     const top = candidates.reduce((best, entry) => {
       if (!best || layer(entry[1]) > layer(best[1])) return entry;
       if (layer(entry[1]) < layer(best[1])) return best;
@@ -716,6 +742,7 @@ async function initFullscreenModuleButtons() {
     if (header) {
       header.title = '双击最大化或恢复';
       header.addEventListener('dblclick', (event) => {
+        if (isPortraitWindow()) return;
         if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
         event.preventDefault();
         event.stopPropagation();
@@ -734,7 +761,7 @@ async function initFullscreenModuleButtons() {
     view.addEventListener('pointerdown', () => bringToFront(view), true);
     if (header) {
       header.addEventListener('pointerdown', (event) => {
-        if (drag || view.parentElement === portraitGroup || view.dataset.maximized === '1' || view.dataset.closing === '1') return;
+        if (drag || isPortraitWindow() || view.parentElement === portraitGroup || view.dataset.maximized === '1' || view.dataset.closing === '1') return;
         if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
         // Finish the opening transition so dragging starts at the window's settled position.
         openingWindowAnimations.get(view)?.finish();

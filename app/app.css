@@ -2351,7 +2351,7 @@ html[data-color-scheme="dark"] .iframe-module-window { border-color:#334155; }
 .fullscreen-module-portrait-group {
     position:fixed;
     inset:0;
-    overflow:auto;
+    overflow:hidden;
     overscroll-behavior:contain;
     scrollbar-width:thin;
     background:var(--bjtu-card-background, #fff);
@@ -2360,11 +2360,11 @@ html[data-color-scheme="dark"] .iframe-module-window { border-color:#334155; }
     position:relative;
     inset:auto !important;
     width:100% !important;
-    height:auto !important;
+    height:100% !important;
     min-width:0 !important;
     min-height:0 !important;
-    display:block;
-    overflow:visible;
+    display:flex;
+    overflow:hidden;
     resize:none;
     border:0;
     border-radius:0;
@@ -2377,9 +2377,23 @@ html[data-color-scheme="dark"] .iframe-module-window { border-color:#334155; }
     margin:0;
     cursor:default;
 }
-.fullscreen-module-portrait-group .fullscreen-module-window-body {
-    overflow:visible;
-    padding-bottom:0;
+.fullscreen-module-portrait-group > .fullscreen-module-window:is([inert],[hidden]) { display:none; }
+.portrait-module-picker { margin-left:auto; max-width:45%; }
+@media (orientation:portrait) {
+    body > :is(.fullscreen-module-window,#llm-chat-panel) {
+        inset:0 !important;
+        width:100vw !important;
+        height:100dvh !important;
+        max-width:none !important;
+        max-height:none !important;
+        min-width:0 !important;
+        min-height:0 !important;
+        border-radius:0 !important;
+        resize:none !important;
+        box-sizing:border-box;
+    }
+    .fullscreen-module-window > .section-title { cursor:default; }
+    .fullscreen-module-window .fullscreen-module-resize-grip { display:none; }
 }
 .fullscreen-module-window > .section-title {
     position:relative;
@@ -2438,10 +2452,7 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 }
 .fullscreen-module-window .fullscreen-module-window-close:hover { background:#e2e8f0; color:#0f172a; }
 .fullscreen-module-portrait-group .fullscreen-module-window-close {
-    position:fixed;
-    top:8px;
-    right:calc(12px + var(--portrait-close-offset, 0px));
-    z-index:60;
+    margin-left:8px !important;
 }
 .fullscreen-module-window :where(label) { display:block; margin:12px 0 6px; }
 .fullscreen-module-window :where(input) { width:100%; box-sizing:border-box; padding:8px; border:1px solid #ccc; border-radius:6px; }
