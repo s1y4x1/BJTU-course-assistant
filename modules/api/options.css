@@ -27,6 +27,9 @@ html[data-color-scheme="dark"] .api-options-card {
 #apiScripts input.script-name { width:100%; box-sizing:border-box; margin-top:8px; }
 #apiScripts .script-fields input { width:auto; max-width:100%; }
 #apiScripts .script-fields input[type=number] { width:10em; }
+#apiScripts .script-choices { display:grid; flex-basis:100%; grid-template-columns:repeat(auto-fill,minmax(6em,1fr)); gap:6px; }
+#apiScripts .script-choices[data-key="days"] { grid-template-columns:repeat(auto-fill,minmax(4.5em,1fr)); }
+#apiScripts .script-choices label { cursor:pointer; white-space:nowrap; margin:0; }
 .api-code-editor { display:block; width:100%; box-sizing:border-box; margin:8px 0; padding:8px; resize:vertical; border:1px solid #cbd5e1; border-radius:6px; background:var(--bjtu-card-background,#fff); color:inherit; font-family:Consolas,monospace; font-size:var(--bjtu-font-size-body,13px); }
 .api-history-heading { display:flex; align-items:center; flex-wrap:wrap; gap:8px; justify-content:space-between; }
 .api-history-title { display:inline-flex; align-items:center; }

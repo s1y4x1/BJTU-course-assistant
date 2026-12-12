@@ -5,12 +5,35 @@
   const newYear = date => date.getFullYear() === 2027
     ? date.getMonth() === 1 && date.getDate() === 6
     : lunar.format(date) === '1/1';
+  const holidays = {
+    eve:'除夕', spring:'春节', '1/15':'元宵节', '5/5':'端午节', '7/7':'七夕节',
+    '8/15':'中秋节', '9/9':'重阳节', '12/8':'腊八节', mother:'母亲节', father:'父亲节'
+  };
+  function holidayMatches(date,selected){
+    const tomorrow=new Date(date.getFullYear(),date.getMonth(),date.getDate()+1);
+    const lunarDay=lunar.format(date);
+    return selected.some(id=>{
+      if(id==='eve')return newYear(tomorrow);
+      if(id==='spring')return newYear(date);
+      if(id==='mother'||id==='father'){
+        const mother=id==='mother';
+        return date.getMonth()===(mother?4:5)&&date.getDay()===0&&Math.ceil(date.getDate()/7)===(mother?2:3);
+      }
+      return id===lunarDay;
+    });
+  }
+  function normalize(s){
+    if(s.type==='spring')return {type:'holiday',holidays:['eve','spring']};
+    if(s.type==='weekly'&&!s.weekdays)return {type:'weekly',weekdays:[Number(s.weekday)]};
+    if(s.type==='monthly'&&!Array.isArray(s.days))return {type:'monthly',days:String(s.days).split(/[,，\s]+/).map(Number)};
+    return s;
+  }
   const defaults = [
     ['apiStartupScript','启动脚本',{type:'startup'},''],
     ['apiGrayScript','黑白纪念',{type:'date',from:'12-13',to:'12-13'},null],
     ['apiChristmasScript','圣诞主题',{type:'date',from:'12-24',to:'12-25'},"await chrome.storage.local.set({appearanceSkin:'christmas'});"],
-    ['apiSpringScript','新春主题',{type:'spring'},"await chrome.storage.local.set({appearanceSkin:'spring'});"],
-    ['apiPaymentScript','校园网缴费提醒',{type:'monthly',days:'1'},'await reminder.send({"title":"校园网缴费提醒","message":"新的一月开始了，请记得缴纳校园网费用。"});'],
+    ['apiSpringScript','新春主题',{type:'holiday',holidays:['eve','spring']},"await chrome.storage.local.set({appearanceSkin:'spring'});"],
+    ['apiPaymentScript','校园网缴费提醒',{type:'monthly',days:[1]},'await reminder.send({"title":"校园网缴费提醒","message":"新的一月开始了，请记得缴纳校园网费用。"});'],
     ['apiProactiveScript','AI 助手主动消息',{type:'startup'},'await sendProactiveMessage();']
   ].map(([key,title,schedule,code])=>({key,title,schedule,code,enabled:true}));
   const units={second:1000,minute:60000,hour:3600000,day:86400000,week:604800000};
@@ -27,20 +50,20 @@
     return d.getTime();
   }
   function due(entry,now,startup){
-    const s=entry.schedule, day=dateKey(now);
+    const s=normalize(entry.schedule), day=dateKey(now);
     if (!entry.enabled || !entry.code?.trim()) return false;
     if (s.type==='startup' || s.type==='once') return startup;
     if (s.type==='interval') return now.getTime()>=nextInterval(entry.lastRun || entry.created,s);
     if (entry.lastRun && dateKey(new Date(entry.lastRun))===day) return false;
-    if (s.type==='spring') return newYear(now)||newYear(new Date(now.getFullYear(),now.getMonth(),now.getDate()+1));
+    if (s.type==='holiday') return holidayMatches(now,s.holidays);
     if (s.type==='date'){
       const current=s.from?.length===5?day.slice(5):day;
       const end=s.to||s.from;
       return s.from<=end ? current>=s.from&&current<=end : current.length===5&&(current>=s.from||current<=end);
     }
     if (s.type==='daily') return now.toTimeString().slice(0,5)>=s.time;
-    if (s.type==='weekly') return now.getDay()===Number(s.weekday);
-    if (s.type==='monthly') return String(s.days).split(/[,，\s]+/).map(Number).includes(now.getDate());
+    if (s.type==='weekly') return s.weekdays.includes(now.getDay());
+    if (s.type==='monthly') return s.days.includes(now.getDate());
     return false;
   }
   const index='apiExtraScripts';
@@ -53,6 +76,7 @@
       const config=stored[def.key];
       if(config?.deleted||(!def.schedule&&!config))continue;
       const item={...def,...config};
+      item.schedule=normalize(item.schedule);
       if(item.key==='apiProactiveScript' && !config && stored.llmProactiveOnStartup===false)item.enabled=false;
       if(item.key==='apiPaymentScript' && !config?.schedule && item.code.startsWith('{'))item.code='await reminder.send('+item.code+');';
       result.push(item);
@@ -89,6 +113,7 @@
     return lock(entry.key,async()=>{
       const saved=(await chrome.storage.local.get(entry.key))[entry.key];
       const item={...entry,...saved};
+      item.schedule=normalize(item.schedule);
       if(item.key==='apiPaymentScript'&&!saved?.schedule)item.code=entry.code;
       if(item.deleted||item.code!==entry.code||item.schedule.type!==entry.schedule.type)return false;
       if(!due(item,new Date(),startup))return false;
@@ -138,5 +163,5 @@
     return check(true);
   }
   const changed=changes=>Object.keys(changes).some(key=>key===index||key==='apiProactiveIntervalScript'||key.startsWith('apiCustomScript')||defaults.some(d=>d.key===key));
-  globalThis.BjtuScriptLibrary={defaults,index,list,source,notification,background,claim,due,nextInterval,start,changed,lock,dateKey};
+  globalThis.BjtuScriptLibrary={defaults,index,list,source,notification,background,claim,due,nextInterval,start,changed,lock,dateKey,holidays,normalize};
 })();
