@@ -103,7 +103,8 @@
       label: '扩展接口',
       styles: ['options.css', 'operations-ui.css'],
       files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'code-execution-ui.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css',
-        'scripts/library.js','scripts/grayscale.js','scripts/payment.js'],
+        'script-library.js','script-files.js','script-reminders.js','scripts/grayscale.js',
+        'scripts/startup.js','scripts/christmas.js','scripts/spring.js','scripts/campus-payment.js','scripts/proactive.js'],
       sharedFiles: ['modules/chatroom/operation-result.css'],
       options: {
         fragment: 'options.html', style: 'options.css', script: 'options.js',

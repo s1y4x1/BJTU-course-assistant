@@ -2012,13 +2012,14 @@ async function removeAllVersionDirectoryEntries(root, {preserveDownloads = false
   for await (const [name] of root.entries()) if (shouldRemove(name)) names.push(name);
   for (const name of names) {
     try {
-      await globalThis.BjtuUpdateFileSystem.removeEntry(root, name, { recursive: true });
+      if(preserveDownloads)await globalThis.BjtuUpdateFileSystem.clearInstallEntry(root,name);
+      else await globalThis.BjtuUpdateFileSystem.removeEntry(root, name, { recursive: true });
     } catch (error) {
       throw new Error(`无法删除扩展目录中的“${name}”：${String(error?.message || error)}`);
     }
   }
   const remaining = [];
-  for await (const [name] of root.entries()) if (shouldRemove(name)) remaining.push(name);
+  for await (const [name] of root.entries()) if ((!preserveDownloads||name!=='modules') && shouldRemove(name)) remaining.push(name);
   if (remaining.length) throw new Error(`扩展目录未完全清空，仍有：${remaining.join('、')}`);
   return names.length;
 }

@@ -2866,10 +2866,7 @@ name: 've.teachers_of_',
         for (const key of Object.keys(args)) if (!['enabled','code'].includes(key)) throw new Error(`未知参数：${key}`);
         if ('code' in args && typeof args.code !== 'string') throw new Error('code 必须是字符串');
         if ('enabled' in args && typeof args.enabled !== 'boolean') throw new Error('enabled 必须是布尔值');
-        const stored = (await chrome.storage.local.get('apiStartupScript')).apiStartupScript;
-        const next = { enabled:!stored?.deleted && stored?.enabled !== false, code:typeof stored?.code === 'string' ? stored.code : '', ...args };
-        if (Object.keys(args).length) await chrome.storage.local.set({ apiStartupScript:{...stored,...next,deleted:false} });
-        return next;
+        return global.BjtuScriptLibrary.startup(args);
       }
     },
     {

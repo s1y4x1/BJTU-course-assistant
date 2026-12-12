@@ -9,7 +9,8 @@
     running=true;
     try{
       const now=new Date();
-      let next=Infinity;
+      // A sleeping service worker cannot observe edits made by a local editor.
+      let next=Date.now()+60000;
       for(const entry of await lib.list()){
         if(!entry.enabled||!lib.background(entry))continue;
         const s=entry.schedule;

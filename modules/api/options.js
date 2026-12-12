@@ -69,10 +69,11 @@
       type.value=item.schedule.type;
       const fields=control('div',{className:'script-fields'});
       const hint=control('div',{className:'api-startup-status'});
-      const code=control('textarea',{className:'api-code-editor',rows:6,spellcheck:false,ariaLabel:'脚本代码',value:await lib.source(item)});
+      const code=control('textarea',{className:'api-code-editor',rows:6,spellcheck:false,ariaLabel:'脚本代码',value:item.code});
       const remove=control('button',{className:'api-history-delete',type:'button',textContent:'删除'});
       const error=control('span',{role:'status'});
-      row.append(summary,name,fields,hint,code,remove,error);
+      const path=control('div',{className:'api-startup-status',textContent:item.path});
+      row.append(summary,name,fields,hint,path,code,remove,error);
       host.append(row);
       let timer,dirty=false,revision=0;
       function setup(s){
@@ -143,13 +144,14 @@
           const schedule=read();
           const data={title:name.value.trim()||'未命名脚本',enabled:enabled.checked,code:code.value,schedule};
           await lib.lock(key,async()=>{
-            const previous=(await chrome.storage.local.get(key))[key]||{};
+            const previous=item;
             if(rev!==revision)return;
             const before=lib.normalize(previous.schedule||item.schedule);
             const restart=Object.keys(schedule).some(k=>String(schedule[k])!==String(before[k]))||(!item.enabled&&data.enabled);
             data.created=restart?Date.now():previous.created||Date.now();
             data.lastRun=restart?0:previous.lastRun||0;
-            await chrome.storage.local.set({[key]:data});
+            data.path=await lib.save(key,data);
+            path.textContent=data.path;
           });
           if(rev!==revision)return;
           item=data;dirty=false;error.textContent='';title.textContent=data.title;stamp.textContent=describe(schedule);
@@ -166,44 +168,55 @@
       remove.onclick=async()=>{
         if(!confirm('删除「'+title.textContent+'」？'))return;
         revision++;dirty=false;clearTimeout(timer);
-        await lib.lock(key,async()=>{
-          if(key.startsWith('apiCustomScript')){
-            const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
-            await chrome.storage.local.set({[lib.index]:ids.filter(id=>id!==key)});
-            await chrome.storage.local.remove(key);
-          }else await chrome.storage.local.set({[key]:{deleted:true,enabled:false}});
-        });
-        rows.delete(key);row.remove();
+        try{await lib.lock(key,()=>lib.remove(key));rows.delete(key);row.remove();}
+        catch(e){error.textContent=e.message;}
       };
       rows.set(key,{save,dispose(){revision++;dirty=false;clearTimeout(timer);row.remove();},sync(config){
-        if(dirty||!config||config.deleted)return;
-        enabled.checked=config.enabled!==false;
-        if(typeof config.code==='string'&&code.value!==config.code)code.value=config.code;
+        if(dirty)return;
+        if(!config){row.remove();rows.delete(key);return;}
+        if(JSON.stringify(config.schedule)!==JSON.stringify(item.schedule)){
+          type.value=config.schedule.type;setup(config.schedule);
+        }
+        item=config;
+        path.textContent=item.path;
+        title.textContent=name.value=item.title;
+        enabled.checked=item.enabled;
+        if(code.value!==item.code)code.value=item.code;
       }});
       if(fresh)name.select();
     }
     async function render(){
       for(const item of await lib.list())await addRow(item);
-      setStartupStatus('编辑后自动保存。单独调用 reminder.send(JSON) 的定时脚本可在后台执行。');
+      setStartupStatus((await global.BjtuScriptFiles.directories()).scripts
+        ? '编辑后自动保存至 modules/api/scripts/。单独调用 reminder.send(JSON) 的定时脚本可在后台执行。'
+        : '请先在「更新」中授权扩展安装目录，以便编辑和监听本地脚本。');
     }
     document.getElementById('apiAddScript').onclick=async()=>{
       const key='apiCustomScript'+crypto.randomUUID();
-      const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
       const item={key,title:'新脚本',enabled:true,schedule:{type:'once'},code:'',created:Date.now()};
-      await chrome.storage.local.set({[lib.index]:[...ids,key],[key]:item});
-      await addRow(item,true);
+      try{
+        item.path=await lib.save(key,item);
+        if(!rows.has(key))await addRow(item,true);
+      }catch(e){setStartupStatus(e.message);}
     };
     global.addEventListener('pagehide',()=>rows.forEach(row=>row.save()));
-    chrome.storage.onChanged.addListener((changes,area)=>{
-      if(area==='local')for(const [key,change] of Object.entries(changes))rows.get(key)?.sync(change.newValue);
-    });
-    resetScripts=async()=>{
-      rows.forEach(row=>row.dispose());rows.clear();
-      const ids=(await chrome.storage.local.get(lib.index))[lib.index]||[];
-      await chrome.storage.local.remove([lib.index,'apiProactiveIntervalScript',...ids,...lib.defaults.map(e=>e.key)]);
-      await render();
-    };
+    let timer;
+    function sync(){
+      clearTimeout(timer);
+      timer=setTimeout(async()=>{
+        try{
+          const items=await lib.list();
+          for(const [key,row] of rows)row.sync(items.find(item=>item.key===key));
+          for(const item of items)if(!rows.has(item.key))await addRow(item);
+        }catch(error){setStartupStatus(error.message);}
+      },150);
+    }
+    resetScripts=async()=>{await lib.reset();sync();};
     await render();
+    global.BjtuScriptFiles.watch(sync);
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if(area==='local'&&lib.changed(changes))sync();
+    });
   }
 
   async function initScriptAndHistory() {

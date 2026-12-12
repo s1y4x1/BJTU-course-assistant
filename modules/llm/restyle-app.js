@@ -30,8 +30,8 @@
     mask.querySelector('[data-action="later"]').addEventListener('click',()=>mask.remove());
     mask.querySelector('[data-action="never"]').addEventListener('click',async()=>{
       try{
-        const stored=await chrome.storage.local.get('apiStartupScript');
-        await chrome.storage.local.set({llmRestyleReminderMode:'never',llmRestyleReminderDismissed:true,apiStartupScript:{...stored.apiStartupScript,enabled:false}});
+        await global.BjtuScriptLibrary.startup({enabled:false});
+        await chrome.storage.local.set({llmRestyleReminderMode:'never',llmRestyleReminderDismissed:true});
         mask.remove();
       }catch(error){global.showToast?.(error.message,'error');}
     });

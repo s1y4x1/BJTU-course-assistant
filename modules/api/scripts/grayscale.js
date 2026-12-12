@@ -1,3 +1,4 @@
+// @bjtu {"title":"黑白纪念","enabled":true,"schedule":{"type":"date","from":"12-13","to":"12-13"}}
 // 在 app 执行器中运行，不改变用户保存的主题。
 (async () => {
   if (await dom.query('#bjtu-grayscale')) return;

@@ -438,7 +438,7 @@ tryImportModuleScripts('../modules/citel/background.js');
 tryImportModuleScripts('../core/background-homework-platforms.js');
 tryImportModuleScripts('../core/module-registry.js');
 tryImportModuleScripts('../core/format-result.js', '../modules/api/data-queries.js', '../modules/api/operations.js', '../modules/api/background.js');
-tryImportModuleScripts('../modules/api/scripts/library.js','../modules/api/scripts/payment.js');
+tryImportModuleScripts('../modules/api/script-files.js','../modules/api/script-library.js','../modules/api/script-reminders.js');
 tryImportModuleScripts(
   '../modules/llm/defaults.js',
   '../modules/llm/proactive.js',

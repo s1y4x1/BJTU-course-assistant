@@ -28,14 +28,7 @@
     if(s.type==='monthly'&&!Array.isArray(s.days))return {type:'monthly',days:String(s.days).split(/[,，\s]+/).map(Number)};
     return s;
   }
-  const defaults = [
-    ['apiStartupScript','启动脚本',{type:'startup'},''],
-    ['apiGrayScript','黑白纪念',{type:'date',from:'12-13',to:'12-13'},null],
-    ['apiChristmasScript','圣诞主题',{type:'date',from:'12-24',to:'12-25'},"await chrome.storage.local.set({appearanceSkin:'christmas'});"],
-    ['apiSpringScript','新春主题',{type:'holiday',holidays:['eve','spring']},"await chrome.storage.local.set({appearanceSkin:'spring'});"],
-    ['apiPaymentScript','校园网缴费提醒',{type:'monthly',days:[1]},'await reminder.send({"title":"校园网缴费提醒","message":"新的一月开始了，请记得缴纳校园网费用。"});'],
-    ['apiProactiveScript','AI 助手主动消息',{type:'startup'},'await sendProactiveMessage();']
-  ].map(([key,title,schedule,code])=>({key,title,schedule,code,enabled:true}));
+  const files=globalThis.BjtuScriptFiles;
   const units={second:1000,minute:60000,hour:3600000,day:86400000,week:604800000};
   const pad=n=>String(n).padStart(2,'0');
   const dateKey=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-');
@@ -66,38 +59,44 @@
     if (s.type==='monthly') return s.days.includes(now.getDate());
     return false;
   }
-  const index='apiExtraScripts';
-  let gray;
+  const stateKey=key=>'apiScriptRun:'+key;
   async function list(){
-    const ids=(await chrome.storage.local.get(index))[index] || [];
-    const stored=await chrome.storage.local.get([...defaults.map(e=>e.key),...ids,'llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes','apiProactiveIntervalScript']);
-    const result=[];
-    for (const def of [...defaults,...ids.map(key=>({key}))]){
-      const config=stored[def.key];
-      if(config?.deleted||(!def.schedule&&!config))continue;
-      const item={...def,...config};
-      item.schedule=normalize(item.schedule);
-      if(item.key==='apiProactiveScript' && !config && stored.llmProactiveOnStartup===false)item.enabled=false;
-      if(item.key==='apiPaymentScript' && !config?.schedule && item.code.startsWith('{'))item.code='await reminder.send('+item.code+');';
-      result.push(item);
-    }
-    if(stored.llmProactiveIntervalEnabled && !stored.apiProactiveIntervalScript?.deleted){
-      const key='apiProactiveIntervalScript';
-      const config=stored[key]||{enabled:true,title:'AI 助手定时主动消息',code:'await sendProactiveMessage();',
-        schedule:{type:'interval',count:stored.llmProactiveIntervalMinutes||30,unit:'minute'},created:Date.now()};
-      if(!stored[key])await chrome.storage.local.set({[key]:config});
-      result.push({...config,key});
-    }
-    return result;
+    const dirs=await files.directories();
+    const keys=await files.keys(dirs);
+    const runs=await chrome.storage.local.get(keys.map(stateKey));
+    const result=await Promise.all(keys.map(async key=>{
+      try{
+        const item=await files.get(key,dirs);
+        if(!item||item.deleted)return;
+        item.schedule=normalize(item.schedule);
+        item.lastRun=runs[stateKey(key)]||0;
+        return item;
+      }catch(error){console.warn('[bjtu] '+key,error);}
+    }));
+    return result.filter(Boolean);
   }
-  async function source(item){
-    if(item.code!=null)return item.code;
-    if(!gray){
-      const r=await fetch(chrome.runtime.getURL('modules/api/scripts/grayscale.js'));
-      if(!r.ok)throw Error('无法读取黑白纪念脚本');
-      gray=await r.text();
-    }
-    return gray;
+  async function save(key,data){
+    const path=await files.save(key,data);
+    if(!data.lastRun)await chrome.storage.local.remove(stateKey(key));
+    return path;
+  }
+  async function remove(key,reset=false){
+    await files.remove(key,reset);
+    await chrome.storage.local.remove(stateKey(key));
+  }
+  async function reset(){
+    const dirs=await files.directories();
+    if(!dirs.scripts)return;
+    for(const key of await files.keys(dirs))await remove(key,true);
+  }
+  async function startup(args={}){
+    return lock('apiStartupScript',async()=>{
+      const key='apiStartupScript';
+      const item=await files.get(key,await files.directories());
+      const result={enabled:!item.deleted&&item.enabled,code:item.code,...args};
+      if(Object.keys(args).length)await save(key,{title:'启动脚本',schedule:{type:'startup'},...item,...result,deleted:false});
+      return result;
+    });
   }
   function notification(entry){
     const match=/^\s*(?:await\s+)?reminder\.send\(([\s\S]+)\)\s*;?\s*$/.exec(entry.code);
@@ -111,17 +110,13 @@
   const lock=(key,fn)=>globalThis.navigator?.locks?navigator.locks.request('bjtu-script-'+key,fn):fn();
   async function claim(entry,startup){
     return lock(entry.key,async()=>{
-      const saved=(await chrome.storage.local.get(entry.key))[entry.key];
-      const item={...entry,...saved};
-      item.schedule=normalize(item.schedule);
-      if(item.key==='apiPaymentScript'&&!saved?.schedule)item.code=entry.code;
-      if(item.deleted||item.code!==entry.code||item.schedule.type!==entry.schedule.type)return false;
+      const key=entry.key;
+      const item=await files.get(key,await files.directories());
+      if(!item||item.deleted||item.code!==entry.code||JSON.stringify(normalize(item.schedule))!==JSON.stringify(entry.schedule))return false;
+      item.lastRun=(await chrome.storage.local.get(stateKey(key)))[stateKey(key)];
       if(!due(item,new Date(),startup))return false;
-      if(item.schedule.type!=='startup'){
-        const patch={...saved,lastRun:Date.now(),enabled:true};
-        if(item.schedule.type==='once')patch.enabled=false;
-        await chrome.storage.local.set({[entry.key]:patch});
-      }
+      if(item.schedule.type==='once')await files.save(key,{...item,enabled:false});
+      if(item.schedule.type!=='startup')await chrome.storage.local.set({[stateKey(key)]:Date.now()});
       return true;
     });
   }
@@ -136,7 +131,6 @@
       try{
         for(const entry of await list()){
           if(!entry.enabled||background(entry))continue;
-          entry.code=await source(entry);
           const s=entry.schedule;
           if(due(entry,new Date(),startup)&&await claim(entry,startup)){
             entry.lastRun=Date.now();
@@ -158,10 +152,11 @@
     chrome.storage.onChanged.addListener((changes,area)=>{
       if(area==='local'&&changed(changes))wake();
     });
+    files.watch(wake);
     document.addEventListener('visibilitychange',wake);
     window.addEventListener('pagehide',()=>{disposed=true;clearTimeout(timer);},{once:true});
     return check(true);
   }
-  const changed=changes=>Object.keys(changes).some(key=>key===index||key==='apiProactiveIntervalScript'||key.startsWith('apiCustomScript')||defaults.some(d=>d.key===key));
-  globalThis.BjtuScriptLibrary={defaults,index,list,source,notification,background,claim,due,nextInterval,start,changed,lock,dateKey,holidays,normalize};
+  const changed=changes=>!!changes[files.eventKey];
+  globalThis.BjtuScriptLibrary={list,save,remove,reset,startup,notification,background,claim,due,nextInterval,start,changed,lock,dateKey,holidays,normalize};
 })();

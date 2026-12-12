@@ -4,7 +4,9 @@
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.api) return false;
     await global.BjtuModuleRegistry.loadScript('modules/api/execution-history.js');
-    await global.BjtuModuleRegistry.loadScript('modules/api/scripts/library.js');
+    if(available.updater && !global.BjtuUpdateFileSystem)await global.BjtuModuleRegistry.loadScript('modules/updater/filesystem.js');
+    await global.BjtuModuleRegistry.loadScript('modules/api/script-files.js');
+    await global.BjtuModuleRegistry.loadScript('modules/api/script-library.js');
     await global.BjtuModuleRegistry.loadScript('modules/api/page.js');
     await global.BjtuModuleRegistry.loadScript('core/format-result.js');
     await global.BjtuModuleRegistry.loadScript('modules/api/code-execution-ui.js');

@@ -674,13 +674,13 @@
     for await (const [name] of root.entries()) if (shouldRemove(name)) names.push(name);
     for (const name of names) {
       try {
-        await globalThis.BjtuUpdateFileSystem.removeEntry(root, name, { recursive: true });
+        await globalThis.BjtuUpdateFileSystem.clearInstallEntry(root,name);
       } catch (error) {
         throw new Error(`无法删除更新目录中的“${name}”：${String(error?.message || error)}`);
       }
     }
     const remaining = [];
-    for await (const [name] of root.entries()) if (shouldRemove(name)) remaining.push(name);
+    for await (const [name] of root.entries()) if (name!=='modules' && shouldRemove(name)) remaining.push(name);
     if (remaining.length) {
       throw new Error(`更新目录未完全清空，仍有：${remaining.join('、')}`);
     }
@@ -757,6 +757,7 @@
           if (error?.name === 'NotFoundError') return false;
           throw error;
         }
+        if(path.startsWith('modules/api/scripts/'))return true;
         const bytes = await inflateEntry(entry);
         if (path === 'manifest.json') {
           localManifest = JSON.parse(await file.text());

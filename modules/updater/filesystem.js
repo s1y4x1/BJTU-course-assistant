@@ -134,9 +134,11 @@
         }
         directory = await opened;
       }
-      if (skipUnchanged) {
+      const userScript=parts.slice(0,-1).join('/')==='modules/api/scripts';
+      if (skipUnchanged || userScript) {
         try {
           const existing = await directory.getFileHandle(parts.at(-1));
+          if(userScript)return false;
           const content = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
           if (await fileMatchesBytes(await existing.getFile(), content)) return false;
         } catch (error) {
@@ -307,10 +309,20 @@
     }
   }
 
+  async function clearInstallEntry(root,name) {
+    if(name!=='modules')return removeEntry(root,name,{recursive:true});
+    const modules=await root.getDirectoryHandle(name);
+    for await(const [id] of modules.entries()){
+      if(id==='api')await removeModuleDirectory(modules,id);
+      else await removeEntry(modules,id,{recursive:true});
+    }
+  }
+
   async function removeModuleDirectory(modulesDirectory, id, sharedFiles = []) {
     if (!/^[a-z0-9_-]+$/i.test(id)) throw new Error('无效模块目录');
     const prefix = `modules/${id}/`;
     const keep = new Set([...sharedFiles].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)));
+    if(id==='api')keep.add('scripts');
     if (!keep.size) return removeEntry(modulesDirectory, id, {recursive:true});
     const directory = await modulesDirectory.getDirectoryHandle(id);
     async function clean(parent, relative = '') {
@@ -325,6 +337,7 @@
   }
 
   global.BjtuUpdateFileSystem = {
+    clearInstallEntry,
     removeModuleDirectory,
     applyReleaseVersionName,
     readArchiveRelease,
