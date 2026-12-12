@@ -1,15 +1,12 @@
 (() => {
   const base='modules/api/scripts/';
-  const names={
-    'apiStartupScript': 'startup',
-    'apiGrayScript': 'grayscale',
-    'apiChristmasScript': 'christmas',
-    'apiSpringScript': 'spring',
-    'apiPaymentScript': 'campus-payment',
-    'apiProactiveScript': 'proactive'
-  };
-  const keyFor=name=>Object.keys(names).find(k=>names[k]===name)||name;
-  const filename=key=>(Object.hasOwn(names,key)?names[key]:key)+'.js';
+  const names=new Set(['黑白纪念.js','圣诞主题.js','新春主题.js','校园网缴费提醒.js','AI 助手主动消息.js']);
+  function filename(title){
+    const stem=typeof title==='string'?title.trim().replace(/\.js$/i,'').trim():'';
+    if(!stem||/[<>:"/\\|?*\x00-\x1f]/.test(stem)||/\.$/.test(stem)||
+      /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i.test(stem))throw Error('请输入有效的脚本文件名');
+    return stem+'.js';
+  }
   const prefix='// @bjtu ';
   const eventKey='apiScriptFilesChanged';
   const denied='请先在「更新」中授权扩展安装目录，才能编辑本地脚本。';
@@ -40,30 +37,29 @@
     const [head,...body]=text.replace(/^\uFEFF/,'').split(/\r?\n/);
     if(!head.startsWith(prefix))throw Error(path+' 缺少 // @bjtu 配置');
     const data=JSON.parse(head.slice(prefix.length));
-    if(!data.deleted&&(!data.schedule?.type||!data.title))throw Error(path+' 缺少名称或执行时机');
+    if(!data.deleted&&!data.schedule?.type)throw Error(path+' 缺少执行时机');
     if(data.schedule?.type==='interval'&&!data.created)data.created=0;
-    return {...data,key,path,enabled:data.enabled!==false,code:body.join('\n').replace(/\n$/,'')};
+    return {...data,key,title:key.slice(0,-3),path,enabled:data.enabled!==false,code:body.join('\n').replace(/\n$/,'')};
   }
   async function get(key,dirs){
-    const name=filename(key);
-    const path=base+encodeURIComponent(name);
-    let text=await read(dirs.scripts,name);
+    if(!key.endsWith('.js')||/[/\\]/.test(key))return null;
+    const path=base+key;
+    let text=await read(dirs.scripts,key);
     if(text===null){
-      if(!Object.hasOwn(names,key)&&!dirs.known.includes(key))return null;
-      const r=await fetch(chrome.runtime.getURL(path),{cache:'no-store'});
+      if(!names.has(key)&&!dirs.known.includes(key))return null;
+      const r=await fetch(chrome.runtime.getURL(base+encodeURIComponent(key)),{cache:'no-store'});
       if(!r.ok)throw Error('无法读取 '+path);
       text=await r.text();
     }
     return parse(text,key,path);
   }
   async function keys({scripts,known}){
-    const keys=new Set(Object.keys(names));
+    const keys=new Set(names);
     const custom=[];
     if(scripts)for await(const [name,handle] of scripts.entries()){
       if(handle.kind!=='file'||!name.endsWith('.js'))continue;
-      const key=keyFor(name.slice(0,-3));
-      keys.add(key);
-      if(!Object.hasOwn(names,key))custom.push(key);
+      keys.add(name);
+      if(!names.has(name))custom.push(name);
     }
     if(scripts){
       custom.sort();
@@ -80,12 +76,16 @@
       await writer.close();
     }catch(e){await writer.abort().catch(()=>{});throw e;}
   }
-  async function save(key,item){
+  async function save(name,item,create=false){
     const {scripts}=await directories(true);
-    const name=filename(key);
-    const {title,schedule,enabled,created,code}=item;
-    const data=item.deleted?{deleted:true}:{title,schedule,enabled,created};
-    if(Object.hasOwn(names,key)&&await read(scripts,name+'.default')===null){
+    const {schedule,enabled,created,code}=item;
+    const data=item.deleted?{deleted:true}:{schedule,enabled,created};
+    if(create){
+      const existing=await read(scripts,name);
+      if(existing!==null&&!(names.has(name)&&parse(existing,name,base+name).deleted))
+        throw Error('脚本文件已存在：'+name);
+    }
+    if(names.has(name)&&await read(scripts,name+'.default')===null){
       const original=await read(scripts,name);
       if(original!==null)await write(scripts,name+'.default',original);
     }
@@ -93,11 +93,10 @@
     await chrome.storage.local.set({[eventKey]:crypto.randomUUID()});
     return base+name;
   }
-  async function remove(key,reset=false){
+  async function remove(name,reset=false){
     const {scripts}=await directories(true);
-    const name=filename(key);
-    if(Object.hasOwn(names,key)){
-      if(!reset)return save(key,{deleted:true});
+    if(names.has(name)){
+      if(!reset)return save(name,{deleted:true});
       const original=await read(scripts,name+'.default');
       if(original===null)return;
       await write(scripts,name,original);
@@ -139,5 +138,5 @@
     const timer=setInterval(()=>{if(!observer)check();},1500);
     window.addEventListener('pagehide',()=>{clearInterval(timer);observer?.disconnect();},{once:true});
   }
-  globalThis.BjtuScriptFiles={directories,get,keys,save,remove,eventKey,names,watch};
+  globalThis.BjtuScriptFiles={directories,get,keys,save,remove,eventKey,filename,watch};
 })();

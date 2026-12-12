@@ -103,8 +103,8 @@
       label: '扩展接口',
       styles: ['options.css', 'operations-ui.css'],
       files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'code-execution-ui.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css',
-        'script-library.js','script-files.js','script-reminders.js','scripts/grayscale.js',
-        'scripts/startup.js','scripts/christmas.js','scripts/spring.js','scripts/campus-payment.js','scripts/proactive.js'],
+        'script-library.js','script-files.js','script-reminders.js',
+        'scripts/黑白纪念.js','scripts/圣诞主题.js','scripts/新春主题.js','scripts/校园网缴费提醒.js','scripts/AI 助手主动消息.js'],
       sharedFiles: ['modules/chatroom/operation-result.css'],
       options: {
         fragment: 'options.html', style: 'options.css', script: 'options.js',
@@ -115,7 +115,7 @@
       label: 'AI 助手',
       dependencies: ['api'],
       styles: ['options.css', 'app.css', 'chat.css'],
-      files: ['background.js', 'defaults.js', 'proactive.js', 'proactive-app.js', 'restyle-app.js', 'restyle-christmas.md', 'model-info.js', 'composer.js', 'qwen-client.js', 'qwen-tab-transport.js', 'content-script.js', 'local-client.js', 'compatible-client.js', 'local-model.js', 'agent.js', 'SystemPrompt.md', 'icon.svg', 'app.html', 'app.js', 'chat.html', 'chat.css', 'chatroom.css', 'options.html', 'options.js'],
+      files: ['background.js', 'defaults.js', 'proactive.js', 'proactive-app.js', 'model-info.js', 'composer.js', 'qwen-client.js', 'qwen-tab-transport.js', 'content-script.js', 'local-client.js', 'compatible-client.js', 'local-model.js', 'agent.js', 'SystemPrompt.md', 'icon.svg', 'app.html', 'app.js', 'chat.html', 'chat.css', 'chatroom.css', 'options.html', 'options.js'],
       options: {
         fragment: 'options.html',
         style: 'options.css',

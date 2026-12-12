@@ -35,6 +35,5 @@
   chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarm)wake();});
   chrome.runtime.onStartup.addListener(wake);
   chrome.storage.onChanged.addListener((changes,area)=>{if(area==='local'&&lib.changed(changes))wake();});
-  chrome.alarms.clear('apiPaymentScript');
   wake();
 })();

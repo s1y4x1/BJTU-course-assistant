@@ -55,7 +55,7 @@
     const host=document.getElementById('apiScripts');
     const rows=new Map();
     async function addRow(item,fresh=false){
-      const key=item.key;
+      let key=item.key;
       const row=control('details',{className:'api-history-panel',open:fresh});
       const summary=control('summary');
       const title=control('strong',{textContent:item.title});
@@ -142,7 +142,7 @@
       function read(){
         const s={type:type.value};
         for(const el of fields.querySelectorAll('[name]'))s[el.name]=el.value.trim();
-        if(s.type==='interval'&&(!Number.isSafeInteger(+s.count)||+s.count<1||!Number.isFinite(lib.nextInterval(Date.now(),s))))throw Error('请填写有效的正整数间隔');
+        if(s.type==='interval')s.count=Number(s.count);
         const group=fields.querySelector('.script-choices');
         if(group){
           const values=Array.from(group.querySelectorAll('input:checked'),el=>s.type==='holiday'?el.value:Number(el.value));
@@ -151,13 +151,7 @@
         }
         if(s.type==='daily'||s.type==='yearly'){
           const values=Array.from(fields.querySelectorAll('input'),el=>el.value.trim());
-          if(s.type==='daily'){
-            if(values.some(v=>!v))throw Error('请选择时间');
-            s.times=[...new Set(values)].sort();
-          }else{
-            if(values.some(v=>!/^\d\d-\d\d$/.test(v)||lib.dateKey(new Date('2000-'+v+'T12:00'))!=='2000-'+v))throw Error('请按 MM-DD 填写有效日期');
-            s.dates=[...new Set(values)].sort();
-          }
+          s[s.type==='daily'?'times':'dates']=values;
         }
         if(s.type==='date'){
           const valid=v=>{
@@ -165,8 +159,9 @@
             return /^\d{4}-\d\d-\d\d$/.test(date)&&lib.dateKey(new Date(date+'T12:00'))===date;
           };
           if(!valid(s.from)||s.to&&(!valid(s.to)||s.to.length!==s.from.length||s.from.length===10&&s.from>s.to))throw Error('请检查起止日期及格式');
+          return s;
         }
-        return s;
+        return lib.validateSchedule(s);
       }
       async function save(){
         clearTimeout(timer);
@@ -174,8 +169,8 @@
         const rev=revision;
         try{
           const schedule=read();
-          const data={title:name.value.trim()||'未命名脚本',enabled:enabled.checked,code:code.value,schedule};
-          await lib.lock(key,async()=>{
+          const data={title:name.value.trim(),enabled:enabled.checked,code:code.value,schedule};
+          await lib.lock(async()=>{
             const previous=item;
             if(rev!==revision)return;
             const before=lib.normalize(previous.schedule||item.schedule);
@@ -183,6 +178,11 @@
             data.created=restart?Date.now():previous.created||Date.now();
             data.lastRun=restart?0:previous.lastRun||0;
             data.path=await lib.save(key,data);
+            if(key!==data.key){
+              rows.set(data.key,rows.get(key));
+              rows.delete(key);
+              key=data.key;
+            }
             path.textContent=data.path;
           });
           if(rev!==revision)return;
@@ -200,7 +200,7 @@
       remove.onclick=async()=>{
         if(!confirm('删除「'+title.textContent+'」？'))return;
         revision++;dirty=false;clearTimeout(timer);
-        try{await lib.lock(key,()=>lib.remove(key));rows.delete(key);row.remove();}
+        try{await lib.lock(()=>lib.remove(key));rows.delete(key);row.remove();}
         catch(e){error.textContent=e.message;}
       };
       rows.set(key,{save,dispose(){revision++;dirty=false;clearTimeout(timer);row.remove();},sync(config){
@@ -224,11 +224,14 @@
         : '请先在「更新」中授权扩展安装目录，以便编辑和监听本地脚本。');
     }
     document.getElementById('apiAddScript').onclick=async()=>{
-      const key='apiCustomScript'+crypto.randomUUID();
-      const item={key,title:'新脚本',enabled:true,schedule:{type:'once'},code:'',created:Date.now()};
       try{
-        item.path=await lib.save(key,item);
-        if(!rows.has(key))await addRow(item,true);
+        const item={title:'新脚本',enabled:true,schedule:{type:'once'},code:'',created:Date.now()};
+        await lib.lock(async()=>{
+          const used=new Set((await lib.list()).map(s=>s.key));
+          for(let n=2;used.has(item.title+'.js');n++)item.title='新脚本 '+n;
+          item.path=await lib.save(null,item);
+        });
+        if(!rows.has(item.key))await addRow(item,true);
       }catch(e){setStartupStatus(e.message);}
     };
     global.addEventListener('pagehide',()=>rows.forEach(row=>row.save()));

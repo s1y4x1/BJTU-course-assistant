@@ -89,7 +89,7 @@
     const result=await Promise.all(keys.map(async key=>{
       try{
         const item=await files.get(key,dirs);
-        if(!item||item.deleted)return;
+        if(!item||item.deleted||(key==='startup.js'&&!item.code.trim()))return;
         item.schedule=normalize(item.schedule);
         item.lastRun=runs[stateKey(key)]||0;
         return item;
@@ -97,9 +97,18 @@
     }));
     return result.filter(Boolean);
   }
-  async function save(key,data){
-    const path=await files.save(key,data);
+  async function save(previousKey,data){
+    const key=files.filename(data.title);
+    const path=await files.save(key,data,key!==previousKey);
+    if(previousKey&&previousKey!==key){
+      try{await files.remove(previousKey);}
+      catch(error){await files.remove(key);throw error;}
+      if(data.lastRun)await chrome.storage.local.set({[stateKey(key)]:data.lastRun});
+      await chrome.storage.local.remove(stateKey(previousKey));
+    }
     if(!data.lastRun)await chrome.storage.local.remove(stateKey(key));
+    data.key=key;
+    data.title=key.slice(0,-3);
     return path;
   }
   async function remove(key,reset=false){
@@ -111,13 +120,52 @@
     if(!dirs.scripts)return;
     for(const key of await files.keys(dirs))await remove(key,true);
   }
-  async function startup(args={}){
-    return lock('apiStartupScript',async()=>{
-      const key='apiStartupScript';
-      const item=await files.get(key,await files.directories());
-      const result={enabled:!item.deleted&&item.enabled,code:item.code,...args};
-      if(Object.keys(args).length)await save(key,{title:'启动脚本',schedule:{type:'startup'},...item,...result,deleted:false});
-      return result;
+  function validateSchedule(s){
+    const multiple=(values,valid)=>{
+      if(!Array.isArray(values)||!values.length||!values.every(valid))throw Error('请提供有效的执行时间列表');
+      return [...new Set(values)];
+    };
+    switch(s?.type){
+      case 'startup':case 'once':return {type:s.type};
+      case 'daily':return {type:s.type,times:multiple(s.times,v=>typeof v==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v)).sort()};
+      case 'yearly':return {type:s.type,dates:multiple(s.dates,v=>typeof v==='string'&&/^\d\d-\d\d$/.test(v)&&dateKey(new Date('2000-'+v+'T12:00'))==='2000-'+v).sort()};
+      case 'weekly':return {type:s.type,weekdays:multiple(s.weekdays,v=>Number.isInteger(v)&&v>=0&&v<=6)};
+      case 'monthly':return {type:s.type,days:multiple(s.days,v=>Number.isInteger(v)&&v>=1&&v<=31)};
+      case 'holiday':return {type:s.type,holidays:multiple(s.holidays,v=>typeof v==='string'&&Object.hasOwn(holidays,v))};
+      case 'interval':
+        if(![...Object.keys(units),'month','year'].includes(s.unit)||!Number.isSafeInteger(s.count)||s.count<1||
+          !Number.isFinite(new Date(nextInterval(Date.now(),s)).getTime()))throw Error('请输入有效的间隔和单位');
+        return {type:s.type,count:s.count,unit:s.unit};
+      default:throw Error('请指定有效的 schedule.type');
+    }
+  }
+  async function scripts(args={}){
+    if(!args||typeof args!=='object'||Array.isArray(args))throw Error('参数必须是对象');
+    const fields=Object.keys(args);
+    for(const field of fields)if(!['key','title','enabled','code','schedule','delete'].includes(field))throw Error('未知参数：'+field);
+    if(!fields.length)return (await list()).map(({title,enabled,schedule})=>({key:title,title,enabled,schedule}));
+    const create=!Object.hasOwn(args,'key');
+    if(!create&&(typeof args.key!=='string'||!args.key.trim()))throw Error('key 必须是非空字符串');
+    return lock(async()=>{
+      const previous=create?null:(await list()).find(item=>item.title===args.key);
+      if(!create&&!previous)throw Error('未找到脚本：'+args.key);
+      if(!create&&fields.length===1)return {...previous,key:previous.title};
+      if('delete' in args){
+        if(create||fields.length!==2||args.delete!==true)throw Error('删除时仅传 key 和 delete:true');
+        await remove(previous.key);
+        return {key:previous.title,deleted:true};
+      }
+      const data={enabled:true,...previous,...args};
+      if(typeof data.title!=='string'||!data.title.trim())throw Error('请填写脚本名称 title');
+      if(typeof data.code!=='string'||(create&&!data.code.trim()))throw Error('请填写脚本源码 code');
+      if(typeof data.enabled!=='boolean')throw Error('enabled 必须是布尔值');
+      if(create||'schedule' in args)data.schedule=validateSchedule(data.schedule);
+      if(create||JSON.stringify(previous.schedule)!==JSON.stringify(data.schedule)||(!previous.enabled&&data.enabled)){
+        data.created=Date.now();
+        data.lastRun=0;
+      }
+      data.path=await save(previous?.key,data);
+      return {...data,key:data.title};
     });
   }
   function notification(entry){
@@ -129,9 +177,10 @@
     return null;
   }
   const background=e=>!['startup','once'].includes(e.schedule.type)&&!!notification(e);
-  const lock=(key,fn)=>globalThis.navigator?.locks?navigator.locks.request('bjtu-script-'+key,fn):fn();
+  // Renames touch two filenames. Serialize claims and edits across all pages.
+  const lock=fn=>globalThis.navigator?.locks?navigator.locks.request('bjtu-script-files',fn):fn();
   async function claim(entry,startup){
-    return lock(entry.key,async()=>{
+    return lock(async()=>{
       const key=entry.key;
       const item=await files.get(key,await files.directories());
       if(!item||item.deleted||item.code!==entry.code||JSON.stringify(normalize(item.schedule))!==JSON.stringify(entry.schedule))return false;
@@ -177,5 +226,5 @@
     return check(true);
   }
   const changed=changes=>!!changes[files.eventKey];
-  globalThis.BjtuScriptLibrary={list,save,remove,reset,startup,notification,background,claim,due,nextInterval,nextDaily,start,changed,lock,dateKey,holidays,normalize};
+  globalThis.BjtuScriptLibrary={list,save,remove,reset,scripts,validateSchedule,notification,background,claim,due,nextInterval,nextDaily,start,changed,lock,dateKey,holidays,normalize};
 })();

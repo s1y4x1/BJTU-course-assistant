@@ -2853,20 +2853,19 @@ name: 've.teachers_of_',
     },
     {
       module: 'api',
-      name: 'api.startupScript',
-      summary: '获取或修改 app 页面启动脚本与启用状态',
-      doc: { title:'获取或设置启动脚本', blocks:[
-        '无参数读取配置；传入 code 或 enabled 只修改对应字段。默认关闭。每次打开 app.html 并完成页面初始化后，在 app 执行器运行一次；保存不会立即执行，已有页面也不会重放。可使用 dom 及扩展接口，结果会记入 llmExecutionHistory。',
-        ['parameters','`{"code":"可选，JavaScript 源码字符串","enabled":true}`；enabled 为可选布尔值。只有用户明确要求配置启动行为时才修改或启用。'],
-        ['example','`api.startupScript()`；`api.startupScript({"code":"await dom.set(\"#username-input\", \"title\", \"账号\");","enabled":true})`'],
-        ['returnExample','`{"enabled":false,"code":""}`']
+      name: 'api.scripts',
+      summary: '查询、添加、编辑或删除启动、临时和定时脚本',
+      doc: { title:'管理本地脚本', blocks:[
+        '无参数列出脚本摘要。仅传 key 读取完整脚本；传 key 和修改字段进行局部更新。新建时不传 key，必须传 title、code、schedule，enabled 默认 true。写入需要扩展安装目录权限，仅在用户明确要求时修改。',
+        ['parameters','`{"key":"黑白纪念","title":"新名称","code":"app 环境 JS 源码","enabled":true,"schedule":{"type":"startup"}}`。key 是不含 .js 后缀的文件名。修改 title 会重命名文件，后续请使用返回的新 key。修改 schedule 时传完整执行时机。'],
+        '每次打开全屏页面 `{"type":"startup"}`；下次打开仅一次 `{"type":"once"}`；每年 `{"type":"yearly","dates":["02-29","12-25"]}`；每月 `{"type":"monthly","days":[1,15]}`；每周 `{"type":"weekly","weekdays":[1,5]}`（0 为周日）；每天 `{"type":"daily","times":["08:00","18:00"]}`。',
+        '节假日 `{"type":"holiday","holidays":["eve","spring"]}`，可选 eve、spring、1/15、5/5、7/7、8/15、9/9、12/8、mother、father。间隔 `{"type":"interval","count":30,"unit":"minute"}`，单位 second、minute、hour、day、week、month、year。',
+        '定时脚本可调用 sendProactiveMessage() 触发 AI 主动消息。仅包含 reminder.send(JSON) 的定时脚本可在后台执行。删除仅传 key 和 delete:true。',
+        ['example','`api.scripts()`；`api.scripts({"key":"黑白纪念"})`；`api.scripts({"key":"黑白纪念","enabled":false})`；`api.scripts({"title":"临时提示","code":"await showToast(123);","schedule":{"type":"once"}})`'],
+        ['returnExample','`[{"key":"黑白纪念","title":"黑白纪念","enabled":true,"schedule":{"type":"yearly","dates":["12-13"]}}]`']
       ]},
       async run(args = {}) {
-        if (!args || typeof args !== 'object' || Array.isArray(args)) throw new Error('参数必须是对象');
-        for (const key of Object.keys(args)) if (!['enabled','code'].includes(key)) throw new Error(`未知参数：${key}`);
-        if ('code' in args && typeof args.code !== 'string') throw new Error('code 必须是字符串');
-        if ('enabled' in args && typeof args.enabled !== 'boolean') throw new Error('enabled 必须是布尔值');
-        return global.BjtuScriptLibrary.startup(args);
+        return global.BjtuScriptLibrary.scripts(args);
       }
     },
     {

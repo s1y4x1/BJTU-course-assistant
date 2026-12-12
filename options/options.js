@@ -2929,7 +2929,7 @@ function showUninstallAlternatives() {
     'campusNetworkReconnectNotifyOnSuccess','ecardLowBalanceNotificationEnabled','mailMonitorEnabled',
     'academicScoreMonitorEnabled','academicExamMonitorEnabled','academicClassReminderEnabled',
     'llmApprovalNotificationMode','llmCompletionNotificationMode','chatroomNotifyNewMessages','chatroomNotifyPublicPresence',
-    'campusNetworkReconnectEnabled','llmProactiveEnabled','llmRestyleReminderMode',
+    'campusNetworkReconnectEnabled','llmProactiveEnabled',
     'androidRuntimeRecommendationMode','lepaoHomeworkReminderEnabled'
   ];
   const sections = new Set();

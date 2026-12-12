@@ -80,7 +80,7 @@
     const revision=++refreshRevision;
     const [status, themeSettings] = await Promise.all([
       send('LLM_GET_STATUS'),
-      chrome.storage.local.get(['themeMode', 'llmRestyleReminderMode', 'llmRestyleReminderDismissed']).catch(() => ({}))
+      chrome.storage.local.get('themeMode').catch(() => ({}))
     ]);
     extensionThemeMode = global.BjtuTheme?.normalizeMode(themeSettings?.themeMode) || 'system';
     chatroomAvailable=status.chatroomAvailable===true;
@@ -145,10 +145,6 @@
     const completionNotification = document.getElementById('llmCompletionNotificationMode');
     if (completionNotification instanceof HTMLSelectElement) {
       completionNotification.value = status.completionNotificationMode || 'background';
-    }
-    const restyleReminder = document.getElementById('llmRestyleReminderMode');
-    if (restyleReminder instanceof HTMLSelectElement) {
-      restyleReminder.value = themeSettings.llmRestyleReminderMode === 'never' || themeSettings.llmRestyleReminderDismissed === true ? 'never' : 'open';
     }
 
     const modelsResponse = await send('LLM_LIST_MODELS');
@@ -341,20 +337,6 @@
       });
     }
 
-    const restyleReminder = document.getElementById('llmRestyleReminderMode');
-    if (restyleReminder instanceof HTMLSelectElement) {
-      restyleReminder.addEventListener('change', async () => {
-        const never = restyleReminder.value === 'never';
-        if (never) {
-          await chrome.storage.local.set({ llmRestyleReminderMode: 'never', llmRestyleReminderDismissed: true });
-        } else {
-          await chrome.storage.local.set({ llmRestyleReminderMode: 'open' });
-          await chrome.storage.local.remove('llmRestyleReminderDismissed');
-        }
-        setMessage('已保存');
-      });
-    }
-
     const select = document.getElementById('llmModelSelect');
     if (select instanceof HTMLSelectElement) {
       select.addEventListener('change', () => {
@@ -366,8 +348,6 @@
   }
 
   async function reset() {
-    await chrome.storage.local.set({llmRestyleReminderMode:'open'});
-    await chrome.storage.local.remove('llmRestyleReminderDismissed');
     await send('LLM_SETTINGS_SET',{proactiveOnStartup:true,proactiveIntervalEnabled:false,proactiveIntervalMinutes:30,proactiveIncludeInContext:false,operationResultLimitBytes:4096});
     const defaults=global.BjtuLlmDefaults.values;
     await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey[defaults.llmApiPreset],apiModel:defaults.llmApiModel, proactiveEnabled:true,enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });
@@ -409,14 +389,6 @@
       if (completionNotification instanceof HTMLSelectElement) {
         completionNotification.value = changes.llmCompletionNotificationMode.newValue || 'background';
       }
-    }
-    if (changes.llmRestyleReminderMode || changes.llmRestyleReminderDismissed) {
-      void chrome.storage.local.get(['llmRestyleReminderMode', 'llmRestyleReminderDismissed']).then((stored) => {
-        const restyleReminder = document.getElementById('llmRestyleReminderMode');
-        if (restyleReminder instanceof HTMLSelectElement) {
-          restyleReminder.value = stored.llmRestyleReminderMode === 'never' || stored.llmRestyleReminderDismissed === true ? 'never' : 'open';
-        }
-      });
     }
     if (changes.llmFabColorMode) applyFabColorMode(changes.llmFabColorMode.newValue);
     if (changes.themeMode) {
