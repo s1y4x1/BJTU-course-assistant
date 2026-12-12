@@ -177,11 +177,29 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
   async animateButton(button, showing) {
     if (!(button instanceof HTMLButtonElement)) return Promise.resolve();
     const intro = launcherIntroAnimations.get(button);
-    if (!showing && intro) await intro;
+    if (showing && intro?.departure) {
+      intro.departure.cancel();
+      delete intro.departure;
+      return;
+    }
+    if (!showing && intro?.animations.length) {
+      const remaining = Math.max(0, ...intro.animations
+        .map(a => a.effect.getComputedTiming().endTime - a.currentTime));
+      // Keep the icon full-size and legible until its last frame.
+      const departure = intro.departure ??= button.animate([
+        {transform:'translateX(0)', opacity:1},
+        {transform:'translateX(-10px)', opacity:.55}
+      ], {duration:remaining, fill:'forwards'});
+      await intro.finished;
+      if (intro.departure !== departure) return;
+      delete intro.departure;
+      departure.cancel();
+      button.classList.add('launcher-intro-finishing');
+    }
     const container = button.closest('.fullscreen-module-buttons');
     if (showing && container instanceof HTMLElement) container.hidden = false;
     if (globalThis.BjtuMotion?.isEnabled?.() === false) {
-      button.classList.remove('is-appearing', 'is-disappearing');
+      button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
       button.hidden = !showing;
       globalThis.BjtuSyncFloatingLauncherContainer?.();
       return Promise.resolve();
@@ -206,7 +224,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
           return;
         }
         delete button.dataset.floatingAnimationToken;
-        button.classList.remove('is-appearing', 'is-disappearing');
+        button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
         if (!showing) button.hidden = true;
         globalThis.BjtuSyncFloatingLauncherContainer?.();
         resolve();
@@ -218,11 +236,12 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
   playLauncherIconIntro(button, moduleId) {
     if (!(button instanceof HTMLButtonElement) || button.hidden) return Promise.resolve();
     const existing = launcherIntroAnimations.get(button);
-    if (existing) return existing;
+    if (existing) return existing.finished;
     // A previously scheduled appear/disappear completion must not hide this click.
     delete button.dataset.floatingAnimationToken;
-    button.classList.remove('is-appearing', 'is-disappearing');
-    const task = (async () => {
+    button.classList.remove('is-appearing', 'is-disappearing', 'launcher-intro-finishing');
+    const intro = {animations:[], departure:null};
+    intro.finished = (async () => {
       button.classList.remove('is-loading');
       const icon = button.querySelector(':scope > svg:not([hidden])');
       if (!(icon instanceof SVGElement) || typeof icon.animate !== 'function') return;
@@ -232,7 +251,7 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       container?.classList.add('launcher-intro-elevated');
       button.classList.add('launcher-intro-playing');
       button.dataset.launcherIntro = moduleId;
-      const animations = [];
+      const {animations} = intro;
       const animate = (element, frames, duration=620, delay=0) => {
         if (!element) return;
         const animation = element.animate(frames, {
@@ -254,7 +273,15 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       ]);
       if (moduleId === 'sso') slide('.launcher-intro-arrow',14);
       else if (moduleId === 'ecard') slide('.launcher-intro-ecard-line',8);
-      else if (moduleId === 'academic') slide('.launcher-intro-academic-tassel',-12,-6.5);
+      else if (moduleId === 'academic') {
+        // The cord stays pinned to the cap while the tassel swings over its front edge.
+        const arc = [[0,22,9,0],[.16,21,8,-20],[.36,17,12,-36],[.52,12,15,-24],
+          [.68,7,12,-12],[.8,2,9,22],[.91,2,9,-10],[1,2,9,0]];
+        animate(icon.querySelector('.launcher-intro-academic-cord'), arc.map(([offset,x,y]) =>
+          ({offset,d:`path("M12 9 L${x} ${y}")`})), 760);
+        animate(icon.querySelector('.launcher-intro-academic-tassel'), arc.map(([offset,x,y,angle]) =>
+          ({offset,transform:`translate(${x}px,${y}px) rotate(${angle}deg)`})), 760);
+      }
       else if (moduleId === 'campusnet') [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse().forEach((path,i)=>animate(path,[{transform:'translateY(5px)',opacity:0},{transform:'translateY(0)',opacity:1}],500,i*70));
       else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],500,i*120));
       else if (moduleId === 'mail') animate(icon.querySelector('.launcher-intro-mail-flap'),[
@@ -287,10 +314,10 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
         }
       }
     })().finally(()=>{
-      if (launcherIntroAnimations.get(button) === task) launcherIntroAnimations.delete(button);
+      launcherIntroAnimations.delete(button);
     });
-    launcherIntroAnimations.set(button, task);
-    return task;
+    launcherIntroAnimations.set(button, intro);
+    return intro.finished;
   },
   async animateWindowFromButton(view, buttonRect, opening) {
     if (!(view instanceof HTMLElement) || !buttonRect || typeof view.animate !== 'function'
@@ -886,9 +913,8 @@ async function initFullscreenModuleButtons() {
       clampWindow(view);
       bringToFront(view);
       if (moduleId === 'chatroom') view.querySelector('iframe')?.contentWindow?.postMessage({type:'BJTU_CHATROOM_WINDOW_VISIBILITY', visible:true}, location.origin);
-      const buttonAnimation = button instanceof HTMLButtonElement ? intro.then(() => {
-        if (moduleWindows.get(moduleId) === view && !view.hidden) return animateButton(button, false);
-      }) : Promise.resolve();
+      const buttonAnimation = button instanceof HTMLButtonElement && !view.dataset.closing
+        ? animateButton(button, false) : Promise.resolve();
       await Promise.all([animateWindowFromButton(view, sourceRect, true), buttonAnimation, ...followerAnimations]);
       refreshButtonContainer();
     } catch (error) {

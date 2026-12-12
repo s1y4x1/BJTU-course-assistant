@@ -144,7 +144,8 @@
         global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
         await Promise.all([
           animations?.animateWindowFromButton?.(panel, sourceRect, true),
-          intro.then(()=>animateButton(false))
+          intro,
+          animateButton(false)
         ]);
         if (activate) void activateLlmPanel();
         if (historyNeedsInitialScroll) {
