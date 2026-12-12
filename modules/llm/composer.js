@@ -66,7 +66,11 @@
     const settings=await chrome.storage.local.get(['chatroomSendShortcut','chatroomDraftPreviewEnabled']);
     node('send-shortcut').value=settings.chatroomSendShortcut==='ctrl-enter'?'ctrl-enter':'enter';
     node('preview').checked=settings.chatroomDraftPreviewEnabled===true;
-    const placeholder=()=>{node('input').placeholder=node('send-shortcut').value==='ctrl-enter'?'Ctrl+Enter 发送，Enter / Shift+Enter 换行；支持 Markdown 语法':'Enter 发送，Ctrl+Enter / Shift+Enter 换行；支持 Markdown 语法';};placeholder();
+    const placeholder=()=>{
+      const shortcut=node('send-shortcut').value==='ctrl-enter'?'Ctrl+Enter 发送，Enter':'Enter 发送，Ctrl+Enter';
+      node('input').placeholder=`输入消息，${shortcut} / Shift+Enter 换行；支持 Markdown 语法`;
+    };
+    placeholder();
     node('send-shortcut').addEventListener('change',()=>{placeholder();void chrome.storage.local.set({chatroomSendShortcut:node('send-shortcut').value});});
     node('preview').addEventListener('change',()=>{void chrome.storage.local.set({chatroomDraftPreviewEnabled:node('preview').checked});update();});
     node('input').addEventListener('input',update);
