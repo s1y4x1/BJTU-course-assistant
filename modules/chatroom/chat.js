@@ -428,7 +428,8 @@
     $('message-form').hidden = left;
     $('left-group-status').hidden = !left;
     $('share-draft-label').textContent = peerId ? '允许对方实时观看' : '允许他人实时观看';
-    $('share-draft').disabled = !online || !selected || !screenRecipients().length;
+    const screenTargets = screenRecipients();
+    $('share-draft').disabled = !online || !selected || !screenTargets.length;
     if ($('share-draft').disabled && $('share-draft').checked) {
       $('share-draft').checked = false;
       clearSharedDraft();
@@ -471,7 +472,6 @@
     $('pick-file').disabled = $('paste-message-file').disabled = !mediaAllowed || !online || !recipients().length;
     $('share-screen').hidden = !!capture;
     $('stop-screen').hidden = !capture;
-    const screenTargets = screenRecipients();
     $('share-screen').disabled = !mediaAllowed || !online || !screenTargets.length || !!capture || sharingPending;
     $('share-screen').title = !mediaAllowed ? '另一个聊天室窗口正在使用媒体传输。'
       : !screenTargets.length && recipients().length
@@ -1664,6 +1664,13 @@
     if (!online || !recipients().length) { toast('当前没有可发送的对象。'); return; }
     offerFiles(Array.from(event.dataTransfer.files)).catch(report);
   });
+  for (const id of ['share-screen', 'share-draft']) {
+    listen(id + '-wrap', 'click', event => {
+      if (!$(id).disabled || !selected || screenRecipients().length) return;
+      event.preventDefault();
+      toast('对方必须在前台打开聊天室才可使用此功能');
+    });
+  }
   listen('share-screen', 'click', () => { shareScreen().catch(report); });
   listen('stop-screen', 'click', stopCapture);
   if (embedded) window.addEventListener('message', event => {

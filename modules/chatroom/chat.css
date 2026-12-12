@@ -146,3 +146,6 @@ html[data-color-scheme="dark"] .chatroom-page { --chat-line:#334155; --chat-mute
   .chatroom-page.chatroom-conversation-open #sidebar-host > :not(dialog) { display:none !important; }
   .chatroom-conversation-open .chatroom-mobile-navigation { display:flex; flex:none; padding-bottom:8px; }
 }
+#share-screen-wrap:has([hidden]) { display:none; }
+:is(#share-screen-wrap,#share-draft-wrap):has(:disabled) { cursor:not-allowed; }
+:is(#share-screen-wrap,#share-draft-wrap) > :disabled { pointer-events:none; }

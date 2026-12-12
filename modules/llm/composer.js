@@ -50,7 +50,8 @@
     if(!response.ok)throw new Error('无法加载聊天室输入区');
     const template=new DOMParser().parseFromString(await response.text(),'text/html').querySelector('form.composer');
     const old=node('input-form'),form=document.importNode(template,true);
-    form.querySelectorAll('#paste-message-file,#share-screen,#stop-screen').forEach(el=>el.remove());
+    form.querySelectorAll('#paste-message-file,#share-screen-wrap,#stop-screen').forEach(el=>el.remove());
+    form.querySelector('#share-draft-wrap').removeAttribute('id');
     const ids={'message-form':'input-form',message:'input','message-size':'message-size','pick-file':'pick-file','file-picker':'file-picker','share-draft':'thinking','share-draft-label':'thinking-label','draft-preview':'preview','send-shortcut':'send-shortcut',send:'send'};
     [form,...form.querySelectorAll('[id]')].forEach(el=>{if(ids[el.id])el.id=`llm-chat-${ids[el.id]}`;});
     form.classList.add('llm-chat-composer');form.querySelector('textarea').classList.add('llm-chat-input');
