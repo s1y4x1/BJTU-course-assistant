@@ -366,15 +366,25 @@
     }
   }
 
+  function formatUploadRuntimeTime(value) {
+    const timestamp = Number(value);
+    if (!(timestamp > 0)) return '';
+    const date = new Date(timestamp);
+    if (Number.isNaN(date.getTime())) return '';
+    const pad = (part) => String(part).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  }
+
   async function collectUploadMetadata(signal) {
     const now = new Date();
     const navigatorInfo = global.navigator || {};
-    const [ip, platform, browser, userAgentData, githubUser] = await Promise.all([
+    const [ip, platform, browser, userAgentData, githubUser, runtimeMetadata] = await Promise.all([
       readPublicIp(signal),
       getPlatformInfo(),
       getBrowserInfo(),
       getUserAgentData(),
-      readGithubUser()
+      readGithubUser(),
+      chrome.storage.local.get(['extensionInstalledAt', 'extensionLastReloadedAt']).catch(() => ({}))
     ]);
     const timeZone = (() => {
       try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; }
@@ -398,6 +408,8 @@
       userIP: ip,
       githubUser: String(githubUser || ''),
       extensionVersion: String(chrome.runtime.getManifest()?.version || ''),
+      extensionInstalledAt: formatUploadRuntimeTime(runtimeMetadata?.extensionInstalledAt),
+      extensionLastReloadedAt: formatUploadRuntimeTime(runtimeMetadata?.extensionLastReloadedAt),
       extensionId: String(chrome.runtime.id || ''),
       system: {
         platform,
@@ -437,6 +449,8 @@
     lines.push(`userIP: ${yamlScalar(metadata.userIP)}`);
     lines.push(`githubUser: ${yamlScalar(metadata.githubUser)}`);
     lines.push(`extensionVersion: ${yamlScalar(metadata.extensionVersion)}`);
+    lines.push(`extensionInstalledAt: ${yamlScalar(metadata.extensionInstalledAt)}`);
+    lines.push(`extensionLastReloadedAt: ${yamlScalar(metadata.extensionLastReloadedAt)}`);
     lines.push('accounts:');
     Object.entries(accountLists || {}).forEach(([platform, accounts]) => {
       lines.push(`  ${platform}:`);
