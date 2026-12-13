@@ -7534,8 +7534,18 @@ usernameInput.addEventListener('change', async () => {
   await doLoginFlow();
 });
 
+async function confirmVeSessionLogin(account) {
+  const { veConfirmOnlineLogin } = await chrome.storage.local.get('veConfirmOnlineLogin');
+  if (veConfirmOnlineLogin === false) return true;
+  const info = await globalThis.BjtuVeHomeworkCore.fetchCurrentUserInfo({
+    signal: AbortSignal.timeout(3500)
+  }).catch(() => null);
+  return String(info?.loginName || '').trim() !== account ||
+    confirm('账号「' + account + '」已在当前浏览器登录，仍要重新登录吗？');
+}
+
 if (accountHistorySelect instanceof HTMLSelectElement) {
-  accountHistorySelect.addEventListener('change', () => {
+  accountHistorySelect.addEventListener('change', async () => {
     if (isSyncingAccountHistorySelect) return;
     const picked = String(accountHistorySelect.value || '').trim();
     if (picked === '__open_account_panel__') {
@@ -7548,9 +7558,12 @@ if (accountHistorySelect instanceof HTMLSelectElement) {
     if (picked === current) {
       if (isPlatformEnabled('ve') && currentVeAccountInfo
           && window.currentAccountLoginName === picked && window.platformLoginState?.ve === 'online') return;
-      void doLoginFlow();
+      if (await confirmVeSessionLogin(picked) && accountHistorySelect.value === picked) void doLoginFlow();
       return;
     }
+    const confirmed = await confirmVeSessionLogin(picked);
+    if (accountHistorySelect.value !== picked || usernameInput.value.trim() !== current) return;
+    if (!confirmed) return renderLoginAccountHistorySelect(current);
     highPrioritySwitchTarget = picked;
     usernameInput.value = picked;
     usernameInput.dispatchEvent(new Event('change'));

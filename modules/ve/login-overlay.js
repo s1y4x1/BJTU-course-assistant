@@ -1,15 +1,33 @@
-async function veOnlineUserCounts(){
+async function veOnlineUserCounts(campuses){
   async function count(type){
     const url='http://123.121.147.7:88/ve/back/core/main/index.shtml?method=onlineUser&usertype='+type;
     const response=await fetch(globalThis.BjtuVeAddress?.replace(url)||url,{credentials:'include',cache:'no-store'});
     if(!response.ok)throw Error('HTTP '+response.status);
     const template=document.createElement('template');
-    template.innerHTML=await response.text();
-    const table=[...template.content.querySelectorAll('table')].find(el=>el.rows[0]?.textContent.includes('序号'));
-    if(!table)throw Error('未获取到在线统计，请确认登录状态和查看权限');
-    const total=template.content.textContent.match(/共\s*(\d+)\s*(?:条|人)/);
-    if(total)return Number(total[1]);
-    return Array.from(table.rows).slice(1).filter(row=>/^\d+$/.test(row.cells[0]?.textContent.trim())).length;
+    // Response.text() 强制使用 UTF-8，旧版页面可能返回 GBK。
+    const bytes = await response.arrayBuffer();
+    let html;
+    try { html = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+    catch { html = new TextDecoder('gb18030').decode(bytes); }
+    template.innerHTML = html;
+    const role = type === 1 ? '学生' : '教师';
+    const table = template.content.querySelector('table#tab');
+    if (!table) throw Error(role + '在线统计：响应中未找到在线用户表格');
+    const column = Array.from(table.rows[0]?.cells || []).findIndex(cell =>
+      cell.textContent.replace(/\s/g, '') === '校区');
+    if (column < 0) throw Error(role + '在线统计：表格中未找到校区列');
+    let visible = 0;
+    for (const row of Array.from(table.rows).slice(1)) {
+      if (!/^\d+$/.test(row.cells[0]?.textContent.trim())) continue;
+      visible++;
+      if (!campuses) continue;
+      const value = row.cells[column]?.textContent.trim();
+      const campus = !value || value === 'null' ? '未注明' : value;
+      if (!campuses.has(campus)) campuses.set(campus, [0, 0]);
+      campuses.get(campus)[type - 1]++;
+    }
+    const total = template.content.textContent.match(/共\s*(\d+)\s*(?:条|人)/);
+    return total ? Number(total[1]) : visible;
   }
   const [students,teachers]=await Promise.all([count(1),count(2)]);
   return {students,teachers};
@@ -74,9 +92,14 @@ async function openBjtuPortalLogin() {
     online.disabled=true;
     counts.textContent='正在读取在线人数…';
     try{
-      const {students,teachers}=await veOnlineUserCounts();
-      counts.innerHTML='<table><thead><tr><th>身份</th><th>在线人数</th></tr></thead><tbody>'+
-        '<tr><td>学生</td><td>'+students+'</td></tr><tr><td>教师</td><td>'+teachers+'</td></tr></tbody></table>';
+      const campuses = new Map();
+      const {students, teachers} = await veOnlineUserCounts(campuses);
+      counts.innerHTML = '<table><thead><tr><th>校区（当前页）</th><th>学生</th><th>教师</th></tr></thead><tbody></tbody></table>';
+      const body = counts.querySelector('tbody');
+      for (const [campus, values] of [...campuses, ['合计', [students, teachers]]]) {
+        const row = body.insertRow();
+        for (const value of [campus, ...values]) row.insertCell().textContent = value;
+      }
     }catch(error){counts.textContent=error.message;}
     finally{online.disabled=false;}
   });
@@ -340,9 +363,10 @@ async function openBjtuPortalLogin() {
     selectedLoginName = loginName;
     if (username instanceof HTMLInputElement) username.value = loginName;
     loginRunning = true;
-    setStatus('正在登录…');
     if (isExtensionPage) {
       try {
+        if (typeof confirmVeSessionLogin === 'function' && !await confirmVeSessionLogin(loginName)) return;
+        setStatus('正在登录…');
         const response = await globalThis.BjtuVePageApi.login({ username: loginName });
         if (response?.ok) close();
         else setStatus(response?.message || '登录失败', 'error');
@@ -351,6 +375,7 @@ async function openBjtuPortalLogin() {
       } finally { loginRunning = false; }
       return;
     }
+    setStatus('正在登录…');
     const response = await sendMessage({
       type: 'VE_LOGIN_REQUEST',
       payload: {
