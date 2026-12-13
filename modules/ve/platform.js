@@ -370,6 +370,52 @@ function bindVeHoverPopoverPositioning(card) {
   });
 }
 
+async function veNoticeAttachment(id,signal) {
+  if (!id) return null;
+  const encoded=encodeURIComponent(id);
+  for (const query of ['p=courseNotice&fileId='+encoded,'id='+encoded]) {
+    const url=BASE_VE+'download.shtml?'+query;
+    const href=globalThis.BjtuVeAddress?.replace(url)||url;
+    const response=await fetch(href,{credentials:'include',signal});
+    try {
+      if(response.status===404)continue;
+      if(!response.ok)throw Error('HTTP '+response.status);
+      if(response.headers.get('content-length')==='0'||!response.body)continue;
+      if(!response.headers.has('content-disposition')&&/html|json/i.test(response.headers.get('content-type')||''))continue;
+      const reader=response.body.getReader();
+      try{if((await reader.read()).done)continue;}
+      finally{reader.releaseLock();}
+      let name=vePackageFilename(response,'下载附件');
+      try{name=decodeURIComponent(name);}catch{}
+      return {href,name};
+    }finally{
+      if(response.body&&!response.body.locked)void response.body.cancel().catch(()=>{});
+    }
+  }
+  return null;
+}
+
+const veNoticeSlots=Array.from({length:4},()=>Promise.resolve());
+let veNoticeSlot=0;
+function loadVeNoticeAttachments(rows,pop,version){
+  const signal=window.globalVeAbortController?.signal;
+  pop.querySelectorAll('td.ve-notice-content').forEach((cell,i)=>{
+    const slot=veNoticeSlot++%veNoticeSlots.length;
+    veNoticeSlots[slot]=veNoticeSlots[slot].then(async()=>{
+      if(!cell.isConnected||isCourseListLoadStale(version))return;
+      const file=await veNoticeAttachment(rows[i]?.id,signal);
+      if(!file||!cell.isConnected||isCourseListLoadStale(version))return;
+      const link=document.createElement('a');
+      link.href=file.href;
+      link.download=file.name;
+      link.textContent='附件：'+file.name;
+      link.style.display='block';
+      cell.append(link);
+      scheduleVeHoverPopoverPosition(pop);
+    }).catch(error=>{if(!signal?.aborted)console.warn('[VE] 通知附件检查失败',error.message);});
+  });
+}
+
 function bindVeCourseNotices(card, courseId) {
   const wrap = card.querySelector('.ve-notice-wrap');
   const pop = wrap?.querySelector('.ve-notice-pop');
@@ -408,6 +454,7 @@ function bindVeCourseNotices(card, courseId) {
       label.textContent = `${rows.length} 通知`;
       pop.innerHTML = rows.length ? `<table class="ve-popover-table"><thead><tr><th>内容</th><th>查看次数</th><th>时间</th><th>发布人</th><th>预览</th></tr></thead><tbody>${rows.map(row => `<tr><td>${escapeHtml(row.name || '')}</td><td>${escapeHtml(String(row.read_num ?? ''))}</td><td>${globalThis.BjtuDateTime.html(row.createDate || '')}</td><td>${escapeHtml(row.user_name || '')}</td><td class="ve-notice-content">${globalThis.BjtuHomeworkUi.sanitizeRichHtml(row.content || '')}</td></tr>`).join('')}</tbody></table>` : '<div class="ve-course-teacher-loading">暂无课程通知</div>';
       loaded = true;
+      loadVeNoticeAttachments(rows,pop,version);
       scheduleVeHoverPopoverPosition(pop);
     })().catch(error => {
       if (isCourseListLoadStale(version) || !card.isConnected) return;
@@ -3240,6 +3287,10 @@ function downloadVeBatchFromUi(url) {
 }
 
 globalThis.BjtuVePageApi = Object.freeze({
+  async onlineUserCounts(){
+    await globalThis.BjtuModuleRegistry.loadScript('modules/ve/login-overlay.js');
+    return globalThis.BjtuVeAccountPanel.onlineUserCounts();
+  },
   loginOptions:args=>globalThis.applyPlatformLoginOptions('ve',args),
   semester: async (args) => {
     const core = globalThis.BjtuVeHomeworkCore;

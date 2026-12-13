@@ -1,3 +1,20 @@
+async function veOnlineUserCounts(){
+  async function count(type){
+    const url='http://123.121.147.7:88/ve/back/core/main/index.shtml?method=onlineUser&usertype='+type;
+    const response=await fetch(globalThis.BjtuVeAddress?.replace(url)||url,{credentials:'include',cache:'no-store'});
+    if(!response.ok)throw Error('HTTP '+response.status);
+    const template=document.createElement('template');
+    template.innerHTML=await response.text();
+    const table=[...template.content.querySelectorAll('table')].find(el=>el.rows[0]?.textContent.includes('序号'));
+    if(!table)throw Error('未获取到在线统计，请确认登录状态和查看权限');
+    const total=template.content.textContent.match(/共\s*(\d+)\s*(?:条|人)/);
+    if(total)return Number(total[1]);
+    return Array.from(table.rows).slice(1).filter(row=>/^\d+$/.test(row.cells[0]?.textContent.trim())).length;
+  }
+  const [students,teachers]=await Promise.all([count(1),count(2)]);
+  return {students,teachers};
+}
+
 async function openBjtuPortalLogin() {
   'use strict';
   if (document.getElementById('__bjtu_portal_login_host__')) return;
@@ -48,6 +65,21 @@ async function openBjtuPortalLogin() {
   document.documentElement.appendChild(host);
 
   const status = mask.querySelector('#__bjtu_portal_status__');
+  const online=mask.querySelector('#__bjtu_portal_online__');
+  const counts=mask.querySelector('#__bjtu_portal_counts__');
+  online.addEventListener('click',async()=>{
+    counts.hidden=!counts.hidden;
+    online.setAttribute('aria-expanded',String(!counts.hidden));
+    if(counts.hidden)return;
+    online.disabled=true;
+    counts.textContent='正在读取在线人数…';
+    try{
+      const {students,teachers}=await veOnlineUserCounts();
+      counts.innerHTML='<table><thead><tr><th>身份</th><th>在线人数</th></tr></thead><tbody>'+
+        '<tr><td>学生</td><td>'+students+'</td></tr><tr><td>教师</td><td>'+teachers+'</td></tr></tbody></table>';
+    }catch(error){counts.textContent=error.message;}
+    finally{online.disabled=false;}
+  });
   const username = mask.querySelector('#__bjtu_portal_username__');
   const nameInput = mask.querySelector('#__bjtu_portal_name__');
   const results = mask.querySelector('#__bjtu_portal_results__');
@@ -371,6 +403,7 @@ async function openBjtuPortalLogin() {
 
 let bjtuPortalOpenPromise = null;
 globalThis.BjtuVeAccountPanel = Object.freeze({
+  onlineUserCounts:veOnlineUserCounts,
   open: () => {
     if (!bjtuPortalOpenPromise) {
       bjtuPortalOpenPromise = openBjtuPortalLogin().finally(() => { bjtuPortalOpenPromise = null; });

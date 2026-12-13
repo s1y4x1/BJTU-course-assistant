@@ -961,6 +961,17 @@
   const OPERATIONS = [
     {
       module: 've',
+      name: 've.onlineUserCounts',
+      summary: '读取智慧课程平台在线人数',
+      doc:{title:'在线人数',blocks:[
+        '按当前会话可见范围统计学生和教师人数，未提供总数时仅统计当前页。',
+        ['example','`ve.onlineUserCounts()`'],
+        ['returnExample','`{"students":12,"teachers":3}`']
+      ]},
+      async run(){return pageInvoke('ve','onlineUserCounts',{});}
+    },
+    {
+      module:'ve',
       name: 've.currentUser',
       summary: '获取智慧课程平台当前登录账号的用户信息',
       doc: {

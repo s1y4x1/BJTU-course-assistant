@@ -92,3 +92,7 @@
     .__bjtu_portal_recovery_actions{flex-direction:column}
     .__bjtu_portal_recovery_password_row{grid-template-columns:1fr}
   }
+  #__bjtu_portal_online__{margin-left:auto;cursor:pointer;background:#1976d2;color:white;border:none;border-radius:6px;padding:6px 12px}
+  #__bjtu_portal_counts__{margin-bottom:10px}
+  #__bjtu_portal_counts__ table{width:100%;border-collapse:collapse;text-align:center;color:inherit}
+  #__bjtu_portal_counts__ :is(th,td){padding:5px;border:1px solid #8886}
