@@ -29,6 +29,19 @@
     }
   }
 
+  function decodeResponseBuffer(buffer, contentType = '') {
+    const type = String(contentType || '').toLowerCase();
+    if (type.includes('gbk') || type.includes('gb2312')) return new TextDecoder('gbk').decode(buffer);
+    const utf8 = new TextDecoder('utf-8').decode(buffer);
+    if (!utf8.includes('\uFFFD')) return utf8;
+    try {
+      const gbk = new TextDecoder('gbk').decode(buffer);
+      return gbk.includes('\uFFFD') ? utf8 : gbk;
+    } catch {
+      return utf8;
+    }
+  }
+
   function parseJson(text) {
     const source = String(text || '').trim();
     if (!source || source === '{}') return {};
@@ -64,6 +77,8 @@
     delete requestOptions.timeoutMs;
     const omitSessionId = requestOptions.omitSessionId === true;
     delete requestOptions.omitSessionId;
+    const decodeHtml = requestOptions.decodeHtml === true;
+    delete requestOptions.decodeHtml;
     const headers = {
       'Upgrade-Insecure-Requests': '1',
       ...(requestOptions.headers || {})
@@ -79,7 +94,10 @@
         signal: controller.signal
       });
       updateSessionIdFromResponse(response);
-      return { text: await response.text(), response };
+      const text = decodeHtml
+        ? decodeResponseBuffer(await response.arrayBuffer(), response.headers.get('content-type'))
+        : await response.text();
+      return { text, response };
     } finally {
       clearTimeout(timer);
       externalSignal?.removeEventListener?.('abort', abort);
@@ -139,6 +157,108 @@
     if (isLoginResponse(text, response)) return null;
     const data = parseJson(text);
     return String(data?.STATUS) === '0' && data?.result ? data.result : null;
+  }
+
+  function decodeHtmlText(value) {
+    return String(value || '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/&(#x[0-9a-f]+|#\d+|nbsp|amp|lt|gt|quot|apos);/gi, (match, entity) => {
+        const name = entity.toLowerCase();
+        if (name === 'nbsp') return ' ';
+        if (name === 'amp') return '&';
+        if (name === 'lt') return '<';
+        if (name === 'gt') return '>';
+        if (name === 'quot') return '"';
+        if (name === 'apos') return "'";
+        const code = name.startsWith('#x')
+          ? parseInt(name.slice(2), 16)
+          : name.startsWith('#') ? parseInt(name.slice(1), 10) : NaN;
+        return Number.isFinite(code) && code >= 0 ? String.fromCodePoint(code) : match;
+      })
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function parseOnlineUserTable(html, type) {
+    const source = String(html || '');
+    const table = /<table\b[^>]*\bid\s*=\s*["']tab["'][^>]*>([\s\S]*?)<\/table>/i.exec(source);
+    if (!table) return null;
+    const tableHtml = table[1];
+    const theadMatch = /<thead\b[^>]*>([\s\S]*?)<\/thead>/i.exec(tableHtml);
+    const headerHtml = theadMatch ? theadMatch[1] : tableHtml;
+    const headerRow = /<tr\b[^>]*>([\s\S]*?)<\/tr>/i.exec(headerHtml);
+    if (!headerRow) return null;
+    const headers = [...headerRow[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+      .map((match) => decodeHtmlText(match[1]));
+    const keys = new Map([
+      ['姓名', 'name'],
+      ['学号', 'loginName'],
+      ['登录名', 'loginName'],
+      ['校区', 'campus'],
+      ['年级', 'grade'],
+      ['班级', 'className']
+    ]);
+    const defs = headers.map((label, index) => ({
+      label,
+      index,
+      key: keys.get(label) || label
+    })).filter((item) => item.label && item.label !== '序号');
+    const bodyHtml = theadMatch
+      ? tableHtml.replace(theadMatch[0], '')
+      : tableHtml.replace(headerRow[0], '');
+    const rows = [];
+    for (const rowMatch of bodyHtml.matchAll(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi)) {
+      const cells = [...rowMatch[1].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)]
+        .map((match) => decodeHtmlText(match[1]));
+      if (!cells.length || cells.every((cell) => !cell)) continue;
+      const row = {};
+      for (const def of defs) {
+        const value = cells[def.index] ?? '';
+        const normalized = /^null$/i.test(value) ? '' : value;
+        if (!Object.hasOwn(row, def.key) || (!row[def.key] && normalized)) row[def.key] = normalized;
+      }
+      rows.push(row);
+    }
+    return {
+      type: String(type || ''),
+      columns: defs.map(({ label, key }) => ({ label, key })),
+      rows
+    };
+  }
+
+  function isOnlineUserAccount(data, account) {
+    const target = String(account || '').trim().toLowerCase();
+    if (!target) return false;
+    const teachers = Array.isArray(data?.teachers) ? data.teachers : [];
+    const students = Array.isArray(data?.students) ? data.students : [];
+    return teachers.some((item) => String(item?.loginName || '').trim().toLowerCase() === target)
+      || students.some((item) => String(item?.loginName || '').trim().toLowerCase() === target);
+  }
+
+  async function fetchOnlineUsers(options = {}) {
+    const requestOptions = {
+      ...options,
+      decodeHtml: true,
+      headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', ...(options.headers || {}) }
+    };
+    const [studentResult, teacherResult] = await Promise.all([
+      requestText(`${BASE_VE}back/core/main/index.shtml?method=onlineUser&usertype=1`, requestOptions),
+      requestText(`${BASE_VE}back/core/main/index.shtml?method=onlineUser&usertype=2`, requestOptions)
+    ]);
+    for (const [result, label] of [[studentResult, '学生'], [teacherResult, '老师']]) {
+      if (isLoginResponse(result.text, result.response)) throw loginError();
+      if (!result.response.ok) throw new Error(`在线${label}列表获取失败：HTTP ${result.response.status}`);
+      if (!parseOnlineUserTable(result.text, label)) throw new Error(`在线${label}列表解析失败`);
+    }
+    const students = parseOnlineUserTable(studentResult.text, 'student');
+    const teachers = parseOnlineUserTable(teacherResult.text, 'teacher');
+    return {
+      students: students.rows,
+      teachers: teachers.rows,
+      studentCount: students.rows.length,
+      teacherCount: teachers.rows.length,
+      fetchedAt: Date.now()
+    };
   }
 
   function normalizeTerms(rawList) {
@@ -599,6 +719,9 @@
     requestText,
     initializePlatformSession,
     fetchCurrentUserInfo,
+    parseOnlineUserTable,
+    isOnlineUserAccount,
+    fetchOnlineUsers,
     normalizeTerms,
     chooseTermCode,
     fetchTerms,

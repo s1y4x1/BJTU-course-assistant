@@ -477,6 +477,8 @@
   // 确实没有可用监听器时，才询问用户是否打开全屏课程助手页面。
   const APP_PAGE_ASK_KEY = 'appPageOpenAsk';
   const APP_PAGE_ASK_ID = 'bjtu-open-app-page';
+  const VE_ONLINE_LOGIN_ASK_KEY = 'veOnlineLoginAsk';
+  const VE_ONLINE_LOGIN_ASK_ID = 'bjtu-ve-online-login';
 
   async function isAppPageOpen() {
     try {
@@ -545,14 +547,83 @@
     await waitForAppPageReady(tab.id);
   }
 
+  async function askVeOnlineLogin(account) {
+    await chrome.storage.session.set({
+      [VE_ONLINE_LOGIN_ASK_KEY]: { id: VE_ONLINE_LOGIN_ASK_ID, answer: null }
+    }).catch(() => {});
+    await new Promise((resolve, reject) => {
+      try {
+        chrome.notifications.create(VE_ONLINE_LOGIN_ASK_ID, {
+          type: 'basic',
+          iconUrl: chrome.runtime.getURL('icons/128.png'),
+          title: '确认登录在线用户',
+          message: `账号「${account}」当前在线，仍要重新登录吗？`,
+          buttons: [{ title: '仍要登录' }, { title: '取消' }],
+          priority: 2,
+          requireInteraction: true
+        }, (notificationId) => {
+          if (chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+          else resolve(notificationId);
+        });
+      } catch (error) {
+        reject(error);
+      }
+    });
+    let answer = null;
+    const deadline = Date.now() + 60000;
+    try {
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        const stored = await chrome.storage.session.get([VE_ONLINE_LOGIN_ASK_KEY]).catch(() => ({}));
+        const next = stored?.[VE_ONLINE_LOGIN_ASK_KEY]?.answer;
+        if (next !== null && next !== undefined) {
+          answer = next === true;
+          break;
+        }
+      }
+    } finally {
+      try { chrome.notifications.clear(VE_ONLINE_LOGIN_ASK_ID, () => void chrome.runtime.lastError); } catch {}
+    }
+    if (answer !== true) {
+      throw Object.assign(new Error('用户取消登录在线账号'), { code: 'USER_DENIED' });
+    }
+  }
+
+  async function confirmVeOnlineLogin(account) {
+    const { veConfirmOnlineLogin } = await chrome.storage.local.get('veConfirmOnlineLogin');
+    if (veConfirmOnlineLogin === false) return true;
+    const core = await veHomework();
+    let online = false;
+    try {
+      const data = await core.fetchOnlineUsers({ timeoutMs: 12000 });
+      online = core.isOnlineUserAccount(data, account);
+      if (!online) {
+        const service = requireGlobal('BjtuVeLoginService');
+        const current = await service.fetchCurrentUserInfo().catch(() => null);
+        online = String(current?.loginName || '').trim().toLowerCase() === String(account || '').trim().toLowerCase();
+      }
+    } catch {
+      return false;
+    }
+    if (!online) return false;
+    await askVeOnlineLogin(account);
+    return true;
+  }
+
   if (typeof chrome === 'object' && chrome?.notifications?.onButtonClicked) {
     chrome.notifications.onButtonClicked.addListener(async (nid, index) => {
-      if (nid !== APP_PAGE_ASK_ID) return;
-      await chrome.storage.session.set({ [APP_PAGE_ASK_KEY]: { id: nid, answer: index === 0 } }).catch(() => {});
+      if (nid === APP_PAGE_ASK_ID) {
+        await chrome.storage.session.set({ [APP_PAGE_ASK_KEY]: { id: nid, answer: index === 0 } }).catch(() => {});
+      } else if (nid === VE_ONLINE_LOGIN_ASK_ID) {
+        await chrome.storage.session.set({ [VE_ONLINE_LOGIN_ASK_KEY]: { id: nid, answer: index === 0 } }).catch(() => {});
+      }
     });
     chrome.notifications.onClicked.addListener(async (nid) => {
-      if (nid !== APP_PAGE_ASK_ID) return;
-      await chrome.storage.session.set({ [APP_PAGE_ASK_KEY]: { id: nid, answer: true } }).catch(() => {});
+      if (nid === APP_PAGE_ASK_ID) {
+        await chrome.storage.session.set({ [APP_PAGE_ASK_KEY]: { id: nid, answer: true } }).catch(() => {});
+      } else if (nid === VE_ONLINE_LOGIN_ASK_ID) {
+        await chrome.storage.session.set({ [VE_ONLINE_LOGIN_ASK_KEY]: { id: nid, answer: true } }).catch(() => {});
+      }
     });
   }
 
@@ -960,17 +1031,6 @@
 
   const OPERATIONS = [
     {
-      module: 've',
-      name: 've.onlineUserCounts',
-      summary: '读取智慧课程平台在线人数',
-      doc:{title:'在线人数',blocks:[
-        '按当前会话可见范围统计学生和教师人数，未提供总数时仅统计当前页。',
-        ['example','`ve.onlineUserCounts()`'],
-        ['returnExample','`{"students":12,"teachers":3}`']
-      ]},
-      async run(){return pageInvoke('ve','onlineUserCounts',{});}
-    },
-    {
       module:'ve',
       name: 've.currentUser',
       summary: '获取智慧课程平台当前登录账号的用户信息',
@@ -988,6 +1048,29 @@
         const user = await core.fetchCurrentUserInfo();
         if (!user) throw loginRequiredError();
         return serialize(user);
+      }
+    },
+    {
+      module: 've',
+      name: 've.onlineUsers',
+      summary: '获取智慧课程平台当前在线的老师与学生列表',
+      doc: {
+        title: '在线用户',
+        blocks: [
+          '同时获取智慧课程平台当前在线的老师与学生列表，返回姓名、登录名（学生为学号）、校区、年级、班级等信息。',
+          ['example', '`ve.onlineUsers()`'],
+          ['returnExample', '`{"teacherCount":1,"studentCount":2,"teachers":[{"name":"…","loginName":"…","campus":"…"}],"students":[{"name":"…","loginName":"…","campus":"…","grade":"…","className":"…"}]}`'],
+          '未登录时返回 {"ok":false,"code":"LOGIN_REQUIRED"}。'
+        ]
+      },
+      async run() {
+        const core = await veHomework();
+        try {
+          return serialize(await core.fetchOnlineUsers({ timeoutMs: 12000 }));
+        } catch (error) {
+          if (error?.loginRequired) throw loginRequiredError();
+          throw error;
+        }
       }
     },
     {
@@ -1339,7 +1422,7 @@ name: 've.accounts',
       doc: {
         title: '智慧课程平台登录',
         blocks: [
-          '已有课程助手页面时沿用页面登录流程；没有页面时直接在后台复用已有会话，或使用本地保存的极速登录信息、密码及本地验证码识别登录，不会要求打开课程助手。省略 username 时优先使用当前会话账号，其次使用保存的账号或最近登录账号。默认 refresh:false 只完成登录；refresh:true 在后台重新获取并保存课程和作业缓存后才返回成功。',
+          '已有课程助手页面时沿用页面登录流程；没有页面时直接在后台复用已有会话，或使用本地保存的极速登录信息、密码及本地验证码识别登录，不会要求打开课程助手。省略 username 时优先使用当前会话账号，其次使用保存的账号或最近登录账号。若目标账号在当前在线用户列表中且已开启「登录在线用户时询问」，会先请求确认。默认 refresh:false 只完成登录；refresh:true 在后台重新获取并保存课程和作业缓存后才返回成功。',
           ['parameters', '`{"username":"可选，目标账号","refresh":false}`'],
           ['example', '`ve.login()` 使用当前账号；`ve.login({"username": "2428xxxx"})` 切换到指定账号并登录'],
           '指定账号时严格核对实际登录账号；已有其他账号会话不会被当作成功。后台缺少账号、可用凭据或验证码识别资源时，才询问是否打开课程助手，通过页面补充信息继续登录；网络错误或账号锁定不会因此自动打开页面。',
@@ -1356,11 +1439,26 @@ name: 've.accounts',
         const latest = history.reduce((best, item) => Number(item?.lastLoginAt || 0) > Number(best?.lastLoginAt || 0) ? item : best, history[0]);
         const target = username || String(current?.loginName || stored.username || latest?.loginName || latest?.userId || '').trim();
         if (!target) return compactLoginResult(await pageInvoke('ve', 'login', { username, auto: true }));
+        let onlineConfirmed = false;
         const result = String(current?.loginName || '').trim() === target
-          ? { ok: true, userInfo: current } : await service.login({ loginName: target });
+          ? { ok: true, userInfo: current } : await (async () => {
+            try {
+              onlineConfirmed = await confirmVeOnlineLogin(target);
+            } catch (error) {
+              if (error?.code === 'USER_DENIED') {
+                return { ok: false, code: 'USER_DENIED', message: error.message };
+              }
+              throw error;
+            }
+            return service.login({ loginName: target });
+          })();
         if (!result?.ok) {
           if (['empty', 'needs-password', 'account-not-found', 'credential', 'password-reset', 'captcha-module-missing', 'captcha-resources-missing', 'captcha-required'].includes(result?.reason)) {
-            return compactLoginResult(await pageInvoke('ve', 'login', { username: target, auto: true }));
+            return compactLoginResult(await pageInvoke('ve', 'login', {
+              username: target,
+              auto: true,
+              onlineConfirmed
+            }));
           }
           return compactLoginResult(result);
         }

@@ -1,38 +1,3 @@
-async function veOnlineUserCounts(campuses){
-  async function count(type){
-    const url='http://123.121.147.7:88/ve/back/core/main/index.shtml?method=onlineUser&usertype='+type;
-    const response=await fetch(globalThis.BjtuVeAddress?.replace(url)||url,{credentials:'include',cache:'no-store'});
-    if(!response.ok)throw Error('HTTP '+response.status);
-    const template=document.createElement('template');
-    // Response.text() 强制使用 UTF-8，旧版页面可能返回 GBK。
-    const bytes = await response.arrayBuffer();
-    let html;
-    try { html = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-    catch { html = new TextDecoder('gb18030').decode(bytes); }
-    template.innerHTML = html;
-    const role = type === 1 ? '学生' : '教师';
-    const table = template.content.querySelector('table#tab');
-    if (!table) throw Error(role + '在线统计：响应中未找到在线用户表格');
-    const column = Array.from(table.rows[0]?.cells || []).findIndex(cell =>
-      cell.textContent.replace(/\s/g, '') === '校区');
-    if (column < 0) throw Error(role + '在线统计：表格中未找到校区列');
-    let visible = 0;
-    for (const row of Array.from(table.rows).slice(1)) {
-      if (!/^\d+$/.test(row.cells[0]?.textContent.trim())) continue;
-      visible++;
-      if (!campuses) continue;
-      const value = row.cells[column]?.textContent.trim();
-      const campus = !value || value === 'null' ? '未注明' : value;
-      if (!campuses.has(campus)) campuses.set(campus, [0, 0]);
-      campuses.get(campus)[type - 1]++;
-    }
-    const total = template.content.textContent.match(/共\s*(\d+)\s*(?:条|人)/);
-    return total ? Number(total[1]) : visible;
-  }
-  const [students,teachers]=await Promise.all([count(1),count(2)]);
-  return {students,teachers};
-}
-
 async function openBjtuPortalLogin() {
   'use strict';
   if (document.getElementById('__bjtu_portal_login_host__')) return;
@@ -83,26 +48,6 @@ async function openBjtuPortalLogin() {
   document.documentElement.appendChild(host);
 
   const status = mask.querySelector('#__bjtu_portal_status__');
-  const online=mask.querySelector('#__bjtu_portal_online__');
-  const counts=mask.querySelector('#__bjtu_portal_counts__');
-  online.addEventListener('click',async()=>{
-    counts.hidden=!counts.hidden;
-    online.setAttribute('aria-expanded',String(!counts.hidden));
-    if(counts.hidden)return;
-    online.disabled=true;
-    counts.textContent='正在读取在线人数…';
-    try{
-      const campuses = new Map();
-      const {students, teachers} = await veOnlineUserCounts(campuses);
-      counts.innerHTML = '<table><thead><tr><th>校区（当前页）</th><th>学生</th><th>教师</th></tr></thead><tbody></tbody></table>';
-      const body = counts.querySelector('tbody');
-      for (const [campus, values] of [...campuses, ['合计', [students, teachers]]]) {
-        const row = body.insertRow();
-        for (const value of [campus, ...values]) row.insertCell().textContent = value;
-      }
-    }catch(error){counts.textContent=error.message;}
-    finally{online.disabled=false;}
-  });
   const username = mask.querySelector('#__bjtu_portal_username__');
   const nameInput = mask.querySelector('#__bjtu_portal_name__');
   const results = mask.querySelector('#__bjtu_portal_results__');
@@ -122,7 +67,140 @@ async function openBjtuPortalLogin() {
   let searchSerial = 0;
   let selectedLoginName = '';
   let loginRunning = false;
+  const onlineTeacher = mask.querySelector('#__bjtu_portal_online_teacher__');
+  const onlineStudent = mask.querySelector('#__bjtu_portal_online_student__');
+  const onlineTeacherPop = mask.querySelector('#__bjtu_portal_online_teacher_pop__');
+  const onlineStudentPop = mask.querySelector('#__bjtu_portal_online_student_pop__');
+  const onlineUserLabels = {
+    teacher: { name: '姓名', loginName: '登录名', campus: '校区', grade: '年级', className: '班级' },
+    student: { name: '姓名', loginName: '学号', campus: '校区', grade: '年级', className: '班级' }
+  };
 
+  const onlineColumnsFor = (role, rows) => {
+    const labels = onlineUserLabels[role] || {};
+    const columns = new Map();
+    for (const row of rows) {
+      for (const key of Object.keys(row || {})) {
+        if (!columns.has(key)) columns.set(key, labels[key] || key);
+      }
+    }
+    return [...columns].map(([key, label]) => ({ key, label }));
+  };
+
+  const positionOnlinePop = (group) => {
+    if (!(group instanceof HTMLElement)) return;
+    const pop = group.querySelector(':scope > .__bjtu_portal_online_pop');
+    if (!(pop instanceof HTMLElement)) return;
+    const viewportGap = 8;
+    pop.style.left = '0px';
+    pop.style.top = '0px';
+    const groupRect = group.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    let left = groupRect.left;
+    if (left + popRect.width > window.innerWidth - viewportGap) left = groupRect.right - popRect.width;
+    left = Math.max(viewportGap, Math.min(left, window.innerWidth - viewportGap - popRect.width));
+    let top = groupRect.bottom + 6;
+    if (top + popRect.height > window.innerHeight - viewportGap) {
+      const above = groupRect.top - popRect.height - 6;
+      top = above >= viewportGap ? above : viewportGap;
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  };
+
+  const scheduleOnlinePopPosition = (group) => {
+    requestAnimationFrame(() => {
+      if (!(group instanceof HTMLElement)) return;
+      if (group.matches(':hover')) positionOnlinePop(group);
+    });
+  };
+
+  let onlineUsersRequested = false;
+  [onlineTeacher, onlineStudent].forEach((group) => {
+    if (!(group instanceof HTMLElement)) return;
+    group.addEventListener('mouseenter', () => {
+      positionOnlinePop(group);
+      if (onlineUsersRequested) return;
+      onlineUsersRequested = true;
+      void loadOnlineUsers();
+    });
+  });
+
+  const renderOnlineTable = (container, role, rows) => {
+    if (!(container instanceof HTMLElement)) return;
+    container.textContent = '';
+    if (!rows.length) {
+      const hint = document.createElement('span');
+      hint.className = '__bjtu_portal_online_hint';
+      hint.textContent = '暂无在线用户';
+      container.appendChild(hint);
+      return;
+    }
+    const group = container.closest('.__bjtu_portal_online_group');
+    const columns = onlineColumnsFor(role, rows);
+    const table = document.createElement('table');
+    table.className = '__bjtu_portal_online_table';
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    for (const column of columns) {
+      const th = document.createElement('th');
+      th.textContent = column.label;
+      th.dataset.key = column.key;
+      headRow.appendChild(th);
+    }
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    for (const row of rows) {
+      const tr = document.createElement('tr');
+      for (const column of columns) {
+        const td = document.createElement('td');
+        td.textContent = row[column.key] ?? '';
+        td.dataset.key = column.key;
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    container.appendChild(table);
+    scheduleOnlinePopPosition(group);
+  };
+  const setOnlineHint = (container, text) => {
+    if (!(container instanceof HTMLElement)) return;
+    container.textContent = '';
+    const hint = document.createElement('span');
+    hint.className = '__bjtu_portal_online_hint';
+    hint.textContent = text;
+    container.appendChild(hint);
+  };
+  const loadOnlineUsers = async () => {
+    const response = await sendMessage({ type: 'VE_ONLINE_USERS' });
+    if (!response?.ok) {
+      const hint = response?.loginRequired ? '请先登录后查看' : String(response?.message || '在线用户获取失败');
+      setOnlineHint(onlineTeacherPop, hint);
+      setOnlineHint(onlineStudentPop, hint);
+      return;
+    }
+    const teachers = Array.isArray(response.teachers) ? response.teachers : [];
+    const students = Array.isArray(response.students) ? response.students : [];
+    renderOnlineTable(onlineTeacherPop, 'teacher', teachers);
+    renderOnlineTable(onlineStudentPop, 'student', students);
+    const teacherName = onlineTeacher?.querySelector('.__bjtu_portal_online_name');
+    const studentName = onlineStudent?.querySelector('.__bjtu_portal_online_name');
+    const teacherCount = Number.isFinite(Number(response.teacherCount)) ? Number(response.teacherCount) : teachers.length;
+    const studentCount = Number.isFinite(Number(response.studentCount)) ? Number(response.studentCount) : students.length;
+    if (teacherName) teacherName.textContent = `${teacherCount} 老师`;
+    if (studentName) studentName.textContent = `${studentCount} 学生`;
+  };
+  const confirmOnlineLogin = async (loginName) => {
+    const options = await chrome.storage.local.get('veConfirmOnlineLogin');
+    if (options.veConfirmOnlineLogin === false) return true;
+    const state = await sendMessage({
+      type: 'VE_LOGIN_ONLINE_STATE',
+      payload: { account: loginName }
+    });
+    return !state?.online || window.confirm('账号「' + loginName + '」是在线用户，仍要登录吗？');
+  };
   const themeMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
   let portalThemeMode = injectionOptions.themeMode === 'light' || injectionOptions.themeMode === 'dark'
     ? injectionOptions.themeMode
@@ -360,12 +438,15 @@ async function openBjtuPortalLogin() {
       username?.focus();
       return;
     }
+    if (!isExtensionPage && !(await confirmOnlineLogin(loginName))) {
+      setStatus('已取消登录', 'info');
+      return;
+    }
     selectedLoginName = loginName;
     if (username instanceof HTMLInputElement) username.value = loginName;
     loginRunning = true;
     if (isExtensionPage) {
       try {
-        if (typeof confirmVeSessionLogin === 'function' && !await confirmVeSessionLogin(loginName)) return;
         setStatus('正在登录…');
         const response = await globalThis.BjtuVePageApi.login({ username: loginName });
         if (response?.ok) close();
@@ -428,7 +509,6 @@ async function openBjtuPortalLogin() {
 
 let bjtuPortalOpenPromise = null;
 globalThis.BjtuVeAccountPanel = Object.freeze({
-  onlineUserCounts:veOnlineUserCounts,
   open: () => {
     if (!bjtuPortalOpenPromise) {
       bjtuPortalOpenPromise = openBjtuPortalLogin().finally(() => { bjtuPortalOpenPromise = null; });

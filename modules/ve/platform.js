@@ -3287,10 +3287,6 @@ function downloadVeBatchFromUi(url) {
 }
 
 globalThis.BjtuVePageApi = Object.freeze({
-  async onlineUserCounts(){
-    await globalThis.BjtuModuleRegistry.loadScript('modules/ve/login-overlay.js');
-    return globalThis.BjtuVeAccountPanel.onlineUserCounts();
-  },
   loginOptions:args=>globalThis.applyPlatformLoginOptions('ve',args),
   semester: async (args) => {
     const core = globalThis.BjtuVeHomeworkCore;
@@ -3402,6 +3398,9 @@ globalThis.BjtuVePageApi = Object.freeze({
       reason: 'empty',
       message: '请先在 app.html 填写智慧课程平台账号'
     });
+    if (args?.onlineConfirmed !== true && !await globalThis.confirmVeSessionLogin(account)) {
+      return { ok: false, message: '已取消登录', reason: 'cancelled' };
+    }
     return triggerVeLoginWithAccount(platform, account, args?.timeoutMs);
   }
 });
@@ -3419,7 +3418,7 @@ async function triggerVeLoginWithAccount(platform, account, timeoutMs) {
   }
   if (typeof globalThis.doLoginFlow === 'function') {
     try {
-      const result = await globalThis.doLoginFlow();
+      const result = await globalThis.doLoginFlow({ skipOnlineCheck: true });
       const resultAccount = String(result?.userInfo?.loginName || '').trim();
       const accountMatched = result?.ok === true && (!resultAccount || resultAccount === account);
       const sessionLoginState = String(window?.platformLoginState?.[platform] || '');

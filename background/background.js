@@ -1644,6 +1644,49 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === 'VE_ONLINE_USERS') {
+    (async () => {
+      const data = await globalThis.BjtuVeHomeworkCore.fetchOnlineUsers({ timeoutMs: 12000 });
+      sendResponse({ ok: true, ...data });
+    })().catch((error) => sendResponse({
+      ok: false,
+      loginRequired: error?.loginRequired === true,
+      message: String(error?.message || error || '在线用户获取失败')
+    }));
+    return true;
+  }
+
+  if (message?.type === 'VE_LOGIN_ONLINE_STATE') {
+    (async () => {
+      const account = String(message?.payload?.account || '').trim();
+      if (!account) {
+        sendResponse({ ok: true, online: false, source: 'empty' });
+        return;
+      }
+      const core = globalThis.BjtuVeHomeworkCore;
+      let data = null;
+      let source = 'online-users';
+      try {
+        data = await core.fetchOnlineUsers({ timeoutMs: 7000 });
+      } catch {
+        source = 'current-user';
+      }
+      let online = data ? core.isOnlineUserAccount(data, account) : false;
+      if (!online) {
+        const current = await fetchVeLoginStatusOnce().catch(() => null);
+        online = String(current?.loginName || '').trim().toLowerCase() === account.toLowerCase();
+      }
+      sendResponse({
+        ok: true,
+        online,
+        source,
+        teacherCount: data?.teacherCount ?? null,
+        studentCount: data?.studentCount ?? null
+      });
+    })().catch((error) => sendResponse({ ok: false, online: false, message: String(error?.message || error) }));
+    return true;
+  }
+
   if (message?.type === 'VE_LOGIN_WITH_PASSWORD') {
     globalThis.BjtuVeLoginService.loginWithPassword(
       message?.payload?.loginName,
