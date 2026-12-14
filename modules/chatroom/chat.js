@@ -577,6 +577,10 @@
       }
     }
     for (const message of mediaMessages.values()) {
+      if (message.archived && message.type === 'file' && !message.card.querySelector('.file-seek') &&
+          [...message.sessions.values()].every(s => !s.outgoing && !s.saved)) {
+        addFileSeek(message.card, state.messages.find(m => m.id === message.id && !m.fileHandleRef));
+      }
       // After receiving, use the durable file record on re-entry, just as a
       // foreground page attached to the background engine does.
       if (!background && !message.sessions.values().next().value?.outgoing && savedMessages.has(message.id) &&
@@ -634,10 +638,7 @@
       }
       if (message.file && message.fileHandleRef) {
         restoreSavedFilePreview(el, message);
-      } else if (message.file && message.proof && !message.conversationId.startsWith('peer:')) {
-        el.append(button('寻求', () => seekFile(message, el)));
-        if (searchDetails.has(message.id)) el.append(searchDetails.get(message.id));
-      }
+      } else if (message.file) addFileSeek(el, message);
       if (!message.system && !message.draft && !message.media && !message.file && message.senderId !== state.self.id) {
         addMessageCopyButton(el, () => String(message.text || ''));
       }
@@ -681,6 +682,11 @@
     else container.scrollTop = Math.max(0, oldTop + container.scrollHeight - oldHeight);
     pinToBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 24;
   }
+  function addFileSeek(card, message) {
+    if (!message?.file || !message.proof || message.conversationId.startsWith('peer:')) return;
+    card.append(button('寻求', () => seekFile(message, card), 'secondary file-seek'));
+    if (searchDetails.has(message.id)) card.append(searchDetails.get(message.id));
+  }
   function restoreSavedFilePreview(card, message) {
     if (background) return;
     let task = savedPreviews.get(message.id);
@@ -709,6 +715,7 @@
           authorize.addEventListener('click',event => { event.preventDefault(); void load(true); });
           task.status.append(document.createTextNode(' '),authorize);
         }
+        addFileSeek(task.status, message);
       }
     };
     void load();
@@ -1041,7 +1048,7 @@
     if (engineClient && !engineClient.mediaOwner) return toast('请在负责文件传输的聊天室窗口中寻求文件');
     if ([...fileSearches.values()].some(job => job.id === message.id)) return toast('正在寻求此文件');
     const details = node('details',undefined,'transfer-details');
-    const job = {sid:uuid(),id:message.id,conversationId:message.conversationId,file:message.file,
+    const job = {sid:uuid(),id:message.id,conversationId:message.conversationId,file:message.file,fileHandleRef:message.fileHandleRef,
       summary:node('summary','寻求详情 · 等待回应'),rows:new Map(),available:[],current:null};
     searchDetails.get(message.id)?.remove();
     searchDetails.set(message.id,details);
@@ -1283,11 +1290,15 @@
       const conversationId = payload.conversationId === 'public' ? 'public'
         : state.rooms.some(room => room.id === payload.conversationId && room.members?.includes(peerId)) ? payload.conversationId : `peer:${peerId}`;
       const search = payload.media === 'file' && payload.searchId ? fileSearches.get(payload.searchId) : null;
-      const originalFile = search && state.messages.find(m => m.id === search.id && m.conversationId === conversationId && m.file && !m.fileHandleRef);
-      if (payload.searchId && (!originalFile || mediaMessages.has(search.id) || search.current !== peerId || search.conversationId !== conversationId ||
+      const originalFile = search && state.messages.find(m => m.id === search.id && m.conversationId === conversationId && m.file && m.fileHandleRef === search.fileHandleRef);
+      const previousTransfer = search && mediaMessages.get(search.id);
+      if (payload.searchId && (!originalFile || (previousTransfer && !previousTransfer.archived) || search.current !== peerId || search.conversationId !== conversationId ||
           search.file.size !== payload.size || search.file.name !== safeName(payload.name))) return signal({peerId,id:sid},'reject');
       s = makeSession(sid, peerId, payload.media, false, { messageId: payload.messageId, name: safeName(payload.name), size: payload.size || 0, conversationId });
       if (search) {
+        if (previousTransfer) removeLocalMedia(previousTransfer);
+        const oldPreview = savedPreviews.get(search.id);
+        if (oldPreview) { releaseResources(oldPreview); savedPreviews.delete(search.id); }
         s.originalFile = originalFile;
         search.received = true;
         finishSearch(search);
@@ -1590,7 +1601,6 @@
     try {
       await globalThis.BjtuChatroomSettings.deleteReceivedFile(s.message.fileHandleRef);
       await mutate('media-file-deleted', {id:s.message.id});
-      delete s.message.file;
       delete s.message.fileHandleRef;
       delete s.message.downloadPath;
       delete s.message.privateFile;
@@ -1598,8 +1608,9 @@
       s.savedPath = '';
       s.saved = false;
       s.completionText = '文件已删除';
-      releasePreview(s);
+      releaseResources(s);
       updateTransfer(s, '文件已删除');
+      renderMessages();
     } catch (error) {
       s.deleteButton.disabled = false;
       report(error);

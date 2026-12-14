@@ -1057,7 +1057,8 @@
       case 'media-file-deleted': {
         const message = data.messages.find(m => m.id === str(args.id, 201));
         if (!message?.media) fail('接收文件记录已清除或无效。');
-        delete message.file;
+        // Keep signed group file metadata so the original message remains seekable.
+        if (!message.proof) delete message.file;
         delete message.fileHandleRef;
         delete message.downloadPath;
         delete message.privateFile;
