@@ -761,14 +761,20 @@
   }
   function createMediaMessage(s) {
     if (s.message) return;
-    const id = `${s.senderId}:${s.messageId}`;
+    if (s.offerCard) {
+      s.card = s.offerCard;
+      s.message = {card:s.card, conversationId:s.conversationId, sessions:new Map([[s.id,s]])};
+      return;
+    }
+    const {id, senderId, createdAt} = s.originalFile || {id:`${s.senderId}:${s.messageId}`, senderId:s.senderId, createdAt:s.createdAt};
     let message = mediaMessages.get(id);
     if (!message) {
-      message = {id, senderId: s.senderId, createdAt: s.createdAt, conversationId: s.conversationId, type: s.type, sessions: new Map(), plannedCount: s.recipientsCount || 1};
-      message.card = node('article', undefined, `message media-message${s.outgoing ? ' mine' : ''}`);
-      message.card.append(messageHeader(s.senderId, s.createdAt));
+      message = {id, senderId, createdAt, conversationId: s.conversationId, type: s.type, sessions: new Map(), plannedCount: s.recipientsCount || 1};
+      message.card = node('article', undefined, `message media-message${senderId === state.self.id ? ' mine' : ''}`);
+      message.card.append(messageHeader(senderId, createdAt));
+      if (s.originalFile && searchDetails.has(id)) message.card.append(searchDetails.get(id));
       mediaMessages.set(id, message);
-      message.mediaReady = mutate('media-message', {
+      message.mediaReady = s.originalFile ? Promise.resolve() : mutate('media-message', {
         conversationId:s.conversationId,senderId:s.senderId,messageId:s.messageId,
         file:s.type === 'file' ? {name:s.name,size:s.size} : null, proof:s.proof, createdAt:s.createdAt,
         text:s.type === 'file' ? `[文件] ${s.name}` : '[屏幕共享]',
@@ -798,7 +804,7 @@
     const settled = items.every(s => s.completed || s.ended);
     message.progress.max = total || 1; message.progress.value = total ? done : completed === items.length ? 1 : 0;
     message.cancel.hidden = settled;
-    if (message.conversationId.startsWith('peer:')) return;
+    if (message.conversationId.startsWith('peer:') || items[0]?.offerCard) return;
     const parts = [document.createTextNode(`${settled ? (completed === items.length ? '传输完成' : '传输已结束') : '传输中'} · ${items.length} 个接收任务 · `),
       styledBytes(done), node('span',' / ','file-size-separator'), styledBytes(total), document.createTextNode(` · ${total ? Math.floor(done / total * 100) : completed === items.length ? 100 : 0}%`)];
     if (!settled) {
@@ -820,7 +826,7 @@
       heading.append(document.createTextNode(' · '), size);
       message.progress = node('progress'); message.progress.className = 'transfer-total-progress';
       message.summary = node('p', undefined, 'muted');
-      if (!message.conversationId.startsWith('peer:') && s.outgoing) {
+      if (!message.conversationId.startsWith('peer:') && s.outgoing && !s.offerCard) {
         message.details = node('details', undefined, 'transfer-details');
         message.detailsSummary = node('summary', '传输详情'); message.details.append(message.detailsSummary);
       }
@@ -979,7 +985,7 @@
     if (!files.length) throw new Error('剪贴板中没有可发送的文件或文本。');
     await offerFiles(await Promise.all(files.map(pastedFileEntry)));
   }
-  async function offerFiles(items, conversationId = selected, targets = recipients(), searchId) {
+  async function offerFiles(items, conversationId = selected, targets = recipients(), searchId, offerCard) {
     if (engineClient && !engineClient.mediaOwner) throw new Error('另一个聊天室窗口正在使用媒体传输，请在该窗口发送文件。');
     const entries = items.map(item => item instanceof File ? {file: item, handle: null} : item);
     if (!targets.length) throw new Error('请选择有在线成员的私聊或群聊。');
@@ -987,9 +993,9 @@
     for (const {file, handle} of entries) {
       if (!(file instanceof File)) throw new Error('无法读取要发送的文件。');
       const messageId = uuid();
-      const tasks = targets.map(peerId => makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId}));
+      const tasks = targets.map(peerId => makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId, offerCard}));
       tasks.forEach(renderTransfer);
-      void previewFile(tasks[0], file).catch(report);
+      if (!offerCard) void previewFile(tasks[0], file).catch(report);
       const archive = await tasks[0].message.mediaReady;
       for (const s of tasks) {
         if (s.ended) continue;
@@ -1060,10 +1066,16 @@
   function confirmFileOffer(peerId, file) {
     return new Promise(resolve => {
       const card = node('article',undefined,'request file-offer');
-      const finish = answer => { clearTimeout(timer); card.remove(); resolve(answer); };
+      const controls = node('div',undefined,'actions');
+      const finish = answer => {
+        clearTimeout(timer);
+        if (answer) card.replaceChildren(node('strong','发送给「'+nameOf(peerId)+'」'));
+        else card.remove();
+        resolve(answer ? card : null);
+      };
       const timer = setTimeout(()=>finish(false),55000);
-      card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),
-        button('发送',()=>finish(true)),button('拒绝',()=>finish(false)));
+      controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)));
+      card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),controls);
       $('messages').before(card);
     });
   }
@@ -1102,20 +1114,21 @@
     if (fileOffers.get(key) !== id) return reply('file-declined','expired');
     fileOffers.delete(key);
     // Do not hold the peer's ordered ICE/control queue while waiting for user input.
-    void confirmFileOffer(peerId,m.file).then(async approved => {
-      if (!approved || !permitted(peerId) || !state.messages.some(item => item.id === id) ||
+    void confirmFileOffer(peerId,m.file).then(async card => {
+      const decline = reason => { card?.remove(); return reply('file-declined',reason); };
+      if (!card || !permitted(peerId) || !state.messages.some(item => item.id === id) ||
           (m.conversationId !== 'public' && !state.rooms.some(r=>r.id===m.conversationId && r.members.includes(peerId))))
-        return reply('file-declined','denied');
+        return decline('denied');
       let file;
       try {
         file = source || await BjtuChatroomSettings.loadReceivedFile(m.fileHandleRef,true);
-        if (file.size !== m.file.size) return reply('file-declined','read');
-      } catch { return reply('file-declined','read'); }
+        if (file.size !== m.file.size) return decline('read');
+      } catch { return decline('read'); }
       try {
         const named = file.name === m.file.name ? file : new File([file],safeName(m.file.name),{type:file.type});
-        await offerFiles([named],m.conversationId,[peerId],sid);
+        await offerFiles([named],m.conversationId,[peerId],sid,card);
       }
-      catch { await reply('file-declined','failed'); }
+      catch { await decline('failed'); }
     }).catch(report);
   }
   function createPC(s) {
@@ -1257,10 +1270,12 @@
       const conversationId = payload.conversationId === 'public' ? 'public'
         : state.rooms.some(room => room.id === payload.conversationId && room.members?.includes(peerId)) ? payload.conversationId : `peer:${peerId}`;
       const search = payload.media === 'file' && payload.searchId ? fileSearches.get(payload.searchId) : null;
-      if (payload.searchId && (!search || search.current !== peerId || search.conversationId !== conversationId ||
+      const originalFile = search && state.messages.find(m => m.id === search.id && m.conversationId === conversationId && m.file && !m.fileHandleRef);
+      if (payload.searchId && (!originalFile || mediaMessages.has(search.id) || search.current !== peerId || search.conversationId !== conversationId ||
           search.file.size !== payload.size || search.file.name !== safeName(payload.name))) return signal({peerId,id:sid},'reject');
       s = makeSession(sid, peerId, payload.media, false, { messageId: payload.messageId, name: safeName(payload.name), size: payload.size || 0, conversationId });
       if (search) {
+        s.originalFile = originalFile;
         search.received = true;
         finishSearch(search);
         const row = search.rows.get(peerId);
@@ -1716,7 +1731,9 @@
     if (s.card) {
       s.cancelButton?.remove();
       if (s.type === 'file' && !s.progress) s.card.append(node('p', `文件「${s.name}」 · ${reason}`, 'muted'));
-      archiveMediaMessage(s.message);
+      if (s.offerCard) setTimeout(() => s.offerCard.remove(), 3000);
+      else if (s.originalFile && !s.completed) mediaMessages.delete(s.originalFile.id);
+      else archiveMediaMessage(s.message);
     }
     if (s.type === 'screen' && s.outgoing && capture && !broadcast && !sharingPending && ![...sessions.values()].some((item) => item.type === 'screen' && item.outgoing)) stopCapture();
     renderMessages();
