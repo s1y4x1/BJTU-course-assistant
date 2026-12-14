@@ -949,7 +949,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('injectPortalLoginOnTimeoutPage').checked = injectPortalLoginOnTimeoutPage !== false;
   document.getElementById('veThreeScreenLayoutEnabled').checked = veThreeScreenLayoutEnabled === true;
   document.getElementById('veBlockAntiDebugEnabled').checked = veBlockAntiDebugEnabled !== false;
-  document.getElementById('veConfirmOnlineLogin').checked = veConfirmOnlineLogin !== false;
+  document.getElementById('veConfirmOnlineLogin').checked = veConfirmOnlineLogin === true;
   document.getElementById('veTeacherClickSwitchEnabled').checked = veTeacherClickSwitchEnabled !== false;
   document.getElementById('veSupplementCourseMenuEnabled').checked = veSupplementCourseMenuEnabled !== false;
   document.getElementById('veStudentLiveRoleEnabled').checked = veStudentLiveRoleEnabled === true;
@@ -1851,7 +1851,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         if (changes[key]) applyBooleanUi(key, changes[key].newValue, false);
       }
       if (changes.veBlockAntiDebugEnabled) applyBooleanUi('veBlockAntiDebugEnabled', changes.veBlockAntiDebugEnabled.newValue, true);
-      if (changes.veConfirmOnlineLogin) applyBooleanUi('veConfirmOnlineLogin', changes.veConfirmOnlineLogin.newValue, true);
+      if (changes.veConfirmOnlineLogin) applyBooleanUi('veConfirmOnlineLogin', changes.veConfirmOnlineLogin.newValue, false);
       if (changes.veTeacherClickSwitchEnabled) applyBooleanUi('veTeacherClickSwitchEnabled', changes.veTeacherClickSwitchEnabled.newValue, true);
       if (changes.veSupplementCourseMenuEnabled) applyBooleanUi('veSupplementCourseMenuEnabled', changes.veSupplementCourseMenuEnabled.newValue, true);
       if (changes.backgroundAutoUpdateEnabled) {
@@ -2737,7 +2737,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       sidePanelUseFullscreenCacheEnabled:DEFAULT_SIDE_PANEL_CACHE_ENABLED,
       injectPortalLoginOnLoginPage:true,injectPortalLoginOnTimeoutPage:true,
       veThreeScreenLayoutEnabled:false,veBlockAntiDebugEnabled:true,
-      veConfirmOnlineLogin:true,veTeacherClickSwitchEnabled:true,veSupplementCourseMenuEnabled:true,veStudentLiveRoleEnabled:false
+      veConfirmOnlineLogin:false,veTeacherClickSwitchEnabled:true,veSupplementCourseMenuEnabled:true,veStudentLiveRoleEnabled:false
     });
     await storage.set(Object.fromEntries(Object.entries(defaults).filter(([key])=>selectedSections.has(resetSettingSection(key)))));
     if(selectedSections.has('platforms')) {

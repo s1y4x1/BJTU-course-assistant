@@ -7560,7 +7560,7 @@ usernameInput.addEventListener('change', async () => {
 
 async function confirmVeSessionLogin(account) {
   const { veConfirmOnlineLogin } = await chrome.storage.local.get('veConfirmOnlineLogin');
-  if (veConfirmOnlineLogin === false) return true;
+  if (veConfirmOnlineLogin !== true) return true;
   const state = await chrome.runtime.sendMessage({
     type: 'VE_LOGIN_ONLINE_STATE',
     payload: { account }

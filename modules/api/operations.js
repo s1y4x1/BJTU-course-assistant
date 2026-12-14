@@ -591,7 +591,7 @@
 
   async function confirmVeOnlineLogin(account) {
     const { veConfirmOnlineLogin } = await chrome.storage.local.get('veConfirmOnlineLogin');
-    if (veConfirmOnlineLogin === false) return true;
+    if (veConfirmOnlineLogin !== true) return true;
     const core = await veHomework();
     let online = false;
     try {

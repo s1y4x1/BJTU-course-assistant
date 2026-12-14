@@ -213,7 +213,7 @@ async function openBjtuPortalLogin() {
   };
   const confirmOnlineLogin = async (loginName) => {
     const options = await chrome.storage.local.get('veConfirmOnlineLogin');
-    if (options.veConfirmOnlineLogin === false) return true;
+    if (options.veConfirmOnlineLogin !== true) return true;
     const state = await sendMessage({
       type: 'VE_LOGIN_ONLINE_STATE',
       payload: { account: loginName }
