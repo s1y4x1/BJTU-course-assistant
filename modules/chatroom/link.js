@@ -43,7 +43,9 @@
   }
   async function fallback(s,error){
     if(s.fallbackPromise)return s.fallbackPromise;
+    if(s.closed)return;
     const peer=discovered.get(s.target);
+    if(!peer && (s.authenticated || s.target)){drop(s);return;}
     if(!canRelay||!relay||peer?.relayVersion!==1){drop(s);throw error;}
     s.fallbackPromise=(async()=>{drop(s);await relay.connect(peer,s.id);emit('peer-fallback',{peerId:peer.identityId,reason:error?.message||'直连不可用'});return {sessionId:s.id,relay:true};})();
     return s.fallbackPromise;
@@ -58,7 +60,12 @@
     sessions.set(id, s); s.timer = setTimeout(() => drop(s), TTL);
     s.pc.onconnectionstatechange = () => {
       const status = s.pc.connectionState;
-      if (status === 'failed') void fallback(s,new Error('直连失败')).catch(error=>emit('error',{message:error.message}));
+      if (status === 'failed') {
+        void fallback(s,new Error('直连失败')).catch(error=>{
+          // A previously authenticated channel closing already raises peerOffline.
+          if (!s.authenticated && (!s.target || discovered.has(s.target))) emit('error',{message:error.message});
+        });
+      }
       if (status === 'closed') drop(s);
       if (status === 'disconnected') s.disconnectTimer ||= setTimeout(() => drop(s), 15000);
       if (status === 'connected') { clearTimeout(s.disconnectTimer); s.disconnectTimer = null; }

@@ -61,8 +61,11 @@
   let sidebar;
   let transport, unsubscribe, stopped = false, online = false, stateTimer, statePromise, stateDirty = false;
   let capture = null, sharingPending = false;
+  let broadcast = null;
   const sessions = new Map(), transferHistory = [], drafts = new Map(), scrollPositions = new Map();
   const mediaMessages = new Map();
+  const fileSearches = new Map();
+  const fileOffers = new Map();
   const savedPreviews = new Map();
   const messageNodes = new Map();
   const pendingSignals = new Map(), closedSessions = new Map();
@@ -240,6 +243,8 @@
     if (!value || typeof value !== 'object') return;
     const previousMessages = state.messages;
     const source = value.state || value;
+    if (source.historySync) state.historySync = source.historySync;
+    const previousViewers = broadcast?.viewers;
     for (const key of ['self', 'settings', 'conversations']) if (source[key]) state[key] = { ...source[key] };
     for (const [key, max] of Object.entries({ peers: LIMIT.peers, rooms: LIMIT.rooms, messages: LIMIT.messages, requests: LIMIT.requests })) {
       if (Array.isArray(source[key])) state[key] = bounded(source[key], max);
@@ -249,6 +254,27 @@
     for (const s of [...sessions.values()]) {
       if (isLeftGroup(s.conversationId) && !s.completed) endSession(s, '已退出群聊', true);
       else if (!permitted(s.peerId)) endSession(s, '对方已被屏蔽或不符合好友策略', true);
+    }
+    if (broadcast && capture) {
+      const {conversationId, messageId} = broadcast;
+      const room = state.rooms.find(r => r.id === conversationId);
+      if (conversationId !== 'public' && !room?.members.includes(state.self.id)) stopCapture();
+      else {
+        const viewers = new Set(state.peers.filter(p => broadcast.audience.has(p.id) && p.online && !p.background && permitted(p.id)
+          && (!room || room.members.includes(p.id))).map(p => p.id));
+        broadcast.viewers = viewers;
+        for (const s of [...sessions.values()]) {
+          if (s.outgoing && s.type === 'screen' && !viewers.has(s.peerId)) endSession(s, '对方暂时离开');
+        }
+        for (const peerId of viewers) {
+          if (previousViewers.has(peerId)) continue;
+          if (sessions.size >= LIMIT.sessions) { viewers.delete(peerId); continue; }
+          const task = makeSession(uuid(), peerId, 'screen', true, {conversationId, messageId});
+          showScreen(task, capture);
+          void signal(task, 'invite', {media:'screen', conversationId, messageId})
+            .catch(() => endSession(task, '共享邀请失败'));
+        }
+      }
     }
     renderState();
   }
@@ -349,7 +375,33 @@
   const reconcile = globalThis.BjtuChatroomReconcile;
   function renderState() {
     sidebar.render(); updateConversation(); renderMessages();
+    renderSync();
     void markConversationRead();
+  }
+  function renderSync() {
+    if (background) return;
+    const jobs = state.historySync || [];
+    let panel = $('history-sync');
+    if (!jobs.length) { panel?.remove(); return; }
+    if (!panel) {
+      panel = node('details');
+      panel.id = 'history-sync';
+      $('messages').before(panel);
+    }
+    const known = jobs.filter(j => j.total !== null);
+    const done = known.reduce((n,j) => n + j.done,0);
+    const total = known.reduce((n,j) => n + j.total,0);
+    const summary = node('summary', '正在同步离线群消息 · ' + jobs.length + ' 人' + (total ? ' · '+done+'/'+total : ''));
+    const cancel = button('取消', () => action('cancel-history'));
+    cancel.addEventListener('click', e => e.preventDefault());
+    summary.append(cancel);
+    panel.replaceChildren(summary);
+    for (const job of jobs) {
+      const progress = node('progress');
+      if (job.total) { progress.max = job.total; progress.value = job.done; }
+      const row = node('div', nameOf(job.peerId) + ' · ' + (job.total ? job.done+'/'+job.total : '等待响应'));
+      row.append(progress); panel.append(row);
+    }
   }
   function isChatroomActive() {
     if (background || stopped || !embeddedVisible || document.visibilityState !== 'visible') return false;
@@ -567,6 +619,8 @@
       }
       if (message.file && message.fileHandleRef) {
         restoreSavedFilePreview(el, message);
+      } else if (message.file && message.proof && !message.conversationId.startsWith('peer:')) {
+        el.append(button('寻求', () => seekFile(message)));
       }
       if (!message.system && !message.draft && !message.media && !message.file && message.senderId !== state.self.id) {
         addMessageCopyButton(el, () => String(message.text || ''));
@@ -700,6 +754,7 @@
       mediaMessages.set(id, message);
       message.mediaReady = mutate('media-message', {
         conversationId:s.conversationId,senderId:s.senderId,messageId:s.messageId,
+        file:s.type === 'file' ? {name:s.name,size:s.size} : null, proof:s.proof, createdAt:s.createdAt,
         text:s.type === 'file' ? `[文件] ${s.name}` : '[屏幕共享]',
         suppressNotification:s.waitingDecision === true || s.suppressNotification === true
       }).catch(report);
@@ -899,11 +954,9 @@
     if (!files.length) throw new Error('剪贴板中没有可发送的文件或文本。');
     await offerFiles(await Promise.all(files.map(pastedFileEntry)));
   }
-  async function offerFiles(items) {
+  async function offerFiles(items, conversationId = selected, targets = recipients()) {
     if (engineClient && !engineClient.mediaOwner) throw new Error('另一个聊天室窗口正在使用媒体传输，请在该窗口发送文件。');
     const entries = items.map(item => item instanceof File ? {file: item, handle: null} : item);
-    const conversationId = selected;
-    const targets = recipients();
     if (!targets.length) throw new Error('请选择有在线成员的私聊或群聊。');
     if (entries.length * targets.length + sessions.size > LIMIT.sessions) throw new Error('一次发送最多支持 8 个接收会话，请减少文件或接收成员。');
     for (const {file, handle} of entries) {
@@ -912,10 +965,70 @@
       const tasks = targets.map(peerId => makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId}));
       tasks.forEach(renderTransfer);
       void previewFile(tasks[0], file).catch(report);
+      const archive = await tasks[0].message.mediaReady;
       for (const s of tasks) {
-        try { await signal(s, 'invite', { media: 'file', name: s.name, size: s.size, conversationId, messageId }); }
+        if (s.ended) continue;
+        try { await signal(s, 'invite', { media: 'file', name: s.name, size: s.size, conversationId, messageId,
+          proof:archive?.proof,createdAt:archive?.createdAt }); }
         catch (error) { endSession(s, '邀请发送失败'); report(error); }
       }
+    }
+  }
+  async function seekFile(message) {
+    const targets = recipients().filter(permitted);
+    if (!targets.length) return toast('暂无在线成员可以提供文件');
+    const sid = uuid();
+    if ([...fileSearches.values()].some(job => job.id === message.id)) return toast('正在寻求此文件');
+    fileSearches.set(sid, {id:message.id,targets:new Set(targets),available:[],current:null});
+    setTimeout(() => {
+      if (fileSearches.delete(sid)) toast('暂时没有成员提供该文件');
+    }, 30000);
+    await Promise.allSettled(targets.map(peerId => signal({id:sid,peerId},'file-seek',{id:message.id})));
+    toast('已向 ' + targets.length + ' 位在线成员寻求文件',true);
+  }
+  async function fileSearchSignal(peerId,payload) {
+    const {sid,kind,id} = payload;
+    const m = state.messages.find(item => item.id === id && item.file && item.proof);
+    if (!m || m.conversationId.startsWith('peer:')) return;
+    if (m.conversationId !== 'public' && !state.rooms.some(r => r.id === m.conversationId &&
+        [peerId,state.self.id].every(member => r.members.includes(member) && m.proof.audience?.includes(member)))) return;
+    const key = peerId + ':' + sid;
+    const live = [...(mediaMessages.get(id)?.sessions.values() || [])].find(t => t.previewSource)?.previewSource;
+    if (kind === 'file-seek') {
+      if (m.senderId !== state.self.id && !permitted(m.senderId)) return;
+      if (!isChatroomActive() || (!m.fileHandleRef && !live) || fileOffers.size >= 32 || fileOffers.has(key)) return;
+      fileOffers.set(key,id);
+      setTimeout(() => fileOffers.delete(key),30000);
+      return signal({peerId,id:sid},'file-available',{id});
+    }
+    if (kind !== 'file-request') {
+      const job = fileSearches.get(sid);
+      if (!job || job.id !== id || !job.targets.has(peerId)) return;
+      if (kind === 'file-provided' && job.current === peerId) return fileSearches.delete(sid);
+      if (kind === 'file-available' && job.current !== peerId && !job.available.includes(peerId)) job.available.push(peerId);
+      if (kind === 'file-declined' && job.current === peerId) {
+        job.targets.delete(peerId);
+        job.current = null;
+      }
+      if (!job.current && job.available.length) {
+        job.current = job.available.shift();
+        await signal({peerId:job.current,id:sid},'file-request',{id});
+      }
+      return;
+    }
+    if (kind !== 'file-request' || fileOffers.get(key) !== id) return;
+    fileOffers.delete(key);
+    if (background || !isChatroomActive() || !confirm('「'+nameOf(peerId)+'」正在寻求「'+m.file.name+'」，向该成员发送此文件？')) {
+      return signal({peerId,id:sid},'file-declined',{id});
+    }
+    try {
+      const file = live || await BjtuChatroomSettings.loadReceivedFile(m.fileHandleRef,true);
+      if (file.size !== m.file.size) throw Error('文件大小已变更，未发送');
+      await offerFiles([file],m.conversationId,[peerId]);
+      await signal({peerId,id:sid},'file-provided',{id});
+    } catch(error) {
+      await signal({peerId,id:sid},'file-declined',{id}).catch(()=>{});
+      throw error;
     }
   }
   function createPC(s) {
@@ -1035,6 +1148,10 @@
   async function handleSignal(peerId, payload) {
     if (stopped || !permitted(peerId) || !payload || payload.protocol !== PROTOCOL || typeof payload.sid !== 'string' || payload.sid.length > 80) return;
     const { sid, kind } = payload;
+    if (['file-seek','file-available','file-request','file-declined','file-provided'].includes(kind)) {
+      if (background && backgroundMode?.foregroundAttached) return;
+      return fileSearchSignal(peerId,payload);
+    }
     let s = sessions.get(sid);
     if (s && s.peerId !== peerId) return;
     if (kind === 'invite') {
@@ -1043,11 +1160,20 @@
       if (background && backgroundMode?.foregroundAttached) return;
       if (s || closedSessions.has(sid) || !['file', 'screen'].includes(payload.media) || sessions.size >= LIMIT.sessions) return;
       if (typeof payload.messageId !== 'string' || !payload.messageId || payload.messageId.length > 80) return;
-      if (mediaMessages.has(`${peerId}:${payload.messageId}`)) return;
+      const previous = mediaMessages.get(`${peerId}:${payload.messageId}`);
+      if (previous) {
+        if (payload.media !== 'screen' || previous.type !== 'screen' || !previous.archived ||
+            previous.conversationId !== payload.conversationId || previous.dismissed) return;
+        removeLocalMedia(previous);
+      }
       if (payload.media === 'file' && (!Number.isSafeInteger(payload.size) || payload.size < 0)) return;
       const conversationId = payload.conversationId === 'public' ? 'public'
         : state.rooms.some(room => room.id === payload.conversationId && room.members?.includes(peerId)) ? payload.conversationId : `peer:${peerId}`;
       s = makeSession(sid, peerId, payload.media, false, { messageId: payload.messageId, name: safeName(payload.name), size: payload.size || 0, conversationId });
+      if (payload.media === 'file' && payload.proof && Number.isSafeInteger(payload.createdAt) &&
+          Math.abs(Date.now() - payload.createdAt) < 600000) {
+        s.proof = payload.proof; s.createdAt = payload.createdAt;
+      }
       try {
         if (background) {
           if (globalThis.BjtuChatroomEngineLease?.draining) { endSession(s,'正在切换至前台，请重新发送',true); return; }
@@ -1436,12 +1562,19 @@
     }
   }
   function removeLocalMedia(message) {
+    if (broadcast && message.id === state.self.id + ':' + broadcast.messageId) stopCapture();
     mediaMessages.delete(message.id);
     for (const task of message.sessions.values()) { endSession(task, '会话记录已清空', true); releaseResources(task); }
     message.card.remove();
     const index = transferHistory.indexOf(message); if (index >= 0) transferHistory.splice(index,1);
   }
   function archiveMediaMessage(message) {
+    if (broadcast && message?.id === state.self.id + ':' + broadcast.messageId) {
+      for (const [key,task] of message.sessions) if (task.ended) message.sessions.delete(key);
+      message.plannedCount = message.sessions.size;
+      if (!message.sessions.size) message.screenInfo.textContent = '正在共享屏幕，等待群成员返回';
+      return;
+    }
     if (!message || message.archived || message.sessions.size < message.plannedCount ||
         [...message.sessions.values()].some(task => !task.ended)) return;
     message.archived = true; transferHistory.push(message);
@@ -1480,7 +1613,7 @@
       if (s.type === 'file' && !s.progress) s.card.append(node('p', `文件「${s.name}」 · ${reason}`, 'muted'));
       archiveMediaMessage(s.message);
     }
-    if (s.type === 'screen' && s.outgoing && capture && !sharingPending && ![...sessions.values()].some((item) => item.type === 'screen' && item.outgoing)) stopCapture();
+    if (s.type === 'screen' && s.outgoing && capture && !broadcast && !sharingPending && ![...sessions.values()].some((item) => item.type === 'screen' && item.outgoing)) stopCapture();
     renderMessages();
   }
   function renderScreenMessage(s) {
@@ -1490,6 +1623,8 @@
       message.screenCard = node('div', undefined, 'screen');
       message.screenInfo = node('p', s.outgoing ? '正在共享屏幕' : '正在连接屏幕…', 'muted');
       message.screenStop = button(s.outgoing ? '停止共享' : '停止观看', () => {
+        if (s.outgoing) return stopCapture();
+        message.dismissed = true;
         for (const task of message.sessions.values()) endSession(task, '屏幕共享已停止', true);
       });
       message.screenCard.append(node('strong', s.outgoing ? '共享屏幕' : `${nameOf(s.peerId)} 的屏幕`), message.screenInfo, message.screenStop);
@@ -1514,6 +1649,7 @@
     if (engineClient && !engineClient.mediaOwner) throw new Error('另一个聊天室窗口正在使用媒体传输，请在该窗口共享屏幕。');
     const conversationId = selected;
     const targets = screenRecipients();
+    const audience = new Set(conversationId === 'public' ? state.peers.map(p => p.id) : currentRoom()?.members);
     if (!targets.length) throw new Error(recipients().length
       ? '对方当前仅后台在线，无法共享屏幕。' : '请先选择有在线成员的私聊或群聊。');
     if (sessions.size + targets.length > LIMIT.sessions) throw new Error('屏幕接收成员过多，请先结束部分会话。');
@@ -1527,6 +1663,7 @@
       for (const track of stream.getTracks()) track.onended = stopCapture;
       const messageId = uuid();
       const tasks = targets.map(peerId => makeSession(uuid(), peerId, 'screen', true, {conversationId, messageId, recipientsCount: targets.length}));
+      if (!conversationId.startsWith('peer:')) broadcast = {conversationId, messageId, audience, viewers:new Set(targets)};
       for (const task of tasks) showScreen(task, stream);
       for (const s of tasks) {
         if (!capture) break;
@@ -1538,9 +1675,12 @@
     }
   }
   function stopCapture() {
+    const message = broadcast && mediaMessages.get(state.self.id + ':' + broadcast.messageId);
+    broadcast = null;
     const stream = capture; capture = null;
     stream?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
     for (const s of [...sessions.values()]) if (s.type === 'screen' && s.outgoing) endSession(s, '屏幕共享已停止', true);
+    archiveMediaMessage(message);
     $('stop-screen').hidden = true; updateConversation();
   }
 

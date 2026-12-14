@@ -174,9 +174,13 @@
     if (event.type === 'public-presence' && !event.self && (!presenceConnected || presenceBatch)) return;
     for (const fn of [...listeners]) { try { fn(copy(event)); } catch { /* Subscriber cannot break protocol. */ } }
   }
+  const pulls = new Map();
+  domainTypes.add('history-request');
+  domainTypes.add('history-page');
   function snapshot() {
     const peers = data.peers.map(p => data.settings.showAccounts === false || p.showAccounts === false ? {...p,accounts:null} : p);
-    return copy({ self: {...publicIdentity, ip: localIP}, settings: data.settings, peers, rooms: data.rooms, requests: data.requests, messages: data.messages, conversations: data.conversations || {} });
+    return copy({ self: {...publicIdentity, ip: localIP}, settings: data.settings, peers, rooms: data.rooms, requests: data.requests, messages: data.messages, conversations: data.conversations || {},
+      historySync: [...pulls.values()].map(({peerId,done,total}) => ({peerId,done,total})) });
   }
   const storage = G.browser?.storage?.local || G.chrome?.storage?.local;
   const storageEvents = (G.browser || G.chrome)?.storage?.onChanged;
@@ -292,7 +296,8 @@
         return false;
       }
     }));
-    const failure = results.find((r,index) => r.status === 'rejected' && !effects[index].directOnly);
+    const failure = results.find((r,index) => r.status === 'rejected' && !effects[index].directOnly &&
+      !effects[index].type.startsWith('history-') && link?.isConnected?.(effects[index].peerId) !== false);
     if (failure) emit({ type: 'error', error: failure.reason?.message || '部分数据未能送达。' });
     const sent = results.filter(r => r.status === 'fulfilled' && r.value !== false).length;
     return { sent, failed: results.length - sent };
@@ -402,7 +407,7 @@
       if (code) { Object.assign(d, { status: 'rejected', errorCode: code, error: rejectionText[code], nextRetryAt: 0 }); continue; }
       if (!p.online || !link || (link.isConnected && !link.isConnected(peerId))) continue;
       Object.assign(d, {status: 'sending', attempts: d.attempts + 1, errorCode: '', error: '', nextRetryAt: Date.now() + ACK_TIMEOUT});
-      enqueue(effects, peerId, 'message', {id: m.id, senderId: m.senderId, conversationId: m.conversationId.startsWith('peer:') ? 'peer:' + peerId : m.conversationId, text: m.text, createdAt: m.createdAt});
+      enqueue(effects, peerId, 'message', {id: m.id, senderId: m.senderId, conversationId: m.conversationId.startsWith('peer:') ? 'peer:' + peerId : m.conversationId, text: m.text, createdAt: m.createdAt, proof:m.proof});
     }
     messageStatus(m);
   }
@@ -463,9 +468,12 @@
   function history(message) {
     if (message.system) message.text = message.text.replace(/[。.]$/u,'');
     const view = conversationView(message.conversationId);
-    view.hidden = false; view.lastText = message.text; view.lastMessageId = message.id;
-    view.lastAt = Date.now(); view.lastSenderId = message.senderId;
-    view.lastOwn = message.senderId === publicIdentity.id;
+    view.hidden = false;
+    if (!message.synced || message.createdAt >= (view.lastAt || 0)) {
+      view.lastText = message.text; view.lastMessageId = message.id;
+      view.lastAt = message.synced ? message.createdAt : Date.now(); view.lastSenderId = message.senderId;
+      view.lastOwn = message.senderId === publicIdentity.id;
+    }
     if (message.senderId !== publicIdentity.id) view.unread = Math.min(999999, view.unread + 1);
     data.messages.push(message);
     if (data.messages.length > MAX.messages) data.messages.splice(0, data.messages.length - MAX.messages);
@@ -679,7 +687,10 @@
     await importIdentity(publicIdentity);
     const proof = encoder.encode('bjtu-chatroom-identity-check');
     if (!await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privateKey, proof), proof)) fail('持久身份密钥不匹配。');
-    if (!passiveOptions) data.peers.forEach((p) => { p.online = false; });
+    if (!passiveOptions) data.peers.forEach((p) => {
+      if (p.online) p.offlineAt = p.lastSeen;
+      p.online = false;
+    });
     data.receipts ||= [];
     for (const m of data.messages) if (!passiveOptions && m.delivery) {
       for (const d of Object.values(m.delivery)) if (d.status === 'sending') { d.status = 'queued'; d.nextRetryAt = 0; }
@@ -764,6 +775,88 @@
       return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, encoder.encode(canonical(packet)));
     } catch { return false; }
   }
+  // Sign only group content, never forward a peer's profile, delivery map or file handle.
+  const archiveId = m => m.senderId === publicIdentity.id && !m.media ? m.senderId + ':' + m.id : m.id;
+  function archiveBytes(m, audience) {
+    return encoder.encode(canonical(['group-history-v1', m.senderId, archiveId(m), m.conversationId,
+      m.createdAt, m.text, m.file || null, audience]));
+  }
+  async function certify(m) {
+    const audience = m.conversationId === 'public' ? null : room(m.conversationId).members.slice();
+    const signature = b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,archiveBytes(m,audience)));
+    const {x,y} = publicIdentity.publicKey;
+    return {signature,x,y,audience};
+  }
+  function canShare(m, target) {
+    if (!m.proof || m.system || m.conversationId.startsWith('peer:')) return false;
+    if (m.conversationId === 'public') return m.proof.audience === null;
+    const group = data.rooms.find(r => r.id === m.conversationId);
+    return Array.isArray(m.proof.audience) && [publicIdentity.id,target,m.senderId].every(
+      member => group?.members.includes(member) && m.proof.audience.includes(member));
+  }
+  async function validArchive(m, from) {
+    try {
+      if (!canShare(m,from) || m.senderId === publicIdentity.id || !allowed(m.senderId,false)) return false;
+      const {signature,x,y,audience} = m.proof;
+      const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
+      return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),archiveBytes(m,audience));
+    } catch { return false; }
+  }
+  function finishPull(peerId) {
+    clearTimeout(pulls.get(peerId)?.timer);
+    pulls.delete(peerId);
+  }
+  function requestPage(job,effects) {
+    const {peerId,since,done} = job;
+    job.request = crypto.randomUUID();
+    clearTimeout(job.timer);
+    job.timer = setTimeout(() => {
+      if (pulls.get(peerId) === job) { finishPull(peerId); emit({type:'state',state:snapshot()}); }
+    },15000);
+    pulls.set(peerId,job);
+    enqueue(effects,peerId,'history-request',{since,offset:done,request:job.request});
+  }
+  function serveHistory(from, {since,offset,request}, effects) {
+    if (!Number.isSafeInteger(since) || since <= 0 || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX.messages) return;
+    const recipient = peer(from);
+    if (!recipient.online || recipient.blockedByPeer) return;
+    const candidates = data.messages.filter(m => m.createdAt >= Math.max(since, recipient.firstSeen || 0) && m.senderId !== from &&
+      canShare(m,from) && (m.senderId === publicIdentity.id || allowed(m.senderId,false)) &&
+      !['withdrawn','rejected'].includes(m.delivery?.[from]?.status));
+    const items = [];
+    let size = 0;
+    for (const m of candidates.slice(offset,offset+12)) {
+      const item = {id:archiveId(m),senderId:m.senderId,conversationId:m.conversationId,text:m.text,createdAt:m.createdAt,proof:m.proof,file:m.file};
+      size += encoder.encode(JSON.stringify(item)).length;
+      if (size > 48000) break;
+      items.push(item);
+    }
+    enqueue(effects,from,'history-page',{request:token(request),total:candidates.length,items});
+  }
+  async function importHistory(from, {request,total,items}, effects) {
+    const job = pulls.get(from);
+    if (!job || job.request !== request || !Array.isArray(items) || items.length > 12 ||
+        !Number.isInteger(total) || total < 0 || total > MAX.messages) return;
+    for (const item of items) {
+      if (!item || !Number.isSafeInteger(item.createdAt) || item.createdAt < job.since ||
+          item.createdAt > Date.now()+60000 || data.messages.some(m => m.id === item.id)) continue;
+      if (typeof item.id !== 'string' || !item.id.startsWith(item.senderId+':') || item.id.length > 165 ||
+          item.createdAt <= (data.conversations?.[item.conversationId]?.clearedAt || 0)) continue;
+      const m = {id:item.id,senderId:item.senderId,conversationId:token(item.conversationId),
+        text:messageText(item.text),createdAt:item.createdAt,proof:item.proof,suppressNotification:true,synced:true};
+      if (item.file) {
+        if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
+        m.media = true; m.file = {name:str(item.file.name,180),size:item.file.size};
+      }
+      if (!await validArchive(m,from)) continue;
+      if (pulls.get(from) !== job) return;
+      history(m);
+    }
+    if (pulls.get(from) !== job) return;
+    job.done += items.length; job.total = total;
+    if (items.length && job.done < total) requestPage(job,effects);
+    else finishPull(from);
+  }
   async function peerOnline(value) {
     await ready;
     const identity = copy(value?.identity || value);
@@ -773,7 +866,7 @@
       let p = peer(identity.id);
       if (!p) {
         if (data.peers.length >= MAX.peers) fail('联系人数量已达到上限。');
-        p = { id: identity.id, friend: false, blocked: false, remark: '' };
+        p = { id: identity.id, friend: false, blocked: false, remark: '', firstSeen:Date.now() };
         data.peers.push(p);
       }
       p.nickname = identity.nickname;
@@ -788,6 +881,10 @@
       p.publicKey = { kty: 'EC', crv: 'P-256', x: identity.publicKey.x, y: identity.publicKey.y, ext: true, key_ops: ['verify'] };
       p.fingerprint = identity.id;
       const wasOnline = p.online === true;
+      const since = p.offlineAt || p.lastSeen;
+      delete p.offlineAt;
+      if (!wasOnline && since && !p.blocked && !p.blockedByPeer)
+        requestPage({peerId:p.id,since,done:0,total:null},effects);
       p.online = true; p.lastSeen = Date.now();
       const event = wasOnline ? undefined : publicPresenceEvent(p, true);
       p.reconnectable = value.reconnectable === true;
@@ -815,7 +912,8 @@
     return commit(effects => {
       const p = peer(peerId);
       const wasOnline = p?.online === true;
-      if (p) p.online = false;
+      finishPull(peerId);
+      if (wasOnline) { p.online = false; p.offlineAt = Date.now(); }
       const event = wasOnline ? publicPresenceEvent(p, false) : undefined;
       if (p && !p.reconnectable) for (const r of data.rooms) removeMember(effects, r, peerId);
       return {event};
@@ -823,6 +921,11 @@
   }
   async function action(name, args = {}) {
     await ready;
+    if (name === 'cancel-history') {
+      for (const key of pulls.keys()) finishPull(key);
+      emit({type:'state',state:snapshot()});
+      return {ok:true};
+    }
     args = copy(args);
     if (name === 'profile-request') {
       const peerId = id(args.peerId);
@@ -912,7 +1015,7 @@
       case 'conversation-delete': {
         const id = token(args.conversationId), view = conversationView(id);
         data.messages = data.messages.filter(message => message.conversationId !== id);
-        Object.assign(view, {unread: 0, lastText: '', lastAt: 0, lastMessageId: '', lastSenderId: ''});
+        Object.assign(view, {clearedAt:Date.now(),unread: 0, lastText: '', lastAt: 0, lastMessageId: '', lastSenderId: ''});
         if (name === 'conversation-delete') { view.hidden = true; delete view.pinnedAt; }
         return {};
       }
@@ -920,11 +1023,21 @@
         const conversationId = token(args.conversationId), senderId = id(args.senderId);
         if (senderId !== publicIdentity.id && !peer(senderId)) fail('未知媒体消息发送者。');
         const messageId = senderId + ':' + token(args.messageId);
-        if (!data.messages.some(message => message.id === messageId)) history({
+        if (data.messages.some(message => message.id === messageId)) return {};
+        const m = {
           id: messageId, senderId, conversationId, text: str(args.text, 240), createdAt: Date.now(), media: true,
           ...(args.suppressNotification === true ? {suppressNotification:true} : {})
-        });
-        return {};
+        };
+        if (args.file && !conversationId.startsWith('peer:') && Number.isSafeInteger(args.file.size) && args.file.size >= 0) {
+          m.file = {name:str(args.file.name,180),size:args.file.size};
+          if (senderId === publicIdentity.id) m.proof = await certify(m);
+          else if (args.proof && Number.isSafeInteger(args.createdAt) && args.createdAt <= Date.now()+60000) {
+            const signed = {...m,proof:args.proof,createdAt:args.createdAt};
+            if (await validArchive(signed,senderId)) Object.assign(m,signed);
+          }
+        }
+        history(m);
+        return {proof:m.proof,createdAt:m.createdAt};
       }
       case 'media-file-saved': {
         const message = data.messages.find(m => m.id === str(args.id, 201));
@@ -1083,6 +1196,7 @@
         else targets = room(conversationId).members.filter((p) => p !== publicIdentity.id && peer(p) && !peer(p).blockedByPeer);
         const message = { id: crypto.randomUUID(), senderId: publicIdentity.id, conversationId, text, createdAt: Date.now(), delivery: {} };
         for (const target of targets) message.delivery[target] = { status: 'queued', attempts: 0, errorCode: '', error: '', nextRetryAt: 0 };
+        if (!conversationId.startsWith('peer:')) message.proof = await certify(message);
         queueMessage(message, effects);
         history(message); return { messageId: message.id };
       }
@@ -1167,6 +1281,10 @@
     }
     if (!allowed(from, false)) fail('接收策略拒绝此用户。');
     switch (packet.type) {
+      case 'history-request':
+        serveHistory(from,payload,effects); break;
+      case 'history-page':
+        await importHistory(from,payload,effects); break;
       case 'friend-delete': peer(from).friend = false; break;
       case 'profile': {
         peer(from).nickname = packet.identity.nickname;
@@ -1193,7 +1311,11 @@
         // The UI keys by message.id alone: namespace untrusted sender IDs so a
         // peer cannot replace another sender's rendered message via a collision.
         const messageId = from + ':' + payload.id;
-        if (!data.messages.some((m) => m.id === messageId)) history({ id: messageId, senderId: from, conversationId, text: payload.text, createdAt: payload.createdAt });
+        if (!data.messages.some((m) => m.id === messageId)) {
+          const message = {id:messageId,senderId:from,conversationId,text:payload.text,createdAt:payload.createdAt,proof:payload.proof};
+          if (message.proof && !await validArchive(message,from)) delete message.proof;
+          history(message);
+        }
         data.receipts.push(messageId); data.receipts = data.receipts.slice(-MAX.seen);
         enqueue(effects, from, 'message-result', {messageId:payload.id, status:'accepted'});
         return {type:'message-received', peerId:from, conversationId, createdAt:payload.createdAt};
