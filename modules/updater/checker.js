@@ -2871,7 +2871,7 @@ function setVersionButtonState(mode, { localVersion = '', latestVersion = '', la
   versionBtn.disabled = !(versionButtonMode === 'failure' || versionButtonMode === 'outdated' || versionButtonMode === 'latest' || versionButtonMode === 'ahead');
 
   if (versionButtonMode === 'loading') {
-    versionBtn.innerHTML = '<span class="version-btn-spinner"></span><span>获取最新版本中…</span>';
+    versionBtn.innerHTML = '<span class="version-btn-spinner"></span><span>正在检查更新…</span>';
     return;
   }
   if (versionButtonMode === 'failure') {
@@ -3068,10 +3068,10 @@ function queueHigherVersionRelease(release) {
   if (!versionInfoLoadPromise) loadVersionInfo().catch(() => {});
 }
 
-async function loadVersionInfoInternal(releaseOverride = null) {
+async function loadVersionInfoInternal(releaseOverride = null, displayOnly = false) {
   versionAutoInstallForcedEnabled = (await getUpdateLocal('backgroundAutoInstallForcedEnabled', true)) !== false;
   const isPopupPage = typeof popupMode !== 'undefined' && popupMode;
-  const autoUpdateParam = !isPopupPage ? (() => {
+  const autoUpdateParam = !displayOnly && !isPopupPage ? (() => {
     try {
       return new URL(location.href).searchParams.get('autoUpdate');
     } catch {
@@ -3165,6 +3165,7 @@ async function loadVersionInfoInternal(releaseOverride = null) {
         force: latestForce,
         clean: latestClean
       });
+      if (displayOnly) return;
       const pendingSameReload = latestReload
         && normalizeVersionText(pendingReload?.ver) === normalizeVersionText(latestTag);
       if (pendingSameReload) {
@@ -3294,9 +3295,39 @@ async function loadVersionInfo(releaseOverride = null) {
 
 // -- 注册版本按钮点击事件 --
 
-function setupBackgroundVersionButton(versionBtn) {
-  const manifest=chrome.runtime.getManifest();
-  const render=status=>{
+async function checkVersionOnClick(versionBtn) {
+  if (versionBtn.dataset.checking) return;
+  versionBtn.dataset.checking = '1';
+  const localVersion = chrome.runtime.getManifest().version;
+  setVersionButtonState('loading', {localVersion});
+  try {
+    const result = await chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic:false}});
+    if (!result?.ok) throw new Error(result?.message || '后台检查更新失败');
+    if (result.awaitingReload || result.skipped || (result.updated && result.release?.reload)) {
+      const stored = await BjtuUpdateState.storage.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY);
+      const status = stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY];
+      renderBackgroundVersionButton(versionBtn, status);
+      if (!globalThis.BjtuAutomaticUpdateProgress?.show()) renderObservedBackgroundInstall(status);
+      return;
+    }
+    const {release} = result;
+    if (!release?.version) throw new Error('后台未返回版本信息');
+    await loadVersionInfoInternal({
+      tag_name:release.version, name:release.name, body:release.description,
+      published_at:parseUpdateSourceTime(release.time), zipball_url:release.url,
+      reload:release.reload, force:release.force, clean:release.clean
+    }, true);
+  } catch (error) {
+    setVersionButtonState('failure', {localVersion});
+    versionBtn.title = error.message;
+  } finally {
+    delete versionBtn.dataset.checking;
+  }
+  openVersionNoticeModal();
+}
+
+function renderBackgroundVersionButton(versionBtn, status) {
+    const manifest=chrome.runtime.getManifest();
     const phase=status?.status || '';
     const busy=['checking','downloading','installing','reloading'].includes(phase);
     const mode=busy?'loading':phase==='error'?'failure':['optional-update-available','directory-required'].includes(phase)?'outdated':'latest';
@@ -3308,21 +3339,18 @@ function setupBackgroundVersionButton(versionBtn) {
     }else if(phase==='awaiting-reload')versionBtn.textContent='更新已完成，等待重新加载';
     versionBtn.disabled=false;
     versionBtn.title=status?.error || '点击查看更新信息';
-  };
-  const check=automatic=>{
-    void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic}})
-      .catch(error=>render({status:'error',error:String(error.message || error)}));
-  };
+}
+
+function setupBackgroundVersionButton(versionBtn) {
+  const render = status => renderBackgroundVersionButton(versionBtn, status);
   let changed=false;
   BjtuUpdateState.onChanged.addListener((changes,area)=>{
     if(area==='local'&&changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]){changed=true;render(changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue);}
   });
   void BjtuUpdateState.storage.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY).then(stored=>{if(!changed)render(stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY]);});
-  versionBtn.addEventListener('click',async()=>{
-    await loadVersionInfo().catch(()=>{});
-    openVersionNoticeModal(versionButtonMode === 'ahead' ? 'ahead' : undefined);
-  });
-  check(true);
+  versionBtn.addEventListener('click',()=>checkVersionOnClick(versionBtn));
+  void chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic:true}})
+    .catch(error=>render({status:'error',error:String(error.message || error)}));
 }
 
 function setupVersionButton() {
@@ -3410,8 +3438,7 @@ function setupVersionButton() {
       renderObservedBackgroundInstall(observedBackgroundInstall.status);
       return;
     }
-    await loadVersionInfo().catch(() => {});
-    openVersionNoticeModal(versionButtonMode === 'ahead' ? 'ahead' : undefined);
+    await checkVersionOnClick(versionBtn);
     triggerPendingVersionClick();
   });
 

@@ -333,6 +333,7 @@
         name: String(data?.name || version).trim() || version,
         hasName: !!String(data?.name || '').trim(),
         description: String(data?.desc || '').trim(),
+        time: String(data?.time || '').trim(),
         url: new URL(url).href,
         reload: data?.reload !== false,
         force: data?.force === true,
@@ -1070,6 +1071,7 @@
       const autoInstallEnabled = updaterEnabled && (release.force ? autoInstallForced : stored[INSTALL_OPTIONAL_KEY] === true);
       if (!installRequested && !autoInstallEnabled
         && normalizeVersion(stored.ignoredUpdateVersion) === normalizeVersion(release.version)) {
+        await setStatus('ignored', {localVersion, version:release.version, name:release.name});
         return { updated: false, ignored: true, release };
       }
       const retryingStaleInstallation = normalizeVersion(stored?.[PENDING_RELOAD_KEY]?.ver)
