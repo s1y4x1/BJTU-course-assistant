@@ -388,22 +388,35 @@
     if (!panel) {
       panel = node('details');
       panel.id = 'history-sync';
+      const summary = node('summary');
+      const cancel = button('取消', () => action('cancel-history'));
+      cancel.addEventListener('click', e => e.preventDefault());
+      summary.append(node('span'),cancel);
+      panel.append(summary);
       $('messages').before(panel);
     }
     const known = jobs.filter(j => j.total !== null);
     const done = known.reduce((n,j) => n + j.done,0);
     const total = known.reduce((n,j) => n + j.total,0);
-    const summary = node('summary', '正在同步离线群消息 · ' + jobs.length + ' 人' + (total ? ' · '+done+'/'+total : ''));
-    const cancel = button('取消', () => action('cancel-history'));
-    cancel.addEventListener('click', e => e.preventDefault());
-    summary.append(cancel);
-    panel.replaceChildren(summary);
+    panel.querySelector('summary span').textContent = '正在同步离线群消息 · ' + jobs.length + ' 人' + (total ? ' · '+done+'/'+total : '');
+    const rows = new Map([...panel.querySelectorAll('[data-peer]')].map(row => [row.dataset.peer,row]));
     for (const job of jobs) {
-      const progress = node('progress');
-      if (job.total) { progress.max = job.total; progress.value = job.done; }
-      const row = node('div', nameOf(job.peerId) + ' · ' + (job.total ? job.done+'/'+job.total : '等待响应'));
-      row.append(progress); panel.append(row);
+      let row = rows.get(job.peerId);
+      if (!row) {
+        row = node('div');
+        row.dataset.peer = job.peerId;
+        row.append(node('span'),node('span',undefined,'sync-scan'));
+        panel.append(row);
+      }
+      rows.delete(job.peerId);
+      row.firstChild.textContent = nameOf(job.peerId) + ' · ' + (job.total ? job.done+'/'+job.total : '等待响应');
+      if (job.total) {
+        if (row.lastChild.tagName !== 'PROGRESS') row.lastChild.replaceWith(node('progress'));
+        row.lastChild.max = job.total;
+        row.lastChild.value = job.done;
+      } else if (row.lastChild.tagName === 'PROGRESS') row.lastChild.replaceWith(node('span',undefined,'sync-scan'));
     }
+    for (const row of rows.values()) row.remove();
   }
   function isChatroomActive() {
     if (background || stopped || !embeddedVisible || document.visibilityState !== 'visible') return false;
