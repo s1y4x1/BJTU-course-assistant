@@ -1,5 +1,11 @@
 const FILE_BASE = 'http://123.121.147.7:8081';
 
+function formatLauncherCount(count) {
+  if (count < 10000) return String(count);
+  const [scale, suffix] = count >= 999950 ? [1e6, 'M'] : [1e3, 'K'];
+  return Number((count / scale).toFixed(1)) + suffix;
+}
+
 const PLATFORM_LOGIN_ASSIST_POLL_INTERVAL_MS = 1000;
 const PLATFORM_LOGIN_ASSIST_POPUP_SIZE = Object.freeze({ width: 420, height: 600 });
 const DEFAULT_PLATFORM_SESSION_ID = 'D571D57D255EA0BECF299C45D4C0468A';
@@ -995,7 +1001,7 @@ async function initFullscreenModuleButtons() {
       const badge = mailButton.querySelector('.fullscreen-module-unread-badge');
       const unread = Math.max(0, Number(values.mailMonitorStatus?.unreadCount) || 0);
       badge.hidden = unread === 0;
-      badge.textContent = unread > 99 ? '99+' : String(unread);
+      badge.textContent = formatLauncherCount(unread);
       mailButton.title = unread ? `BJTU 邮件系统 · ${unread} 封未读邮件` : 'BJTU 邮件系统';
       mailButton.setAttribute('aria-label', `打开 ${mailButton.title}`);
     }
@@ -1010,7 +1016,7 @@ async function initFullscreenModuleButtons() {
       const badge = academicButton.querySelector('.fullscreen-module-unread-badge');
       const unread = Math.max(0, Number(values.academicUnreadChanges) || 0);
       badge.hidden = unread === 0;
-      badge.textContent = unread > 99 ? '99+' : String(unread);
+      badge.textContent = formatLauncherCount(unread);
       academicButton.title = unread ? `教务系统 · ${unread} 条未查看变动` : '教务系统';
       academicButton.setAttribute('aria-label', `打开${academicButton.title}`);
     }

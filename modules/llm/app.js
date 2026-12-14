@@ -2332,7 +2332,7 @@
         let badge = fab.querySelector('.fullscreen-module-unread-badge');
         if (!badge) { badge=document.createElement('span');badge.className='fullscreen-module-unread-badge';fab.append(badge); }
         const count=Math.max(0,Number(stored.llmChatroomActivity?.unread)||0),muted=stored.chatroomState?.conversations?.llm?.muted===true;
-        badge.hidden=!count;badge.classList.toggle('is-dot',muted&&count>0);badge.textContent=muted?'':count>99?'99+':String(count);
+        badge.hidden=!count;badge.classList.toggle('is-dot',muted&&count>0);badge.textContent=muted?'':globalThis.formatLauncherCount(count);
       };
       void updateUnread();
       chrome.storage.onChanged.addListener((changes, area) => {

@@ -26,7 +26,7 @@
     const unread = Math.max(0,Number(entry.llmChatroomActivity?.unread)||0);
     const muted=entry.chatroomState?.conversations?.llm?.muted===true;
     badge.hidden=!unread;badge.classList.toggle('is-dot',muted&&unread>0);
-    badge.textContent=muted?'':unread>99?'99+':String(unread);launcher.append(badge);
+    badge.textContent=muted?'':globalThis.formatLauncherCount(unread);launcher.append(badge);
     global.BjtuSyncFloatingLauncherContainer?.();
     launcher.addEventListener('click', async event => {
       if (launcher.dataset.chatReady === '1') return;

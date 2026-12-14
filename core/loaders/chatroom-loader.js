@@ -27,7 +27,7 @@
     const assistant=available.llm && values.llmEnabled===false ? values.llmChatroomActivity || {} : null;
     const {count,dot} = badgeState(visibleConversations(values.chatroomState,{assistant}).map(entry=>entry.view));
     unreadBadge.hidden = count === 0 && !dot;unreadBadge.classList.toggle('is-dot',dot);
-    unreadBadge.textContent = dot?'':count>99?'99+':String(count);
+    unreadBadge.textContent = dot?'':globalThis.formatLauncherCount(count);
     button.title = count ? `局域网聊天室 · ${count} 条未读消息` : dot?'局域网聊天室 · 有未读消息':'局域网聊天室';
   };
   chrome.storage.onChanged.addListener((changes,area) => {
