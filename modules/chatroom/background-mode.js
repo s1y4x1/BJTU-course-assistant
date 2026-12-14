@@ -167,11 +167,11 @@
       return !globalThis.BjtuChatroomEngineLease?.draining;
     } catch { return false; }
   }
-  async function notifyInvitation({peerId,media,name,reason,sid,size,conversationId,pending = false} = {}) {
+  async function notifyInvitation({peerId,media,name,reason,sid,size,conversationId,pending = false,offer = false} = {}) {
     const file = pending && media === 'file';
     if (!enabled && !file) return;
     return chrome.runtime.sendMessage({type:file ? 'BJTU_CHATROOM_FILE_INVITATION' : 'BJTU_CHATROOM_BACKGROUND_INVITATION',
-      engineId,peerId,media,name,reason,sid,size,conversationId,pending});
+      engineId,peerId,media,name,reason,sid,size,conversationId,pending,offer});
   }
   function closeInvitation(peerId,sid) {
     return chrome.runtime.sendMessage({type:'BJTU_CHATROOM_FILE_INVITATION_CLOSED',engineId,peerId,sid}).catch(() => {});

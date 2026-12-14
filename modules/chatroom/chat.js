@@ -1063,17 +1063,31 @@
         .catch(() => searchReply(job,peerId,'请求发送失败'));
     }
   }
-  function confirmFileOffer(peerId, file) {
+  const pendingOffers = new Map();
+  function confirmFileOffer(peerId, file, conversationId) {
     return new Promise(resolve => {
       const card = node('article',undefined,'request file-offer');
       const controls = node('div',undefined,'actions');
+      const sid = background ? uuid() : null;
       const finish = answer => {
         clearTimeout(timer);
+        if (background) {
+          if (!pendingOffers.delete(sid)) return;
+          void backgroundMode.closeInvitation(peerId,sid);
+        }
         if (answer) card.replaceChildren(node('strong','发送给「'+nameOf(peerId)+'」'));
         else card.remove();
         resolve(answer ? card : null);
       };
       const timer = setTimeout(()=>finish(false),55000);
+      if (background) {
+        pendingOffers.set(sid,{peerId,finish});
+        void backgroundMode.notifyInvitation({peerId,sid,conversationId,media:'file',pending:true,
+          offer:true,name:file.name,size:file.size}).then(result => {
+          if (!result?.shown) finish(false);
+        }).catch(() => finish(false));
+        return;
+      }
       controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)));
       card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),controls);
       $('messages').before(card);
@@ -1089,7 +1103,7 @@
       if (kind === 'file-available') searchReply(job,peerId,'可提供',true);
       else if (kind === 'file-provided' && job.current === peerId) finishSearch(Object.assign(job,{received:true}));
       else if (kind === 'file-declined') {
-        const reasons = {missing:'未保存此文件',background:'仅后台在线，无法确认发送',busy:'暂时忙碌',
+        const reasons = {missing:'未保存此文件',busy:'暂时忙碌',
           expired:'请求已过期',read:'无法读取或文件已变更',denied:'对方拒绝或未确认',failed:'发送失败'};
         searchReply(job,peerId,reasons[payload.reason] || '无法提供');
       }
@@ -1100,7 +1114,6 @@
     if (!m || m.conversationId.startsWith('peer:') || (m.conversationId !== 'public' &&
         !state.rooms.some(r => r.id === m.conversationId && [peerId,state.self.id].every(member =>
           r.members.includes(member) && m.proof.audience?.includes(member))))) return reply('file-declined','missing');
-    if (background) return reply('file-declined','background');
     const tasks = [...(mediaMessages.get(id)?.sessions.values() || [])];
     const live = tasks.find(t=>t.previewSource || t.file);
     const source = live?.previewSource || live?.file;
@@ -1114,14 +1127,14 @@
     if (fileOffers.get(key) !== id) return reply('file-declined','expired');
     fileOffers.delete(key);
     // Do not hold the peer's ordered ICE/control queue while waiting for user input.
-    void confirmFileOffer(peerId,m.file).then(async card => {
+    void confirmFileOffer(peerId,m.file,m.conversationId).then(async card => {
       const decline = reason => { card?.remove(); return reply('file-declined',reason); };
       if (!card || !permitted(peerId) || !state.messages.some(item => item.id === id) ||
           (m.conversationId !== 'public' && !state.rooms.some(r=>r.id===m.conversationId && r.members.includes(peerId))))
         return decline('denied');
       let file;
       try {
-        file = source || await BjtuChatroomSettings.loadReceivedFile(m.fileHandleRef,true);
+        file = source || await BjtuChatroomSettings.loadReceivedFile(m.fileHandleRef,!background);
         if (file.size !== m.file.size) return decline('read');
       } catch { return decline('read'); }
       try {
@@ -2079,7 +2092,13 @@
   };
   renderState(); connectionStatus(false);
   await attachTransport();
-  backgroundMode?.setFileDecisionHandler(async ({peerId,sid,accept}) => {
+  backgroundMode?.setFileDecisionHandler(async ({peerId,sid,accept,offer}) => {
+    if (offer) {
+      const pending = pendingOffers.get(sid);
+      if (!pending || pending.peerId !== peerId) return {ok:false,error:'文件寻求请求已失效。'};
+      pending.finish(accept === true);
+      return {ok:true};
+    }
     const s = sessions.get(sid);
     if (!s || s.peerId !== peerId || s.ended || !s.waitingDecision || s.accepting || s.accepted)
       return {ok:false,error:'文件邀请已失效，请让对方重新发送。'};

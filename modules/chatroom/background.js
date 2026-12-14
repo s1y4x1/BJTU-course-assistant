@@ -95,7 +95,7 @@
     if (!fileInvitation && message?.type !== 'BJTU_CHATROOM_BACKGROUND_INVITATION') return false;
     if (sender.url?.split('?')[0] !== chatUrl || (!fileInvitation && new URL(sender.url).searchParams.get('background') !== '1')) return false;
     void (fileInvitation || (message.pending && message.media === 'file') ? notifyFileInvitation(message) : notifyRejectedMedia(message))
-      .then(() => respond({ok:true}),error => { report(error); respond({ok:false,error:error.message}); });
+      .then(shown => respond({ok:true,shown}),error => { report(error); respond({ok:false,error:error.message}); });
     return true;
   });
   // Also run after a service-worker restart; do not rely on a visible page.
@@ -154,7 +154,7 @@
     return editFileNotifications(entries => { const value = entries[id]; delete entries[id]; return value; });
   }
   async function notifyFileInvitation(message) {
-    const {engineId,peerId,sid,size,name,conversationId} = message;
+    const {engineId,peerId,sid,size,name,conversationId,offer} = message;
     if (typeof engineId !== 'string' || engineId.length > 100 || !/^[a-f0-9]{64}$/.test(peerId) ||
         typeof sid !== 'string' || sid.length > 100 || !Number.isSafeInteger(size) || size < 0) return;
     const settings = await chrome.storage.local.get(['chatroomNotifyNewMessages','chatroomState']);
@@ -162,11 +162,13 @@
     const peer = settings.chatroomState?.peers?.find(item => item.id === peerId);
     const who = peer?.remark || peer?.nickname || peer?.ip || '对方';
     const id = fileNotificationId(message);
-    await editFileNotifications(entries => { entries[id] = {engineId,peerId,sid,conversationId,createdAt:Date.now()}; });
+    await editFileNotifications(entries => { entries[id] = {engineId,peerId,sid,conversationId,offer,createdAt:Date.now()}; });
     const create = global.BjtuSystemNotifications?.create || ((id,options) => chrome.notifications.create(id,options));
     await create(id,{type:'basic',iconUrl:chrome.runtime.getURL('icons/128.png'),title:'聊天室 · 邀请与确认',
-      message:`「${who}」希望发送「${String(name || '未命名文件').slice(0,120)}」（${size.toLocaleString()} B）。未满足自动接收条件，请选择接收或拒绝。`,
-      buttons:[{title:'接收'},{title:'拒绝'}]},'chatroom-file',true);
+      message:offer ? `「${who}」正在寻求「${name}」（${size.toLocaleString()} B），仅向此人发送？` :
+        `「${who}」希望发送「${String(name || '未命名文件').slice(0,120)}」（${size.toLocaleString()} B）。未满足自动接收条件，请选择接收或拒绝。`,
+      buttons:[{title:offer ? '发送' : '接收'},{title:'拒绝'}]},'chatroom-file',true);
+    return true;
   }
   chrome.notifications.onButtonClicked.addListener((id,index) => {
     if (![0,1].includes(index)) return;
@@ -179,7 +181,7 @@
       const result = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_FILE_DECISION',...invitation,accept:index === 0})
         .catch(() => ({ok:false,error:'文件邀请已失效，请让对方重新发送。',openChat:index === 0}));
       if (result?.openChat) await openConversation(result.conversationId || invitation.conversationId);
-      if (result?.ok === false) await requestNotification(encodeURIComponent(id),'聊天室 · 文件接收未开始',result.error || '请打开聊天室后重试。');
+      if (result?.ok === false) await requestNotification(encodeURIComponent(id),invitation.offer ? '聊天室 · 文件发送未开始' : '聊天室 · 文件接收未开始',result.error || '请打开聊天室后重试。');
     })().catch(report);
   });
   async function decideRequest(id,allow) {
