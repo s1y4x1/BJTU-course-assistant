@@ -1068,7 +1068,7 @@
     if (s.type === 'file') bindChannel(s, pc.createDataChannel('bjtu-file', { ordered: true }));
     else {
       if (!capture || !capture.getVideoTracks().some((t) => t.readyState === 'live')) throw new Error('屏幕共享已经停止。');
-      for (const track of capture.getTracks()) pc.addTrack(track, capture);
+      pc.addTransceiver(capture.getVideoTracks()[0], {direction:'sendonly', streams:[capture]});
     }
     const offer=await pc.createOffer();
     if(s.ended||s.pc!==pc)return;
@@ -1579,6 +1579,10 @@
         [...message.sessions.values()].some(task => !task.ended)) return;
     message.archived = true; transferHistory.push(message);
     if (message.screenInfo) {
+      clearInterval(message.statsTimer);
+      if (message.previewToggle) closeScreenPreview(message);
+      else if (message.video) message.video.srcObject = null;
+      message.previewToggle?.remove();
       message.screenInfo.textContent = '屏幕共享已结束'; message.screenStop.disabled = true;
     }
     while (transferHistory.length > LIMIT.history) {
@@ -1616,6 +1620,72 @@
     if (s.type === 'screen' && s.outgoing && capture && !broadcast && !sharingPending && ![...sessions.values()].some((item) => item.type === 'screen' && item.outgoing)) stopCapture();
     renderMessages();
   }
+  function closeScreenPreview(message) {
+    message.previewTrack?.stop();
+    message.previewTrack = null;
+    message.previewSettings = null;
+    if (message.video) {
+      message.video.srcObject = null;
+      message.video.remove();
+      message.video = null;
+    }
+    message.previewToggle.textContent = '显示预览';
+  }
+  function openScreenPreview(message) {
+    if (!capture || message.archived || message.video) return;
+    const video = message.video = node('video');
+    video.autoplay = video.playsInline = video.muted = true;
+    message.previewTrack = capture.getVideoTracks()[0].clone();
+    video.srcObject = new MediaStream([message.previewTrack]);
+    message.screenCard.insertBefore(video,message.screenInfo);
+    message.previewToggle.textContent = '关闭预览';
+    void tuneScreenShare(message);
+  }
+  async function tuneScreenShare(message) {
+    if (message.tuning || message.archived || !capture) return;
+    message.tuning = true;
+    try {
+      const viewers = [...message.sessions.values()].filter(s => s.pc?.connectionState === 'connected');
+      const samples = await Promise.all(viewers.map(async s => {
+        const pc = s.pc;
+        const stats = await pc.getStats().catch(() => null);
+        if (!stats || s.pc !== pc) return null;
+        const reports = [...stats.values()];
+        const transport = reports.find(r => r.type === 'transport' && r.selectedCandidatePairId);
+        const bitrate = stats.get(transport?.selectedCandidatePairId)?.availableOutgoingBitrate;
+        const video = reports.find(r => r.type === 'outbound-rtp' && r.kind === 'video');
+        return {sender:pc.getSenders().find(sender => sender.track?.kind === 'video'),bitrate,video};
+      }));
+      if (message.archived || !capture) return;
+      // Each peer has an independent bandwidth estimate, not a common uplink budget.
+      const share = samples.length > 1 && samples.every(r => r?.bitrate > 0)
+        ? Math.round(samples.reduce((sum,r) => sum + r.bitrate,0) / samples.length) : null;
+      for (const sample of samples) {
+        if (!sample?.sender) continue;
+        const params = sample.sender.getParameters();
+        const encoding = params.encodings?.[0];
+        if (!encoding || (share === null ? encoding.maxBitrate == null :
+            Math.abs(encoding.maxBitrate - share) < share * 0.05)) continue;
+        if (share === null) delete encoding.maxBitrate;
+        else encoding.maxBitrate = share;
+        void sample.sender.setParameters(params).catch(() => {});
+      }
+      const track = message.previewTrack;
+      if (!track) return;
+      const constraints = {};
+      for (const [key,field] of [['width','frameWidth'],['height','frameHeight'],['frameRate','framesPerSecond']]) {
+        const values = samples.map(r => r?.video?.[field]).filter(v => v > 0);
+        if (values.length) constraints[key] = {max:Math.min(...values)};
+      }
+      const signature = JSON.stringify(constraints);
+      if (signature !== message.previewSettings) {
+        await track.applyConstraints(constraints);
+        if (message.previewTrack === track) message.previewSettings = signature;
+      }
+    } catch (error) {
+      if (!message.archived) console.debug('屏幕共享自适应调整失败',error);
+    } finally { message.tuning = false; }
+  }
   function renderScreenMessage(s) {
     createMediaMessage(s);
     const message = s.message;
@@ -1628,19 +1698,30 @@
         for (const task of message.sessions.values()) endSession(task, '屏幕共享已停止', true);
       });
       message.screenCard.append(node('strong', s.outgoing ? '共享屏幕' : `${nameOf(s.peerId)} 的屏幕`), message.screenInfo, message.screenStop);
+      if (s.outgoing) {
+        message.previewToggle = button('关闭预览', () =>
+          message.video ? closeScreenPreview(message) : openScreenPreview(message));
+        message.screenCard.append(message.previewToggle);
+        openScreenPreview(message);
+        message.statsTimer = setInterval(() => void tuneScreenShare(message), 2000);
+      }
       message.card.append(message.screenCard);
     }
     s.screenCard = message.screenCard; s.screenInfo = message.screenInfo;
   }
   function showScreen(s, stream) {
     renderScreenMessage(s);
+    if (s.outgoing) {
+      s.screenInfo.textContent = '正在共享你的屏幕';
+      return;
+    }
     if (!s.message.video) {
       const video = node('video'); video.autoplay = true; video.playsInline = true; video.controls = true;
       video.muted = s.outgoing; s.message.video = video;
       s.screenCard.insertBefore(video, s.screenInfo);
     }
     s.video = s.message.video;
-    s.screenInfo.textContent = s.outgoing ? '正在共享你的屏幕' : '正在观看屏幕';
+    s.screenInfo.textContent = '正在观看屏幕';
     s.video.srcObject = stream;
     s.video.play().catch(() => toast('请点击视频上的播放按钮开始观看。', true));
   }
@@ -1657,7 +1738,7 @@
     // Called synchronously by the click handler; never from transport events.
     sharingPending = true; updateConversation();
     try {
-      const stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+      const stream = await navigator.mediaDevices.getDisplayMedia({video:true,audio:false});
       if (stopped || !online || (embedded && !embeddedVisible)) { stream.getTracks().forEach((t) => t.stop()); return; }
       capture = stream; updateConversation();
       for (const track of stream.getTracks()) track.onended = stopCapture;
@@ -1671,7 +1752,7 @@
       }
     } finally {
       sharingPending = false; updateConversation();
-      if (capture && ![...sessions.values()].some((s) => s.type === 'screen' && s.outgoing)) stopCapture();
+      if (capture && !broadcast && ![...sessions.values()].some((s) => s.type === 'screen' && s.outgoing)) stopCapture();
     }
   }
   function stopCapture() {
