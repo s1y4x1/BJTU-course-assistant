@@ -1646,7 +1646,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === 'VE_ONLINE_USERS') {
     (async () => {
-      const data = await globalThis.BjtuVeHomeworkCore.fetchOnlineUsers({ timeoutMs: 12000 });
+      const role = message?.payload?.role === 'student' || message?.payload?.role === 'teacher'
+        ? message.payload.role
+        : '';
+      const data = await globalThis.BjtuVeHomeworkCore.fetchOnlineUsers({ role, timeoutMs: 12000 });
       sendResponse({ ok: true, ...data });
     })().catch((error) => sendResponse({
       ok: false,

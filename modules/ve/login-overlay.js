@@ -115,14 +115,14 @@ async function openBjtuPortalLogin() {
     });
   };
 
-  let onlineUsersRequested = false;
-  [onlineTeacher, onlineStudent].forEach((group) => {
+  const onlineRequested = { teacher: false, student: false };
+  [['teacher', onlineTeacher], ['student', onlineStudent]].forEach(([role, group]) => {
     if (!(group instanceof HTMLElement)) return;
     group.addEventListener('mouseenter', () => {
       positionOnlinePop(group);
-      if (onlineUsersRequested) return;
-      onlineUsersRequested = true;
-      void loadOnlineUsers();
+      if (onlineRequested[role]) return;
+      onlineRequested[role] = true;
+      void loadOnlineUsers(role);
     });
   });
 
@@ -173,24 +173,43 @@ async function openBjtuPortalLogin() {
     hint.textContent = text;
     container.appendChild(hint);
   };
-  const loadOnlineUsers = async () => {
-    const response = await sendMessage({ type: 'VE_ONLINE_USERS' });
-    if (!response?.ok) {
-      const hint = response?.loginRequired ? '请先登录后查看' : String(response?.message || '在线用户获取失败');
-      setOnlineHint(onlineTeacherPop, hint);
-      setOnlineHint(onlineStudentPop, hint);
+  const setOnlineLoading = (container, label) => {
+    if (!(container instanceof HTMLElement)) return;
+    container.textContent = '';
+    const loading = document.createElement('span');
+    loading.className = '__bjtu_portal_online_loading';
+    const spinner = document.createElement('span');
+    spinner.className = '__bjtu_portal_online_spinner';
+    spinner.setAttribute('aria-hidden', 'true');
+    const text = document.createElement('span');
+    text.textContent = `正在获取在线${label}…`;
+    loading.append(spinner, text);
+    container.appendChild(loading);
+  };
+  const loadOnlineUsers = async (role) => {
+    const container = role === 'teacher' ? onlineTeacherPop : onlineStudentPop;
+    const label = role === 'teacher' ? '老师' : '学生';
+    setOnlineLoading(container, label);
+    let response;
+    try {
+      response = await sendMessage({ type: 'VE_ONLINE_USERS', payload: { role } });
+    } catch (error) {
+      setOnlineHint(container, String(error?.message || `在线${label}获取失败`));
       return;
     }
-    const teachers = Array.isArray(response.teachers) ? response.teachers : [];
-    const students = Array.isArray(response.students) ? response.students : [];
-    renderOnlineTable(onlineTeacherPop, 'teacher', teachers);
-    renderOnlineTable(onlineStudentPop, 'student', students);
-    const teacherName = onlineTeacher?.querySelector('.__bjtu_portal_online_name');
-    const studentName = onlineStudent?.querySelector('.__bjtu_portal_online_name');
-    const teacherCount = Number.isFinite(Number(response.teacherCount)) ? Number(response.teacherCount) : teachers.length;
-    const studentCount = Number.isFinite(Number(response.studentCount)) ? Number(response.studentCount) : students.length;
-    if (teacherName) teacherName.textContent = `${teacherCount} 老师`;
-    if (studentName) studentName.textContent = `${studentCount} 学生`;
+    if (!response?.ok) {
+      const hint = response?.loginRequired ? '请先登录后查看' : String(response?.message || '在线用户获取失败');
+      setOnlineHint(container, hint);
+      return;
+    }
+    const rows = Array.isArray(response[`${role}s`]) ? response[`${role}s`] : [];
+    renderOnlineTable(container, role, rows);
+    const group = role === 'teacher' ? onlineTeacher : onlineStudent;
+    const name = group?.querySelector('.__bjtu_portal_online_name');
+    const count = Number.isFinite(Number(response[`${role}Count`]))
+      ? Number(response[`${role}Count`])
+      : rows.length;
+    if (name) name.textContent = `${count} ${label}`;
   };
   const confirmOnlineLogin = async (loginName) => {
     const options = await chrome.storage.local.get('veConfirmOnlineLogin');

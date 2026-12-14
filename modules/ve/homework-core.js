@@ -236,29 +236,34 @@
   }
 
   async function fetchOnlineUsers(options = {}) {
+    const role = options.role === 'student' || options.role === 'teacher' ? options.role : '';
     const requestOptions = {
       ...options,
       decodeHtml: true,
       headers: { Accept: 'text/html,application/xhtml+xml,*/*;q=0.8', ...(options.headers || {}) }
     };
-    const [studentResult, teacherResult] = await Promise.all([
-      requestText(`${BASE_VE}back/core/main/index.shtml?method=onlineUser&usertype=1`, requestOptions),
-      requestText(`${BASE_VE}back/core/main/index.shtml?method=onlineUser&usertype=2`, requestOptions)
-    ]);
-    for (const [result, label] of [[studentResult, '学生'], [teacherResult, '老师']]) {
+    delete requestOptions.role;
+    const labels = { student: '学生', teacher: '老师' };
+    const roles = role ? [role] : ['student', 'teacher'];
+    const results = await Promise.all(roles.map((item) => requestText(
+      `${BASE_VE}back/core/main/index.shtml?method=onlineUser&usertype=${item === 'student' ? 1 : 2}`,
+      requestOptions
+    )));
+    for (let index = 0; index < roles.length; index += 1) {
+      const item = roles[index];
+      const result = results[index];
+      const label = labels[item];
       if (isLoginResponse(result.text, result.response)) throw loginError();
       if (!result.response.ok) throw new Error(`在线${label}列表获取失败：HTTP ${result.response.status}`);
-      if (!parseOnlineUserTable(result.text, label)) throw new Error(`在线${label}列表解析失败`);
+      if (!parseOnlineUserTable(result.text, item)) throw new Error(`在线${label}列表解析失败`);
     }
-    const students = parseOnlineUserTable(studentResult.text, 'student');
-    const teachers = parseOnlineUserTable(teacherResult.text, 'teacher');
-    return {
-      students: students.rows,
-      teachers: teachers.rows,
-      studentCount: students.rows.length,
-      teacherCount: teachers.rows.length,
-      fetchedAt: Date.now()
-    };
+    const data = { fetchedAt: Date.now() };
+    roles.forEach((item, index) => {
+      const rows = parseOnlineUserTable(results[index].text, item).rows;
+      data[`${item}s`] = rows;
+      data[`${item}Count`] = rows.length;
+    });
+    return data;
   }
 
   function normalizeTerms(rawList) {

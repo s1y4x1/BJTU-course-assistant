@@ -16,6 +16,9 @@
   .__bjtu_portal_online_pop{box-sizing:border-box;position:fixed;left:0;top:0;z-index:10050;display:none;min-width:0;width:max-content;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow-y:auto;overflow-x:hidden;padding:8px;border:1px solid #d1d5db;border-radius:8px;background:rgba(255,255,255,.75);backdrop-filter:blur(8px);box-shadow:0 12px 30px rgba(15,23,42,.22);color:#111827;font-weight:400;cursor:default}
   .__bjtu_portal_online_group:hover .__bjtu_portal_online_pop{display:block}
   .__bjtu_portal_online_hint{display:block;padding:8px 6px;color:#64748b;font-size:12px}
+  .__bjtu_portal_online_loading{display:inline-flex;align-items:center;gap:6px;padding:4px 6px;color:#64748b;font-size:12px}
+  .__bjtu_portal_online_spinner{flex:0 0 auto;width:12px;height:12px;border:2px solid currentColor;border-top-color:transparent;border-radius:50%;animation:__bjtu_portal_online_spin .75s linear infinite}
+  @keyframes __bjtu_portal_online_spin{to{transform:rotate(360deg)}}
   .__bjtu_portal_online_table{width:100%;border-collapse:collapse;table-layout:auto;font-size:12px;line-height:1.45}
   .__bjtu_portal_online_table th,.__bjtu_portal_online_table td{padding:5px 8px;border:1px solid #e2e8f0;text-align:left;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
   .__bjtu_portal_online_table [data-key="name"],.__bjtu_portal_online_table [data-key="campus"],.__bjtu_portal_online_table [data-key="grade"]{white-space:nowrap}
@@ -101,6 +104,7 @@
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online{color:#b6c2d1}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_pop{background:rgba(15,23,42,.75);border-color:#334155;color:#e5e7eb;box-shadow:0 12px 30px rgba(0,0,0,.5)}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_hint{color:#94a3b8}
+  #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_loading{color:#94a3b8}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_table th,
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_table td{border-color:#334155}
   #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_table th{background:#1e293b;color:#cbd5e1}
