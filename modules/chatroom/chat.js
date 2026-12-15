@@ -37,6 +37,13 @@
   });
   const embedded = new URLSearchParams(location.search).get('embedded') === '1';
   let embeddedVisible = !embedded;
+  function syncWindowVisibility() {
+    if (background) return;
+    const visible = embeddedVisible && !document.hidden;
+    engineClient?.setVisible?.(visible);
+    backgroundMode?.setVisible?.(visible);
+  }
+  syncWindowVisibility();
   document.body.classList.toggle('chatroom-embedded', embedded);
   if (embedded) document.addEventListener('pointerdown', () => {
     try { parent.BjtuFullscreenModuleWindows?.focus('chatroom'); } catch {}
@@ -2051,12 +2058,14 @@
     if (event.source !== parent || event.origin !== location.origin) return;
     if (event.data?.type === 'BJTU_CHATROOM_NAVIGATE') {
       const conversationId = String(event.data.conversationId || '');
-      if (conversationId) { embeddedVisible = true; chooseConversation(conversationId, {interactive:true}); }
+      if (conversationId) { embeddedVisible = true; syncWindowVisibility(); chooseConversation(conversationId, {interactive:true}); }
       return;
     }
     if (event.data?.type !== 'BJTU_CHATROOM_WINDOW_VISIBILITY') return;
-    if (event.data.visible === false) { embeddedVisible = false; stopCapture(); clearSharedDraft(); notifyPendingFileInvitations(); }
-    else if (event.data.visible === true) { embeddedVisible = true; scheduleState(); if (online) {void action('scan').catch(report); publishDraft();} void markConversationRead(); }
+    embeddedVisible = event.data.visible === true;
+    syncWindowVisibility();
+    if (!embeddedVisible) { stopCapture(); clearSharedDraft(); notifyPendingFileInvitations(); }
+    else { scheduleState(); if (online) {void action('scan').catch(report); publishDraft();} void markConversationRead(); }
     if(selected==='llm')updateConversation();
   }, { signal: uiAbort.signal });
   window.addEventListener('message',event=>{
@@ -2075,6 +2084,7 @@
   window.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal});
   if (embedded) { try { parent.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal}); } catch {} }
   document.addEventListener('visibilitychange', () => {
+    syncWindowVisibility();
     if(selected==='llm')updateConversation();
     void markConversationRead();
     if (document.visibilityState !== 'visible') notifyPendingFileInvitations();

@@ -120,7 +120,8 @@
       }
     };
 
-    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary});
+    let visible = false;
+    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary, visible});
     let helloDone = false;
     helloMessage();
     helloInterval = setInterval(() => {
@@ -230,6 +231,11 @@
     }, {once: true});
 
     return {
+      setVisible(value) {
+        if (visible === value || degraded || closing) return;
+        visible = value;
+        helloMessage();
+      },
       get primary() { return primary; },
       get mediaOwner() { return mediaOwner; },
       get connected() { return !degraded && !closing; }

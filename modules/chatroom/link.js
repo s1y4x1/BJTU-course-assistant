@@ -32,12 +32,36 @@
     return compress ? b64(bytes) : new TextDecoder().decode(bytes);
   }
   async function identity() { await engine().ready; return engine().getPublicIdentity(); }
-  function drop(s) {
+  const recovering = new Map();
+  function finishRecovery(peerId) {
+    clearTimeout(recovering.get(peerId)?.timer);
+    recovering.delete(peerId);
+    if (!isConnected(peerId)) Promise.resolve(engine()?.peerOffline(peerId)).catch(() => {});
+  }
+  async function checkPresence(peerId, recovery) {
+    if (recovering.get(peerId) !== recovery) return;
+    if (isConnected(peerId) || socket?.readyState !== 1) return finishRecovery(peerId);
+    // DISCOVER also asks Bridge to pick one initiator, avoiding simultaneous offers.
+    try {
+      if (canRefreshPeers) await requestPeerSnapshot();
+      else signalSend({type:'DISCOVER'});
+    } catch { /* A failed refresh is not evidence that the peer left. */ }
+    if (recovering.get(peerId) !== recovery) return;
+    if (isConnected(peerId) || socket?.readyState !== 1 ||
+        ![...discovered.values()].some(p => p.identityId === peerId)) return finishRecovery(peerId);
+    recovery.timer = setTimeout(() => checkPresence(peerId,recovery), 5000);
+  }
+  function drop(s, intentional = false) {
     if (!s || s.closed) return;
     s.closed = true; clearTimeout(s.timer); clearTimeout(s.disconnectTimer); clearTimeout(s.connectTimer); s.cancelGather?.();
     s.channel?.close(); s.pc.close(); sessions.delete(s.id);
     if (s.peerId && ![...sessions.values()].some(x => x.peerId === s.peerId && x.authenticated) && !relay?.isConnected(s.peerId)) {
-      Promise.resolve(engine()?.peerOffline(s.peerId)).catch(() => {});
+      if (intentional || !s.target || socket?.readyState !== 1) finishRecovery(s.peerId);
+      else if (!recovering.has(s.peerId)) {
+        const recovery = {};
+        recovering.set(s.peerId,recovery);
+        void checkPresence(s.peerId,recovery);
+      }
     }
     emit('peer-closed', { peerId: s.peerId });
   }
@@ -60,6 +84,7 @@
     sessions.set(id, s); s.timer = setTimeout(() => drop(s), TTL);
     s.pc.onconnectionstatechange = () => {
       const status = s.pc.connectionState;
+      if (status === 'failed' && s.authenticated) { drop(s); return; }
       if (status === 'failed') {
         void fallback(s,new Error('直连失败')).catch(error=>{
           // A previously authenticated channel closing already raises peerOffline.
@@ -67,7 +92,7 @@
         });
       }
       if (status === 'closed') drop(s);
-      if (status === 'disconnected') s.disconnectTimer ||= setTimeout(() => drop(s), 15000);
+      if (status === 'disconnected') s.disconnectTimer ||= setTimeout(() => drop(s), s.target && socket?.readyState === 1 ? 1000 : 15000);
       if (status === 'connected') { clearTimeout(s.disconnectTimer); s.disconnectTimer = null; }
     };
     s.pc.ondatachannel = ({ channel }) => { if (s.channel || channel.label !== LABEL) channel.close(); else bind(s, channel); };
@@ -125,6 +150,7 @@
           if (!valid || frame.packet.type !== 'link-auth' || frame.packet.from !== s.remoteIdentity.id || frame.packet?.payload?.nonce !== s.localNonce || frame.packet?.payload?.sessionId !== s.id ||
               frame.packet.payload.senderFingerprint !== fingerprint(s.pc.remoteDescription) || frame.packet.payload.receiverFingerprint !== fingerprint(s.pc.localDescription)) throw new Error('身份验证失败。');
           s.peerId = s.remoteIdentity.id; s.authenticated = true; clearTimeout(s.timer); clearTimeout(s.connectTimer);
+          if (recovering.has(s.peerId)) finishRecovery(s.peerId);
           const result = await engine().peerOnline({ identity: frame.packet.identity, authenticated: true, ip: s.ip || '', reconnectable:!!s.target, connection:'direct' });
           if (result?.ok === false) throw new Error('对方已被屏蔽。');
           emit('peer-online', { peerId: s.peerId });
@@ -181,7 +207,11 @@
     relay?.closePeer(peerId);
     for (const session of sessions.values()) if (session.target === peerId && !session.authenticated) drop(session);
   }
-  async function requestPeerSnapshot() {
+  let snapshotRequest;
+  function requestPeerSnapshot() {
+    return snapshotRequest ||= refreshPeers().finally(() => { snapshotRequest = null; });
+  }
+  async function refreshPeers() {
     let timer;
     const id = crypto.randomUUID();
     try {
@@ -303,7 +333,8 @@
       catch (error) {
         const settings = await chrome.storage.local.get({chatroomAutoScanLanEnabled:true,chatroomAutoScanLanIntervalSeconds:300,chatroomLanLastScanAt:0});
         if (settings.chatroomAutoScanLanEnabled === false || !/^(localhost|127\.0\.0\.1|\[?::1\]?)$/i.test(url.hostname)) throw error;
-        const interval = Math.max(10, Number(settings.chatroomAutoScanLanIntervalSeconds) || 300) * 1000;
+        const interval = globalThis.BjtuChatroomBackgroundMode?.foregroundVisible ? 1000 :
+          Math.max(10, Number(settings.chatroomAutoScanLanIntervalSeconds) || 300) * 1000;
         if (options?.force !== true && Date.now() - Number(settings.chatroomLanLastScanAt || 0) < interval) throw error;
         let found;
         try { found = await findLanServer(url, epoch); }
@@ -429,7 +460,8 @@
       generation++; clearInterval(ping); clearInterval(rotate);
       const old = socket; socket = null; old?.close(); discovered.clear(); socketId = '';canRelay=false; emit('scan-closed');
     }
-    for (const s of [...sessions.values()]) if (!peerId || s.peerId === peerId || s.id === peerId) drop(s);
+    for (const id of recovering.keys()) if (!peerId || id === peerId) finishRecovery(id);
+    for (const s of [...sessions.values()]) if (!peerId || s.peerId === peerId || s.id === peerId) drop(s,true);
     if(peerId)relay?.closePeer(peerId);else relay?.close();
   }
   function isConnected(peerId) {

@@ -4,6 +4,12 @@
   const enabled = new URLSearchParams(location.search).get('background') === '1';
   const listeners = new Set();
   let reconnecting = false, reconnectTimer, paused = false;
+  let foregroundVisible = false;
+  function setVisible(value) {
+    if (foregroundVisible === value) return;
+    foregroundVisible = value;
+    scheduleReconnect();
+  }
   let reconnectSettings = {chatroomAutoReconnectEnabled:true,chatroomReconnectIntervalSeconds:5};
   if (enabled) {
     const call = async (method,value) => {
@@ -39,6 +45,7 @@
     const entry = clients.get(id);
     if (!entry) return;
     clients.delete(id);
+    setVisible([...clients.values()].some(client => client.visible));
     if (entry.primary) {
       const next = clients.entries().next().value;
       if (next) {
@@ -96,6 +103,8 @@
         clients.set(clientId, entry);
       }
       entry.lastSeen = Date.now();
+      entry.visible = message.visible === true;
+      setVisible([...clients.values()].some(client => client.visible));
       ensureForwarding();
       replyClient({type: 'BJTUC_ENGINE_CLIENT_HELLO_OK', clientId, engineId,
         discoveryStatus: globalThis.BjtuChatroomLink?.discoveryStatus || 'disconnected', primary: entry.primary});
@@ -189,7 +198,7 @@
   function scheduleReconnect(immediate = false) {
     clearTimeout(reconnectTimer);
     if (!eligible()) return;
-    const seconds = Number(reconnectSettings.chatroomReconnectIntervalSeconds);
+    const seconds = foregroundVisible ? 1 : Number(reconnectSettings.chatroomReconnectIntervalSeconds);
     reconnectTimer = setTimeout(async () => {
       if (!eligible()) return;
       reconnecting = true;
@@ -225,7 +234,8 @@
     setTimeout(scheduleReconnect, 0);
   });
   window.addEventListener('bjtu-chatroom-engine-rolechange',() => scheduleReconnect(globalThis.BjtuChatroomEngineLease?.role === 'background'));
-  globalThis.BjtuChatroomBackgroundMode = {enabled,canReceiveFile,notifyInvitation,markReady() {
+  globalThis.BjtuChatroomBackgroundMode = {enabled,canReceiveFile,notifyInvitation,setVisible,
+    get foregroundVisible() { return foregroundVisible; },markReady() {
     ready = true;
     presenceAttached = null;
     clearInterval(presenceTimer);
