@@ -2143,7 +2143,7 @@ name: 've.teachers_of_',
           '立即触发一次邮件检测（忽略监控开关），返回最近邮件列表、收件箱总数与未读数。未登录时会自动通过 CAS 使用已保存的账号密码登录邮箱；若没有已保存的 CAS 账号密码则报错。',
           ['parameters', '`{"limit":"可选；省略时固定返回最近 10 条；传入 0、空字符串或 null 时返回全部邮件；正整数表示返回最近指定条数"}`'],
           ['example', '`mail.inbox()`；`mail.inbox({"limit": 20})`；`mail.inbox({"limit": 0})`'],
-          ['邮件定位', '仅返回定位字段 id、fid，不返回阅读链接或会话凭据。用 mail.detail({id: row.id}) 获取 HTML。用户要求打开网页时，按 #mail.read| + JSON.stringify({fid: row.fid, mid: row.id, mboxa: ""}) 的规则定位；调用 mail.open({id: row.id, fid: row.fid}) 由扩展在本地拼接完整地址并打开。'],
+          ['邮件页面链接', '在 AI 助手回复中自行拼接 Markdown 链接：[邮件标题](https://mail.bjtu.edu.cn/coremail/XT/index.jsp#mail.read?mid=邮件ID&fid=文件夹ID)。mid 使用 encodeURIComponent(row.id)，fid 使用 row.fid（收件箱为 1）。点击后由扩展补充当前会话。读取 HTML 用 mail.detail({id: row.id})，直接打开用 mail.open({id: row.id, fid: row.fid})。'],
           ['returnExample', '`{"rows":[{"id":"…","fid":1,"subject":"…","from":"\\"张三\\" <xx@bjtu.edu.cn>","to":"…","summary":"…","sentDate":"…","receivedDate":"2026-08-19 16:18:49","read":false,"attached":true,"threadMessageCount":1}],"total":363,"unreadCount":7}`']
         ]
       },

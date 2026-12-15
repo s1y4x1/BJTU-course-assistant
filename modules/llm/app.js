@@ -2469,7 +2469,20 @@
       });
     }
 
-    if (messages instanceof HTMLElement) global.BjtuMarkdown.bindCopy(messages);
+    if (messages instanceof HTMLElement) {
+      global.BjtuMarkdown.bindCopy(messages);
+      messages.addEventListener('click', event => {
+        const link = event.target.closest('a[href]');
+        if (!link?.href.startsWith('https://mail.bjtu.edu.cn/coremail/XT/index.jsp#mail.read?')) return;
+        const params = new URLSearchParams(link.hash.slice('#mail.read?'.length));
+        const mid = params.get('mid'), fid = Number(params.get('fid') || 1);
+        if (!mid || !Number.isSafeInteger(fid) || fid < 1) return;
+        event.preventDefault();
+        chrome.runtime.sendMessage({type:'MAIL_OPEN_MESSAGE',payload:{mid,fid}}).then(result => {
+          if (!result?.ok) throw new Error(result?.message || '打开邮件失败');
+        }).catch(error => setStatus(error.message,'error'));
+      });
+    }
 
     // app.html 被扩展重载流程恢复时，始终从收起状态开始；
     // 仅在用户主动展开面板后检查登录；普通 API 请求由扩展后台直接发送。
