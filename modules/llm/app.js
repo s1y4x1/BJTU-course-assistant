@@ -1421,8 +1421,6 @@
       showLoginHint(true);
     }
     const thinking = el(THINKING_ID);
-    const proactive=el('llm-chat-proactive');
-    if(proactive)proactive.checked=status.proactiveEnabled!==false;
     if (thinking instanceof HTMLInputElement) thinking.checked = status?.thinkingEnabled === true;
     if (thinking instanceof HTMLInputElement) thinking.disabled = status?.provider === 'local';
     const chatIdInput = el('llm-chat-id');
@@ -2351,7 +2349,10 @@
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if(changes.llmProactiveEnabled){const checkbox=el('llm-chat-proactive');if(checkbox)checkbox.checked=changes.llmProactiveEnabled.newValue!==false;}
+      if(changes.chatroomState){
+        const mute=el('llm-chat-mute');
+        if(mute)mute.checked=changes.chatroomState.newValue?.conversations?.llm?.muted===true;
+      }
       if (changes.llmProvider) {
         try {port?.postMessage({type:'stop'});port?.disconnect();} catch {}
         port=null;setBusy(false);
@@ -2700,11 +2701,13 @@
     if (newChatBtn instanceof HTMLButtonElement) {
       if(CHATROOM_VIEW){
         newChatBtn.textContent='清空记录';newChatBtn.title='清空记录';newChatBtn.setAttribute('aria-label','清空记录');newChatBtn.classList.add('secondary');
-        const label=document.createElement('label');label.className='llm-chat-proactive-toggle';
-        const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='llm-chat-proactive';checkbox.checked=true;
-        label.append(checkbox,document.createTextNode('主动消息'));newChatBtn.after(label);
-        void send('LLM_GET_STATUS',{checkLogin:false}).then(status=>{checkbox.checked=status.proactiveEnabled!==false;});
-        checkbox.addEventListener('change',()=>void send('LLM_SETTINGS_SET',{proactiveEnabled:checkbox.checked}));
+        const label=document.createElement('label');label.className='conversation-mute';
+        const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='llm-chat-mute';
+        label.append(checkbox,document.createTextNode('免打扰'));newChatBtn.after(label);
+        void chrome.storage.local.get('chatroomState').then(({chatroomState})=>{
+          checkbox.checked=chatroomState?.conversations?.llm?.muted===true;
+        });
+        checkbox.addEventListener('change',()=>window.frameElement?.dispatchEvent(new CustomEvent('llm-mute',{detail:checkbox.checked})));
       }
       newChatBtn.addEventListener('click', () => {
         if(busy)return;

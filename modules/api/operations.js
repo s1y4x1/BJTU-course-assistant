@@ -3013,7 +3013,7 @@ name: 've.teachers_of_',
         ['parameters','`{"key":"黑白纪念","title":"新名称","code":"app 环境 JS 源码","enabled":true,"schedule":{"type":"startup"}}`。key 是不含 .js 后缀的文件名。修改 title 会重命名文件，后续请使用返回的新 key。修改 schedule 时传完整执行时机。'],
         '每次打开全屏页面 `{"type":"startup"}`；下次打开仅一次 `{"type":"once"}`；每年 `{"type":"yearly","dates":["02-29","12-25"]}`；每月 `{"type":"monthly","days":[1,15]}`；每周 `{"type":"weekly","weekdays":[1,5]}`（0 为周日）；每天 `{"type":"daily","times":["08:00","18:00"]}`。',
         '节假日 `{"type":"holiday","holidays":["eve","spring"]}`，可选 eve、spring、1/15、5/5、7/7、8/15、9/9、12/8、mother、father。间隔 `{"type":"interval","count":30,"unit":"minute"}`，单位 second、minute、hour、day、week、month、year。',
-        '定时脚本可调用 sendProactiveMessage() 触发 AI 主动消息。仅包含 reminder.send(JSON) 的定时脚本可在后台执行。删除仅传 key 和 delete:true。',
+        '定时脚本可调用 llm.sendProactiveMessage() 触发 AI 主动消息。仅包含 reminder.send(JSON) 的定时脚本可在后台执行。删除仅传 key 和 delete:true。',
         ['example','`api.scripts()`；`api.scripts({"key":"黑白纪念"})`；`api.scripts({"key":"黑白纪念","enabled":false})`；`api.scripts({"title":"临时提示","code":"await showToast(123);","schedule":{"type":"once"}})`'],
         ['returnExample','`[{"key":"黑白纪念","title":"黑白纪念","enabled":true,"schedule":{"type":"yearly","dates":["12-13"]}}]`']
       ]},
@@ -3183,6 +3183,19 @@ name: 've.teachers_of_',
         ['parameters','可选键：`backgroundLight`、`backgroundDark`、`textLight`、`textDark`、`cardLight`、`cardDark`、`courseCardLight`、`courseCardDark`、`fileCardLight`、`fileCardDark`、`button`、`platformVe`、`platformYkt`、`platformMrjzy`、`platformJlgj`、`platformMooc`、`platformXuetangx`、`platformCitel`、`pendingCard`、`overdueCard`、`doneCard`、`resource`、`replay`、`assessment`、`archive`、`copy`、`download`、`teacherPendingCard`、`teacherOverdueCard`。文本、课程卡片和文件卡片按深浅色分别设置；课程卡片和文件卡片未自定义时跟随「卡片」颜色。'],
         ['example','`appearance.colors()`；`appearance.colors({"backgroundDark":"#111827","button":"#1976d2"})`；`appearance.colors({"button":null})`']
       ]},run:args=>appearanceSettings('colors',args)
+    },
+    {
+      module: 'llm',
+      name: 'llm.sendProactiveMessage',
+      summary: '根据全屏页面当前信息生成并发送 AI 助手主动消息',
+      doc: { title:'发送主动消息', blocks:[
+        '等待全屏页面平台加载完成后生成提醒。发送时机在扩展接口脚本中配置。',
+        ['example','`llm.sendProactiveMessage()`'],
+        ['returnExample','`{"sent":true}`']
+      ] },
+      run(args) {
+        return pageInvoke('api','sendProactiveMessage',{reason:args?.reason==='startup'?'startup':'script'},Number.POSITIVE_INFINITY);
+      }
     },
     {
       module: 'reminder',
@@ -3368,6 +3381,7 @@ name: 've.teachers_of_',
     { id: 'campusnet', label: '校园网重连', operations: OPERATIONS.filter((op) => op.module === 'campusnet') },
     { id: 'captcha', label: '本地验证码识别', operations: OPERATIONS.filter((op) => op.module === 'captcha') },
     { id: 'appearance', label: '外观', operations: OPERATIONS.filter((op) => op.module === 'appearance') },
+    { id: 'llm', label: 'AI 助手', operations: OPERATIONS.filter((op) => op.module === 'llm') },
     { id: 'reminder', label: '作业截止提醒', operations: OPERATIONS.filter((op) => op.module === 'reminder') },
     { id: 'api', label: '扩展接口', operations: OPERATIONS.filter((op) => op.module === 'api') }
   ];
