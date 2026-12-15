@@ -2931,9 +2931,9 @@ function showUninstallAlternatives() {
     'homeworkReminderEnabled','homeworkReminderAccount','homeworkReminderOnlySelectedAccount','homeworkForegroundNewAssignmentNotificationEnabled','homeworkNewAssignmentNotificationEnabled',
     'backgroundAutoUpdateEnabled','backgroundAutoInstallForcedEnabled','backgroundAutoInstallOptionalEnabled',
     'campusNetworkReconnectNotifyOnSuccess','ecardLowBalanceNotificationEnabled','mailMonitorEnabled',
-    'academicScoreMonitorEnabled','academicExamMonitorEnabled','academicClassReminderEnabled',
+    'academicScoreMonitorEnabled','academicExamMonitorEnabled','academicAssessmentMonitorEnabled','academicClassReminderEnabled',
     'llmApprovalNotificationMode','llmCompletionNotificationMode','chatroomNotifyNewMessages','chatroomNotifyPublicPresence',
-    'campusNetworkReconnectEnabled','llmProactiveEnabled',
+    'campusNetworkReconnectEnabled',
     'androidRuntimeRecommendationMode','lepaoHomeworkReminderEnabled'
   ];
   const sections = new Set();
@@ -2958,7 +2958,7 @@ function showUninstallAlternatives() {
   for(const selector of [
     '#homeworkReminderEditor','#homeworkReminderNodeList','#homeworkBackgroundRefreshDetail',
     '#backgroundAutoUpdateIntervalEditor','#mailMonitorIntervalEditor','#academicScoreMonitorIntervalEditor',
-    '#academicClassReminderLeadEditor','#campusNetworkReconnectDetail','.llm-proactive-sub-options',
+    '#academicClassReminderLeadEditor','#campusNetworkReconnectDetail',
     '#lepaoReminderUnavailable'
   ])keep(document.querySelector(selector));
   const chatroom=document.querySelector('.chatroom-options-card');
