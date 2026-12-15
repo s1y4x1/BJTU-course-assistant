@@ -102,6 +102,18 @@
     <span class="options-page-spinner"></span><span id="academicScoreLoadingText">正在读取成绩…</span>
   </div>
   <div id="academicSystemStatus" class="option-status academic-score-status"></div>
+  <div class="academic-assessment-actions">
+    <strong>课程评教</strong>
+    <button type="button" id="academicAssessmentRefresh">刷新列表</button>
+    <button type="button" id="academicAssessmentSubmit" disabled>一键评教</button>
+  </div>
+  <div class="academic-score-table-wrap">
+    <table class="academic-score-table">
+      <thead><tr><th>课程号</th><th>课程名</th><th>任课教师</th><th>评教类型</th><th>操作</th></tr></thead>
+      <tbody id="academicAssessmentRows"></tbody>
+    </table>
+  </div>
+  <div id="academicAssessmentStatus" role="status"></div>
 </section>
 <div id="msg"></div>
 <script src="../../core/module-registry.js"></script>

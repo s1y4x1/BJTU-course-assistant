@@ -1918,6 +1918,19 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
       : DEFAULT_MONITOR_INTERVAL_MINUTES;
   }
 
+  async function registerAssessmentButton() {
+    if (!chrome.scripting?.registerContentScripts) return;
+    const id = 'bjtu-academic-assessment-button';
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: [id] });
+    if (existing.length) return;
+    await chrome.scripting.registerContentScripts([{
+      id,
+      matches: ['https://aa.bjtu.edu.cn/teaching_assessment/stu/list/*'],
+      js: ['modules/academic/assessment-button.js'],
+      persistAcrossSessions: false
+    }]);
+  }
+
   async function ensureAlarm() {
     const stored = await chrome.storage.local.get([MONITOR_INTERVAL_KEY]).catch(() => ({}));
     const interval = normalizeMonitorIntervalMinutes(stored?.[MONITOR_INTERVAL_KEY]);
@@ -2699,6 +2712,7 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
       chrome.notifications.clear(notificationId, () => void chrome.runtime.lastError);
     });
     void ensureAlarm();
+    void registerAssessmentButton().catch(error => console.warn('评教按钮注册失败', error));
     cleanupObsoleteBindingData().catch(() => {});
   }
 

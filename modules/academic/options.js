@@ -24,6 +24,7 @@
   const ACADEMIC_FULLSCREEN_BUTTON_KEY = 'academicFullscreenButtonEnabled';
   const ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY = 'academicFullscreenButtonIcon';
   const DEFAULTS = Object.freeze({
+    academicAssessmentButtonEnabled: true,
     [ACADEMIC_FULLSCREEN_BUTTON_KEY]: true,
     [ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY]: 'graduation',
     academicScoreMonitorEnabled: true,
@@ -1910,6 +1911,7 @@
   let scoresCache = null;
 
   function invalidateAcademicCaches() {
+    assessment?.clear();
     scheduleCache = null;
     scheduleData = null;
     examsCache = null;
@@ -2469,7 +2471,9 @@
     return job.promise;
   }
 
+  let assessment;
   async function loadAll({ preserveRendered = false } = {}) {
+    void assessment?.refresh();
     if (hasCompleteAcademicCache()) {
       renderAvailableSharedSemesters();
       renderCachedAcademicData();
@@ -2663,6 +2667,11 @@
       } finally {
         button.disabled = false;
       }
+    });
+    element('academicAssessmentButtonEnabled')?.addEventListener('change', async event => {
+      const enabled = event.target.checked;
+      await chrome.storage.local.set({ academicAssessmentButtonEnabled: enabled });
+      setMessage(enabled ? '已开启评教按钮' : '已关闭评教按钮');
     });
     for (const [id, key, enabledText, disabledText] of [
       ['academicScoreMonitorEnabled', 'academicScoreMonitorEnabled', '已启用本学期成绩监控', '已关闭本学期成绩监控'],
@@ -2928,6 +2937,7 @@
         : 'graduation';
       element('academicScoreMonitorEnabled').checked = stored.academicScoreMonitorEnabled !== false;
       element('academicExamMonitorEnabled').checked = stored.academicExamMonitorEnabled !== false;
+      element('academicAssessmentButtonEnabled').checked = stored.academicAssessmentButtonEnabled !== false;
       element('academicClassReminderEnabled').checked = stored.academicClassReminderEnabled === true;
       renderBbSettings(stored);
     }
@@ -2946,6 +2956,8 @@
       void queueExternalScripts();
       return true;
     }
+    const { createAssessment } = await import(chrome.runtime.getURL('modules/academic/assessment.js'));
+    assessment = createAssessment();
     const cachedStudentId = String(stored[ACADEMIC_STUDENT_ID_KEY] || '').trim();
     void (async () => {
       const browserAccount = await send('ACADEMIC_PRELOAD_ACCOUNT', { fresh: true });
@@ -2954,7 +2966,7 @@
       let activeStudentId = String(context?.studentId || '').trim();
       const canUseCache = !browserAccount.ok || browserAccount.studentId === cachedStudentId;
       let restored = canUseCache && await restoreAcademicDataCache(activeStudentId).catch(() => false);
-      if (restored && hasCompleteAcademicCache()) return;
+      if (restored && hasCompleteAcademicCache()) return assessment.refresh();
       if (!browserAccount.ok) await autoLoginIfPossible({ ok: true, loggedIn: false });
       activeStudentId = String(context?.studentId || '').trim();
       if (activeStudentId !== renderedAcademicCacheStudentId) {
@@ -2975,6 +2987,7 @@
     element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY).value = 'graduation';
     applyWideLayout();
     element('academicExamMonitorEnabled').checked = true;
+    element('academicAssessmentButtonEnabled').checked = true;
     element('academicClassReminderEnabled').checked = false;
     renderBbSettings(DEFAULTS);
     scheduleSemesterPreference = '';
