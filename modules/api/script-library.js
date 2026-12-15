@@ -205,7 +205,7 @@
           const s=entry.schedule;
           if(due(entry,new Date(),startup)&&await claim(entry,startup)){
             entry.lastRun=Date.now();
-            Promise.resolve(run(entry.code,s.type)).catch(console.error);
+            Promise.resolve(run(entry.code,s.type,entry.title)).catch(console.error);
           }
           if(s.type==='interval'&&entry.code.trim())next=Math.min(next,nextInterval(entry.lastRun||entry.created,s));
           if(s.type==='daily')next=Math.min(next,nextDaily(s,new Date()));

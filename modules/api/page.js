@@ -390,21 +390,19 @@
     await global.BjtuScriptLibrary.start(runPageScript);
   }
 
-  async function runPageScript(code, timing) {
-    if (timing==='startup') await global.__bjtuAppInitialization;
-    if (code.trim() === 'await sendProactiveMessage();') {
-      await global.__bjtuLlmAppReady;
-      if (!global.BjtuGenerateProactive) return;
-      return global.sendProactiveMessage(timing==='startup'?'startup':'script');
-    }
+  async function runPageScript(code, timing, scriptName) {
     let outcome;
     try {
-      outcome = { ok:true, name:'code.app', result:await executeCode(code, 'app') };
+      if (timing==='startup') await global.__bjtuAppInitialization;
+      const result = code.trim() === 'await sendProactiveMessage();'
+        ? await global.sendProactiveMessage(timing==='startup'?'startup':'script')
+        : await executeCode(code, 'app');
+      outcome = { ok:true, name:'code.app', result };
     } catch (error) {
       outcome = { ok:false, name:'code.app', error:String(error?.message || error), code:'CODE_EXECUTION_FAILED' };
-      console.error('[bjtu] 启动脚本执行失败：', error);
+      console.error('[bjtu] 脚本执行失败：', scriptName, error);
     }
-    global.BjtuExecutionHistory.append({ mode:'app', code, source:'startup', outcome:jsBridgeSerializable(outcome) });
+    global.BjtuExecutionHistory.append({ mode:'app', code, source:timing, scriptName, outcome:jsBridgeSerializable(outcome) });
   }
   void runStartupScript().catch(error => console.error('[bjtu] 启动脚本加载失败：', error));
 

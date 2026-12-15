@@ -3,6 +3,23 @@
   const lib=globalThis.BjtuScriptLibrary;
   if(!chrome.alarms||!globalThis.BJTUCA||!lib)return;
   const alarm='bjtu-script-reminders';
+  async function sendReminder(entry){
+    let outcome;
+    try{
+      const result=await globalThis.reminder.send(lib.notification(entry));
+      outcome={ok:true,name:'reminder.send',result};
+    }catch(error){
+      outcome={ok:false,name:'reminder.send',error:String(error?.message||error)};
+      console.error(error);
+    }
+    const record={id:crypto.randomUUID(),recordedAt:Date.now(),mode:'background',
+      source:entry.schedule.type,scriptName:entry.title,code:entry.code,outcome};
+    await navigator.locks.request('bjtu-reminder-history',async()=>{
+      const key='llmExecutionHistory';
+      const pending=(await chrome.storage.local.get(key))[key];
+      await chrome.storage.local.set({[key]:[...(Array.isArray(pending)?pending:[]),record].slice(-20)});
+    });
+  }
   let running=false, pending=false;
   async function check(){
     if(running){pending=true;return;}
@@ -16,7 +33,7 @@
         const s=entry.schedule;
         if(lib.due(entry,now,false)&&await lib.claim(entry,false)){
           entry.lastRun=Date.now();
-          await globalThis.reminder.send(lib.notification(entry)).catch(console.error);
+          await sendReminder(entry).catch(console.error);
         }
         if(s.type==='interval')next=Math.min(next,lib.nextInterval(entry.lastRun||entry.created,s));
         else{

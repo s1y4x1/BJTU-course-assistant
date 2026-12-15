@@ -5,8 +5,8 @@
   let setMessage = (...args) => global.BjtuOptionsMessage.show(...args);
   let resetScripts;
 
-  function setStartupStatus(message) {
-    const status = document.getElementById('apiStartupStatus');
+  function setScriptStatus(message) {
+    const status = document.getElementById('apiScriptStatus');
     if (status) status.textContent = message;
   }
 
@@ -21,10 +21,10 @@
       const details = document.createElement('details'); details.className = 'api-history-entry';
       const summary = document.createElement('summary');
       const stamp = global.BjtuDateTime?.format(entry.recordedAt) || new Date(entry.recordedAt).toLocaleString();
-      summary.textContent = `${stamp} · ${entry.mode || '未知环境'} · ${entry.outcome?.ok === true ? '成功' : '失败'}${entry.source === 'startup' ? ' · 启动脚本' : ''}`;
+      summary.textContent = `${stamp} · ${entry.mode || '未知环境'} · ${entry.outcome?.ok === true ? '成功' : '失败'}${entry.scriptName ? ' · ' + entry.scriptName : ''}`;
       const code = document.createElement('pre'); code.textContent = entry.code || '未记录代码';
       const result = document.createElement('pre'); result.textContent = JSON.stringify(entry.outcome, null, 2) ?? '无结果';
-      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'api-history-delete'; remove.textContent = '删除';
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'api-delete-button'; remove.textContent = '删除';
       remove.addEventListener('click', () => {
         try { global.BjtuExecutionHistory.remove(entry); }
         catch (error) { setMessage(`删除失败：${error.message}`, false); }
@@ -59,7 +59,7 @@
       const row=control('details',{className:'api-history-panel',open:fresh});
       const summary=control('summary');
       const title=control('strong',{textContent:item.title});
-      const stamp=control('span',{className:'api-startup-status'});
+      const stamp=control('span',{className:'api-script-status'});
       const enabled=control('input',{type:'checkbox',checked:item.enabled});
       const toggle=control('label',{className:'api-startup-toggle'});
       toggle.append(enabled,'启用');
@@ -70,12 +70,13 @@
       if(item.schedule.type==='date')type.add(new Option('指定年份日期','date'));
       type.value=item.schedule.type;
       const fields=control('div',{className:'script-fields'});
-      const hint=control('div',{className:'api-startup-status'});
+      const hint=control('div',{className:'api-script-status'});
       const code=control('textarea',{className:'api-code-editor',rows:6,spellcheck:false,ariaLabel:'脚本代码',value:item.code});
-      const remove=control('button',{className:'api-history-delete',type:'button',textContent:'删除'});
+      const remove=control('button',{className:'api-delete-button',type:'button',textContent:'删除'});
       const error=control('span',{role:'status'});
-      const path=control('div',{className:'api-startup-status',textContent:item.path});
-      row.append(summary,name,fields,hint,path,code,remove,error);
+      const nameRow=control('div',{className:'script-name-row'});
+      nameRow.append(name,remove);
+      row.append(summary,nameRow,fields,hint,code,error);
       host.append(row);
       let timer,dirty=false,revision=0;
       function setup(s){
@@ -183,11 +184,10 @@
               rows.delete(key);
               key=data.key;
             }
-            path.textContent=data.path;
           });
           if(rev!==revision)return;
           item=data;dirty=false;error.textContent='';title.textContent=data.title;stamp.textContent=describe(schedule);
-          setStartupStatus('已自动保存');
+          setScriptStatus('已自动保存');
         }catch(e){error.textContent=' 未保存：'+e.message;}
       }
       function edit(e){
@@ -210,7 +210,6 @@
           type.value=config.schedule.type;setup(config.schedule);stamp.textContent=describe(config.schedule);
         }
         item=config;
-        path.textContent=item.path;
         title.textContent=name.value=item.title;
         enabled.checked=item.enabled;
         if(code.value!==item.code)code.value=item.code;
@@ -219,7 +218,7 @@
     }
     async function render(){
       for(const item of await lib.list())await addRow(item);
-      setStartupStatus((await global.BjtuScriptFiles.directories()).scripts
+      setScriptStatus((await global.BjtuScriptFiles.directories()).scripts
         ? '编辑后自动保存至 modules/api/scripts/。单独调用 reminder.send(JSON) 的定时脚本可在后台执行。'
         : '请先在「更新」中授权扩展安装目录，以便编辑和监听本地脚本。');
     }
@@ -232,7 +231,7 @@
           item.path=await lib.save(null,item);
         });
         if(!rows.has(item.key))await addRow(item,true);
-      }catch(e){setStartupStatus(e.message);}
+      }catch(e){setScriptStatus(e.message);}
     };
     global.addEventListener('pagehide',()=>rows.forEach(row=>row.save()));
     let timer;
@@ -243,7 +242,7 @@
           const items=await lib.list();
           for(const [key,row] of rows)row.sync(items.find(item=>item.key===key));
           for(const item of items)if(!rows.has(item.key))await addRow(item);
-        }catch(error){setStartupStatus(error.message);}
+        }catch(error){setScriptStatus(error.message);}
       },150);
     }
     resetScripts=async()=>{await lib.reset();sync();};
@@ -288,8 +287,8 @@
     return Promise.all([
       refresh().catch(error => setMessage(`操作加载失败：${String(error?.message || error)}`, false)),
       initScriptAndHistory().catch(error => {
-        setStartupStatus(`读取失败：${String(error?.message || error)}`);
-        setMessage(`启动脚本与执行历史加载失败：${String(error?.message || error)}`, false);
+        setScriptStatus(`读取失败：${String(error?.message || error)}`);
+        setMessage(`脚本与执行历史加载失败：${String(error?.message || error)}`, false);
       })
     ]);
   }
