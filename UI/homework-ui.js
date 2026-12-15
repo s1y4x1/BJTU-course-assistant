@@ -20,7 +20,7 @@
   const copyMenuPrefix = 'homework-copy-' + Math.random().toString(36).slice(2);
   let copyMenuCount = 0;
   const text = Object.freeze({
-    detailExpand: '查看作业详情',
+    detailExpand: '展开作业详情',
     detailCollapse: '收起作业详情',
     detailLoading: '正在获取作业详情…',
     detailQueued: '正在排队等待…',
