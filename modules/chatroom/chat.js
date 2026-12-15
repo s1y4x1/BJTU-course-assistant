@@ -520,7 +520,12 @@
     const ids = selected === 'public'
       ? [...(online ? [state.self.id] : []), ...state.peers.filter(p => p.online).map(p => p.id)]
       : peerId ? [] : room?.members || [];
-    const members = [...new Set(ids)].filter(Boolean).map(id => ({id, name: nameOf(id), ip: state.peers.find(p => p.id === id)?.ip || '', online:id === state.self.id ? online : state.peers.some(p => p.id === id && p.online), background:state.peers.some(p => p.id === id && p.background)}));
+    const members = [...new Set(ids)].filter(Boolean).map(id => {
+      const peer = state.peers.find(p => p.id === id);
+      const name = nameOf(id);
+      return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
+        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background};
+    });
     const signature = JSON.stringify([selected, members]);
     if (signature !== membersSignature) {
       membersSignature = signature;
@@ -1118,9 +1123,15 @@
     }
     const key = peerId + ':' + sid;
     const m = state.messages.find(item => item.id === id && item.file && item.proof);
-    if (!m || m.conversationId.startsWith('peer:') || (m.conversationId !== 'public' &&
-        !state.rooms.some(r => r.id === m.conversationId && [peerId,state.self.id].every(member =>
-          r.members.includes(member) && m.proof.audience?.includes(member))))) return reply('file-declined','missing');
+    if (!m || m.conversationId.startsWith('peer:')) return reply('file-declined','missing');
+    if (m.conversationId !== 'public') {
+      const group = state.rooms.find(r => r.id === m.conversationId);
+      const grant = m.fileInvitations?.[peerId];
+      const invited = grant && group?.memberStates?.[peerId]?.invitation?.requestId === grant;
+      if (!group?.members.includes(peerId) || !group.members.includes(state.self.id) ||
+          !m.proof.audience?.includes(state.self.id) || (!invited && !m.proof.audience.includes(peerId)))
+        return reply('file-declined','missing');
+    }
     const tasks = [...(mediaMessages.get(id)?.sessions.values() || [])];
     const live = tasks.find(t=>t.previewSource || t.file);
     const source = live?.previewSource || live?.file;

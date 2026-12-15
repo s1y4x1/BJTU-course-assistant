@@ -175,6 +175,8 @@
     for (const fn of [...listeners]) { try { fn(copy(event)); } catch { /* Subscriber cannot break protocol. */ } }
   }
   const pulls = new Map();
+  const historyGrants = new Map();
+  domainTypes.add('group-welcome');
   domainTypes.add('history-request');
   domainTypes.add('history-page');
   function snapshot() {
@@ -634,7 +636,31 @@
       if (message.delivery) messageStatus(message);
     }
   }
-  async function invite(effects, r, peerIds) {
+  function welcomeMember(effects, r, pending) {
+    const profiles = r.members.filter(member => member !== pending.to && member !== publicIdentity.id).map(member => {
+      const p = peer(member);
+      return {id:member, nickname:p?.nickname || '', ip:p?.ip || '', device:publicDevice(p), version:profileVersion(p?.version)};
+    });
+    if (pending.shareHistory) {
+      historyGrants.set(pending.id, {roomId:r.id, peerId:pending.to, until:Date.now()});
+      setTimeout(() => historyGrants.delete(pending.id), 300000);
+    }
+    enqueue(effects,pending.to,'group-welcome',{roomId:r.id,requestId:pending.id,profiles,shareHistory:!!pending.shareHistory});
+  }
+  function receiveWelcome(from, payload, effects) {
+    const r = room(payload.roomId), invitation = data.groupJoinProofs[r.id];
+    if (!invitation || invitation.inviter !== from || !invitation.requestId ||
+        invitation.requestId !== payload.requestId || !r.members.includes(from)) return;
+    if (Array.isArray(payload.profiles)) for (const info of payload.profiles.slice(0,MAX.members)) {
+      if (!r.members.includes(info?.id) || info.id === publicIdentity.id || info.id === from || peer(info.id) || data.peers.length >= MAX.peers) continue;
+      const nickname = str(info.nickname,40,true).trim(), ip = str(info.ip,64,true);
+      data.peers.push({id:info.id, nickname, ip, device:publicDevice(info), version:profileVersion(info.version),
+        online:false, reconnectable:true, blocked:false, friend:false, remark:''});
+    }
+    if (payload.shareHistory === true && !pulls.has(invitation.requestId))
+      requestPage({peerId:from,since:1,done:0,total:null,roomId:r.id,grant:invitation.requestId},effects);
+  }
+  async function invite(effects, r, peerIds, shareHistory = false) {
     if (!Array.isArray(peerIds) || !peerIds.length || peerIds.length > MAX.members) fail('请选择有效邀请成员。');
     for (const peerId of new Set(peerIds)) {
       id(peerId);
@@ -642,7 +668,7 @@
       requirePeer(peerId, false);
       if (data.outgoing.some((x) => x.type === 'group' && x.to === peerId && x.roomId === r.id)) continue;
       const requestId = crypto.randomUUID();
-      pushRequest({ id: requestId, type: 'group', to: peerId, roomId: r.id, createdAt: Date.now() }, true);
+      pushRequest({ id: requestId, type: 'group', to: peerId, roomId: r.id, shareHistory:shareHistory === true, createdAt: Date.now() }, true);
       const event = {roomId:r.id, requestId, target:peerId, targetName:peer(peerId)?.nickname || peer(peerId)?.ip || peerId, actorName:publicIdentity.nickname || localIP || '我'};
       enqueue(effects, peerId, 'group-invite', { requestId, room: r, event, joinProof:await createJoinProof(r, peerId, requestId) });
     }
@@ -794,9 +820,15 @@
     return Array.isArray(m.proof.audience) && [publicIdentity.id,target,m.senderId].every(
       member => group?.members.includes(member) && m.proof.audience.includes(member));
   }
-  async function validArchive(m, from) {
+  function invitationArchive(m, roomId, inviter) {
+    const r = data.rooms.find(item => item.id === roomId);
+    return m.conversationId === roomId && !m.system && Array.isArray(m.proof?.audience) &&
+      [inviter,m.senderId].every(member => r?.members.includes(member) && m.proof.audience.includes(member));
+  }
+  async function validArchive(m, from, invitedRoom) {
     try {
-      if (!canShare(m,from) || m.senderId === publicIdentity.id || !allowed(m.senderId,false)) return false;
+      if (m.senderId === publicIdentity.id || !allowed(m.senderId,false)) return false;
+      if (invitedRoom ? !invitationArchive(m,invitedRoom,from) : !canShare(m,from)) return false;
       const {signature,x,y,audience} = m.proof;
       const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
       return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),archiveBytes(m,audience));
@@ -808,20 +840,26 @@
   }
   function requestPage(job,effects) {
     const {peerId,since,done} = job;
+    const key = job.grant || peerId;
     job.request = crypto.randomUUID();
     clearTimeout(job.timer);
     job.timer = setTimeout(() => {
-      if (pulls.get(peerId) === job) { finishPull(peerId); emit({type:'state',state:snapshot()}); }
+      if (pulls.get(key) === job) { finishPull(key); emit({type:'state',state:snapshot()}); }
     },15000);
-    pulls.set(peerId,job);
-    enqueue(effects,peerId,'history-request',{since,offset:done,request:job.request});
+    pulls.set(key,job);
+    enqueue(effects,peerId,'history-request',{since,offset:done,request:job.request,...(job.grant ? {grant:job.grant} : {})});
   }
-  function serveHistory(from, {since,offset,request}, effects) {
+  function serveHistory(from, {since,offset,request,grant}, effects) {
     if (!Number.isSafeInteger(since) || since <= 0 || !Number.isSafeInteger(offset) || offset < 0 || offset > MAX.messages) return;
     const recipient = peer(from);
     if (!recipient.online || recipient.blockedByPeer) return;
-    const candidates = data.messages.filter(m => m.createdAt >= Math.max(since, recipient.firstSeen || 0) && m.senderId !== from &&
-      canShare(m,from) && (m.senderId === publicIdentity.id || allowed(m.senderId,false)) &&
+    const access = grant && historyGrants.get(grant);
+    const group = access && data.rooms.find(r => r.id === access.roomId);
+    if (grant && (access?.peerId !== from || group?.memberStates[from]?.invitation?.requestId !== grant)) return;
+    const candidates = data.messages.filter(m => m.senderId !== from &&
+      (access ? m.createdAt <= access.until && invitationArchive(m,access.roomId,publicIdentity.id)
+              : m.createdAt >= Math.max(since, recipient.firstSeen || 0) && canShare(m,from)) &&
+      (m.senderId === publicIdentity.id || allowed(m.senderId,false)) &&
       !['withdrawn','rejected'].includes(m.delivery?.[from]?.status));
     const items = [];
     let size = 0;
@@ -829,13 +867,19 @@
       const item = {id:archiveId(m),senderId:m.senderId,conversationId:m.conversationId,text:m.text,createdAt:m.createdAt,proof:m.proof,file:m.file};
       size += encoder.encode(JSON.stringify(item)).length;
       if (size > 48000) break;
+      // Local consent applies only to file entries actually shared with this invitee.
+      if (access && m.file) {
+        m.fileInvitations ||= {};
+        m.fileInvitations[from] = grant;
+      }
       items.push(item);
     }
-    enqueue(effects,from,'history-page',{request:token(request),total:candidates.length,items});
+    enqueue(effects,from,'history-page',{request:token(request),total:candidates.length,items,...(grant ? {grant} : {})});
+    if (access && offset + items.length >= candidates.length) historyGrants.delete(grant);
   }
-  async function importHistory(from, {request,total,items}, effects) {
-    const job = pulls.get(from);
-    if (!job || job.request !== request || !Array.isArray(items) || items.length > 12 ||
+  async function importHistory(from, {request,total,items,grant}, effects) {
+    const key = grant || from, job = pulls.get(key);
+    if (!job || job.peerId !== from || job.request !== request || !Array.isArray(items) || items.length > 12 ||
         !Number.isInteger(total) || total < 0 || total > MAX.messages) return;
     for (const item of items) {
       if (!item || !Number.isSafeInteger(item.createdAt) || item.createdAt < job.since ||
@@ -848,14 +892,14 @@
         if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
         m.media = true; m.file = {name:str(item.file.name,180),size:item.file.size};
       }
-      if (!await validArchive(m,from)) continue;
-      if (pulls.get(from) !== job) return;
+      if (!await validArchive(m,from,job.roomId)) continue;
+      if (pulls.get(key) !== job) return;
       history(m);
     }
-    if (pulls.get(from) !== job) return;
+    if (pulls.get(key) !== job) return;
     job.done += items.length; job.total = total;
     if (items.length && job.done < total) requestPage(job,effects);
-    else finishPull(from);
+    else finishPull(key);
   }
   async function peerOnline(value) {
     await ready;
@@ -912,7 +956,7 @@
     return commit(effects => {
       const p = peer(peerId);
       const wasOnline = p?.online === true;
-      finishPull(peerId);
+      for (const [key,job] of pulls) if (job.peerId === peerId) finishPull(key);
       if (wasOnline) { p.online = false; p.offlineAt = Date.now(); }
       const event = wasOnline ? publicPresenceEvent(p, false) : undefined;
       if (p && !p.reconnectable) for (const r of data.rooms) removeMember(effects, r, peerId);
@@ -1171,7 +1215,7 @@
       }
       case 'group-invite': {
         const r = room(args.roomId);
-        await invite(effects, r, args.peerIds);
+        await invite(effects, r, args.peerIds, args.shareHistory);
         return {};
       }
       case 'group-leave': {
@@ -1282,6 +1326,8 @@
     }
     if (!allowed(from, false)) fail('接收策略拒绝此用户。');
     switch (packet.type) {
+      case 'group-welcome':
+        receiveWelcome(from,payload,effects); break;
       case 'history-request':
         serveHistory(from,payload,effects); break;
       case 'history-page':
@@ -1374,6 +1420,7 @@
           recordGroupJoin(r, from, invitation);
           groupBroadcast(effects, r);
         }
+        if (payload.allow) welcomeMember(effects,r,pending);
         data.outgoing = data.outgoing.filter((v) => v !== pending); break;
       }
       case 'group-event': {
