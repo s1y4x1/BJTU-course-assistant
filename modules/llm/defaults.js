@@ -6,10 +6,6 @@
     llmApiBaseUrl:'https://apihub.agnes-ai.com/v1',
     llmApiModel:'agnes-3.0-flash',
     llmApiKey:{agnes:'sk-mGhEkoGrulPEPWxOcbpXPdSKMJLkuNpAkF770nbBU6CjE8t7'},
-    llmProactiveEnabled:true,
-    llmProactiveOnStartup:true,
-    llmProactiveIntervalEnabled:false,
-    llmProactiveIntervalMinutes:30,
     llmProactiveIncludeInContext:false
   });
   // 通用 AI 设置只迁移一次；qwen.ai 的令牌、模型和远端会话仍保留原名。

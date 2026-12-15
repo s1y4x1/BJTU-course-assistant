@@ -1,2 +1,2 @@
-// @bjtu {"enabled":true,"schedule":{"type":"startup"}}
-await sendProactiveMessage();
+// @bjtu {"schedule":{"type":"startup"}}
+await llm.sendProactiveMessage();

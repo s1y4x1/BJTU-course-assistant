@@ -24,7 +24,7 @@
     const stored = await chrome.storage.local.get(SETTINGS_KEYS);
     return {
       enabledOperations: Array.isArray(stored.APIEnabledOperations) ? withMetaOperations(stored.APIEnabledOperations) : null,
-      alwaysAllowedOperations: withMetaOperations(stored[ALWAYS_ALLOWED_KEY])
+      alwaysAllowedOperations: withMetaOperations(stored[ALWAYS_ALLOWED_KEY] ?? ['llm.sendProactiveMessage'])
     };
   }
 
@@ -91,7 +91,7 @@
   });
 
   function invokePage(fn, args = {}) {
-    const selected = [...apiPagePorts.entries()].sort((a, b) =>
+    const selected = [...apiPagePorts.entries()].filter(([,entry])=>fn!=='sendProactiveMessage'||entry.priority===2).sort((a, b) =>
       b[1].priority - a[1].priority || b[1].sequence - a[1].sequence)[0];
     if (!selected) {
       throw Object.assign(new Error('扩展页面接口尚未连接'), { code: 'PAGE_API_UNAVAILABLE' });

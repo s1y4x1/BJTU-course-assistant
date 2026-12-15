@@ -300,7 +300,7 @@
       try {
         chrome.runtime.sendMessage({
           type: 'BJTUCA_OPERATION_SETTINGS_SET',
-          payload: { enabledOperations: null, alwaysAllowedOperations: [] }
+          payload: { enabledOperations: null, alwaysAllowedOperations: ['llm.sendProactiveMessage'] }
         }, (result) => {
           const error = chrome.runtime.lastError;
           resolve(error ? { ok: false, message: error.message } : (result || {}));

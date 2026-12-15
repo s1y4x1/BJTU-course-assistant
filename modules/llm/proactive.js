@@ -59,7 +59,7 @@
     if(rows.length)return {updatedAt:snapshot.updatedAt,unreadCount:rows.length,rows};
   }
   function create({getSettings,resolveSharedChatId,recordAssistantReply,notifyReply,isConversationBusy,buildSystemPrompt}){
-    const proactiveDisabled=settings=>!settings.proactiveEnabled||(settings.entry==='hidden'&&!settings.chatroomAvailable);
+    const proactiveDisabled=settings=>(settings.entry==='hidden'&&!settings.chatroomAvailable);
     const hasSystemPrompt=history=>history.some(row=>(row.role==='system'||row.role==='user')
       && String(row.content || '').trimStart().startsWith('你是「BJTU 课程助手」的智能代理'));
     const requests=new Map();let writes=Promise.resolve();
@@ -151,7 +151,7 @@
       if(requests.has(id))return {ok:true,skipped:true};
       requests.set(id,{starting:true});
       if(requests.size>100)requests.delete(requests.keys().next().value);
-      const settings=await getSettings();if(proactiveDisabled(settings)||(reason==='interval'&&settings.proactiveIntervalEnabled!==true)){requests.delete(id);return {ok:true,skipped:true};}
+      const settings=await getSettings();if(proactiveDisabled(settings)){requests.delete(id);return {ok:true,skipped:true};}
       const client=settings.provider==='openai'?global.BjtuLlmCompatibleClient.create():settings.provider==='local'?global.BjtuLlmLocalClient.create():global.BjtuQwenClient;
       let model=settings.provider==='openai'?settings.apiModel:settings.provider==='local'?'browser-local':settings.modelId;
       if(!model)model=String((await client.fetchModels())[0]?.id||'');

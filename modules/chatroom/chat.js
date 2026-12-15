@@ -489,6 +489,9 @@
     let frame=$('chatroom-llm-frame');
     if(assistant&&!frame){
       frame=document.createElement('iframe');frame.id='chatroom-llm-frame';frame.title='AI 助手';
+      frame.addEventListener('llm-mute',event=>{
+        void mutate('conversation-mute',{conversationId:'llm',muted:event.detail}).catch(report);
+      });
       frame.src=chrome.runtime.getURL('modules/llm/chat.html?view=chatroom');panel.append(frame);
     }
     if(frame){

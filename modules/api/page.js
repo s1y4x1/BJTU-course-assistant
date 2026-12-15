@@ -27,6 +27,7 @@
         if (message?.type !== 'execute' || !message.id || acceptedRequests.has(message.id)) return;
         acceptedRequests.add(message.id);
         void Promise.resolve().then(() => {
+          if (message.fn === 'sendProactiveMessage') return generateProactive(message.args?.reason);
           if (message.fn !== 'executeJs') {
             throw Object.assign(new Error(`未知页面操作：${String(message.fn || '')}`), { code: 'PAGE_API_UNKNOWN_FUNCTION' });
           }
@@ -382,20 +383,22 @@
     if (!/\/app\/app\.html$/i.test(global.location?.pathname || '')) return;
     if (document.readyState === 'loading') await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once:true }));
     await consoleNamespacesReady;
-    global.sendProactiveMessage = async (reason='script') => {
-      await global.__bjtuLlmAppReady;
-      if (!global.BjtuGenerateProactive) throw Error('AI 助手未就绪');
-      return global.BjtuGenerateProactive(reason);
-    };
     await global.BjtuScriptLibrary.start(runPageScript);
+  }
+
+  async function generateProactive(reason) {
+    await global.__bjtuLlmAppReady;
+    if (!global.BjtuGenerateProactive) throw Error('请先在全屏页面加载 AI 助手');
+    return global.BjtuGenerateProactive(reason);
   }
 
   async function runPageScript(code, timing, scriptName) {
     let outcome;
     try {
       if (timing==='startup') await global.__bjtuAppInitialization;
-      const result = code.trim() === 'await sendProactiveMessage();'
-        ? await global.sendProactiveMessage(timing==='startup'?'startup':'script')
+      // 已保留的旧版内置脚本也通过同一 API 调用。
+      const result = /^await (?:llm\.)?sendProactiveMessage\(\);?$/.test(code.trim())
+        ? await invokeOperation('llm.sendProactiveMessage',{reason:timing==='startup'?'startup':'script'})
         : await executeCode(code, 'app');
       outcome = { ok:true, name:'code.app', result };
     } catch (error) {

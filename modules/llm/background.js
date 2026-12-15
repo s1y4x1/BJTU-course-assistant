@@ -5,7 +5,7 @@
 
   const SETTINGS_KEYS = ['llmEnabled', 'llmProvider', 'llmFabColorMode', 'qwenModelId', 'llmThinkingEnabled', 'llmMaxIterations', 'llmAlwaysAllow', 'llmApprovalNotificationMode', 'llmCompletionNotificationMode', 'llmApiBaseUrl', 'llmApiKey', 'llmApiModel', 'llmApiPreset', 'llmApiTemperature', 'llmApiTopP', 'llmApiTopK', 'llmApiMaxTokens', 'llmApiThinkingProtocol'];
   const normalizeProvider = value => ['local','openai'].includes(value) ? value : 'qwen';
-  SETTINGS_KEYS.push('llmProactiveEnabled','llmProactiveOnStartup','llmProactiveIntervalEnabled','llmProactiveIntervalMinutes','llmProactiveIncludeInContext');
+  SETTINGS_KEYS.push('llmProactiveIncludeInContext');
   SETTINGS_KEYS.push('llmOperationResultLimitBytes');
   const providerHistoryKey = value => ({local:'llmLocalLastChatId',openai:'llmApiLastChatId',qwen:'qwenCloudLastChatId'})[normalizeProvider(value)];
   const providerForChat = id => String(id).startsWith('local-') ? 'local' : String(id).startsWith('compatible-') ? 'openai' : 'qwen';
@@ -343,10 +343,6 @@
     return {
       chatroomAvailable,
       entry,
-      proactiveEnabled: stored.llmProactiveEnabled !== false,
-      proactiveOnStartup: stored.llmProactiveOnStartup !== false,
-      proactiveIntervalEnabled: stored.llmProactiveIntervalEnabled === true,
-      proactiveIntervalMinutes: Number(stored.llmProactiveIntervalMinutes)>0 ? Number(stored.llmProactiveIntervalMinutes) : 30,
       proactiveIncludeInContext: stored.llmProactiveIncludeInContext === true,
       enabled: entry === 'standalone',
       provider: normalizeProvider(stored.llmProvider),
@@ -391,15 +387,7 @@
   async function saveSettingsNow(patch) {
     const next = {};
     let apiBaseChanged = false;
-    if(typeof patch?.proactiveEnabled==='boolean')next.llmProactiveEnabled=patch.proactiveEnabled;
-    for(const [field,key]of Object.entries({proactiveOnStartup:'llmProactiveOnStartup',proactiveIntervalEnabled:'llmProactiveIntervalEnabled',proactiveIncludeInContext:'llmProactiveIncludeInContext'})){
-      if(patch?.[field]!==undefined){if(typeof patch[field]!=='boolean')throw new Error(`${field} 必须为布尔值`);next[key]=patch[field];}
-    }
-    if(patch?.proactiveIntervalMinutes!==undefined){
-      const value=Number(patch.proactiveIntervalMinutes);
-      if(!Number.isFinite(value)||value<1)throw new Error('主动消息间隔不能小于 1 分钟');
-      next.llmProactiveIntervalMinutes=value;
-    }
+    if(typeof patch?.proactiveIncludeInContext==='boolean')next.llmProactiveIncludeInContext=patch.proactiveIncludeInContext;
     if(patch?.apiPreset!==undefined){
       if(!['ollama','agnes','deepseek','custom'].includes(patch.apiPreset))throw new Error('服务预设无效');
       next.llmApiPreset=patch.apiPreset;
