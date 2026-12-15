@@ -644,7 +644,7 @@
         ? options.limit
         : undefined
     });
-    if (options.includeReadUrl === false) return result;
+    if (options.includeReadUrl === false) return { ...result, sid: cachedSid };
     return {
       ...result,
       rows: mailRowsForUi(result?.rows, cachedSid)
@@ -793,7 +793,6 @@
     getContext: () => buildMailContext(),
     checkNow: (args) => checkMailForUi(args),
     getMessageContent: ({ mid }) => fetchMailContent(mid),
-    openMessage,
     getUserInfo: (args) => getCurrentMailUser(args),
     resolveMailSid,
     getMailSid,
