@@ -249,10 +249,12 @@ function setupOptionsButton() {
   const button = document.getElementById('checkUpdateDirectoryPermission');
   if (!button || button.dataset.permissionBound) return;
   button.dataset.permissionBound = '1';
+  const audits = new AbortController();
   let checking = false;
   const setGranted = granted => {
     button.textContent = granted ? '已授权扩展安装目录' : '授权扩展安装目录';
     button.disabled = granted;button.title = '';
+    if (granted) audits.abort();
   };
   const inspect = async () => {
     if (checking) return;
@@ -293,10 +295,11 @@ function setupOptionsButton() {
     } finally {checking=false;setGranted(granted);}
   });
   const audit=()=>{if(document.visibilityState==='visible')void inspect();};
-  document.addEventListener('visibilitychange',audit);
-  window.addEventListener('focus',audit);
+  document.addEventListener('visibilitychange',audit,{signal:audits.signal});
+  window.addEventListener('focus',audit,{signal:audits.signal});
   const interval=setInterval(audit,30000);
-  window.addEventListener('pagehide',()=>clearInterval(interval),{once:true});
+  audits.signal.addEventListener('abort',()=>clearInterval(interval),{once:true});
+  window.addEventListener('pagehide',()=>audits.abort(),{once:true,signal:audits.signal});
   void inspect();
 }
 
