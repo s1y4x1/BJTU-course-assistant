@@ -97,6 +97,12 @@
         const item=await files.get(key,dirs);
         if(!item||item.deleted||(key==='startup.js'&&!item.code.trim()))return;
         item.schedule=normalize(item.schedule);
+        // Updates preserve local script files. Carry a previous opt-out across once.
+        const flag=enabledKey(key);
+        if(item.enabled===false && runs[flag]===undefined){
+          runs[flag]=false;
+          await chrome.storage.local.set({[flag]:false});
+        }
         applyState(item,runs);
         return item;
       }catch(error){console.warn('[bjtu] '+key,error);}
