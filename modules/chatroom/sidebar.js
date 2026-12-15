@@ -458,8 +458,8 @@
       const share = node('input'); share.type = 'checkbox';
       const shareLabel = node('label', undefined, 'check');
       shareLabel.append(share, document.createTextNode('同时共享历史聊天记录'));
-      if (invite) fields.append(shareLabel);
       fields.append(node('p', '对方可能需要确认后才会加入。', 'muted'));
+      if (invite) fields.append(shareLabel);
       return async () => {
         const peerIds = boxes.filter((b) => b.checked).map((b) => b.value);
         if (!peerIds.length) throw new Error('请选择至少一位成员。');
