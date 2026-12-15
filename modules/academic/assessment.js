@@ -2,14 +2,10 @@ const origin = 'https://aa.bjtu.edu.cn';
 const list = origin + '/teaching_assessment/stu/list/';
 const comments = ['老师讲解清晰，重点突出，对学生很有耐心。', '课程安排合理，内容充实，受益良多。'];
 
-async function request(url, body) {
-  const response = await fetch(url, {
-    credentials: 'include', method: body ? 'POST' : 'GET', body,
-    signal: AbortSignal.timeout(20000)
-  });
-  if (!response.ok) throw new Error('请求失败：' + response.status);
-  if (response.url.includes('/login')) throw new Error('请先登录教务系统');
-  return new DOMParser().parseFromString(await response.text(), 'text/html');
+async function assessmentRequest(selected) {
+  const result = await chrome.runtime.sendMessage({type:'ACADEMIC_ASSESSMENT', selected});
+  if (!result?.ok) throw new Error(result?.error || '评教请求失败');
+  return result.items;
 }
 
 function courses(doc) {
@@ -69,41 +65,29 @@ function answers(doc) {
   return data;
 }
 
-async function submitCourse(course, signal) {
-  const body = answers(await request(course.update));
-  const id = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483646 + 1;
-  const rules = chrome.declarativeNetRequest;
-  await rules.updateSessionRules({ addRules: [{
-    id, priority: 1,
-    condition: {
-      urlFilter: '|' + course.update + '|', initiatorDomains: [chrome.runtime.id],
-      resourceTypes: ['xmlhttprequest'], requestMethods: ['post']
-    },
-    action: { type: 'modifyHeaders', requestHeaders: [
-      { header: 'Origin', operation: 'set', value: origin },
-      { header: 'Referer', operation: 'set', value: course.update }
-    ] }
-  }] });
-  try {
-    signal.throwIfAborted();
-    const doc = await request(course.update, body);
-    const error = doc.querySelector('.errorlist, .alert-danger, .alert-error');
-    if (error || doc.querySelector('input[name="select-TOTAL_FORMS"]')) {
-      throw new Error(error?.textContent.trim() || '服务器返回评教表单');
-    }
-    if (!doc.querySelector('.alert-success') &&
-        !courses(doc).some(item => item.view === course.view && item.done)) {
-      throw new Error('未确认提交结果，请查看教务系统');
-    }
-  } finally {
-    await rules.updateSessionRules({ removeRuleIds: [id] });
-  }
+if (location.pathname.endsWith('/assessment-parser.html')) {
+  chrome.runtime.onMessage.addListener((message, sender, respond) => {
+    if (message?.type !== 'ACADEMIC_PARSE' || sender.id !== chrome.runtime.id || sender.tab) return;
+    try {
+      const doc = new DOMParser().parseFromString(message.html, 'text/html');
+      if (message.mode === 'answers') respond({data:answers(doc).toString()});
+      else if (message.mode === 'result') {
+        const error = doc.querySelector('.errorlist, .alert-danger, .alert-error');
+        if (error || doc.querySelector('input[name="select-TOTAL_FORMS"]'))
+          throw new Error(error?.textContent.trim() || '服务器返回评教表单');
+        if (!doc.querySelector('.alert-success') &&
+            !courses(doc).some(item => item.view === message.view && item.done))
+          throw new Error('未确认提交结果，请查看教务系统');
+        respond({data:true});
+      } else respond({data:courses(doc)});
+    } catch (error) { respond({error:error.message}); }
+  });
 }
 
 export function createAssessment() {
   const rows = document.getElementById('academicAssessmentRows');
   const status = document.getElementById('academicAssessmentStatus');
-  const reload = document.getElementById('academicAssessmentRefresh');
+
   const submit = document.getElementById('academicAssessmentSubmit');
   let controller = new AbortController();
   let items = [];
@@ -114,7 +98,7 @@ export function createAssessment() {
     rows.replaceChildren();
     items = [];
     submit.disabled = true;
-    reload.disabled = false;
+
     status.textContent = '';
   }
 
@@ -132,10 +116,10 @@ export function createAssessment() {
   async function refresh() {
     clear();
     const { signal } = controller;
-    reload.disabled = true;
+
     status.textContent = '正在读取课程评教…';
     try {
-      const data = courses(await request(list));
+      const data = await assessmentRequest();
       if (signal.aborted) return;
       for (const item of data) {
         const row = rows.insertRow();
@@ -153,12 +137,11 @@ export function createAssessment() {
       status.textContent = items.length ? '将选择非常符合或优秀等最高评价并填写正面意见，勾选已评课程会重新提交。' : '暂无课程评教';
     } catch (error) {
       if (!signal.aborted) status.textContent = error.message;
-    } finally {
-      if (!signal.aborted) reload.disabled = false;
+
     }
   }
 
-  reload.addEventListener('click', refresh);
+
   submit.addEventListener('click', async () => {
     const selected = items.filter(item => item.box.checked);
     if (!selected.length) {
@@ -166,27 +149,32 @@ export function createAssessment() {
       return;
     }
     const { signal } = controller;
-    reload.disabled = submit.disabled = true;
+    submit.disabled = true;
     for (const item of items) item.box.disabled = true;
-    let success = 0;
-    for (const item of selected) {
-      status.textContent = '正在提交：' + item.fields[1];
-      item.cell.querySelector('small')?.remove();
-      try {
-        await submitCourse(item, signal);
-        if (signal.aborted) return;
-        showView(item);
-        success++;
-      } catch (error) {
-        if (signal.aborted) return;
-        const reason = document.createElement('small');
-        reason.textContent = ' ' + error.message;
-        item.cell.append(reason);
+    status.textContent = '正在后台提交评教…';
+    try {
+      const results = await assessmentRequest(selected.map(item => item.view));
+      if (signal.aborted) return;
+      let success = 0;
+      for (const item of selected) {
+        item.cell.querySelector('small')?.remove();
+        const result = results.find(entry => entry.view === item.view);
+        if (result?.ok) { showView(item); success++; }
+        else {
+          const reason = document.createElement('small');
+          reason.textContent = ' ' + (result?.error || '课程已变更');
+          item.cell.append(reason);
+        }
+      }
+      status.textContent = '已确认成功 ' + success + ' 门，失败或未确认 ' + (selected.length - success) + ' 门';
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.message;
+    } finally {
+      if (!signal.aborted) {
+        for (const item of items) item.box.disabled = false;
+        submit.disabled = false;
       }
     }
-    status.textContent = '已确认成功 ' + success + ' 门，失败或未确认 ' + (selected.length - success) + ' 门';
-    for (const item of items) item.box.disabled = false;
-    reload.disabled = submit.disabled = false;
   });
   return { refresh, clear };
 }

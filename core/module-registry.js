@@ -50,7 +50,7 @@
     academic: {
       label: '教务系统',
       styles: ['options.css'],
-      files: ['system.js', 'cache-store.js', 'score-statistics.js', 'assessment.js', 'assessment-button.js', 'options.html', 'options.js', 'page.html'],
+      files: ['system.js', 'cache-store.js', 'score-statistics.js', 'assessment.js', 'assessment-parser.html', 'assessment-button.js', 'options.html', 'options.js', 'page.html'],
       page: { fragment: 'page.html', style: 'options.css', script: 'options.js', scripts: ['cache-store.js', 'score-statistics.js'] },
       options: {
         fragment: 'options.html',

@@ -25,6 +25,8 @@
   const ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY = 'academicFullscreenButtonIcon';
   const DEFAULTS = Object.freeze({
     academicAssessmentButtonEnabled: true,
+    academicAssessmentAllEnabled: true,
+    academicAssessmentMonitorEnabled: true,
     [ACADEMIC_FULLSCREEN_BUTTON_KEY]: true,
     [ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY]: 'graduation',
     academicScoreMonitorEnabled: true,
@@ -1339,7 +1341,7 @@
     fullscreenButtonIconOption?.classList.toggle('is-disabled', !fullscreenButtonEnabled);
     const fullscreenButtonIcon = element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY);
     if (fullscreenButtonIcon instanceof HTMLSelectElement) fullscreenButtonIcon.disabled = !fullscreenButtonEnabled;
-    const monitorEnabled = ['academicScoreMonitorEnabled', 'academicExamMonitorEnabled']
+    const monitorEnabled = ['academicScoreMonitorEnabled', 'academicExamMonitorEnabled', 'academicAssessmentMonitorEnabled']
       .some((id) => element(id)?.checked);
     const monitorEditor = element('academicScoreMonitorIntervalEditor');
     monitorEditor?.classList.toggle('is-disabled', !monitorEnabled);
@@ -2580,17 +2582,18 @@
       const button = element('academicLoginBtn');
       const studentId = String(element('academicStudentId')?.value || '').trim();
       const password = String(element('academicPassword')?.value || '').trim();
-      if (!studentId || !password) return setMessage('请输入用户名（学号）和密码（身份证号后六位）', false);
+      if (!studentId) return setMessage('请输入用户名（学号）', false);
       button.disabled = true;
       setMessage('正在登录教务系统…', true, { type: 'info', loading: true, persistent: true });
       try {
-        const result = await send('ACADEMIC_LOGIN_WITH_PASSWORD', { studentId, password });
+        const same = studentId === context?.studentId;
+        const result = await send(password ? 'ACADEMIC_LOGIN_WITH_PASSWORD' : 'ACADEMIC_SWITCH_ACCOUNT', { studentId, password });
         if (!result?.ok) throw new Error(result?.message || '登录失败');
         element('academicPassword').value = '';
         await persistAcademicDataCache();
         invalidateAcademicCaches();
         await refreshContext();
-        const restored = await restoreAcademicDataCache().catch(() => false);
+        const restored = !same && await restoreAcademicDataCache().catch(() => false);
         await loadAll({ preserveRendered: restored });
         setMessage(`教务系统账号 ${studentId} 登录成功`);
       } catch (error) {
@@ -2657,8 +2660,9 @@
         const studentId = String(result.studentId || '').trim();
         setMessage(`已通过 MIS 登录教务系统：${studentId}${result.userName ? ` ${result.userName}` : ''}`);
         invalidateAcademicCaches();
+        const same = studentId === context?.studentId;
         context = { ...(context || {}), studentId };
-        const restored = await restoreAcademicDataCache(studentId).catch(() => false);
+        const restored = !same && await restoreAcademicDataCache(studentId).catch(() => false);
         void refreshContext()
           .then(() => loadAll({ preserveRendered: restored }))
           .catch((error) => setMessage(`教务数据后台刷新失败：${String(error?.message || error)}`, false));
@@ -2675,6 +2679,8 @@
     });
     for (const [id, key, enabledText, disabledText] of [
       ['academicScoreMonitorEnabled', 'academicScoreMonitorEnabled', '已启用本学期成绩监测', '已关闭本学期成绩监测'],
+      ['academicAssessmentAllEnabled', 'academicAssessmentAllEnabled', '已开启一键评教按钮', '已关闭一键评教按钮'],
+      ['academicAssessmentMonitorEnabled', 'academicAssessmentMonitorEnabled', '已开启待评教课程监测', '已关闭待评教课程监测'],
       ['academicExamMonitorEnabled', 'academicExamMonitorEnabled', '已启用考试信息监测', '已关闭考试信息监测'],
       ['academicClassReminderEnabled', 'academicClassReminderEnabled', '已启用上课前通知', '已关闭上课前通知']
     ]) {
@@ -2845,7 +2851,7 @@
           }
         }).catch(() => {});
       }
-      for (const key of ['academicScoreMonitorEnabled', 'academicExamMonitorEnabled', 'academicClassReminderEnabled']) {
+      for (const key of ['academicScoreMonitorEnabled', 'academicExamMonitorEnabled', 'academicAssessmentMonitorEnabled', 'academicClassReminderEnabled']) {
         if (changes[key] && element(key)) element(key).checked = changes[key].newValue === true;
       }
       if (changes.academicScoreMonitorIntervalMinutes) {
@@ -2937,6 +2943,8 @@
         : 'graduation';
       element('academicScoreMonitorEnabled').checked = stored.academicScoreMonitorEnabled !== false;
       element('academicExamMonitorEnabled').checked = stored.academicExamMonitorEnabled !== false;
+      element('academicAssessmentAllEnabled').checked = stored.academicAssessmentAllEnabled !== false;
+      element('academicAssessmentMonitorEnabled').checked = stored.academicAssessmentMonitorEnabled !== false;
       element('academicAssessmentButtonEnabled').checked = stored.academicAssessmentButtonEnabled !== false;
       element('academicClassReminderEnabled').checked = stored.academicClassReminderEnabled === true;
       renderBbSettings(stored);
@@ -2987,6 +2995,8 @@
     element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY).value = 'graduation';
     applyWideLayout();
     element('academicExamMonitorEnabled').checked = true;
+    element('academicAssessmentAllEnabled').checked = true;
+    element('academicAssessmentMonitorEnabled').checked = true;
     element('academicAssessmentButtonEnabled').checked = true;
     element('academicClassReminderEnabled').checked = false;
     renderBbSettings(DEFAULTS);

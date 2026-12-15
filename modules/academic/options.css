@@ -52,7 +52,8 @@
 .academic-schedule-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; }
 .academic-schedule-controls label { margin:0; font-size:12px; color:#64748b; }
 .academic-schedule-controls select { width:auto; min-width:96px; margin:0; }
-.academic-schedule-controls button { width:auto; height:32px; margin:0; padding:4px 10px; }
+.academic-schedule-controls button, #academicAssessmentSubmit, #academicScoreCurrentSemesterBtn { width:auto; height:32px; margin:0; padding:4px 10px; }
+#academicAssessmentStatus, #academicSystemStatus, #academicExamStatus, #academicScheduleStatus { font-size:var(--bjtu-font-size-body,13px) !important; }
 .academic-schedule-table { min-width:0; table-layout:auto; }
 .academic-schedule-table th, .academic-schedule-table td { width:auto; height:auto; padding:6px; white-space:normal !important; }
 .academic-schedule-period strong, .academic-schedule-period span { display:block; }

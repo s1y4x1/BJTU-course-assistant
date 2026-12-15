@@ -29,7 +29,8 @@
       <option value="system">教务系统图标（MIS）</option>
     </select>
   </div>
-  <label><input type="checkbox" id="academicAssessmentButtonEnabled" checked>为已评价的课程注入「评教」按钮</label>
+  <label class="academic-option-check"><input type="checkbox" id="academicAssessmentButtonEnabled" checked>为已评教的课程注入「评教」按钮</label>
+  <label class="academic-option-check"><input type="checkbox" id="academicAssessmentAllEnabled" checked>注入「一键评教」按钮</label>
   <div class="academic-external-script-header">
     <strong>外部脚本</strong>
     <span class="tip">已授权扩展安装目录时，会自动从 Greasy Fork 下载并启用缺失的脚本。取消勾选可停用，之后不会自动重新下载。</span>
@@ -84,6 +85,7 @@
   <label class="academic-option-check">
     <input type="checkbox" id="academicExamMonitorEnabled" checked>监测考试信息并通知
   </label>
+  <label class="academic-option-check"><input type="checkbox" id="academicAssessmentMonitorEnabled" checked>监测待评教课程列表并通知</label>
   <label class="academic-option-check">
     <input type="checkbox" id="academicClassReminderEnabled">上课前通知
   </label>
@@ -98,7 +100,7 @@
     </select>
   </div>
   <div id="academicScoreMonitorIntervalEditor" class="schedule-interval-editor">
-    <span>成绩与考试检查间隔</span>
+    <span>检查间隔</span>
     <input type="number" id="academicScoreMonitorIntervalValue" class="bjtu-content-sized-input" min="1" step="1" value="1"
       aria-label="教务信息检查间隔">
     <select id="academicScoreMonitorIntervalUnit" aria-label="教务信息检查间隔单位">

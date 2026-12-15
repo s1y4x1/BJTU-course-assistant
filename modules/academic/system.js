@@ -1,6 +1,8 @@
 (function (global) {
   'use strict';
 
+  if (typeof importScripts === 'function' && !global.BjtuOffscreenManager)
+    importScripts(chrome.runtime.getURL('core/offscreen-manager.js'));
   const LOGIN_URL = 'https://aa.bjtu.edu.cn/client/login/';
   const INDEX_URL = 'https://aa.bjtu.edu.cn/client/index/';
   const SCORE_URL = 'https://aa.bjtu.edu.cn/score/scores/stu/view/';
@@ -1868,7 +1870,83 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     return examCheckPromise;
   }
 
+  const assessmentOrigin = 'https://aa.bjtu.edu.cn';
+  const assessmentList = assessmentOrigin + '/teaching_assessment/stu/list/';
+  async function assessmentPage(url, mode, body, view) {
+    await global.BjtuOffscreenManager.ensure('academic');
+    const response = await fetch(url, {
+      credentials: 'include', method: body ? 'POST' : 'GET', body,
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!response.ok) throw new Error('请求失败：' + response.status);
+    if (response.url.includes('/login')) throw new Error('请先登录教务系统');
+    const parsed = await chrome.runtime.sendMessage({type:'ACADEMIC_PARSE', mode, view, html:await response.text()});
+    if (!parsed || parsed.error) throw new Error(parsed?.error || '评教解析失败');
+    return parsed.data;
+  }
+
+  async function submitCourse(course) {
+    const body = new URLSearchParams(await assessmentPage(course.update, 'answers'));
+    const id = crypto.getRandomValues(new Uint32Array(1))[0] % 2147483646 + 1;
+    const rules = chrome.declarativeNetRequest;
+    await rules.updateSessionRules({ addRules: [{
+      id, priority: 1,
+      condition: {
+        urlFilter: '|' + course.update + '|', initiatorDomains: [chrome.runtime.id],
+        resourceTypes: ['xmlhttprequest'], requestMethods: ['post']
+      },
+      action: { type: 'modifyHeaders', requestHeaders: [
+        { header: 'Origin', operation: 'set', value: assessmentOrigin },
+        { header: 'Referer', operation: 'set', value: course.update }
+      ] }
+    }] });
+    try {
+      await assessmentPage(course.update, 'result', body, course.view);
+    } finally {
+      await rules.updateSessionRules({ removeRuleIds: [id] });
+    }
+  }
+
+  let assessmentBusy = false;
+  async function runAssessment(selected) {
+    if (selected === undefined) return assessmentPage(assessmentList, 'list');
+    if (assessmentBusy) throw new Error('正在提交评教，请勿重复操作');
+    assessmentBusy = true;
+    try {
+      const courses = await assessmentPage(assessmentList, 'list');
+      const targets = courses.filter(item => selected === 'pending' ? !item.done : selected.includes(item.view));
+      const results = [];
+      for (const course of targets) {
+        try {
+          await submitCourse(course);
+          results.push({view:course.view, ok:true});
+        } catch (error) {
+          results.push({view:course.view, error:error.message});
+        }
+      }
+      return results;
+    } finally { assessmentBusy = false; }
+  }
+
+  async function checkAssessments() {
+    const key = 'academicAssessmentMonitorEnabled';
+    const stored = await chrome.storage.local.get([key, STUDENT_ID_KEY, 'academicPendingAssessments']);
+    const id = stored[STUDENT_ID_KEY];
+    if (!id || stored[key] === false || assessmentBusy) return;
+    const pending = (await runAssessment()).filter(item => !item.done);
+    const cache = stored.academicPendingAssessments || {};
+    const added = pending.filter(item => !cache[id]?.includes(item.view));
+    if (added.length) {
+      const options = {type:'basic', iconUrl:'icons/128.png', title:'教务系统 · 待评教课程',
+        message:'新增 ' + added.length + ' 门待评教课程：' + added.map(item => item.fields[1]).join('、')};
+      if (global.BjtuSystemNotifications) await global.BjtuSystemNotifications.create('academic-assessment', options, 'academic-assessment');
+      else await chrome.notifications.create('academic-assessment', options);
+    }
+    await chrome.storage.local.set({academicPendingAssessments:{...cache,[id]:pending.map(item => item.view)}});
+  }
+
   function scheduleAcademicChecks() {
+    checkAssessments().catch(error => console.warn('[bjtu] assessment:',error.message));
     checkScores('scheduled').catch(() => {});
     checkExams('scheduled').catch(() => {});
   }
@@ -2466,6 +2544,14 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     });
 
     chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+      if (message?.type === 'ACADEMIC_ASSESSMENT') {
+        const local = _sender.url?.startsWith(chrome.runtime.getURL(''));
+        const website = _sender.url?.split(/[?#]/)[0] === assessmentList && message.selected === 'pending';
+        if (_sender.id !== chrome.runtime.id || (!local && !website)) return false;
+        runAssessment(message.selected).then(items => sendResponse({ok:true,items}),
+          error => sendResponse({ok:false,error:error.message}));
+        return true;
+      }
       if (message?.type === 'ACADEMIC_CLEAR_UNREAD_CHANGES') {
         updateAcademicUnreadChanges(null).then(
           () => sendResponse({ok:true}),
@@ -2677,6 +2763,8 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
         if (changes[MONITOR_KEY].newValue === true) checkScores('enabled').catch(() => {});
         else chrome.storage.local.remove([PENDING_NOTIFICATIONS_KEY]).catch(() => {});
       }
+      if (changes.academicAssessmentMonitorEnabled?.newValue === true)
+        checkAssessments().catch(error => console.warn('[bjtu] assessment:', error.message));
       if (changes[EXAM_MONITOR_KEY]) {
         if (changes[EXAM_MONITOR_KEY].newValue === true) checkExams('enabled').catch(() => {});
         else chrome.storage.local.remove([EXAM_PENDING_NOTIFICATIONS_KEY]).catch(() => {});

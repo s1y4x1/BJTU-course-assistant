@@ -2,7 +2,7 @@
   'use strict';
   if (global.BjtuOffscreenManager) return;
   const path = 'core/offscreen.html', url = chrome.runtime.getURL(path);
-  const modules = new Set(['captcha', 'citel', 'chatroom']);
+  const modules = new Set(['captcha', 'citel', 'chatroom', 'academic']);
   let creating;
   async function ensureDocument() {
     if (!chrome.offscreen || !chrome.runtime.getContexts) throw new Error('当前浏览器不支持共享离屏任务。');
