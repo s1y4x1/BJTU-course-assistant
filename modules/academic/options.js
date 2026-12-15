@@ -2674,8 +2674,8 @@
       setMessage(enabled ? '已开启评教按钮' : '已关闭评教按钮');
     });
     for (const [id, key, enabledText, disabledText] of [
-      ['academicScoreMonitorEnabled', 'academicScoreMonitorEnabled', '已启用本学期成绩监控', '已关闭本学期成绩监控'],
-      ['academicExamMonitorEnabled', 'academicExamMonitorEnabled', '已启用考试信息监控', '已关闭考试信息监控'],
+      ['academicScoreMonitorEnabled', 'academicScoreMonitorEnabled', '已启用本学期成绩监测', '已关闭本学期成绩监测'],
+      ['academicExamMonitorEnabled', 'academicExamMonitorEnabled', '已启用考试信息监测', '已关闭考试信息监测'],
       ['academicClassReminderEnabled', 'academicClassReminderEnabled', '已启用上课前通知', '已关闭上课前通知']
     ]) {
       element(id)?.addEventListener('change', async (event) => {

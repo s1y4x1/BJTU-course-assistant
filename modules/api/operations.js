@@ -1724,11 +1724,11 @@ name: 've.teachers_of_',
     {
       module: 'academic',
       name: 'academic.currentAccount',
-      summary: '获取教务系统当前登录账号及监控配置',
+      summary: '获取教务系统当前登录账号及监测配置',
       doc: {
         title: '教务系统当前账号',
         blocks: [
-          '获取教务系统当前登录的学号与各项监控开关状态；已保存账号请调用 `academic.accounts`。',
+          '获取教务系统当前登录的学号与各项监测开关状态；已保存账号请调用 `academic.accounts`。',
           ['example', '`academic.currentAccount()`'],
           ['returnExample', '`{"studentId":"…","monitorEnabled":true}`']
         ]
@@ -2114,11 +2114,11 @@ name: 've.teachers_of_',
     {
       module: 'mail',
       name: 'mail.status',
-      summary: '获取邮件监控开关、检查间隔与最近一次检查结果',
+      summary: '获取邮件监测开关、检查间隔与最近一次检查结果',
       doc: {
-        title: '邮件监控状态',
+        title: '邮件监测状态',
         blocks: [
-          '获取 BJTU 邮件系统监控的启用状态、检查间隔与最近一次检查结果（含收件箱总数与未读数）。',
+          '获取 BJTU 邮件系统监测的启用状态、检查间隔与最近一次检查结果（含收件箱总数与未读数）。',
           ['example', '`mail.status()`'],
           ['returnExample', '`{"enabled":true,"intervalMinutes":10,"status":{"status":"ok","total":363,"unreadCount":7,"checkedAt":1723456789012}}`']
         ]
@@ -2140,7 +2140,7 @@ name: 've.teachers_of_',
       doc: {
         title: '收件箱检测',
         blocks: [
-          '立即触发一次邮件检测（忽略监控开关），返回最近邮件列表、收件箱总数与未读数。未登录时会自动通过 CAS 使用已保存的账号密码登录邮箱；若没有已保存的 CAS 账号密码则报错。',
+          '立即触发一次邮件检测（忽略监测开关），返回最近邮件列表、收件箱总数与未读数。未登录时会自动通过 CAS 使用已保存的账号密码登录邮箱；若没有已保存的 CAS 账号密码则报错。',
           ['parameters', '`{"limit":"可选；省略时固定返回最近 10 条；传入 0、空字符串或 null 时返回全部邮件；正整数表示返回最近指定条数"}`'],
           ['example', '`mail.inbox()`；`mail.inbox({"limit": 20})`；`mail.inbox({"limit": 0})`'],
           ['邮件页面链接', '在 AI 助手回复中自行拼接 Markdown 链接：[邮件标题](https://mail.bjtu.edu.cn/coremail/XT/index.jsp#mail.read?mid=邮件ID&fid=文件夹ID)。mid 使用 encodeURIComponent(row.id)，fid 使用 row.fid（收件箱为 1）。点击后由扩展补充当前会话。读取 HTML 用 mail.detail({id: row.id})，直接打开用 mail.open({id: row.id, fid: row.fid})。'],
@@ -3338,11 +3338,11 @@ name: 've.teachers_of_',
     {
       module: 'reminder',
       name: 'reminder.enabled',
-      summary: '读取或切换「后台监控未交作业并发送系统通知」开关',
+      summary: '读取或切换「后台监测未交作业并发送系统通知」开关',
       doc: {
-        title: '后台作业监控开关',
+        title: '后台作业监测开关',
         blocks: [
-          '无参调用返回「后台监控未交作业并发送系统通知」当前开关状态；传入 true/false 直接切换。',
+          '无参调用返回「后台监测未交作业并发送系统通知」当前开关状态；传入 true/false 直接切换。',
           ['parameters', '`{"enabled":"可选，true 开启 / false 关闭；省略时仅读取"}`'],
           ['example', '`reminder.enabled()`；`reminder.enabled({"enabled": false})`；`reminder.enabled(false)` 也接受直接传布尔值'],
           ['returnExample', '`{"enabled":false}`']
