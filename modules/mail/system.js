@@ -644,10 +644,20 @@
         ? options.limit
         : undefined
     });
+    if (options.includeReadUrl === false) return result;
     return {
       ...result,
       rows: mailRowsForUi(result?.rows, cachedSid)
     };
+  }
+
+  async function openMessage({ mid, fid }) {
+    const sid = await getMailSid();
+    await globalThis.BjtuTabs.create({
+      url: buildMailReadUrl({ sid, fid, mid }),
+      active: true
+    });
+    return { ok: true };
   }
 
   if (typeof chrome === 'object' && chrome?.runtime?.onMessage) {
@@ -682,10 +692,7 @@
           sendResponse({ ok: false, message: '缺少邮件 ID' });
           return false;
         }
-        void getMailSid().then((sid) => globalThis.BjtuTabs.create({
-          url: buildMailReadUrl({ sid, fid, mid }),
-          active: true
-        })).then(() => sendResponse({ ok: true })).catch((error) => {
+        void openMessage({ mid, fid }).then(sendResponse).catch((error) => {
           sendResponse({ ok: false, message: String(error?.message || error) });
         });
         return true;
@@ -785,6 +792,8 @@
     currentIdentity: () => cachedSid ? fetchMailUser(cachedSid) : null,
     getContext: () => buildMailContext(),
     checkNow: (args) => checkMailForUi(args),
+    getMessageContent: ({ mid }) => fetchMailContent(mid),
+    openMessage,
     getUserInfo: (args) => getCurrentMailUser(args),
     resolveMailSid,
     getMailSid,
