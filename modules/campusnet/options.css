@@ -48,7 +48,6 @@
 .campusnet-service-actions { margin:4px 0 12px; }
 .campusnet-saved-accounts { display:flex; align-items:center; gap:8px; }
 .campusnet-saved-accounts select { width:auto; }
-.campusnet-service-actions button { padding:5px 10px; font-size:12px; }
 .campusnet-pay-section {
   margin-top:14px;
   padding-top:12px;

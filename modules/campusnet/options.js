@@ -184,14 +184,14 @@
     const refreshButton = element('campusNetworkServiceRefresh');
     if (refreshButton instanceof HTMLButtonElement) {
       refreshButton.disabled = true;
-      refreshButton.textContent = '登录中…';
     }
-    if (!silent) renderServiceInfo(null, '正在读取校园网账户信息…');
+    if (!silent) setMessage('正在登录校园网自助服务系统…', true, {type:'info', loading:true, persistent:true});
     try {
       const stored = await chrome.storage.local.get(SERVICE_ACCOUNTS_KEY);
       const account = savedAccount || String(element('campusNetworkReconnectAccount').value || '').trim();
       const password = savedAccount ? String(stored[SERVICE_ACCOUNTS_KEY]?.[savedAccount]?.password || '') : element('campusNetworkReconnectPassword').value;
       if (!account || !password) {
+        if (!silent) setMessage('请填写上网账号和密码', false);
         renderServiceInfo(null, '填写上网账号和密码后，点击「登录自助服务系统」。');
         return;
       }
@@ -244,7 +244,7 @@
       }
       await chrome.storage.local.set({ [SERVICE_INFO_KEY]: info });
       renderServiceInfo(info);
-      if (!silent) setMessage('已刷新校园网账户信息');
+      if (!silent) setMessage('校园网自助服务系统登录成功');
     } catch (error) {
       renderServiceInfo(null, `读取失败：${String(error?.message || error)}`);
       if (!silent) setMessage(`读取校园网账户信息失败：${String(error?.message || error)}`, false);
@@ -252,7 +252,6 @@
       serviceBusy = false;
       if (refreshButton instanceof HTMLButtonElement) {
         refreshButton.disabled = false;
-        refreshButton.textContent = '登录自助服务系统';
       }
       if(pendingServiceRefresh){const next=pendingServiceRefresh;pendingServiceRefresh=null;void refreshServiceInfo(next);}
     }
