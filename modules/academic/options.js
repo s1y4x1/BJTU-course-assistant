@@ -1912,7 +1912,10 @@
   let examsCache = null;
   let scoresCache = null;
 
+  // 预加载队列会在 loadAll 返回后继续取数；同一轮登录的所有学期共用刷新策略。
+  let freshAcademicTerms = false;
   function invalidateAcademicCaches() {
+    freshAcademicTerms = false;
     assessment?.clear();
     scheduleCache = null;
     scheduleData = null;
@@ -2229,7 +2232,7 @@
     };
     const scores = await sendAcademicLoadWithRetry(
       'ACADEMIC_LOAD_SCORES',
-      { semesters: terms },
+      { semesters: terms, fresh: freshAcademicTerms },
       '成绩服务'
     );
     if (!scores?.ok) throw Object.assign(new Error(scores?.message || '成绩读取失败'), { code: scores?.code });
@@ -2238,7 +2241,7 @@
     if (shouldRender()) renderScores(filterCachedScoreRows(element('academicScoreSemester')?.value));
     const exams = await sendAcademicLoadWithRetry(
       'ACADEMIC_LOAD_EXAMS',
-      { zxjxjhh: terms },
+      { zxjxjhh: terms, fresh: freshAcademicTerms },
       '考试信息服务',
       false
     );
@@ -2331,7 +2334,7 @@
     if (terms.length !== 1) throw new Error('课表每次只能加载一个学期');
     const schedule = await sendAcademicLoadWithRetry(
       'ACADEMIC_LOAD_SCHEDULE',
-      { xnxq: terms, includeSelection },
+      { xnxq: terms, includeSelection, fresh: freshAcademicTerms },
       '课表服务'
     );
     if (!schedule?.ok) throw Object.assign(new Error(schedule?.message || '课表读取失败'), { code: schedule?.code });
@@ -2474,9 +2477,10 @@
   }
 
   let assessment;
-  async function loadAll({ preserveRendered = false } = {}) {
+  async function loadAll({ preserveRendered = false, fresh = false } = {}) {
+    freshAcademicTerms = fresh;
     void assessment?.refresh();
-    if (hasCompleteAcademicCache()) {
+    if (!fresh && hasCompleteAcademicCache()) {
       renderAvailableSharedSemesters();
       renderCachedAcademicData();
       void refreshCachedScheduleWeek();
@@ -2493,7 +2497,7 @@
           if (element(id)) element(id).style.display = 'none';
         }
       }
-      const semesters = await ensureAcademicSemesterOptions();
+      const semesters = await ensureAcademicSemesterOptions({ fresh });
       const allTerms = semesters.map(item => String(item?.zxjxjhh || '')).filter(Boolean);
       if (!allTerms.length) throw new Error('没有可查询的学期');
       const current = scoreCurrentZxjxjhh || allTerms[0];
@@ -2594,7 +2598,7 @@
         invalidateAcademicCaches();
         await refreshContext();
         const restored = !same && await restoreAcademicDataCache().catch(() => false);
-        await loadAll({ preserveRendered: restored });
+        await loadAll({ preserveRendered: restored, fresh: same });
         setMessage(`教务系统账号 ${studentId} 登录成功`);
       } catch (error) {
         setMessage(`教务系统登录失败：${String(error?.message || error)}`, false);
@@ -2624,7 +2628,8 @@
       try {
         await persistAcademicDataCache();
         invalidateAcademicCaches();
-        const restored = await restoreAcademicDataCache(studentId).catch(() => false);
+        const same = previousStudentId === studentId;
+        const restored = !same && await restoreAcademicDataCache(studentId).catch(() => false);
         const result = await send('ACADEMIC_SWITCH_ACCOUNT', { studentId });
         if (!result?.ok) {
           setMessage(`切换教务系统账号失败：${result?.message || '未知错误'}`, false);
@@ -2635,7 +2640,7 @@
         }
         await refreshContext();
         setMessage(`已切换至教务系统账号 ${studentId}`);
-        void loadAll({ preserveRendered: restored });
+        void loadAll({ preserveRendered: restored, fresh: same });
       } catch (error) {
         setMessage(`切换教务系统账号失败：${String(error?.message || error)}`, false);
         invalidateAcademicCaches();
@@ -2664,7 +2669,7 @@
         context = { ...(context || {}), studentId };
         const restored = !same && await restoreAcademicDataCache(studentId).catch(() => false);
         void refreshContext()
-          .then(() => loadAll({ preserveRendered: restored }))
+          .then(() => loadAll({ preserveRendered: restored, fresh: same }))
           .catch((error) => setMessage(`教务数据后台刷新失败：${String(error?.message || error)}`, false));
       } catch (error) {
         setMessage(`通过 MIS 登录教务系统失败：${String(error?.message || error)}`, false);
