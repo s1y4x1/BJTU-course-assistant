@@ -82,42 +82,50 @@
     return false;
   }
   const stateKey=key=>'apiScriptRun:'+key;
+  const enabledKey=key=>'apiScriptEnabled:'+key.slice(0,-3);
+  const storageKeys=key=>[stateKey(key),enabledKey(key)];
+  function applyState(item,state){
+    item.enabled=state[enabledKey(item.key)]!==false;
+    item.lastRun=state[stateKey(item.key)]||0;
+  }
   async function list(){
     const dirs=await files.directories();
     const keys=await files.keys(dirs);
-    const runs=await chrome.storage.local.get(keys.map(stateKey));
+    const runs=await chrome.storage.local.get(keys.flatMap(storageKeys));
     const result=await Promise.all(keys.map(async key=>{
       try{
         const item=await files.get(key,dirs);
         if(!item||item.deleted||(key==='startup.js'&&!item.code.trim()))return;
         item.schedule=normalize(item.schedule);
-        item.lastRun=runs[stateKey(key)]||0;
+        applyState(item,runs);
         return item;
       }catch(error){console.warn('[bjtu] '+key,error);}
     }));
     return result.filter(Boolean);
   }
-  async function save(previousKey,data){
+  async function save(previousKey,data,previous){
     const key=files.filename(data.title);
-    const path=await files.save(key,data,key!==previousKey);
+    const toggleOnly=previous&&previousKey===key&&previous.code===data.code&&
+      JSON.stringify(previous.schedule)===JSON.stringify(data.schedule);
+    const path=toggleOnly?previous.path:await files.save(key,data,key!==previousKey);
+    if(toggleOnly&&data.enabled&&!previous.enabled&&data.schedule.type==='interval')data.lastRun=Date.now();
     if(previousKey&&previousKey!==key){
       try{await files.remove(previousKey);}
       catch(error){await files.remove(key);throw error;}
-      if(data.lastRun)await chrome.storage.local.set({[stateKey(key)]:data.lastRun});
-      await chrome.storage.local.remove(stateKey(previousKey));
+      await chrome.storage.local.remove(storageKeys(previousKey));
     }
-    if(!data.lastRun)await chrome.storage.local.remove(stateKey(key));
+    await chrome.storage.local.set({[enabledKey(key)]:data.enabled,[stateKey(key)]:data.lastRun||0});
     data.key=key;
     data.title=key.slice(0,-3);
     return path;
   }
   async function remove(key,reset=false){
     await files.remove(key,reset);
-    await chrome.storage.local.remove(stateKey(key));
+    await chrome.storage.local.remove(storageKeys(key));
   }
   async function reset(){
     const dirs=await files.directories();
-    if(!dirs.scripts)return;
+    if(!dirs.scripts)return chrome.storage.local.remove((await files.keys(dirs)).flatMap(storageKeys));
     for(const key of await files.keys(dirs))await remove(key,true);
   }
   function validateSchedule(s){
@@ -164,7 +172,7 @@
         data.created=Date.now();
         data.lastRun=0;
       }
-      data.path=await save(previous?.key,data);
+      data.path=await save(previous?.key,data,previous);
       return {...data,key:data.title};
     });
   }
@@ -184,10 +192,10 @@
       const key=entry.key;
       const item=await files.get(key,await files.directories());
       if(!item||item.deleted||item.code!==entry.code||JSON.stringify(normalize(item.schedule))!==JSON.stringify(entry.schedule))return false;
-      item.lastRun=(await chrome.storage.local.get(stateKey(key)))[stateKey(key)];
+      applyState(item,await chrome.storage.local.get(storageKeys(key)));
       if(!due(item,new Date(),startup))return false;
-      if(item.schedule.type==='once')await files.save(key,{...item,enabled:false});
-      if(item.schedule.type!=='startup')await chrome.storage.local.set({[stateKey(key)]:Date.now()});
+      if(item.schedule.type==='once')await chrome.storage.local.set({[enabledKey(key)]:false,[stateKey(key)]:Date.now()});
+      else if(item.schedule.type!=='startup')await chrome.storage.local.set({[stateKey(key)]:Date.now()});
       return true;
     });
   }
@@ -225,6 +233,6 @@
     window.addEventListener('pagehide',()=>{disposed=true;clearTimeout(timer);},{once:true});
     return check(true);
   }
-  const changed=changes=>!!changes[files.eventKey];
+  const changed=changes=>!!changes[files.eventKey]||Object.keys(changes).some(k=>k.startsWith('apiScriptEnabled:'));
   globalThis.BjtuScriptLibrary={list,save,remove,reset,scripts,validateSchedule,notification,background,claim,due,nextInterval,nextDaily,start,changed,lock,dateKey,holidays,normalize};
 })();

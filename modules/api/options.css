@@ -30,7 +30,10 @@ html[data-color-scheme="dark"] .api-options-card {
 #apiScripts .script-fields input { width:auto; max-width:100%; }
 #apiScripts .script-fields input[type=number] { width:10em; }
 #apiScripts .script-fields .api-startup-toggle:only-of-type button { display:none; }
-#apiScripts .script-fields .api-startup-toggle button { padding:2px 6px; }
+#apiScripts .script-fields .api-startup-toggle button {
+  width:22px; height:22px; margin:0; padding:0; border-radius:4px; background:#dc2626;
+  color:white; font-size:var(--bjtu-font-size-icon,22px); line-height:22px;
+}
 #apiScripts .script-choices { display:grid; flex-basis:100%; grid-template-columns:repeat(auto-fill,minmax(6em,1fr)); gap:6px; }
 #apiScripts .script-choices[data-key="days"] { grid-template-columns:repeat(auto-fill,minmax(4.5em,1fr)); }
 #apiScripts .script-choices label { cursor:pointer; white-space:nowrap; margin:0; }

@@ -39,7 +39,7 @@
     const data=JSON.parse(head.slice(prefix.length));
     if(!data.deleted&&!data.schedule?.type)throw Error(path+' 缺少执行时机');
     if(data.schedule?.type==='interval'&&!data.created)data.created=0;
-    return {...data,key,title:key.slice(0,-3),path,enabled:data.enabled!==false,code:body.join('\n').replace(/\n$/,'')};
+    return {...data,key,title:key.slice(0,-3),path,code:body.join('\n').replace(/\n$/,'')};
   }
   async function get(key,dirs){
     if(!key.endsWith('.js')||/[/\\]/.test(key))return null;
@@ -78,8 +78,8 @@
   }
   async function save(name,item,create=false){
     const {scripts}=await directories(true);
-    const {schedule,enabled,created,code}=item;
-    const data=item.deleted?{deleted:true}:{schedule,enabled,created};
+    const {schedule,created,code}=item;
+    const data=item.deleted?{deleted:true}:{schedule,created};
     if(create){
       const existing=await read(scripts,name);
       if(existing!==null&&!(names.has(name)&&parse(existing,name,base+name).deleted))

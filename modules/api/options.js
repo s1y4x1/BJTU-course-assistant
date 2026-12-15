@@ -103,8 +103,9 @@
           fields.append(add);
           function append(value){
             const wrap=control('span',{className:'api-startup-toggle'});
-            const el=control('input',{type:yearly?'text':'time',value,ariaLabel:label});
-            if(yearly){el.placeholder='MM-DD';el.size=5;el.maxLength=5;}
+            const year=new Date().getFullYear();
+            const pickerYear=value==='02-29'?Math.ceil(year/4)*4:year;
+            const el=control('input',{type:yearly?'date':'time',value:yearly&&value?pickerYear+'-'+value:value,ariaLabel:label});
             const del=control('button',{type:'button',textContent:'×',ariaLabel:'移除'+label});
             del.onclick=()=>{
               if(fields.querySelectorAll('input').length===1)return;
@@ -115,7 +116,7 @@
           }
           for(const value of (yearly?s.dates:s.times)||[yearly?lib.dateKey(new Date()).slice(5):'08:00'])append(value);
           add.onclick=()=>append('').focus();
-          hint.textContent=yearly?'按 MM-DD 填写，可添加多个不连续的日期。':'每个时间点执行一次。错过多个时间点时，只补执行一次。';
+          hint.textContent=yearly?'仅使用所选日期的月和日，可添加多个不连续的日期。':'每个时间点执行一次。错过多个时间点时，只补执行一次。';
         }
         switch(s.type){
           case 'yearly':points(true);break;
@@ -151,7 +152,7 @@
           s[group.dataset.key]=values;
         }
         if(s.type==='daily'||s.type==='yearly'){
-          const values=Array.from(fields.querySelectorAll('input'),el=>el.value.trim());
+          const values=Array.from(fields.querySelectorAll('input'),el=>s.type==='yearly'?el.value.slice(-5):el.value.trim());
           s[s.type==='daily'?'times':'dates']=values;
         }
         if(s.type==='date'){
@@ -178,7 +179,7 @@
             const restart=Object.keys(schedule).some(k=>String(schedule[k])!==String(before[k]))||(!item.enabled&&data.enabled);
             data.created=restart?Date.now():previous.created||Date.now();
             data.lastRun=restart?0:previous.lastRun||0;
-            data.path=await lib.save(key,data);
+            data.path=await lib.save(key,data,previous);
             if(key!==data.key){
               rows.set(data.key,rows.get(key));
               rows.delete(key);
