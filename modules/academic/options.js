@@ -2687,12 +2687,12 @@
         const result = await send(password ? 'ACADEMIC_LOGIN_WITH_PASSWORD' : 'ACADEMIC_SWITCH_ACCOUNT', { studentId, password });
         if (!result?.ok) throw new Error(result?.message || '登录失败');
         element('academicPassword').value = '';
+        setMessage(`教务系统账号 ${studentId} 登录成功`);
         await persistAcademicDataCache();
         invalidateAcademicCaches();
         await refreshContext();
         const restored = !same && await restoreAcademicDataCache().catch(() => false);
         await loadAll({ preserveRendered: restored, fresh: same });
-        setMessage(`教务系统账号 ${studentId} 登录成功`);
       } catch (error) {
         setMessage(`教务系统登录失败：${String(error?.message || error)}`, false);
       } finally {
