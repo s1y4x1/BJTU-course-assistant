@@ -284,7 +284,6 @@
     if(element('ecardIdserial'))element('ecardIdserial').value=id;
     lastRecognizedCaptcha='';
     await enterCaptchaOnlyMode();
-    setStatus('登录已失效，正在自动重新登录…','busy');
   }
 
   function selectedAccountId() {
