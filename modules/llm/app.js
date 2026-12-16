@@ -22,6 +22,16 @@
   const SIDE_PANEL_VIEW = new URLSearchParams(global.location?.search || '').get('view') === 'sidepanel';
   const CHATROOM_VIEW = new URLSearchParams(global.location?.search || '').get('view') === 'chatroom';
   let chatroomVisible = !CHATROOM_VIEW;
+  const LLM_READ_HIGHLIGHT_NAME = 'chatroom-read-aloud';
+  const LLM_READ_RATE_MIN = 0.5, LLM_READ_RATE_MAX = 3, LLM_READ_RATE_STEP = 0.05;
+  let llmReadRate = 1;
+  const llmReadHighlightSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+  const llmReadButtons = new WeakMap();
+  const llmReadRateUi = { popover: null, slider: null, value: null, anchor: null };
+  const llmReader = {
+    token: 0, active: false, bubble: null, bubbles: [], index: 0,
+    segments: [], chunks: [], chunkIndex: 0, utterance: null, speakTimer: null
+  };
   let chatroomNames={user:'我',assistant:'AI 助手'};
   let composerHiddenContext=[];
   if(CHATROOM_VIEW){
@@ -36,9 +46,17 @@
     }
   }
   if(CHATROOM_VIEW)global.addEventListener('message',event=>{
-    if(event.source!==global.parent || event.origin!==global.location.origin || event.data?.type!=='BJTU_LLM_VISIBILITY')return;
-    chatroomVisible=event.data.visible===true;
-    chatroomNames={user:String(event.data.selfName || '我'),assistant:String(event.data.assistantName || 'AI 助手')};
+    if(event.source!==global.parent || event.origin!==global.location.origin)return;
+    const data=event.data;
+    if(data?.type==='BJTU_LLM_READ_RATE'){
+      if(data.readRate!=null)setLlmReadRate(data.readRate, { persist: false });
+      return;
+    }
+    if(data?.type!=='BJTU_LLM_VISIBILITY')return;
+    chatroomVisible=data.visible===true;
+    if(!chatroomVisible)stopLlmReading();
+    if(data.readRate!=null)setLlmReadRate(data.readRate, { persist: false });
+    chatroomNames={user:String(data.selfName || '我'),assistant:String(data.assistantName || 'AI 助手')};
     global.BjtuLlmComposer.setSelfName(chatroomNames.user);
     const title=document.querySelector('.llm-chat-title');
     if(title instanceof HTMLInputElement){if(document.activeElement!==title){title.value=chatroomNames.assistant;title.dataset.savedValue=title.value;}}
@@ -168,6 +186,7 @@
         animateButton(true)
       ]);
       panel.hidden = true;
+      stopLlmReading();
       global.BjtuFullscreenWindowLayers?.remove?.(panel);
       reportLlmViewState();
     } finally {
@@ -244,6 +263,348 @@
     if (!(bubble instanceof HTMLElement)) return '';
     const container = bubble.querySelector(':scope > .llm-chat-md');
     return container?._mdText || '';
+  }
+
+  function normalizeLlmReadRate(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 1;
+    return Math.min(LLM_READ_RATE_MAX, Math.max(LLM_READ_RATE_MIN, Math.round(number * 100) / 100));
+  }
+  function formatLlmReadRate(value = llmReadRate) {
+    return `${Number(Number(value).toFixed(2))}×`;
+  }
+  function updateLlmReadRateLabels() {
+    const label = formatLlmReadRate();
+    for (const btn of document.querySelectorAll('.llm-chat-assistant-read-rate-btn')) {
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.title = `朗读倍速：${label}（点击调整）`;
+      btn.setAttribute('aria-label', `朗读倍速 ${label}`);
+    }
+    if (llmReadRateUi.slider) llmReadRateUi.slider.value = String(llmReadRate);
+    if (llmReadRateUi.value) llmReadRateUi.value.textContent = label;
+  }
+  function ensureLlmReadRatePopover() {
+    if (llmReadRateUi.popover?.isConnected) return llmReadRateUi.popover;
+    const popover = document.createElement('div');
+    popover.className = 'bjtu-read-rate-popover';
+    popover.hidden = true;
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', '朗读倍速');
+    const title = document.createElement('span');
+    title.className = 'bjtu-read-rate-title';
+    title.textContent = '朗读倍速';
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'bjtu-read-rate-slider';
+    slider.min = String(LLM_READ_RATE_MIN);
+    slider.max = String(LLM_READ_RATE_MAX);
+    slider.step = String(LLM_READ_RATE_STEP);
+    slider.value = String(llmReadRate);
+    slider.setAttribute('aria-label', '朗读倍速');
+    const value = document.createElement('output');
+    value.className = 'bjtu-read-rate-value';
+    value.textContent = formatLlmReadRate();
+    slider.addEventListener('input', () => setLlmReadRate(slider.value));
+    popover.append(title, slider, value);
+    document.body.append(popover);
+    llmReadRateUi.popover = popover;
+    llmReadRateUi.slider = slider;
+    llmReadRateUi.value = value;
+    return popover;
+  }
+  function positionLlmReadRatePopover() {
+    const pop = llmReadRateUi.popover, anchor = llmReadRateUi.anchor;
+    if (!pop || pop.hidden) return;
+    if (!anchor?.isConnected) { closeLlmReadRatePopover(); return; }
+    const rect = anchor.getBoundingClientRect();
+    const width = pop.offsetWidth, height = pop.offsetHeight;
+    let left = rect.left;
+    let top = rect.bottom + 4;
+    if (top + height > global.innerHeight - 4) top = rect.top - height - 4;
+    if (top < 4) top = Math.max(4, Math.min(global.innerHeight - height - 4, rect.bottom + 4));
+    left = Math.max(4, Math.min(global.innerWidth - width - 4, left));
+    pop.style.left = `${left}px`; pop.style.top = `${Math.max(4, top)}px`;
+  }
+  function closeLlmReadRatePopover() {
+    if (!llmReadRateUi.popover) return;
+    llmReadRateUi.popover.hidden = true;
+    if (llmReadRateUi.anchor?.getAttribute('aria-expanded') === 'true') llmReadRateUi.anchor.setAttribute('aria-expanded', 'false');
+    llmReadRateUi.anchor = null;
+  }
+  function toggleLlmReadRatePopover(anchor) {
+    if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden && llmReadRateUi.anchor === anchor) { closeLlmReadRatePopover(); return; }
+    const pop = ensureLlmReadRatePopover();
+    if (llmReadRateUi.anchor) llmReadRateUi.anchor.setAttribute('aria-expanded', 'false');
+    llmReadRateUi.anchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    llmReadRateUi.slider.value = String(llmReadRate);
+    llmReadRateUi.value.textContent = formatLlmReadRate();
+    pop.hidden = false;
+    positionLlmReadRatePopover();
+  }
+  function setLlmReadRate(value, { persist = true } = {}) {
+    const next = normalizeLlmReadRate(value);
+    const changed = next !== llmReadRate;
+    llmReadRate = next;
+    updateLlmReadRateLabels();
+    if (persist) void chrome.storage.local.set({ chatroomReadRate: llmReadRate });
+    if (changed) applyLlmReadRateChange();
+  }
+  function reportLlmReadError(message) {
+    setStatus(message, 'error');
+    if (CHATROOM_VIEW) {
+      try { global.parent?.postMessage({ type: 'BJTU_LLM_TOAST', message }, global.location.origin); } catch {}
+    }
+  }
+  function createLlmReadButton(bubble) {
+    const control = document.createElement('div');
+    control.className = 'bjtu-message-read-control';
+    const read = document.createElement('button');
+    read.type = 'button';
+    read.className = 'bjtu-message-read-btn llm-chat-assistant-read-btn';
+    read.textContent = '朗读';
+    read.title = '朗读消息';
+    read.setAttribute('aria-pressed', 'false');
+    llmReadButtons.set(read, bubble);
+    read.addEventListener('click', () => {
+      if (llmReader.active && llmReader.bubble === bubble) stopLlmReading();
+      else startLlmReading(bubble);
+    });
+    const rate = document.createElement('button');
+    rate.type = 'button';
+    rate.className = 'bjtu-message-read-rate-btn llm-chat-assistant-read-rate-btn';
+    rate.textContent = formatLlmReadRate();
+    rate.title = `朗读倍速：${formatLlmReadRate()}（点击调整）`;
+    rate.setAttribute('aria-label', `朗读倍速 ${formatLlmReadRate()}`);
+    rate.setAttribute('aria-haspopup', 'dialog');
+    rate.setAttribute('aria-expanded', 'false');
+    rate.addEventListener('click', event => { event.stopPropagation(); toggleLlmReadRatePopover(rate); });
+    control.append(read, rate);
+    return control;
+  }
+  function clearLlmReadHighlight() {
+    if (llmReadHighlightSupported) CSS.highlights.delete(LLM_READ_HIGHLIGHT_NAME);
+  }
+  function syncLlmReadButtons() {
+    if (llmReadRateUi.anchor && !llmReadRateUi.anchor.isConnected) closeLlmReadRatePopover();
+    updateLlmReadRateLabels();
+    const root = el(MESSAGES_ID);
+    if (!(root instanceof HTMLElement)) return;
+    for (const btn of root.querySelectorAll('.llm-chat-assistant-read-btn')) {
+      const host = llmReadButtons.get(btn);
+      const active = llmReader.active && host === llmReader.bubble;
+      const label = active ? '停止' : '朗读';
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.title = active ? '停止朗读' : `朗读消息（倍速 ${formatLlmReadRate()}）`;
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const bubble of root.querySelectorAll('.llm-chat-msg.assistant.is-reading')) {
+      if (!llmReader.active || bubble !== llmReader.bubble) bubble.classList.remove('is-reading');
+    }
+    if (llmReader.active && llmReader.bubble?.isConnected) llmReader.bubble.classList.add('is-reading');
+  }
+  function extractLlmReadContent(bubble) {
+    const root = bubble?.querySelector(':scope > .llm-chat-md') || bubble?.querySelector('.message-text');
+    if (!(root instanceof HTMLElement)) return null;
+    const segments = [];
+    let text = '';
+    const blockTag = /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H1|H2|H3|H4|H5|H6|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
+    const skip = node => node.hidden || node.matches('.bjtu-md-codeblock-toolbar, .katex-html, .katex-mathml, script, style, .message-expand, .bjtu-message-copy-btn, .bjtu-message-read-btn, .llm-chat-suggestion-btn, .llm-chat-execute-btn, .llm-chat-cursor, button');
+    const addBreak = () => {
+      if (!text.length || /\s$/.test(text)) return;
+      segments.push({ start: text.length, end: text.length + 1, node: null });
+      text += '\n';
+    };
+    const walk = node => {
+      if (node.nodeType === 3) {
+        const value = node.data;
+        if (!value) return;
+        segments.push({ start: text.length, end: text.length + value.length, node, startOffset: 0, endOffset: value.length });
+        text += value;
+        return;
+      }
+      if (node.nodeType !== 1 || skip(node)) return;
+      if (node.matches('.katex')) {
+        const source = (node.querySelector('.katex-mathml annotation')?.textContent || '').trim();
+        if (source) {
+          if (text.length && !/\s$/.test(text)) addBreak();
+          const start = text.length;
+          text += source;
+          segments.push({ start, end: text.length, node: null, el: node.querySelector('.katex-html') || node });
+          addBreak();
+        }
+        return;
+      }
+      if (node.tagName === 'BR') { addBreak(); return; }
+      const block = node !== root && blockTag.test(node.tagName);
+      if (block) addBreak();
+      for (const child of node.childNodes) walk(child);
+      if (block) addBreak();
+    };
+    walk(root);
+    return { text, segments };
+  }
+  function splitLlmReadChunks(text) {
+    const chunks = [], max = 180;
+    let start = 0;
+    while (start < text.length) {
+      let end = Math.min(text.length, start + max);
+      if (end < text.length) {
+        const window = text.slice(start, end);
+        let cut = -1;
+        for (let i = window.length - 1; i > 0; i--) {
+          if (/[。！？!?；;\n]/.test(window[i])) { cut = i + 1; break; }
+        }
+        if (cut < 0) for (let i = window.length - 1; i > 0; i--) {
+          if (/[.,，、\s]/.test(window[i])) { cut = i + 1; break; }
+        }
+        if (cut > 0) end = start + cut;
+      }
+      if (end < text.length && /[\uDC00-\uDFFF]/.test(text[end])) end++;
+      if (end <= start) end = Math.min(text.length, start + 1);
+      const value = text.slice(start, end);
+      if (value.trim()) chunks.push({ start, end, text: value, resumeOffset: 0 });
+      start = end;
+      while (start < text.length && /\s/.test(text[start])) start++;
+    }
+    return chunks;
+  }
+  function llmReadSpeechLang(text) {
+    if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
+    if (/[\uac00-\ud7af]/.test(text)) return 'ko-KR';
+    if (/[\u3400-\u9fff]/.test(text)) return 'zh-CN';
+    return 'en-US';
+  }
+  function setLlmReadHighlight(start, end) {
+    if (!llmReadHighlightSupported) return;
+    const ranges = [];
+    for (const segment of llmReader.segments || []) {
+      if (segment.end <= start || segment.start >= end) continue;
+      try {
+        if (segment.node?.isConnected) {
+          const range = document.createRange();
+          const from = Math.max(segment.startOffset || 0, start - segment.start);
+          const to = Math.min(segment.endOffset ?? segment.node.data.length, end - segment.start);
+          if (to <= from) continue;
+          range.setStart(segment.node, from); range.setEnd(segment.node, to); ranges.push(range);
+        } else if (segment.el?.isConnected) {
+          const range = document.createRange(); range.selectNodeContents(segment.el); ranges.push(range);
+        }
+      } catch {}
+    }
+    if (ranges.length) CSS.highlights.set(LLM_READ_HIGHLIGHT_NAME, new Highlight(...ranges));
+    else CSS.highlights.delete(LLM_READ_HIGHLIGHT_NAME);
+  }
+  function scrollLlmReadBubble(bubble) {
+    const container = el(MESSAGES_SCROLL_ID);
+    if (!(container instanceof HTMLElement) || !bubble?.isConnected) return;
+    const top = Math.max(0, container.scrollTop + bubble.getBoundingClientRect().top - container.getBoundingClientRect().top - 12);
+    if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: 'smooth' });
+    else container.scrollTop = top;
+  }
+  function llmReadBubblesFrom(startBubble) {
+    const root = el(MESSAGES_ID);
+    if (!(root instanceof HTMLElement) || !startBubble?.isConnected) return [];
+    const list = [...root.querySelectorAll('.llm-chat-msg-row.assistant > .llm-chat-msg.assistant')]
+      .filter(bubble => bubble instanceof HTMLElement && !bubble.closest('.llm-chat-operation-history:not([open])'));
+    const index = list.indexOf(startBubble);
+    return index >= 0 ? list.slice(index) : [];
+  }
+  function stopLlmReading() {
+    if (llmReader.speakTimer) { clearTimeout(llmReader.speakTimer); llmReader.speakTimer = null; }
+    llmReader.token++;
+    llmReader.active = false; llmReader.bubble = null; llmReader.bubbles = []; llmReader.index = 0;
+    llmReader.segments = []; llmReader.chunks = []; llmReader.chunkIndex = 0; llmReader.utterance = null;
+    try { global.speechSynthesis?.cancel?.(); } catch {}
+    clearLlmReadHighlight(); syncLlmReadButtons();
+  }
+  function applyLlmReadRateChange() {
+    if (!llmReader.active || !llmReader.utterance || llmReader.utterance.rate === llmReadRate) return;
+    const token = llmReader.token;
+    try { global.speechSynthesis?.cancel?.(); } catch {}
+    llmReader.utterance = null;
+    if (llmReader.speakTimer) { clearTimeout(llmReader.speakTimer); llmReader.speakTimer = null; }
+    llmReader.speakTimer = setTimeout(() => { llmReader.speakTimer = null; speakLlmReadChunk(token); }, 30);
+  }
+  function speakNextLlmReadBubble(token) {
+    if (token !== llmReader.token) return;
+    clearLlmReadHighlight();
+    while (llmReader.index < llmReader.bubbles.length) {
+      const bubble = llmReader.bubbles[llmReader.index++];
+      if (!bubble?.isConnected || bubble.closest('.llm-chat-operation-history:not([open])')) continue;
+      const content = extractLlmReadContent(bubble);
+      if (!content?.text.trim()) continue;
+      const chunks = splitLlmReadChunks(content.text);
+      if (!chunks.length) continue;
+      llmReader.bubble = bubble; llmReader.segments = content.segments; llmReader.chunks = chunks; llmReader.chunkIndex = 0;
+      scrollLlmReadBubble(bubble); syncLlmReadButtons(); speakLlmReadChunk(token);
+      return;
+    }
+    stopLlmReading();
+  }
+  function speakLlmReadChunk(token) {
+    if (token !== llmReader.token) return;
+    const chunk = llmReader.chunks[llmReader.chunkIndex];
+    if (!chunk) { speakNextLlmReadBubble(token); return; }
+    const synth = global.speechSynthesis;
+    if (!synth || typeof global.SpeechSynthesisUtterance !== 'function') { stopLlmReading(); return; }
+    const base = Math.max(0, Math.min(chunk.text.length, chunk.resumeOffset || 0));
+    const remaining = chunk.text.slice(base);
+    if (!remaining.trim()) {
+      llmReader.utterance = null; llmReader.chunkIndex++;
+      if (llmReader.chunkIndex < llmReader.chunks.length) speakLlmReadChunk(token);
+      else speakNextLlmReadBubble(token);
+      return;
+    }
+    const utterance = new global.SpeechSynthesisUtterance(remaining);
+    utterance.lang = llmReadSpeechLang(remaining); utterance.rate = llmReadRate;
+    llmReader.utterance = utterance;
+    setLlmReadHighlight(chunk.start + base, chunk.end);
+    utterance.onboundary = event => {
+      if (token !== llmReader.token || llmReader.utterance !== utterance) return;
+      const index = Number(event?.charIndex);
+      if (!Number.isFinite(index) || index < 0 || index >= remaining.length) return;
+      chunk.resumeOffset = base + index;
+      let length = Number(event?.charLength);
+      if (!Number.isFinite(length) || length <= 0) {
+        const rest = remaining.slice(index);
+        const cjk = /^[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(rest);
+        if (event?.name === 'sentence') {
+          const stop = rest.search(/[。！？!?；;.\n]/);
+          length = stop >= 0 ? stop + 1 : rest.length;
+        } else {
+          const match = cjk ? /^[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]+/.exec(rest) : /^[\p{L}\p{N}_'-]+/u.exec(rest);
+          length = match ? match[0].length : 1;
+        }
+      }
+      setLlmReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+    };
+    utterance.onend = () => {
+      if (token !== llmReader.token || llmReader.utterance !== utterance) return;
+      llmReader.utterance = null; llmReader.chunkIndex++;
+      if (llmReader.chunkIndex < llmReader.chunks.length) speakLlmReadChunk(token);
+      else speakNextLlmReadBubble(token);
+    };
+    utterance.onerror = event => {
+      if (token !== llmReader.token || llmReader.utterance !== utterance) return;
+      if (event?.error === 'interrupted' || event?.error === 'canceled') return;
+      reportLlmReadError('朗读失败：' + (event?.error || '浏览器语音服务不可用'));
+      stopLlmReading();
+    };
+    try { synth.speak(utterance); }
+    catch (error) { reportLlmReadError('无法开始朗读：' + (error?.message || '浏览器语音服务不可用')); stopLlmReading(); }
+  }
+  function startLlmReading(bubble) {
+    const synth = global.speechSynthesis;
+    if (!synth || typeof global.SpeechSynthesisUtterance !== 'function') { reportLlmReadError('当前浏览器不支持语音朗读。'); return; }
+    const bubbles = llmReadBubblesFrom(bubble);
+    if (!bubbles.length) return;
+    stopLlmReading();
+    const token = llmReader.token;
+    llmReader.active = true; llmReader.bubbles = bubbles; llmReader.index = 0; llmReader.bubble = null;
+    // Chrome drops a speak() issued in the same turn as cancel().
+    llmReader.speakTimer = setTimeout(() => { llmReader.speakTimer = null; speakNextLlmReadBubble(token); }, 30);
+    syncLlmReadButtons();
   }
 
   function splitSuggestedReplies(text, { allowIncomplete = false } = {}) {
@@ -331,6 +692,7 @@
 
   function finalizeAssistantSuggestions(bubble, { render = true } = {}) {
     if (!(bubble instanceof HTMLElement)) return null;
+    if (llmReader.active && llmReader.bubble === bubble) stopLlmReading();
     if(CHATROOM_VIEW)requestAnimationFrame(()=>global.BjtuMessageCollapse?.setup(mdContainer(bubble)));
     const parsed = splitSuggestedReplies(mdRawText(bubble), { allowIncomplete: true });
     if (!parsed.suggestions.length) return null;
@@ -641,6 +1003,8 @@
   function renderHistory(messages, { pendingResponseId = '' } = {}) {
     const messagesEl = el(MESSAGES_ID);
     if (!(messagesEl instanceof HTMLElement)) return;
+    stopLlmReading();
+    closeLlmReadRatePopover();
     messagesEl.replaceChildren();
     const list = Array.isArray(messages) ? messages : [];
     composerHiddenContext=list.filter(message=>!message.proactive && (message.role==='system' || String(message.content || '').includes('你是「BJTU 课程助手」的智能代理'))).map(message=>String(message.content));
@@ -1081,7 +1445,13 @@
       row.className = 'llm-chat-msg-row assistant';
       bubble = document.createElement('div');
       bubble.className = 'llm-chat-msg assistant';
-      row.append(bubble, createCopyButton(() => mdRawText(bubble), 'bjtu-message-copy-btn llm-chat-assistant-copy-btn'));
+      const actions = document.createElement('div');
+      actions.className = 'llm-chat-msg-actions';
+      actions.append(
+        createLlmReadButton(bubble),
+        createCopyButton(() => mdRawText(bubble), 'bjtu-message-copy-btn llm-chat-assistant-copy-btn')
+      );
+      row.append(bubble, actions);
       anchor = row;
     } else {
       bubble = document.createElement('div');
@@ -1117,6 +1487,7 @@
 
   function removeMessageBubble(bubble) {
     if (!(bubble instanceof HTMLElement)) return;
+    if (llmReader.active && (bubble === llmReader.bubble || bubble.contains(llmReader.bubble))) stopLlmReading();
     const row = bubble.closest('.llm-chat-msg-row.assistant');
     if (row instanceof HTMLElement) row.remove();
     else bubble.remove();
@@ -1439,6 +1810,7 @@
 
   function appendAssistantText(bubble, text) {
     if (!text) return;
+    if (llmReader.active && llmReader.bubble === bubble) stopLlmReading();
     const container = mdContainer(bubble);
     container._mdText = String(container._mdText || '') + String(text);
     const parsed = splitSuggestedReplies(container._mdText, { allowIncomplete: true });
@@ -2176,6 +2548,7 @@
       openingStarted = false;
       openingCompleted = !!nextChatId;
       panelHistoryInitialized = false;
+      stopLlmReading();
       const messages = el(MESSAGES_ID);
       if (messages instanceof HTMLElement) messages.replaceChildren();
     }
@@ -2277,6 +2650,8 @@
         header.append(heading,actions);
       }
     }
+    llmReadRate = normalizeLlmReadRate((await chrome.storage.local.get('chatroomReadRate')).chatroomReadRate);
+    updateLlmReadRateLabels();
     if (new URLSearchParams(global.location?.search || '').get('popup') === '1') {
       const fab = el(FAB_ID);
       if (fab instanceof HTMLElement) fab.style.display = 'none';
@@ -2304,6 +2679,7 @@
             }
           }
           if (panel instanceof HTMLElement) panel.hidden = true;
+          stopLlmReading();
           if (panel instanceof HTMLElement) global.BjtuFullscreenWindowLayers?.remove?.(panel);
           reportLlmViewState();
         } else if (fab instanceof HTMLButtonElement && (!(panel instanceof HTMLElement) || panel.hidden)) {
@@ -2360,8 +2736,21 @@
         void refreshStatus({allowOpening:false});
       }
       if (changes.llmLastChatId && changes.llmEnabled?.newValue !== 'hidden') adoptSharedChatId(changes.llmLastChatId.newValue);
+      if (changes.chatroomReadRate) setLlmReadRate(changes.chatroomReadRate.newValue, { persist: false });
     });
-    document.addEventListener('visibilitychange', reportLlmViewState);
+    document.addEventListener('pointerdown', event => {
+      if (!llmReadRateUi.popover || llmReadRateUi.popover.hidden) return;
+      if (llmReadRateUi.popover.contains(event.target) || event.target.closest?.('.llm-chat-assistant-read-rate-btn')) return;
+      closeLlmReadRatePopover();
+    }, true);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLlmReadRatePopover(); });
+    global.addEventListener('scroll', () => { if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden) positionLlmReadRatePopover(); }, true);
+    global.addEventListener('resize', () => { if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden) positionLlmReadRatePopover(); });
+    document.addEventListener('visibilitychange', () => {
+      reportLlmViewState();
+      if (document.visibilityState !== 'visible') stopLlmReading();
+    });
+    global.addEventListener('pagehide', () => { stopLlmReading(); closeLlmReadRatePopover(); });
     global.addEventListener('focus', () => {
       reportLlmViewState();
       if (panelActivated && !busy) void refreshStatus().catch(() => {});
@@ -2723,13 +3112,14 @@
           openingStarted = false;
           openingCompleted = false;
           hideAsk();
+          stopLlmReading();
           const messages = el(MESSAGES_ID);
           if (messages instanceof HTMLElement) messages.replaceChildren();
           composerHiddenContext=[];
           sendOpening();
         };
-        if(CHATROOM_VIEW){
-          global.parent.BjtuChatroomUi?.confirmClear(()=>currentId?send('LLM_DELETE_CHAT',{chatId:currentId}).then(doNew):doNew());
+        if (CHATROOM_VIEW) {
+          global.parent.BjtuChatroomUi?.confirmClear(() => currentId ? send('LLM_DELETE_CHAT', { chatId: currentId }).then(doNew) : doNew());
           return;
         }
         const deleteCurrent = global.confirm('是否删除当前会话？');

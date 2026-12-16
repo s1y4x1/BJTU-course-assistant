@@ -63,7 +63,8 @@
   $('sidebar-host').removeAttribute('aria-busy');
   const LIMIT = { messages: 600, peers: 500, rooms: 100, requests: 100, sessions: 8, history: 32, chunk: 32 * 1024 };
   const PROTOCOL = 'bjtu-chatroom-rtc-v1';
-  let state = { self: {}, peers: [], rooms: [], messages: [], requests: [], settings: {}, conversations: {} };
+  const READ_HIGHLIGHT_NAME = 'chatroom-read-aloud';
+  let state = { self: {}, peers: [], rooms: [], messages: [], requests: [], settings: {}, conversations: {}, syncSessions: [], lastOfflineAt: 0 };
   let selected = 'public';
   let sidebar;
   let transport, unsubscribe, stopped = false, online = false, stateTimer, statePromise, stateDirty = false;
@@ -98,6 +99,7 @@
   const presenceMessages = [];
   let draftRevision = 0, sharedDraft = null, draftSendTimer, draftRenderTimer, draftStartedAt = Date.now();
   let sendInFlight = false;
+  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map() };
   const textEncoder = new TextEncoder();
   const MESSAGE_FILE_LIMIT = 16 * 1024;
   function clearSharedDraft() {
@@ -252,6 +254,8 @@
     const previousMessages = state.messages;
     const source = value.state || value;
     if (source.historySync) state.historySync = source.historySync;
+    if (Array.isArray(source.syncSessions)) state.syncSessions = bounded(source.syncSessions, 100);
+    if (Number.isFinite(source.lastOfflineAt)) state.lastOfflineAt = source.lastOfflineAt;
     const previousViewers = broadcast?.viewers;
     for (const key of ['self', 'settings', 'conversations']) if (source[key]) state[key] = { ...source[key] };
     for (const [key, max] of Object.entries({ peers: LIMIT.peers, rooms: LIMIT.rooms, messages: LIMIT.messages, requests: LIMIT.requests })) {
@@ -387,43 +391,255 @@
     renderSync();
     void markConversationRead();
   }
-  function renderSync() {
-    if (background) return;
-    const jobs = state.historySync || [];
-    let panel = $('history-sync');
-    if (!jobs.length) { panel?.remove(); return; }
-    if (!panel) {
-      panel = node('details');
-      panel.id = 'history-sync';
-      const summary = node('summary');
-      const cancel = button('取消', () => action('cancel-history'));
-      cancel.addEventListener('click', e => e.preventDefault());
-      summary.append(node('span'),cancel);
-      panel.append(summary);
-      $('messages').before(panel);
+  function syncPad(value) { return String(value).padStart(2, '0'); }
+  function toLocalDateTimeInput(ms) {
+    const date = new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now());
+    return `${date.getFullYear()}-${syncPad(date.getMonth()+1)}-${syncPad(date.getDate())}T${syncPad(date.getHours())}:${syncPad(date.getMinutes())}`;
+  }
+  function formatSyncTime(ms) {
+    if (ms === 0) return '全部聊天记录';
+    const date = new Date(ms);
+    if (!Number.isFinite(date.getTime())) return '未知时间';
+    return `${date.getFullYear()}/${syncPad(date.getMonth()+1)}/${syncPad(date.getDate())} ${syncPad(date.getHours())}:${syncPad(date.getMinutes())}`;
+  }
+  function syncGroupActive() { return selected === 'public' || !!currentRoom(); }
+  function syncTargets() {
+    if (selected === 'public') return state.peers.filter(p => p.id !== state.self.id && p.online && !p.blocked).map(p => p.id);
+    const room = currentRoom();
+    if (!room) return [];
+    return room.members.filter(id => id !== state.self.id && state.peers.some(p => p.id === id && p.online && !p.blocked));
+  }
+  function openSyncDraft() {
+    if (background || !syncGroupActive()) { toast('仅当前群聊支持离线消息同步。'); return; }
+    if (!online) { toast('连接引擎尚未就绪，请稍后重试。'); return; }
+    if (!syncUi.draft || syncUi.draft.conversationId !== selected) {
+      syncUi.draft = {
+        conversationId: selected, since: toLocalDateTimeInput(state.lastOfflineAt || Date.now()),
+        all: false, send: true, receive: true
+      };
+      syncUi.draftEl = null;
     }
-    const known = jobs.filter(j => j.total !== null);
-    const done = known.reduce((n,j) => n + j.done,0);
-    const total = known.reduce((n,j) => n + j.total,0);
-    panel.querySelector('summary span').textContent = '正在同步离线群消息 · ' + jobs.length + ' 人' + (total ? ' · '+done+'/'+total : '');
-    const rows = new Map([...panel.querySelectorAll('[data-peer]')].map(row => [row.dataset.peer,row]));
-    for (const job of jobs) {
-      let row = rows.get(job.peerId);
-      if (!row) {
-        row = node('div');
-        row.dataset.peer = job.peerId;
-        row.append(node('span'),node('span',undefined,'sync-scan'));
-        panel.append(row);
+    renderSync();
+    const panel = $('history-sync-panel');
+    (panel?.querySelector('input[type="datetime-local"]:not(:disabled)') || panel?.querySelector('button'))?.focus();
+  }
+  async function runSyncAction(name, args) {
+    let error = null;
+    try { await action(name, args); }
+    catch (failure) { error = failure; }
+    try { await refreshState(); } catch (failure) { report(failure); }
+    renderSync();
+    if (error) {
+      const text = error?.message || '';
+      if (!/部分接收者未能送达|数据未送达|对方连接不可用/.test(text)) report(error);
+    }
+    return !error;
+  }
+  function syncCheckbox(labelText, checked, onChange) {
+    const label = node('label', undefined, 'history-sync-check');
+    const input = node('input'); input.type = 'checkbox'; input.checked = checked;
+    input.addEventListener('change', () => onChange(input.checked));
+    label.append(input, node('span', labelText));
+    return label;
+  }
+  function buildSyncDraftCard(draft) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.dataset.conversationId = draft.conversationId;
+    card.append(node('div', `同步「${state.conversations?.[draft.conversationId]?.remark || (draft.conversationId === 'public' ? '公共群聊' : state.rooms.find(r => r.id === draft.conversationId)?.name || '群聊')}」的离线聊天记录`, 'history-sync-title'));
+    const row = node('div', undefined, 'history-sync-row');
+    const timeLabel = node('label', '同步起始时间');
+    const timeInput = node('input'); timeInput.type = 'datetime-local'; timeInput.value = draft.since;
+    timeInput.disabled = draft.all; timeInput.setAttribute('aria-label', '同步起始时间');
+    timeInput.addEventListener('input', () => { draft.since = timeInput.value; });
+    timeLabel.append(timeInput);
+    const all = syncCheckbox('全部', draft.all, checked => {
+      draft.all = checked; timeInput.disabled = checked;
+    });
+    row.append(timeLabel, all);
+    const options = node('div', undefined, 'history-sync-row');
+    const send = syncCheckbox('发送', draft.send, checked => { draft.send = checked; updateStart(); });
+    const receive = syncCheckbox('接收', draft.receive, checked => { draft.receive = checked; updateStart(); });
+    options.append(send, receive);
+    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的群消息，勾选「接收」会接收其他成员发来的消息。', 'muted history-sync-hint');
+    const actions = node('div', undefined, 'history-sync-actions');
+    const start = button('发起同步', async () => {
+      if (!draft.send && !draft.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
+      let since = 0;
+      if (!draft.all) {
+        const parsed = new Date(draft.since).getTime();
+        if (!Number.isFinite(parsed)) { toast('请选择有效的同步起始时间。'); return; }
+        if (parsed > Date.now() + 60000) { toast('同步起始时间不能晚于当前时间。'); return; }
+        since = parsed;
       }
-      rows.delete(job.peerId);
-      row.firstChild.textContent = nameOf(job.peerId) + ' · ' + (job.total ? job.done+'/'+job.total : '等待响应');
-      if (job.total) {
-        if (row.lastChild.tagName !== 'PROGRESS') row.lastChild.replaceWith(node('progress'));
-        row.lastChild.max = job.total;
-        row.lastChild.value = job.done;
-      } else if (row.lastChild.tagName === 'PROGRESS') row.lastChild.replaceWith(node('span',undefined,'sync-scan'));
+      start.disabled = true;
+      let error = null;
+      try { await action('history-sync-start', { conversationId: draft.conversationId, since, send: draft.send, receive: draft.receive }); }
+      catch (failure) { error = failure; }
+      try { await refreshState(); } catch (failure) { report(failure); }
+      const started = (state.syncSessions || []).some(s => s.conversationId === draft.conversationId && s.role === 'initiator' && s.status !== 'done');
+      if (started && syncUi.draft === draft) { syncUi.draft = null; syncUi.draftEl = null; }
+      renderSync();
+      if (error && started) toast('同步请求已创建，但未能送达全部在线成员。');
+      else if (error) report(error);
+      if (!started && start.isConnected) start.disabled = false;
+    });
+    const cancel = button('取消', () => {
+      if (syncUi.draft === draft) { syncUi.draft = null; syncUi.draftEl = null; renderSync(); }
+    }, 'secondary');
+    const updateStart = () => { start.disabled = !draft.send && !draft.receive; };
+    updateStart();
+    actions.append(start, cancel);
+    card.append(row, options, hint, actions);
+    return card;
+  }
+  function syncChoiceFor(session) {
+    let choice = syncUi.choices.get(session.id);
+    if (!choice) {
+      choice = { send: session.choices?.send !== false, receive: session.choices?.receive !== false };
+      syncUi.choices.set(session.id, choice);
     }
-    for (const row of rows.values()) row.remove();
+    return choice;
+  }
+  function syncChoiceText(choice) {
+    return [choice?.send ? '发送' : '', choice?.receive ? '接收' : ''].filter(Boolean).join('、') || '不发送也不接收';
+  }
+  function buildSyncPendingCard(session) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前群聊的离线聊天记录`, 'history-sync-title'));
+    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)}`, 'history-sync-row'));
+    const choice = syncChoiceFor(session);
+    const options = node('div', undefined, 'history-sync-row');
+    options.append(
+      syncCheckbox('发送', choice.send, checked => { choice.send = checked; }),
+      syncCheckbox('接收', choice.receive, checked => { choice.receive = checked; })
+    );
+    card.append(options, node('div', '同步开始后，勾选「发送」的成员会把起始时间之后的本地群消息发送给所有勾选「接收」的成员，接收端会按消息去重。', 'muted history-sync-hint'));
+    const actions = node('div', undefined, 'history-sync-actions');
+    const accept = button('同步', async () => {
+      if (!choice.send && !choice.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
+      accept.disabled = reject.disabled = true;
+      await runSyncAction('history-sync-respond', { syncId: session.id, accept: true, send: choice.send, receive: choice.receive });
+      if (card.isConnected) accept.disabled = reject.disabled = false;
+    });
+    const reject = button('拒绝', async () => {
+      accept.disabled = reject.disabled = true;
+      await runSyncAction('history-sync-respond', { syncId: session.id, accept: false });
+      if (card.isConnected) accept.disabled = reject.disabled = false;
+    }, 'secondary');
+    actions.append(accept, reject);
+    card.append(actions);
+    return card;
+  }
+  function buildSyncWaitingCard(session) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.append(node('div', `已同意「${nameOf(session.inviter)}」的同步请求`, 'history-sync-title'));
+    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · ${syncChoiceText(session.choices)}`, 'history-sync-row'));
+    card.append(node('div', '等待发起方开始同步…', 'muted history-sync-hint'));
+    return card;
+  }
+  function buildSyncCollectingCard(session) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.append(node('div', '已发送同步申请，正在等待成员回应', 'history-sync-title'));
+    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · 我的选择：${syncChoiceText(session.choices)}`, 'history-sync-row'));
+    const list = node('div', undefined, 'history-sync-members');
+    for (const peerId of session.invited || []) {
+      const response = session.responses?.[peerId];
+      const status = response ? (response.accept ? `已同意（${syncChoiceText(response)}）` : '已拒绝') : '等待回应…';
+      list.append(node('div', `「${nameOf(peerId)}」：${status}`));
+    }
+    card.append(list);
+    const actions = node('div', undefined, 'history-sync-actions');
+    actions.append(button('取消同步', async () => {
+      await runSyncAction('history-sync-cancel', { syncId: session.id });
+    }, 'secondary'));
+    card.append(actions);
+    return card;
+  }
+  function buildSyncSyncingCard(session) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.append(node('div', session.role === 'initiator' ? '正在同步聊天记录（发起方）' : '正在同步聊天记录', 'history-sync-title'));
+    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · 我的选择：${syncChoiceText(session.choices)}`, 'history-sync-row'));
+    const progress = node('div', undefined, 'history-sync-members');
+    const outbound = session.outbound || {};
+    if (session.choices?.send) {
+      progress.append(node('div', outbound.pages ? `已发送本地记录：${outbound.pages} 页（${outbound.receivers} 名接收者）` : '已发送本地记录：无需发送的消息'));
+    }
+    const incoming = Object.entries(session.incoming || {});
+    if (session.choices?.receive) {
+      if (!incoming.length) progress.append(node('div', '无需接收其他成员的消息'));
+      for (const [peerId, entry] of incoming) {
+        let text;
+        if (entry.finished) text = `已接收「${nameOf(peerId)}」的消息${entry.total ? `（${entry.received}/${entry.total} 条）` : '（无新消息）'}`;
+        else if (entry.pages !== null && entry.pages !== undefined) text = `正在接收「${nameOf(peerId)}」的消息：${entry.received}/${entry.total} 条（${entry.seen?.length || 0}/${entry.pages} 页）`;
+        else text = `等待「${nameOf(peerId)}」发送消息…`;
+        progress.append(node('div', text));
+      }
+    }
+    card.append(progress);
+    const actions = node('div', undefined, 'history-sync-actions');
+    actions.append(button('取消同步', async () => {
+      await runSyncAction('history-sync-cancel', { syncId: session.id });
+    }, 'secondary'));
+    card.append(actions);
+    return card;
+  }
+  function buildSyncDoneCard(session) {
+    const card = node('div', undefined, 'history-sync-card');
+    card.append(node('div', '离线消息同步', 'history-sync-title'));
+    card.append(node('div', session.outcome || '同步完成', 'history-sync-row'));
+    const actions = node('div', undefined, 'history-sync-actions');
+    actions.append(button('关闭', async () => {
+      await runSyncAction('history-sync-dismiss', { syncId: session.id });
+    }, 'secondary'));
+    card.append(actions);
+    return card;
+  }
+  function syncSessionSignature(session) {
+    if (session.status === 'pending') return [session.id, session.status, session.since, session.inviter].join('|');
+    if (session.status === 'collecting') return [session.id, session.status, session.since, JSON.stringify(session.choices || {}), JSON.stringify(session.responses || {})].join('|');
+    if (session.status === 'waiting') return [session.id, session.status, session.since, session.inviter].join('|');
+    if (session.status === 'syncing') return [session.id, session.status, JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || [])].join('|');
+    return [session.id, session.status, session.outcome || ''].join('|');
+  }
+  function buildSyncSessionCard(session) {
+    if (session.status === 'pending' && session.role === 'invitee') return buildSyncPendingCard(session);
+    if (session.status === 'collecting' && session.role === 'initiator') return buildSyncCollectingCard(session);
+    if (session.status === 'waiting' && session.role === 'invitee') return buildSyncWaitingCard(session);
+    if (session.status === 'syncing') return buildSyncSyncingCard(session);
+    return buildSyncDoneCard(session);
+  }
+  function renderSync() {
+    const panel = $('history-sync-panel');
+    if (!panel) return;
+    if (background || selected === 'llm' || !syncGroupActive()) {
+      panel.hidden = true;
+      if (panel.childNodes.length) panel.replaceChildren();
+      return;
+    }
+    const children = [];
+    if (syncUi.draft?.conversationId === selected) {
+      if (!syncUi.draftEl || syncUi.draftEl.dataset.conversationId !== selected) syncUi.draftEl = buildSyncDraftCard(syncUi.draft);
+      children.push(syncUi.draftEl);
+    } else syncUi.draftEl = null;
+    const sessions = (state.syncSessions || []).filter(s => s.conversationId === selected)
+      .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+    const active = new Set();
+    for (const session of sessions) {
+      active.add(session.id);
+      const signature = syncSessionSignature(session);
+      let entry = syncUi.cards.get(session.id);
+      if (!entry || entry.signature !== signature || !entry.el.isConnected) {
+        entry = { signature, el: buildSyncSessionCard(session) };
+        syncUi.cards.set(session.id, entry);
+      }
+      children.push(entry.el);
+    }
+    for (const [id, entry] of [...syncUi.cards]) if (!active.has(id)) {
+      entry.el.remove(); syncUi.cards.delete(id); syncUi.choices.delete(id);
+    }
+    panel.hidden = !children.length;
+    const same = panel.childNodes.length === children.length && children.every((el, index) => panel.childNodes[index] === el);
+    if (!same) panel.replaceChildren(...children);
   }
   function isChatroomActive() {
     if (background || stopped || !embeddedVisible || document.visibilityState !== 'visible') return false;
@@ -466,6 +682,8 @@
       return;
     }
     clearSharedDraft(); $('share-draft').checked = false;
+    stopReading();
+    if (syncUi.draft) { syncUi.draft = null; syncUi.draftEl = null; }
     drafts.set(selected, $('message').value);
     scrollPositions.set(selected, $('messages').scrollTop);
     while (drafts.size > 100) drafts.delete(drafts.keys().next().value);
@@ -474,13 +692,17 @@
     $('message').value = drafts.get(id) || '';
     draftStartedAt = Date.now();
     sidebar?.render();
-    updateConversation(); renderMessages();
+    updateConversation(); renderMessages(); renderSync();
     if (focusComposer && selected!=='llm' && !isLeftGroup()) $('message').focus();
     void markConversationRead({interactive});
   }
   function isConversationVisible() {
     return !matchMedia('(max-width:760px), (orientation:portrait)').matches
       || document.body.classList.contains('chatroom-conversation-open');
+  }
+  function notifyLlmFrameReadRate() {
+    const frame = $('chatroom-llm-frame');
+    frame?.contentWindow?.postMessage({ type: 'BJTU_LLM_READ_RATE', readRate }, location.origin);
   }
   function updateConversation() {
     const assistant=selected==='llm' && globalThis.__bjtuChatroomLlmAvailable;
@@ -496,12 +718,17 @@
     }
     if(frame){
       frame.hidden=!assistant;
-      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && isConversationVisible() && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手'},location.origin);
+      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && isConversationVisible() && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手',readRate},location.origin);
       frame.onload=notify;notify();
     }
-    if(assistant)return;
+    if (selected === 'llm') { $('sync-history').hidden = true; $('sync-history').disabled = true; }
+    if(assistant) return;
     const room = currentRoom(), peerId = selected.startsWith('peer:') ? selected.slice(5) : null;
     const left = isLeftGroup();
+    const groupSync = selected === 'public' || !!room;
+    $('sync-history').hidden = !groupSync;
+    $('sync-history').disabled = !online || !groupSync;
+    $('sync-history').title = groupSync ? '同步离线群消息' : '';
     $('message-form').hidden = left;
     $('left-group-status').hidden = !left;
     $('share-draft-label').textContent = peerId ? '允许对方实时观看' : '允许他人实时观看';
@@ -580,8 +807,348 @@
   }
   function addMessageCopyButton(card, getText) {
     const copy = globalThis.BjtuMarkdown.createCopyButton(getText, undefined, { title: '复制消息原文', onError: report });
+    const readControl = node('div', undefined, 'bjtu-message-read-control');
+    const read = node('button', '朗读', 'bjtu-message-read-btn');
+    read.type = 'button'; read.title = '朗读消息';
+    read.dataset.readMessageId = card.dataset.messageId || '';
+    read.setAttribute('aria-pressed', 'false');
+    read.addEventListener('click', () => {
+      const messageId = read.dataset.readMessageId;
+      if (!messageId) return;
+      if (reader.active && reader.messageId === messageId) stopReading();
+      else startReading(messageId);
+    });
+    const rate = node('button', formatReadRate(), 'bjtu-message-read-rate-btn');
+    rate.type = 'button';
+    rate.title = `朗读倍速：${formatReadRate()}（点击调整）`;
+    rate.setAttribute('aria-label', `朗读倍速 ${formatReadRate()}`);
+    rate.setAttribute('aria-haspopup', 'dialog');
+    rate.setAttribute('aria-expanded', 'false');
+    rate.addEventListener('click', event => { event.stopPropagation(); toggleReadRatePopover(rate); });
+    readControl.append(read, rate);
     card.classList.add('has-copy');
-    card.append(copy);
+    card.append(copy, readControl);
+  }
+  const readHighlightSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
+  const READ_RATE_MIN = 0.5, READ_RATE_MAX = 3, READ_RATE_STEP = 0.05;
+  let readRate = 1;
+  function normalizeReadRate(value) {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return 1;
+    return Math.min(READ_RATE_MAX, Math.max(READ_RATE_MIN, Math.round(number * 100) / 100));
+  }
+  function formatReadRate(value = readRate) {
+    return `${Number(Number(value).toFixed(2))}×`;
+  }
+  const readRateUi = { popover: null, slider: null, value: null, anchor: null };
+  function updateReadRateLabels() {
+    const label = formatReadRate();
+    for (const btn of document.querySelectorAll('.bjtu-message-read-rate-btn')) {
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.title = `朗读倍速：${label}（点击调整）`;
+      btn.setAttribute('aria-label', `朗读倍速 ${label}`);
+    }
+    if (readRateUi.slider) readRateUi.slider.value = String(readRate);
+    if (readRateUi.value) readRateUi.value.textContent = label;
+  }
+  function ensureReadRatePopover() {
+    if (readRateUi.popover?.isConnected) return readRateUi.popover;
+    const popover = node('div', undefined, 'bjtu-read-rate-popover');
+    popover.hidden = true;
+    popover.setAttribute('role', 'dialog');
+    popover.setAttribute('aria-label', '朗读倍速');
+    const title = node('span', '朗读倍速', 'bjtu-read-rate-title');
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.className = 'bjtu-read-rate-slider';
+    slider.min = String(READ_RATE_MIN);
+    slider.max = String(READ_RATE_MAX);
+    slider.step = String(READ_RATE_STEP);
+    slider.value = String(readRate);
+    slider.setAttribute('aria-label', '朗读倍速');
+    const value = node('output', formatReadRate(), 'bjtu-read-rate-value');
+    slider.addEventListener('input', () => setReadRate(slider.value));
+    popover.append(title, slider, value);
+    document.body.append(popover);
+    readRateUi.popover = popover;
+    readRateUi.slider = slider;
+    readRateUi.value = value;
+    return popover;
+  }
+  function positionReadRatePopover() {
+    const pop = readRateUi.popover, anchor = readRateUi.anchor;
+    if (!pop || pop.hidden) return;
+    if (!anchor?.isConnected) { closeReadRatePopover(); return; }
+    const rect = anchor.getBoundingClientRect();
+    const width = pop.offsetWidth, height = pop.offsetHeight;
+    let left = rect.left;
+    let top = rect.bottom + 4;
+    if (top + height > window.innerHeight - 4) top = rect.top - height - 4;
+    if (top < 4) top = Math.max(4, Math.min(window.innerHeight - height - 4, rect.bottom + 4));
+    left = Math.max(4, Math.min(window.innerWidth - width - 4, left));
+    pop.style.left = `${left}px`; pop.style.top = `${Math.max(4, top)}px`;
+  }
+  function closeReadRatePopover() {
+    if (!readRateUi.popover) return;
+    readRateUi.popover.hidden = true;
+    if (readRateUi.anchor?.getAttribute('aria-expanded') === 'true') readRateUi.anchor.setAttribute('aria-expanded', 'false');
+    readRateUi.anchor = null;
+  }
+  function toggleReadRatePopover(anchor) {
+    if (readRateUi.popover && !readRateUi.popover.hidden && readRateUi.anchor === anchor) { closeReadRatePopover(); return; }
+    const pop = ensureReadRatePopover();
+    if (readRateUi.anchor) readRateUi.anchor.setAttribute('aria-expanded', 'false');
+    readRateUi.anchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    readRateUi.slider.value = String(readRate);
+    readRateUi.value.textContent = formatReadRate();
+    pop.hidden = false;
+    positionReadRatePopover();
+  }
+  function setReadRate(value, { persist = true, notify = true } = {}) {
+    const next = normalizeReadRate(value);
+    const changed = next !== readRate;
+    readRate = next;
+    updateReadRateLabels();
+    if (persist) void chrome.storage.local.set({ chatroomReadRate: readRate });
+    if (notify) notifyLlmFrameReadRate();
+    if (changed) applyReadRateChange();
+  }
+  const reader = {
+    token: 0, active: false, conversationId: '', messageIds: [], index: 0, messageId: null,
+    segments: [], chunks: [], chunkIndex: 0, utterance: null, speakTimer: null
+  };
+  function messageCardById(messageId) {
+    const cached = messageNodes.get(messageId)?.el;
+    if (cached?.isConnected && cached.dataset.messageId === messageId) return cached;
+    return [...$('messages').querySelectorAll('article.message[data-message-id]')].find(el => el.dataset.messageId === messageId) || null;
+  }
+  function clearReadHighlight() {
+    if (readHighlightSupported) CSS.highlights.delete(READ_HIGHLIGHT_NAME);
+  }
+  function syncReadButtons() {
+    if (readRateUi.anchor && !readRateUi.anchor.isConnected) closeReadRatePopover();
+    updateReadRateLabels();
+    for (const btn of $('messages').querySelectorAll('[data-read-message-id]')) {
+      const active = reader.active && btn.dataset.readMessageId === reader.messageId;
+      const label = active ? '停止' : '朗读';
+      if (btn.textContent !== label) btn.textContent = label;
+      btn.title = active ? '停止朗读' : `朗读消息（倍速 ${formatReadRate()}）`;
+      btn.setAttribute('aria-pressed', String(active));
+    }
+    for (const card of $('messages').querySelectorAll('article.message.is-reading')) {
+      if (!reader.active || card.dataset.messageId !== reader.messageId) card.classList.remove('is-reading');
+    }
+    if (reader.active && reader.messageId) messageCardById(reader.messageId)?.classList.add('is-reading');
+  }
+  function extractReadContent(card) {
+    const root = card?.querySelector('.message-text');
+    if (!root) return null;
+    const segments = [];
+    let text = '';
+    const blockTag = /^(?:ADDRESS|ARTICLE|ASIDE|BLOCKQUOTE|DD|DIV|DL|DT|FIELDSET|FIGCAPTION|FIGURE|FOOTER|FORM|H1|H2|H3|H4|H5|H6|HEADER|HR|LI|MAIN|NAV|OL|P|PRE|SECTION|TABLE|TBODY|TD|TFOOT|TH|THEAD|TR|UL)$/;
+    const skip = el => el.hidden || el.matches('.bjtu-md-codeblock-toolbar, .katex-html, .katex-mathml, script, style, .message-expand');
+    const addBreak = () => {
+      if (!text.length || /\s$/.test(text)) return;
+      segments.push({ start: text.length, end: text.length + 1, node: null });
+      text += '\n';
+    };
+    const walk = node => {
+      if (node.nodeType === 3) {
+        const value = node.data;
+        if (!value) return;
+        segments.push({ start: text.length, end: text.length + value.length, node, startOffset: 0, endOffset: value.length });
+        text += value;
+        return;
+      }
+      if (node.nodeType !== 1 || skip(node)) return;
+      if (node.matches('.katex')) {
+        const source = (node.querySelector('.katex-mathml annotation')?.textContent || '').trim();
+        if (source) {
+          if (text.length && !/\s$/.test(text)) addBreak();
+          const start = text.length;
+          text += source;
+          segments.push({ start, end: text.length, node: null, el: node.querySelector('.katex-html') || node });
+          addBreak();
+        }
+        return;
+      }
+      if (node.tagName === 'BR') { addBreak(); return; }
+      const block = node !== root && blockTag.test(node.tagName);
+      if (block) addBreak();
+      for (const child of node.childNodes) walk(child);
+      if (block) addBreak();
+    };
+    walk(root);
+    return { text, segments };
+  }
+  function splitReadChunks(text) {
+    const chunks = [], max = 180;
+    let start = 0;
+    while (start < text.length) {
+      let end = Math.min(text.length, start + max);
+      if (end < text.length) {
+        const window = text.slice(start, end);
+        let cut = -1;
+        for (let i = window.length - 1; i > 0; i--) {
+          if (/[。！？!?；;\n]/.test(window[i])) { cut = i + 1; break; }
+        }
+        if (cut < 0) for (let i = window.length - 1; i > 0; i--) {
+          if (/[.,，、\s]/.test(window[i])) { cut = i + 1; break; }
+        }
+        if (cut > 0) end = start + cut;
+      }
+      if (end < text.length && /[\uDC00-\uDFFF]/.test(text[end])) end++;
+      if (end <= start) end = Math.min(text.length, start + 1);
+      const value = text.slice(start, end);
+      if (value.trim()) chunks.push({ start, end, text: value, resumeOffset: 0 });
+      start = end;
+      while (start < text.length && /\s/.test(text[start])) start++;
+    }
+    return chunks;
+  }
+  function readSpeechLang(text) {
+    if (/[\u3040-\u30ff]/.test(text)) return 'ja-JP';
+    if (/[\uac00-\ud7af]/.test(text)) return 'ko-KR';
+    if (/[\u3400-\u9fff]/.test(text)) return 'zh-CN';
+    return 'en-US';
+  }
+  function setReadHighlight(start, end) {
+    if (!readHighlightSupported) return;
+    const ranges = [];
+    for (const segment of reader.segments || []) {
+      if (segment.end <= start || segment.start >= end) continue;
+      try {
+        if (segment.node?.isConnected) {
+          const range = document.createRange();
+          const from = Math.max(segment.startOffset || 0, start - segment.start);
+          const to = Math.min(segment.endOffset ?? segment.node.data.length, end - segment.start);
+          if (to <= from) continue;
+          range.setStart(segment.node, from); range.setEnd(segment.node, to); ranges.push(range);
+        } else if (segment.el?.isConnected) {
+          const range = document.createRange(); range.selectNodeContents(segment.el); ranges.push(range);
+        }
+      } catch {}
+    }
+    if (ranges.length) CSS.highlights.set(READ_HIGHLIGHT_NAME, new Highlight(...ranges));
+    else CSS.highlights.delete(READ_HIGHLIGHT_NAME);
+  }
+  function scrollReadCard(card) {
+    const container = $('messages');
+    if (!card?.isConnected || !container) return;
+    const top = Math.max(0, card.offsetTop - container.offsetTop - 12);
+    if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: 'smooth' });
+    else container.scrollTop = top;
+  }
+  function finishReading() {
+    reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
+    reader.chunkIndex = 0; reader.utterance = null; reader.messageIds = []; reader.index = 0;
+    reader.token++;
+    if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
+    clearReadHighlight(); syncReadButtons();
+  }
+  function stopReading() {
+    if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
+    reader.token++;
+    reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
+    reader.chunkIndex = 0; reader.utterance = null; reader.messageIds = []; reader.index = 0;
+    try { globalThis.speechSynthesis?.cancel?.(); } catch {}
+    clearReadHighlight(); syncReadButtons();
+  }
+  function applyReadRateChange() {
+    if (!reader.active || !reader.utterance || reader.utterance.rate === readRate) return;
+    const token = reader.token;
+    try { globalThis.speechSynthesis?.cancel?.(); } catch {}
+    reader.utterance = null;
+    if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
+    reader.speakTimer = setTimeout(() => { reader.speakTimer = null; speakReadChunk(token); }, 30);
+  }
+  function speakNextReadMessage(token) {
+    if (token !== reader.token) return;
+    clearReadHighlight();
+    while (reader.index < reader.messageIds.length) {
+      const messageId = reader.messageIds[reader.index++];
+      const card = messageCardById(messageId);
+      if (!card) continue;
+      const content = extractReadContent(card);
+      if (!content?.text.trim()) continue;
+      const chunks = splitReadChunks(content.text);
+      if (!chunks.length) continue;
+      reader.messageId = messageId; reader.segments = content.segments; reader.chunks = chunks; reader.chunkIndex = 0;
+      scrollReadCard(card); syncReadButtons(); speakReadChunk(token);
+      return;
+    }
+    stopReading();
+  }
+  function speakReadChunk(token) {
+    if (token !== reader.token) return;
+    const chunk = reader.chunks[reader.chunkIndex];
+    if (!chunk) { speakNextReadMessage(token); return; }
+    const synth = globalThis.speechSynthesis;
+    if (!synth || typeof globalThis.SpeechSynthesisUtterance !== 'function') { stopReading(); return; }
+    const base = Math.max(0, Math.min(chunk.text.length, chunk.resumeOffset || 0));
+    const remaining = chunk.text.slice(base);
+    if (!remaining.trim()) {
+      reader.utterance = null; reader.chunkIndex++;
+      if (reader.chunkIndex < reader.chunks.length) speakReadChunk(token);
+      else speakNextReadMessage(token);
+      return;
+    }
+    const utterance = new globalThis.SpeechSynthesisUtterance(remaining);
+    utterance.lang = readSpeechLang(remaining); utterance.rate = readRate;
+    reader.utterance = utterance;
+    setReadHighlight(chunk.start + base, chunk.end);
+    utterance.onboundary = event => {
+      if (token !== reader.token || reader.utterance !== utterance) return;
+      const index = Number(event?.charIndex);
+      if (!Number.isFinite(index) || index < 0 || index >= remaining.length) return;
+      chunk.resumeOffset = base + index;
+      let length = Number(event?.charLength);
+      if (!Number.isFinite(length) || length <= 0) {
+        const rest = remaining.slice(index);
+        const cjk = /^[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/.test(rest);
+        if (event?.name === 'sentence') {
+          const stop = rest.search(/[。！？!?；;.\n]/);
+          length = stop >= 0 ? stop + 1 : rest.length;
+        } else {
+          const match = cjk ? /^[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]+/.exec(rest) : /^[\p{L}\p{N}_'-]+/u.exec(rest);
+          length = match ? match[0].length : 1;
+        }
+      }
+      setReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+    };
+    utterance.onend = () => {
+      if (token !== reader.token || reader.utterance !== utterance) return;
+      reader.utterance = null; reader.chunkIndex++;
+      if (reader.chunkIndex < reader.chunks.length) speakReadChunk(token);
+      else speakNextReadMessage(token);
+    };
+    utterance.onerror = event => {
+      if (token !== reader.token || reader.utterance !== utterance) return;
+      if (event?.error === 'interrupted' || event?.error === 'canceled') return;
+      toast('朗读失败：' + (event?.error || '浏览器语音服务不可用'));
+      stopReading();
+    };
+    try { synth.speak(utterance); }
+    catch (error) { toast('无法开始朗读：' + (error?.message || '浏览器语音服务不可用')); stopReading(); }
+  }
+  function startReading(messageId) {
+    const synth = globalThis.speechSynthesis;
+    if (!synth || typeof globalThis.SpeechSynthesisUtterance !== 'function') { toast('当前浏览器不支持语音朗读。'); return; }
+    const conversationId = selected;
+    const list = state.messages
+      .filter(m => m.conversationId === conversationId && !m.system && !m.draft && !m.media && !m.file && m.senderId !== state.self.id)
+      .slice().sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+    const startIndex = list.findIndex(m => m.id === messageId);
+    if (startIndex < 0) { toast('消息内容已更新，请重试。'); return; }
+    stopReading();
+    const token = reader.token;
+    reader.active = true; reader.conversationId = conversationId;
+    reader.messageIds = list.slice(startIndex).map(m => m.id);
+    reader.index = 0; reader.messageId = null;
+    // Chrome drops a speak() issued in the same turn as cancel().
+    reader.speakTimer = setTimeout(() => { reader.speakTimer = null; speakNextReadMessage(token); }, 30);
+    syncReadButtons();
   }
   function renderMessages() {
     if(selected==='llm')return;
@@ -696,6 +1263,7 @@
     else if (anchor?.el.isConnected) container.scrollTop = oldTop + anchor.el.getBoundingClientRect().top - anchorOffset;
     else container.scrollTop = Math.max(0, oldTop + container.scrollHeight - oldHeight);
     pinToBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 24;
+    syncReadButtons();
   }
   function addFileSeek(card, message) {
     if (!message?.file || !message.proof || message.conversationId.startsWith('peer:')) return;
@@ -1970,6 +2538,8 @@
   listen('messages', 'keydown', event => { if (event.key === 'Enter' || event.key === ' ') editMessageAuthor(event); });
   async function disconnect() {
     backgroundMode?.pauseReconnect?.();
+    stopReading();
+    try { await action('mark-offline'); } catch {}
     await globalThis.BjtuChatroomLink?.close();
     stopCapture(); for (const s of [...sessions.values()]) endSession(s, '连接已断开');
     $('pair-input').value = '';
@@ -2008,6 +2578,16 @@
   };
   updateSendShortcut((await chrome.storage.local.get('chatroomSendShortcut')).chatroomSendShortcut);
   listen('send-shortcut','change', () => { updateSendShortcut($('send-shortcut').value); void chrome.storage.local.set({chatroomSendShortcut:sendShortcut}); });
+  readRate = normalizeReadRate((await chrome.storage.local.get('chatroomReadRate')).chatroomReadRate);
+  updateReadRateLabels();
+  document.addEventListener('pointerdown', event => {
+    if (!readRateUi.popover || readRateUi.popover.hidden) return;
+    if (readRateUi.popover.contains(event.target) || event.target.closest?.('.bjtu-message-read-rate-btn')) return;
+    closeReadRatePopover();
+  }, { capture: true, signal: uiAbort.signal });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') closeReadRatePopover(); }, { signal: uiAbort.signal });
+  window.addEventListener('scroll', () => { if (readRateUi.popover && !readRateUi.popover.hidden) positionReadRatePopover(); }, { capture: true, signal: uiAbort.signal });
+  window.addEventListener('resize', () => { if (readRateUi.popover && !readRateUi.popover.hidden) positionReadRatePopover(); }, { signal: uiAbort.signal });
   listen('message', 'keydown', event => {
     if (event.key !== 'Enter' || event.isComposing) return;
     if (!event.shiftKey && (sendShortcut === 'ctrl-enter' ? event.ctrlKey : !event.ctrlKey)) {
@@ -2055,6 +2635,7 @@
       toast('对方必须在前台打开聊天室才可使用此功能');
     });
   }
+  listen('sync-history', 'click', () => openSyncDraft());
   listen('share-screen', 'click', () => { shareScreen().catch(report); });
   listen('stop-screen', 'click', stopCapture);
   if (embedded) window.addEventListener('message', event => {
@@ -2067,7 +2648,7 @@
     if (event.data?.type !== 'BJTU_CHATROOM_WINDOW_VISIBILITY') return;
     embeddedVisible = event.data.visible === true;
     syncWindowVisibility();
-    if (!embeddedVisible) { stopCapture(); clearSharedDraft(); notifyPendingFileInvitations(); }
+    if (!embeddedVisible) { stopCapture(); stopReading(); clearSharedDraft(); notifyPendingFileInvitations(); }
     else { scheduleState(); if (online) {void action('scan').catch(report); publishDraft();} void markConversationRead(); }
     if(selected==='llm')updateConversation();
   }, { signal: uiAbort.signal });
@@ -2076,6 +2657,11 @@
     if(!frame || event.source!==frame.contentWindow || event.origin!==location.origin)return;
     if(event.data?.type==='BJTU_LLM_RENAME'){
       void mutate('conversation-remark',{conversationId:'llm',remark:String(event.data.remark||'').trim().slice(0,80)}).then(()=>refreshState()).then(()=>updateConversation()).catch(report);return;
+    }
+    if(event.data?.type==='BJTU_LLM_TOAST'){
+      const message=String(event.data.message||'').slice(0,240);
+      if(message)toast(message);
+      return;
     }
     if(event.data?.type!=='BJTU_LLM_EDIT_NAME')return;
     if(event.data.role==='user')sidebar.editPerson(state.self.id);
@@ -2090,13 +2676,14 @@
     syncWindowVisibility();
     if(selected==='llm')updateConversation();
     void markConversationRead();
-    if (document.visibilityState !== 'visible') notifyPendingFileInvitations();
+    if (document.visibilityState !== 'visible') { stopReading(); notifyPendingFileInvitations(); }
   }, {signal:uiAbort.signal});
   window.addEventListener('beforeunload', (event) => {
     if (background) return;
     if (sessions.size || capture) { event.preventDefault(); event.returnValue = ''; }
   }, { signal: uiAbort.signal });
   window.addEventListener('pagehide', () => {
+    stopReading(); closeReadRatePopover(); syncUi.draft = null; syncUi.draftEl = null; syncUi.cards.clear(); syncUi.choices.clear();
     clearSharedDraft(); clearInterval(draftHeartbeat); clearTimeout(draftRenderTimer); liveDrafts.clear();
     stopped = true; clearTimeout(stateTimer); uiAbort.abort(); membersObserver.disconnect();
     globalThis.BjtuChatroomLink?.close();
@@ -2172,6 +2759,7 @@
     if(area==='local' && changes.llmChatroomActivity){globalThis.__bjtuLlmActivity=changes.llmChatroomActivity.newValue || {};sidebar.render();void markConversationRead();}
     if (area==='local' && changes.chatroomDraftPreviewEnabled) {$('draft-preview').checked = changes.chatroomDraftPreviewEnabled.newValue === true; updateDraftPreview();}
     if (area==='local' && changes.chatroomSendShortcut) updateSendShortcut(changes.chatroomSendShortcut.newValue);
+    if (area==='local' && changes.chatroomReadRate) setReadRate(changes.chatroomReadRate.newValue, { persist: false, notify: true });
     if (area==='local' && changes.chatroomNavigation) void consumeNavigation(changes.chatroomNavigation.newValue).catch(report);
   };
   chrome.storage.onChanged.addListener(onNavigation);

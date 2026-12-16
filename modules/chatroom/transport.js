@@ -41,7 +41,7 @@
   const passiveOptions = !!G.location && !G.location.pathname.endsWith('/modules/chatroom/chat.html');
   const MAX = { peers: 500, rooms: 100, requests: 100, messages: 600, historyBytes: 2 * 1024 * 1024, seen: 2048, packet: 262144, members: 100 };
   const encoder = new TextEncoder(), listeners = new Set(), keyCache = new Map();
-  const domainTypes = new Set(['profile', 'profile-request', 'message', 'message-result', 'peer-policy', 'signal', 'friend-request', 'friend-response', 'friend-delete', 'group-invite', 'group-response', 'group-state', 'group-leave', 'group-event','draft']);
+  const domainTypes = new Set(['profile', 'profile-request', 'message', 'message-result', 'peer-policy', 'signal', 'friend-request', 'friend-response', 'friend-delete', 'group-invite', 'group-response', 'group-state', 'group-leave', 'group-event','draft','history-sync-request','history-sync-response','history-sync-roster','history-sync-page','history-sync-cancel']);
   const profileRequests = new Map(), profileReplies = new Map();
   function allowProfileRefresh(times, peerId) {
     const now = Date.now();
@@ -179,10 +179,39 @@
   domainTypes.add('group-welcome');
   domainTypes.add('history-request');
   domainTypes.add('history-page');
+  const syncSessions = new Map(), syncTimers = new Map();
+  const SYNC_COLLECT_MS = 15000, SYNC_SYNCING_MS = 120000, SYNC_PENDING_MS = 120000;
+  function visibleSyncSession(session) {
+    const out = copy(session);
+    delete out.bufferedPages;
+    return out;
+  }
+  function syncSessionList() {
+    return [...syncSessions.values()].map(visibleSyncSession);
+  }
+  function pruneSyncSessions() {
+    if (syncSessions.size < 150) return;
+    const now = Date.now();
+    for (const [id, session] of syncSessions) {
+      if (session.status === 'done' && now - (session.completedAt || session.createdAt || 0) > 5 * 60 * 1000)
+        { clearSyncTimer(id); syncSessions.delete(id); }
+      if (syncSessions.size < 120) break;
+    }
+  }
+  function clearSyncTimer(syncId) { clearTimeout(syncTimers.get(syncId)); syncTimers.delete(syncId); }
+  function setSyncTimer(syncId, fn, ms) {
+    clearSyncTimer(syncId);
+    syncTimers.set(syncId, setTimeout(() => {
+      syncTimers.delete(syncId);
+      void Promise.resolve().then(fn).catch(error => emit({type:'error', error:error?.message || '同步处理失败。'}));
+    }, ms));
+  }
   function snapshot() {
     const peers = data.peers.map(p => data.settings.showAccounts === false || p.showAccounts === false ? {...p,accounts:null} : p);
     return copy({ self: {...publicIdentity, ip: localIP}, settings: data.settings, peers, rooms: data.rooms, requests: data.requests, messages: data.messages, conversations: data.conversations || {},
-      historySync: [...pulls.values()].map(({peerId,done,total}) => ({peerId,done,total})) });
+      historySync: [...pulls.values()].map(({peerId,done,total}) => ({peerId,done,total})),
+      syncSessions: syncSessionList(),
+      lastOfflineAt: data.lastOfflineAt || data.createdAt || 0 });
   }
   const storage = G.browser?.storage?.local || G.chrome?.storage?.local;
   const storageEvents = (G.browser || G.chrome)?.storage?.onChanged;
@@ -268,6 +297,7 @@
       const before = copy(data), identityBefore = copy(publicIdentity), effects = [];
       try {
         const result = await fn(effects);
+        data.lastOnlineAt = Date.now();
         await save();
         await evictFileHandles(before.messages);
         emit({ type: 'state', state: snapshot() });
@@ -277,7 +307,7 @@
     }));
   }
   async function deliver(effects) {
-    const results = await Promise.allSettled(effects.map(async ({ peerId, type, payload, directOnly }) => {
+    const sendOne = async ({ peerId, type, payload, directOnly }) => {
       if (type === 'message') {
         const active = await serial(() => data.messages.some(m => m.id === payload.id && m.delivery?.[peerId]?.status === 'sending'));
         if (!active) return false;
@@ -297,7 +327,16 @@
         });
         return false;
       }
-    }));
+    };
+    // Keep negotiation/roster order and page order stable per sync session.
+    let syncChain = Promise.resolve();
+    const tasks = effects.map(effect => {
+      if (!effect.type.startsWith('history-sync-')) return sendOne(effect);
+      const task = syncChain.then(() => sendOne(effect));
+      syncChain = task.catch(() => {});
+      return task;
+    });
+    const results = await Promise.allSettled(tasks);
     const failure = results.find((r,index) => r.status === 'rejected' && !effects[index].directOnly &&
       !effects[index].type.startsWith('history-') && link?.isConnected?.(effects[index].peerId) !== false);
     if (failure) emit({ type: 'error', error: failure.reason?.message || '部分数据未能送达。' });
@@ -350,6 +389,10 @@
     batch.settled = setTimeout(() => finishPresenceBatch(batch), 500);
   }
   function setPresenceConnection({ connected, peerIds = [] }) {
+    if (presenceConnected && !connected && data?.schema === 1) {
+      data.lastOfflineAt = Date.now();
+      void serial(async () => { data.lastOfflineAt = Date.now(); await save(); }).catch(() => {});
+    }
     if (presenceConnected !== connected) {
       presenceConnected = connected;
       emit({type:'public-presence',joined:connected,self:true,message:{id:crypto.randomUUID(),
@@ -718,6 +761,17 @@
       p.online = false;
     });
     data.receipts ||= [];
+    const now = Date.now();
+    if (!stored) {
+      data.createdAt = now;
+      data.lastOfflineAt = now;
+    } else {
+      const previousOnline = Number.isSafeInteger(data.lastOnlineAt) && data.lastOnlineAt > 0 ? data.lastOnlineAt : 0;
+      if (previousOnline) data.lastOfflineAt = previousOnline;
+      else if (!Number.isSafeInteger(data.lastOfflineAt) || data.lastOfflineAt <= 0)
+        data.lastOfflineAt = Number.isSafeInteger(data.createdAt) && data.createdAt > 0 ? data.createdAt : now;
+    }
+    data.lastOnlineAt = now;
     for (const m of data.messages) if (!passiveOptions && m.delivery) {
       for (const d of Object.values(m.delivery)) if (d.status === 'sending') { d.status = 'queued'; d.nextRetryAt = 0; }
       messageStatus(m);
@@ -773,7 +827,15 @@
     }).catch(error => emit({ type: 'error', error: error.message }));
   };
   storageEvents?.addListener(onStorageChanged);
-  G.addEventListener?.('pagehide', () => { disposed = true; clearInterval(retryTimer); storageEvents?.removeListener(onStorageChanged); }, {once:true});
+  G.addEventListener?.('pagehide', () => {
+    disposed = true; clearInterval(retryTimer); storageEvents?.removeListener(onStorageChanged);
+    for (const timer of syncTimers.values()) clearTimeout(timer);
+    syncTimers.clear();
+    if (!passiveOptions && data?.schema === 1) {
+      data.lastOnlineAt = Date.now();
+      void save().catch(() => {});
+    }
+  }, {once:true});
 
   async function makePacket(type, payload = {}) {
     await ready;
@@ -901,6 +963,251 @@
     if (items.length && job.done < total) requestPage(job,effects);
     else finishPull(key);
   }
+  function syncGroup(conversationId) {
+    if (conversationId === 'public') return {id:'public', public:true};
+    if (typeof conversationId !== 'string' || !conversationId.startsWith('group:')) fail('仅支持群聊同步。');
+    const r = data.rooms.find(r => r.id === conversationId);
+    if (!r?.members.includes(publicIdentity.id)) fail('当前群聊已退出或不存在。');
+    return r;
+  }
+  function syncMember(conversationId, peerId) {
+    const p = peer(peerId);
+    if (!p || p.blocked) return false;
+    if (conversationId === 'public') return true;
+    const r = data.rooms.find(r => r.id === conversationId);
+    return !!r && r.members.includes(publicIdentity.id) && r.members.includes(peerId);
+  }
+  function syncOnlineMembers(conversationId) {
+    const ids = conversationId === 'public' ? data.peers.map(p => p.id)
+      : data.rooms.find(r => r.id === conversationId)?.members || [];
+    return [...new Set(ids)].filter(peerId => peerId !== publicIdentity.id && peer(peerId)?.online && syncMember(conversationId, peerId));
+  }
+  function buildSyncPages(session, receiverId) {
+    const items = [];
+    for (const m of data.messages) {
+      if (m.conversationId !== session.conversationId || m.createdAt < session.since) continue;
+      if (m.senderId === receiverId) continue;
+      if (m.senderId !== publicIdentity.id && !allowed(m.senderId, false)) continue;
+      if (['withdrawn','rejected'].includes(m.delivery?.[receiverId]?.status)) continue;
+      if (!canShare(m, receiverId)) continue;
+      items.push({id:archiveId(m), senderId:m.senderId, conversationId:m.conversationId,
+        text:m.text, createdAt:m.createdAt, proof:m.proof, ...(m.file ? {file:m.file} : {})});
+    }
+    items.sort((a,b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    const pages = []; let current = [], size = 0;
+    for (const item of items) {
+      const bytes = encoder.encode(JSON.stringify(item)).length;
+      if (bytes > 48000) continue;
+      if (current.length && (current.length >= 12 || size + bytes > 48000)) {
+        pages.push(current); current = []; size = 0;
+      }
+      current.push(item); size += bytes;
+    }
+    if (current.length) pages.push(current);
+    if (!pages.length) pages.push([]);
+    return {items:pages, total:items.length};
+  }
+  function maybeCompleteSync(session) {
+    if (session.status !== 'syncing') return;
+    const incoming = Object.values(session.incoming || {});
+    if (incoming.every(entry => entry.finished) && session.outboundDone) {
+      session.status = 'done'; session.outcome = '同步完成'; session.completedAt = Date.now();
+      clearSyncTimer(session.id);
+    }
+  }
+  function startSyncTransfer(session, effects) {
+    clearSyncTimer(session.id);
+    const selfId = publicIdentity.id;
+    const own = session.participants.find(p => p.peerId === selfId);
+    if (!own) { session.status = 'done'; session.outcome = '同步成员信息无效'; session.completedAt = Date.now(); return; }
+    const incoming = {};
+    if (own.receive) for (const p of session.participants) {
+      if (p.peerId !== selfId && p.send)
+        incoming[p.peerId] = {pages:null, seen:[], received:0, total:null, finished:false};
+    }
+    session.incoming = incoming;
+    if (own.send) {
+      const receivers = session.participants.filter(p => p.peerId !== selfId && p.receive).map(p => p.peerId);
+      let totalPages = 0;
+      for (const receiverId of receivers) {
+        const built = buildSyncPages(session, receiverId);
+        totalPages += built.items.length;
+        for (let page = 0; page < built.items.length; page++) {
+          enqueue(effects, receiverId, 'history-sync-page', {
+            syncId:session.id, conversationId:session.conversationId,
+            page, pages:built.items.length, total:built.total, items:built.items[page]
+          });
+        }
+      }
+      session.outbound = {receivers:receivers.length, pages:totalPages, enqueued:true};
+    } else session.outbound = {receivers:0, pages:0, enqueued:true};
+    session.outboundDone = true;
+    maybeCompleteSync(session);
+    if (session.status === 'syncing')
+      setSyncTimer(session.id, () => { void expireSync(session.id, '同步超时，已停止等待未完成的成员'); }, SYNC_SYNCING_MS);
+  }
+  function finalizeInitiator(session, effects) {
+    if (session.role !== 'initiator' || session.status !== 'collecting') return;
+    clearSyncTimer(session.id);
+    const selfId = publicIdentity.id;
+    const participants = [{peerId:selfId, send:session.choices.send === true, receive:session.choices.receive === true}];
+    for (const peerId of session.invited || []) {
+      const response = session.responses?.[peerId];
+      if (!response?.accept) continue;
+      const p = peer(peerId);
+      if (!p?.online || !syncMember(session.conversationId, peerId)) continue;
+      participants.push({peerId, send:response.send === true, receive:response.receive === true});
+    }
+    const included = new Set(participants.map(p => p.peerId));
+    for (const peerId of session.invited || []) if (!included.has(peerId) && peer(peerId)?.online)
+      enqueue(effects, peerId, 'history-sync-cancel', {syncId:session.id, conversationId:session.conversationId});
+    if (participants.length < 2) {
+      session.status = 'done'; session.outcome = '没有其他在线成员接受同步请求'; session.completedAt = Date.now();
+      return;
+    }
+    session.participants = participants;
+    session.status = 'syncing'; session.startedAt = Date.now();
+    for (const p of participants) if (p.peerId !== selfId)
+      enqueue(effects, p.peerId, 'history-sync-roster', {
+        syncId:session.id, conversationId:session.conversationId, since:session.since, participants
+      });
+    startSyncTransfer(session, effects);
+  }
+  async function finalizeSyncCollect(syncId) {
+    const {effects} = await commit(effects => {
+      const session = syncSessions.get(syncId);
+      if (!session || session.role !== 'initiator' || session.status !== 'collecting') return;
+      finalizeInitiator(session, effects);
+    });
+    if (effects.length) await deliver(effects);
+  }
+  async function expireSync(syncId, outcome) {
+    const {effects} = await commit(effects => {
+      const session = syncSessions.get(syncId);
+      if (!session || session.status !== 'syncing') return;
+      clearSyncTimer(syncId);
+      for (const p of session.participants || []) if (p.peerId !== publicIdentity.id && peer(p.peerId)?.online)
+        enqueue(effects, p.peerId, 'history-sync-cancel', {syncId, conversationId:session.conversationId});
+      session.status = 'done'; session.outcome = outcome; session.completedAt = Date.now();
+    });
+    if (effects.length) await deliver(effects);
+  }
+  async function expireInviteeSync(syncId, status) {
+    await commit(() => {
+      const session = syncSessions.get(syncId);
+      if (!session || session.role !== 'invitee' || session.status !== status) return;
+      clearSyncTimer(syncId); syncSessions.delete(syncId);
+    });
+  }
+  function receiveSyncRequest(from, payload) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const conversationId = typeof payload?.conversationId === 'string' ? payload.conversationId : '';
+    if (!/^[A-Za-z0-9-]{1,100}$/.test(syncId) || !conversationId) return;
+    if (!Number.isSafeInteger(payload.since) || payload.since < 0 || payload.since > Date.now() + 60000) return;
+    if (!syncMember(conversationId, from)) return;
+    if (syncSessions.has(syncId)) return;
+    pruneSyncSessions();
+    syncSessions.set(syncId, {
+      id:syncId, conversationId, since:payload.since, role:'invitee', status:'pending', inviter:from,
+      choices:{send:true, receive:true}, createdAt:Date.now()
+    });
+    setSyncTimer(syncId, () => { void expireInviteeSync(syncId, 'pending'); }, SYNC_PENDING_MS);
+  }
+  function receiveSyncResponse(from, payload, effects) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const session = syncSessions.get(syncId);
+    if (!session || session.role !== 'initiator' || session.status !== 'collecting') return;
+    if (payload?.conversationId !== session.conversationId || !session.invited?.includes(from)) return;
+    if (typeof payload.accept !== 'boolean' || session.responses?.[from]) return;
+    if (payload.accept) {
+      if (typeof payload.send !== 'boolean' || typeof payload.receive !== 'boolean' || (!payload.send && !payload.receive)) return;
+      session.responses[from] = {accept:true, send:payload.send, receive:payload.receive, at:Date.now()};
+    } else session.responses[from] = {accept:false, send:false, receive:false, at:Date.now()};
+    if (session.invited.every(peerId => session.responses[peerId])) finalizeInitiator(session, effects);
+  }
+  async function receiveSyncRoster(from, payload, effects) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const session = syncSessions.get(syncId);
+    if (!session || session.role !== 'invitee' || session.inviter !== from || session.status !== 'waiting') return;
+    if (payload?.conversationId !== session.conversationId || payload.since !== session.since) return;
+    if (!Array.isArray(payload.participants) || payload.participants.length < 2 || payload.participants.length > MAX.members) return;
+    const seen = new Set(), participants = [];
+    for (const value of payload.participants) {
+      const peerId = typeof value?.peerId === 'string' ? value.peerId : '';
+      if (!/^[a-f0-9]{64}$/.test(peerId) || seen.has(peerId)) return;
+      seen.add(peerId);
+      if (typeof value.send !== 'boolean' || typeof value.receive !== 'boolean' || (!value.send && !value.receive)) return;
+      if (peerId !== publicIdentity.id && !syncMember(session.conversationId, peerId)) return;
+      participants.push({peerId, send:value.send, receive:value.receive});
+    }
+    if (!seen.has(publicIdentity.id) || !seen.has(from)) return;
+    const selfChoice = participants.find(p => p.peerId === publicIdentity.id);
+    if (selfChoice.send !== session.choices.send || selfChoice.receive !== session.choices.receive) return;
+    session.participants = participants;
+    session.status = 'syncing'; session.startedAt = Date.now();
+    startSyncTransfer(session, effects);
+    const buffered = Array.isArray(session.bufferedPages) ? session.bufferedPages.slice() : [];
+    delete session.bufferedPages;
+    for (const entry of buffered) {
+      if (session.status !== 'syncing') break;
+      await receiveSyncPage(entry.from, entry.payload, effects);
+    }
+  }
+  async function receiveSyncPage(from, payload, effects) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const session = syncSessions.get(syncId);
+    if (!session || payload?.conversationId !== session.conversationId) return;
+    if (session.role === 'invitee' && session.status === 'waiting') {
+      if (!Array.isArray(session.bufferedPages)) session.bufferedPages = [];
+      if (session.bufferedPages.length < 600) session.bufferedPages.push({from, payload:copy(payload)});
+      return;
+    }
+    if (session.status !== 'syncing') return;
+    const sender = session.participants?.find(p => p.peerId === from);
+    const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+    if (!sender?.send || !self?.receive) return;
+    const entry = session.incoming?.[from];
+    if (!entry) return;
+    const pages = payload.pages, page = payload.page, total = payload.total, items = payload.items;
+    if (!Number.isSafeInteger(pages) || pages < 1 || pages > MAX.messages ||
+        !Number.isSafeInteger(page) || page < 0 || page >= pages ||
+        !Number.isSafeInteger(total) || total < 0 || total > MAX.messages ||
+        !Array.isArray(items) || items.length > 12) return;
+    if (entry.pages === null) { entry.pages = pages; entry.total = total; }
+    else if (entry.pages !== pages || entry.total !== total) return;
+    if (entry.seen.includes(page)) return;
+    for (const item of items) {
+      if (!item || typeof item.id !== 'string' || typeof item.senderId !== 'string' ||
+          item.conversationId !== session.conversationId || !Number.isSafeInteger(item.createdAt) ||
+          item.createdAt < session.since || item.createdAt > Date.now() + 60000) continue;
+      if (!item.id.startsWith(item.senderId + ':') || item.id.length > 165 ||
+          item.createdAt <= (data.conversations?.[item.conversationId]?.clearedAt || 0) ||
+          data.messages.some(m => m.id === item.id)) continue;
+      const m = {id:item.id, senderId:item.senderId, conversationId:session.conversationId,
+        text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, suppressNotification:true, synced:true};
+      if (item.file) {
+        if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
+        m.media = true; m.file = {name:str(item.file.name,180), size:item.file.size};
+      }
+      if (!await validArchive(m, from, null)) continue;
+      if (session.status !== 'syncing') return;
+      if (data.messages.some(existing => existing.id === m.id)) continue;
+      history(m);
+    }
+    entry.seen.push(page);
+    entry.received = Math.min(entry.total || 0, (entry.received || 0) + items.length);
+    if (entry.seen.length >= entry.pages) entry.finished = true;
+    maybeCompleteSync(session);
+  }
+  function receiveSyncCancel(from, payload) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const session = syncSessions.get(syncId);
+    if (!session || payload?.conversationId !== session.conversationId) return;
+    if (session.role === 'invitee') {
+      if (from !== session.inviter && !(session.participants || []).some(p => p.peerId === from)) return;
+    } else if (from !== publicIdentity.id && !(session.participants || []).some(p => p.peerId === from) && !session.invited?.includes(from)) return;
+    clearSyncTimer(syncId); syncSessions.delete(syncId);
+  }
   async function peerOnline(value) {
     await ready;
     const identity = copy(value?.identity || value);
@@ -925,10 +1232,7 @@
       p.publicKey = { kty: 'EC', crv: 'P-256', x: identity.publicKey.x, y: identity.publicKey.y, ext: true, key_ops: ['verify'] };
       p.fingerprint = identity.id;
       const wasOnline = p.online === true;
-      const since = p.offlineAt || p.lastSeen;
       delete p.offlineAt;
-      if (!wasOnline && since && !p.blocked && !p.blockedByPeer)
-        requestPage({peerId:p.id,since,done:0,total:null},effects);
       p.online = true; p.lastSeen = Date.now();
       const event = wasOnline ? undefined : publicPresenceEvent(p, true);
       p.reconnectable = value.reconnectable === true;
@@ -1260,6 +1564,73 @@
       }
       case 'signal':
         requirePeer(args.peerId, !sharedGroup(args.peerId)); enqueue(effects, args.peerId, name, { to: args.peerId, signal: args.payload }, args.directOnly === true); return {};
+      case 'mark-offline': {
+        data.lastOfflineAt = Date.now();
+        return {};
+      }
+      case 'history-sync-start': {
+        const conversationId = token(args.conversationId);
+        syncGroup(conversationId);
+        if (typeof args.send !== 'boolean' || typeof args.receive !== 'boolean') fail('无效同步选项。');
+        if (!args.send && !args.receive) fail('请至少勾选「发送」或「接收」。');
+        if (!Number.isSafeInteger(args.since) || args.since < 0 || args.since > Date.now() + 60000) fail('无效同步起始时间。');
+        if ([...syncSessions.values()].some(s => s.conversationId === conversationId && s.status !== 'done'))
+          fail('当前群聊已有进行中的同步。');
+        const invited = syncOnlineMembers(conversationId);
+        if (!invited.length) fail('当前没有其他在线成员可同步。');
+        pruneSyncSessions();
+        const syncId = crypto.randomUUID();
+        syncSessions.set(syncId, {
+          id:syncId, conversationId, since:args.since, role:'initiator', status:'collecting',
+          choices:{send:args.send, receive:args.receive}, invited, responses:{}, createdAt:Date.now()
+        });
+        for (const peerId of invited)
+          enqueue(effects, peerId, 'history-sync-request', {syncId, conversationId, since:args.since});
+        setSyncTimer(syncId, () => { void finalizeSyncCollect(syncId); }, SYNC_COLLECT_MS);
+        return {syncId};
+      }
+      case 'history-sync-respond': {
+        const syncId = token(args.syncId), session = syncSessions.get(syncId);
+        if (!session || session.role !== 'invitee' || session.status !== 'pending') fail('同步请求不存在或已处理。');
+        if (typeof args.accept !== 'boolean') fail('无效同步回应。');
+        if (args.accept) {
+          if (typeof args.send !== 'boolean' || typeof args.receive !== 'boolean' || (!args.send && !args.receive))
+            fail('请至少勾选「发送」或「接收」。');
+          session.choices = {send:args.send, receive:args.receive};
+          session.status = 'waiting'; session.respondedAt = Date.now();
+          enqueue(effects, session.inviter, 'history-sync-response', {
+            syncId, conversationId:session.conversationId, accept:true, send:args.send, receive:args.receive
+          });
+          setSyncTimer(syncId, () => { void expireInviteeSync(syncId, 'waiting'); }, SYNC_PENDING_MS);
+        } else {
+          enqueue(effects, session.inviter, 'history-sync-response', {
+            syncId, conversationId:session.conversationId, accept:false
+          });
+          clearSyncTimer(syncId); syncSessions.delete(syncId);
+        }
+        return {};
+      }
+      case 'history-sync-cancel': {
+        const syncId = token(args.syncId), session = syncSessions.get(syncId);
+        if (!session) return {};
+        const targets = new Set();
+        if (session.role === 'invitee') {
+          targets.add(session.inviter);
+          for (const p of session.participants || []) targets.add(p.peerId);
+        } else {
+          for (const peerId of session.invited || []) targets.add(peerId);
+          for (const p of session.participants || []) targets.add(p.peerId);
+        }
+        for (const peerId of targets) if (peerId !== publicIdentity.id && peer(peerId)?.online)
+          enqueue(effects, peerId, 'history-sync-cancel', {syncId, conversationId:session.conversationId});
+        clearSyncTimer(syncId); syncSessions.delete(syncId);
+        return {};
+      }
+      case 'history-sync-dismiss': {
+        const syncId = token(args.syncId), session = syncSessions.get(syncId);
+        if (session?.status === 'done') { clearSyncTimer(syncId); syncSessions.delete(syncId); }
+        return {};
+      }
       default: fail('不支持的聊天室操作：' + String(name).slice(0, 64));
     }
   }
@@ -1326,6 +1697,16 @@
     }
     if (!allowed(from, false)) fail('接收策略拒绝此用户。');
     switch (packet.type) {
+      case 'history-sync-request':
+        receiveSyncRequest(from, payload); break;
+      case 'history-sync-response':
+        receiveSyncResponse(from, payload, effects); break;
+      case 'history-sync-roster':
+        await receiveSyncRoster(from, payload, effects); break;
+      case 'history-sync-page':
+        await receiveSyncPage(from, payload, effects); break;
+      case 'history-sync-cancel':
+        receiveSyncCancel(from, payload); break;
       case 'group-welcome':
         receiveWelcome(from,payload,effects); break;
       case 'history-request':
