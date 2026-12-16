@@ -143,7 +143,9 @@ if (location.pathname.endsWith('/assessment-parser.html')) {
       try {
         const doc = new DOMParser().parseFromString(message.html, 'text/html');
         if (message.mode === 'answers') {
-          const commentList = await loadComments();
+          const commentList = Object.hasOwn(message, 'comments')
+            ? normalizeComments(message.comments)
+            : await loadComments();
           respond({data:answers(doc, commentList).toString()});
         } else if (message.mode === 'result') {
           const error = doc.querySelector('.errorlist, .alert-danger, .alert-error');

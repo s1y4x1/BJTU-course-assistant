@@ -1954,7 +1954,17 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     });
     if (!response.ok) throw new Error('请求失败：' + response.status);
     if (response.url.includes('/login')) throw new Error('请先登录教务系统');
-    const parsed = await chrome.runtime.sendMessage({type:'ACADEMIC_PARSE', mode, view, html:await response.text()});
+    const html = await response.text();
+    const message = {type:'ACADEMIC_PARSE', mode, view, html};
+    if (mode === 'answers') {
+      // Offscreen documents only expose chrome.runtime, so read the user's
+      // subjective comment list here in the service worker and pass it along.
+      try {
+        const stored = await chrome.storage.local.get('academicAssessmentComments');
+        message.comments = stored?.academicAssessmentComments;
+      } catch { /* parser falls back to its built-in defaults */ }
+    }
+    const parsed = await chrome.runtime.sendMessage(message);
     if (!parsed || parsed.error) throw new Error(parsed?.error || '评教解析失败');
     return parsed.data;
   }
