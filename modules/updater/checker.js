@@ -2510,7 +2510,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
     }
   });
   await BjtuUpdateState.storage.set({ [VERSION_MODULE_SELECTION_KEY]: [...selectedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id)) });
-  await rememberUpdateModuleIds([...installedSet, ...selectedSet]);
+  await rememberUpdateModuleIds([...installedSet, ...selectedSet], { markInitialized: true });
   return {
     added: additions,
     removed: removals,
