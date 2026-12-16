@@ -7,6 +7,10 @@
   'use strict';
   const VERSION = 'bjtu-chatroom-link-v1', LABEL = 'bjtu-chatroom-control-v1';
   const MAX = 262144, MAX_LINKS = 16, TTL = 5 * 60 * 1000;
+  // A long history sync can queue hundreds of small page frames while earlier
+  // pages are still being verified; keep the DoS bound without dropping them.
+  const MAX_PENDING_FRAMES = 1024;
+  const SEND_BUFFER_LOW = 512 * 1024;
   const sessions = new Map(), discovered = new Map(), listeners = new Set();
   let socket = null, opening = null, ping, rotate, socketId = '', generation = 0, configuredAddress = '';
   let localIP = '';
@@ -129,7 +133,7 @@
         .then(info => send(s, { protocol: VERSION, type: 'hello', identity: info, nonce: s.localNonce })).catch(() => drop(s));
     };
     channel.onmessage = ({ data }) => {
-      if (typeof data !== 'string' || data.length > MAX || s.count >= 64) { drop(s); return; }
+      if (typeof data !== 'string' || data.length > MAX || s.count >= MAX_PENDING_FRAMES) { drop(s); return; }
       s.count++;
       s.chain = s.chain.then(async () => {
         if (s.closed) return;
@@ -444,12 +448,21 @@
     try { bind(s, s.pc.createDataChannel(LABEL, { ordered: true })); await s.pc.setLocalDescription(await s.pc.createOffer()); await gather(s); signalSend({ type: 'OFFER', target: id, sessionId: s.id, sdp: await codec(s.pc.localDescription.sdp, true) }); return { sessionId: s.id }; }
     catch (e) { return fallback(s,e); }
   }
+  async function waitForSendBuffer(s) {
+    if (!s.channel || s.channel.bufferedAmount <= SEND_BUFFER_LOW) return;
+    const deadline = Date.now() + 60000;
+    while (!s.closed && s.channel?.readyState === 'open' && s.channel.bufferedAmount > SEND_BUFFER_LOW && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
   async function sendPeer(peerId, packet, {directOnly=false}={}) {
     const s = [...sessions.values()].find(x => x.authenticated && x.peerId === peerId && !x.closed && x.channel?.readyState==='open');
     if (!s){
       if(!directOnly&&relay?.isConnected(peerId))return relay.sendPeer(peerId,packet);
       throw new Error(directOnly?'点对点通道不可用':'对方未连接，请先配对。');
     }
+    await waitForSendBuffer(s);
+    if (s.closed || s.channel?.readyState !== 'open') throw new Error('对方未连接，请先配对。');
     send(s, { protocol: VERSION, type: 'packet', packet });
   }
   async function close(input) {

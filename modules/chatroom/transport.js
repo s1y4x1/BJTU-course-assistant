@@ -488,6 +488,9 @@
     const p = peer(peerId);
     return !!p && !p.blocked && (!friendPolicy || !data.settings.requireFriend || p.friend);
   }
+  // Group/public archives can be relayed by one member for another member we
+  // have never paired with directly. Only a known local block should reject them.
+  function notBlocked(peerId) { return peer(peerId)?.blocked !== true; }
   function requirePeer(peerId, friendPolicy = true) {
     const p = peer(peerId);
     if (!allowed(peerId, friendPolicy)) fail('对方已被屏蔽或不符合好友策略。');
@@ -889,7 +892,7 @@
   }
   async function validArchive(m, from, invitedRoom) {
     try {
-      if (m.senderId === publicIdentity.id || !allowed(m.senderId,false)) return false;
+      if (m.senderId === publicIdentity.id || !notBlocked(m.senderId)) return false;
       if (invitedRoom ? !invitationArchive(m,invitedRoom,from) : !canShare(m,from)) return false;
       const {signature,x,y,audience} = m.proof;
       const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
@@ -921,7 +924,7 @@
     const candidates = data.messages.filter(m => m.senderId !== from &&
       (access ? m.createdAt <= access.until && invitationArchive(m,access.roomId,publicIdentity.id)
               : m.createdAt >= Math.max(since, recipient.firstSeen || 0) && canShare(m,from)) &&
-      (m.senderId === publicIdentity.id || allowed(m.senderId,false)) &&
+      notBlocked(m.senderId) &&
       !['withdrawn','rejected'].includes(m.delivery?.[from]?.status));
     const items = [];
     let size = 0;
@@ -971,8 +974,7 @@
     return r;
   }
   function syncMember(conversationId, peerId) {
-    const p = peer(peerId);
-    if (!p || p.blocked) return false;
+    if (!notBlocked(peerId)) return false;
     if (conversationId === 'public') return true;
     const r = data.rooms.find(r => r.id === conversationId);
     return !!r && r.members.includes(publicIdentity.id) && r.members.includes(peerId);
@@ -987,7 +989,7 @@
     for (const m of data.messages) {
       if (m.conversationId !== session.conversationId || m.createdAt < session.since) continue;
       if (m.senderId === receiverId) continue;
-      if (m.senderId !== publicIdentity.id && !allowed(m.senderId, false)) continue;
+      if (!notBlocked(m.senderId)) continue;
       if (['withdrawn','rejected'].includes(m.delivery?.[receiverId]?.status)) continue;
       if (!canShare(m, receiverId)) continue;
       items.push({id:archiveId(m), senderId:m.senderId, conversationId:m.conversationId,
@@ -1576,8 +1578,18 @@
         if (!Number.isSafeInteger(args.since) || args.since < 0 || args.since > Date.now() + 60000) fail('无效同步起始时间。');
         if ([...syncSessions.values()].some(s => s.conversationId === conversationId && s.status !== 'done'))
           fail('当前群聊已有进行中的同步。');
-        const invited = syncOnlineMembers(conversationId);
-        if (!invited.length) fail('当前没有其他在线成员可同步。');
+        const onlineMembers = syncOnlineMembers(conversationId);
+        if (!onlineMembers.length) fail('当前没有其他在线成员可同步。');
+        if (!Array.isArray(args.peerIds) || !args.peerIds.length) fail('请选择至少一位同步成员。');
+        if (args.peerIds.length > MAX.members) fail('同步成员数量超出限制。');
+        const invited = [], seenInvited = new Set();
+        for (const value of args.peerIds) {
+          const member = id(value);
+          if (seenInvited.has(member)) fail('同步成员不能重复选择。');
+          if (!onlineMembers.includes(member)) fail('同步成员必须是当前会话的其他在线成员。');
+          seenInvited.add(member);
+          invited.push(member);
+        }
         pruneSyncSessions();
         const syncId = crypto.randomUUID();
         syncSessions.set(syncId, {

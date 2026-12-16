@@ -413,15 +413,28 @@
     if (background || !syncGroupActive()) { toast('仅当前群聊支持离线消息同步。'); return; }
     if (!online) { toast('连接引擎尚未就绪，请稍后重试。'); return; }
     if (!syncUi.draft || syncUi.draft.conversationId !== selected) {
+      const targets = syncTargets();
       syncUi.draft = {
         conversationId: selected, since: toLocalDateTimeInput(state.lastOfflineAt || Date.now()),
-        all: false, send: true, receive: true
+        all: false, send: true, receive: true,
+        selected: new Set(targets), knownTargets: new Set(targets), targetsKey: targets.join(',')
       };
       syncUi.draftEl = null;
     }
     renderSync();
     const panel = $('history-sync-panel');
     (panel?.querySelector('input[type="datetime-local"]:not(:disabled)') || panel?.querySelector('button'))?.focus();
+  }
+  function refreshSyncDraftTargets(draft) {
+    const targets = syncTargets();
+    const key = targets.join(',');
+    if (draft.targetsKey === key) return false;
+    if (!(draft.selected instanceof Set)) draft.selected = new Set(targets);
+    const known = draft.knownTargets instanceof Set ? draft.knownTargets : new Set(targets);
+    for (const peerId of targets) if (!known.has(peerId)) draft.selected.add(peerId);
+    draft.knownTargets = new Set(targets);
+    draft.targetsKey = key;
+    return true;
   }
   async function runSyncAction(name, args) {
     let error = null;
@@ -460,10 +473,24 @@
     const send = syncCheckbox('发送', draft.send, checked => { draft.send = checked; updateStart(); });
     const receive = syncCheckbox('接收', draft.receive, checked => { draft.receive = checked; updateStart(); });
     options.append(send, receive);
-    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的群消息，勾选「接收」会接收其他成员发来的消息。', 'muted history-sync-hint');
+    const targets = syncTargets();
+    const members = node('div', undefined, 'history-sync-row history-sync-targets');
+    members.append(node('span', `同步成员（${targets.length}）`, 'muted'));
+    if (!targets.length) members.append(node('span', '当前没有其他在线成员', 'muted'));
+    for (const peerId of targets) {
+      const checked = !(draft.selected instanceof Set) || draft.selected.has(peerId);
+      members.append(syncCheckbox(nameOf(peerId), checked, on => {
+        if (!(draft.selected instanceof Set)) draft.selected = new Set(targets);
+        if (on) draft.selected.add(peerId); else draft.selected.delete(peerId);
+        updateStart();
+      }));
+    }
+    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的群消息，勾选「接收」会接收其他成员发来的消息。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
     const actions = node('div', undefined, 'history-sync-actions');
     const start = button('发起同步', async () => {
       if (!draft.send && !draft.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
+      const peerIds = syncTargets().filter(id => !(draft.selected instanceof Set) || draft.selected.has(id));
+      if (!peerIds.length) { toast('请至少选择一位在线成员。'); return; }
       let since = 0;
       if (!draft.all) {
         const parsed = new Date(draft.since).getTime();
@@ -473,7 +500,7 @@
       }
       start.disabled = true;
       let error = null;
-      try { await action('history-sync-start', { conversationId: draft.conversationId, since, send: draft.send, receive: draft.receive }); }
+      try { await action('history-sync-start', { conversationId: draft.conversationId, since, send: draft.send, receive: draft.receive, peerIds }); }
       catch (failure) { error = failure; }
       try { await refreshState(); } catch (failure) { report(failure); }
       const started = (state.syncSessions || []).some(s => s.conversationId === draft.conversationId && s.role === 'initiator' && s.status !== 'done');
@@ -486,10 +513,13 @@
     const cancel = button('取消', () => {
       if (syncUi.draft === draft) { syncUi.draft = null; syncUi.draftEl = null; renderSync(); }
     }, 'secondary');
-    const updateStart = () => { start.disabled = !draft.send && !draft.receive; };
+    const updateStart = () => {
+      const selectedCount = syncTargets().filter(id => !(draft.selected instanceof Set) || draft.selected.has(id)).length;
+      start.disabled = (!draft.send && !draft.receive) || !selectedCount;
+    };
     updateStart();
     actions.append(start, cancel);
-    card.append(row, options, hint, actions);
+    card.append(row, options, members, hint, actions);
     return card;
   }
   function syncChoiceFor(session) {
@@ -618,7 +648,9 @@
     }
     const children = [];
     if (syncUi.draft?.conversationId === selected) {
-      if (!syncUi.draftEl || syncUi.draftEl.dataset.conversationId !== selected) syncUi.draftEl = buildSyncDraftCard(syncUi.draft);
+      const targetsChanged = refreshSyncDraftTargets(syncUi.draft);
+      if (!syncUi.draftEl || syncUi.draftEl.dataset.conversationId !== selected || targetsChanged)
+        syncUi.draftEl = buildSyncDraftCard(syncUi.draft);
       children.push(syncUi.draftEl);
     } else syncUi.draftEl = null;
     const sessions = (state.syncSessions || []).filter(s => s.conversationId === selected)

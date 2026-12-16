@@ -455,15 +455,11 @@
         const label = node('label', undefined, 'check'), box = node('input'); box.type = 'checkbox'; box.value = peer.id;
         boxes.push(box); label.append(box, document.createTextNode(nameOf(peer.id))); fields.append(label);
       }
-      const share = node('input'); share.type = 'checkbox';
-      const shareLabel = node('label', undefined, 'check');
-      shareLabel.append(share, document.createTextNode('同时共享历史聊天记录'));
       fields.append(node('p', '对方可能需要确认后才会加入。', 'muted'));
-      if (invite) fields.append(shareLabel);
       return async () => {
         const peerIds = boxes.filter((b) => b.checked).map((b) => b.value);
         if (!peerIds.length) throw new Error('请选择至少一位成员。');
-        await mutate(invite ? 'group-invite' : 'group-create', invite ? { roomId, peerIds, shareHistory:share.checked } : { name: input.value.trim(), peerIds });
+        await mutate(invite ? 'group-invite' : 'group-create', invite ? { roomId, peerIds } : { name: input.value.trim(), peerIds });
       };
     }, {autoSave:false});
   }
