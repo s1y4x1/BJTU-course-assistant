@@ -37,6 +37,7 @@ html[data-color-scheme=dark] .lepao-state[data-result=passed] { color:#86efac; }
 html[data-color-scheme=dark] .lepao-state[data-result=failed],html[data-color-scheme=dark] #lepaoStatus[data-error=true] { color:#fca5a5; }
 .lepao-page [hidden] { display:none !important; }
 .lepao-page label.lepao-inline { display:inline-flex; gap:6px; align-items:center; margin:6px 0; }
+.lepao-page #lepaoAppConfigLabel:has(> .option-tip-trigger) { display:inline-flex; align-items:center; gap:6px; }
 .lepao-map { position:relative; height:440px; min-height:260px; overflow:hidden; border:1px solid #aaa; border-radius:6px; background:#e8edf1; }
 .lepao-map iframe,.lepao-map svg { position:absolute; inset:0; width:100%; height:100%; border:0; }
 .lepao-map iframe { pointer-events:none; }

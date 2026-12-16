@@ -11,6 +11,7 @@ body.options-page, body.module-options-standalone { --bjtu-options-button:var(--
 h2 { margin: 0; }
 label { display:block; }
 .des-dictionary-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.account-list-actions { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
 input { width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #ccc; border-radius: 6px; }
 #checkUpdateDirectoryPermission:disabled { cursor:default; }
 button { border: 0; border-radius: 6px; padding: 8px 12px; background: var(--bjtu-options-button,#1976d2); color: #fff; cursor: pointer; }
@@ -25,6 +26,7 @@ button { border: 0; border-radius: 6px; padding: 8px 12px; background: var(--bjt
   display:flex;
   align-items:center;
 }
+#platform-options-title { gap:4px; }
 .module-options-page-link {
   display:inline-flex;
   align-items:center;

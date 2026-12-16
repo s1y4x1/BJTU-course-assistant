@@ -1,4 +1,4 @@
-.academic-external-script-header { display:flex; align-items:baseline; justify-content:flex-start; gap:4px; margin:14px 0 7px; }
+.academic-external-script-header { display:flex; align-items:center; justify-content:flex-start; gap:4px; margin:14px 0 7px; }
 .academic-external-script-header > strong { flex:0 0 auto; font-size:15px; }
 .academic-external-script-header > .tip { margin:0; font-size:12px; text-align:left; }
 .academic-external-script-list { border:1px solid #d1d5db; border-radius:7px; overflow:hidden; background:#fff; }
@@ -17,6 +17,7 @@
 .academic-external-script-progress { grid-column:1/-1; min-width:0; }
 .academic-external-script-config { grid-column:1/-1; display:grid; grid-template-columns:auto minmax(180px,1fr) auto minmax(110px,160px); align-items:center; gap:7px 9px; padding:8px; border-radius:6px; background:#f8fafc; }
 .academic-external-script-config label { margin:0; color:#475569; font-size:12px; white-space:nowrap; }
+.academic-external-script-config > .academic-external-script-config-wide { grid-column:2 / -1; }
 .academic-external-script-config textarea, .academic-external-script-config input { width:100%; min-width:0; margin:0; box-sizing:border-box; }
 .academic-external-script-config textarea { resize:vertical; }
 .academic-external-script-config .tip { grid-column:1/-1; margin:0; text-align:left; }
@@ -36,4 +37,5 @@ html[data-color-scheme="dark"] .academic-external-script-progress-bar { backgrou
   .academic-external-script-item { grid-template-columns:minmax(0,1fr) auto; }
   .academic-external-script-config { grid-template-columns:1fr; }
   .academic-external-script-config .tip { grid-column:1; }
+  .academic-external-script-config > .academic-external-script-config-wide { grid-column:1; }
 }

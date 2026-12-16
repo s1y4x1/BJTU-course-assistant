@@ -81,7 +81,6 @@ html[data-color-scheme="dark"] .llm-fab-color-modes .llm-fab-color-resolved-40 {
   white-space: normal;
 }
 
-
 .llm-setting-row {
   display: flex;
   align-items: center;
@@ -94,6 +93,12 @@ html[data-color-scheme="dark"] .llm-fab-color-modes .llm-fab-color-resolved-40 {
   font-size: var(--bjtu-font-size-body, 13px);
   font-weight: 400;
   color: inherit;
+}
+
+.llm-setting-row > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 

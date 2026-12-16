@@ -13,8 +13,9 @@ html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { colo
   box-sizing:border-box; min-width:0; color:inherit;
   font-size:var(--bjtu-font-size-body,13px);
 }
-:is(.chatroom-options-card,#sidebar-host) #chatroomSignalingLabel { display:flex; align-items:center; gap:0; }
-:is(.chatroom-options-card,#sidebar-host) #chatroomSignalingStatus { margin-left:8px; }
+:is(.chatroom-options-card,#sidebar-host) #chatroomSignalingLabel { display:flex; align-items:center; gap:8px; }
+:is(.chatroom-options-card,#sidebar-host) #chatroomSignalingStatus { margin-left:0; }
+:is(.chatroom-options-card,#sidebar-host) :is(.check,.chatroom-option-check,.chatroom-auto-save-option) > span:has(> .option-tip-trigger) { display:inline-flex; align-items:center; gap:4px; }
 .chatroom-options-card > .option-action-link { display:inline-block; margin:10px 12px 0 0; }
 .chatroom-options-card > #chatroomOpen { display:block; width:fit-content; }
 .chatroom-options-card[data-options-fragment] > :is(.chatroom-conversation-heading,#conversations) { display:none; }

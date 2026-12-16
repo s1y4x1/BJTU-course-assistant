@@ -7,11 +7,6 @@
   background: #f9fafb;
 }
 
-.cas-captcha-toggle {
-  font-size: var(--bjtu-font-size-secondaryTitle, 16px) !important;
-  font-weight: 700;
-}
-
 #captcha-model-label > input {
   accent-color: #2563eb;
 }
@@ -114,14 +109,14 @@
 .cas-captcha-toggle {
   display: flex;
   align-items: center;
-  gap: 0;
+  gap: 8px;
   margin: 0;
   cursor: default;
 }
 
 .cas-captcha-toggle input {
   width: auto;
-  margin: 0 8px 0 0;
+  margin: 0;
 }
 
 .cas-captcha-toggle-label {
