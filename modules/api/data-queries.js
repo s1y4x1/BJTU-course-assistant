@@ -17,15 +17,21 @@
   const text = value => String(value ?? '');
   const failure = (message, code = 'DATA_NOT_READY') => Object.assign(new Error(message), { code });
 
+  function veCacheLoaded(cache) {
+    if (!cache || typeof cache !== 'object' || !Array.isArray(cache.currentVeCourseList)) return false;
+    if (cache.currentVeCourseList.length) return true;
+    // An empty list is a valid loaded snapshot only when the logged-in platform
+    // finished loading (including a semester with no courses). An empty array
+    // left by a reset/disabled platform must still require login.
+    return cache.platformLoadedOnce?.ve === true && cache.platformLoginState?.ve === 'online';
+  }
+
   async function veCoursesCache() {
     const stored = await chrome.storage.local.get('popupFullscreenCourseCache');
     const cache = stored.popupFullscreenCourseCache;
-    // UI completion flags and old background markers can survive data resets.
-    // An empty array alone cannot short-circuit a live read or a fresh request.
-    if (!Array.isArray(cache?.currentVeCourseList) || !cache.currentVeCourseList.length) return null;
     // Queries read the saved snapshot's own account/semester. Editing the login
     // input or selecting another term does not invalidate data already saved.
-    return cache;
+    return veCacheLoaded(cache) ? cache : null;
   }
 
   async function veAssignmentCache(courseId = '') {
@@ -33,7 +39,9 @@
     if (!cache) return null;
     const core = global.BjtuVeHomeworkCore;
     const courses = courseId ? cache.currentVeCourseList.filter(c => core.getCourseId(c) === courseId) : cache.currentVeCourseList;
-    if (courseId && !courses.length) return null;
+    // A loaded snapshot with zero courses is a valid empty result, not a login
+    // failure. A non-empty snapshot still requires the requested course to exist.
+    if (courseId && !courses.length && cache.currentVeCourseList.length) return null;
     const entries = courses.map(course => ({ course, homework: cache.courseHomeworkData?.[core.getCourseId(course)]?.list }))
       .filter(entry => Array.isArray(entry.homework));
     if (courses.length && !entries.length) return null;

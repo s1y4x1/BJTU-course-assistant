@@ -1016,6 +1016,12 @@
       if(args.refresh!==undefined&&typeof args.refresh!=='boolean')throw new Error('refresh 必须是布尔值');
       const result=await run(args);
       if(args.refresh!==true||result?.ok===false)return result;
+      if(operation.module==='ve'&&result?.sessionReloaded===true){
+        // Switching accounts in the app page already reloaded courses/homework
+        // inside the login flow; refreshing again would load everything twice.
+        const { sessionReloaded, ...cleanResult } = result;
+        return cleanResult;
+      }
       if(coursePlatform){
         if(operation.module==='ve'&&!await isAppPageOpen()){
           await requireGlobal('BjtuApiDataQueries').refreshVe();
@@ -1251,6 +1257,9 @@ name: 've.accounts',
         const cached = await readVeCache(courseId);
         if (!cached) throw veCacheRequiredError();
         const core = await veHomework();
+        // Logged-in snapshot may legitimately have no courses in the selected
+        // semester; return an empty list instead of a login error.
+        if (!cached.courses.length) return [];
         const { course, homework: list } = cached.courses[0];
         const attachmentCache = cached.attachmentCache;
         const now = Date.now();
@@ -1449,7 +1458,12 @@ name: 've.accounts',
       },
       async run(args) {
         const username = String(args?.username || '').trim();
-        if (await isAppPageOpen()) return compactLoginResult(await pageInvoke('ve', 'login', { username, auto: true }));
+        if (await isAppPageOpen()) {
+          const raw = await pageInvoke('ve', 'login', { username, auto: true });
+          const compact = compactLoginResult(raw);
+          if (args?.refresh === true && compact.ok && raw?.sessionReloaded === true) compact.sessionReloaded = true;
+          return compact;
+        }
         const service = requireGlobal('BjtuVeLoginService');
         const current = await service.fetchCurrentUserInfo();
         const stored = await chrome.storage.local.get(['username', 'loginAccountHistory']);

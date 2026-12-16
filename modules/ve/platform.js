@@ -3424,7 +3424,7 @@ async function triggerVeLoginWithAccount(platform, account, timeoutMs) {
       const sessionLoginState = String(window?.platformLoginState?.[platform] || '');
       if (accountMatched) {
         const readyResult = await waitForVeLoginHomeworkResult(timeoutMs, account, false);
-        return { ...result, ...readyResult, account, sessionLoginState };
+        return { ...result, ...readyResult, sessionReloaded: true, account, sessionLoginState };
       }
       return {
         ...result,
