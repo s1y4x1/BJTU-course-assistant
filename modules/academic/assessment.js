@@ -42,6 +42,43 @@ async function assessmentRequest(selected) {
   return result.items;
 }
 
+const ASSESSMENT_PORT = 'bjtu-academic-assessment';
+
+function submitAssessment(selected, onProgress, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('已取消', 'AbortError'));
+      return;
+    }
+    const port = chrome.runtime.connect({ name: ASSESSMENT_PORT });
+    let settled = false;
+    const finish = (error, items) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener('abort', abort);
+      try { port.disconnect(); } catch { /* 已断开 */ }
+      if (error) reject(error); else resolve(items);
+    };
+    const abort = () => finish(new DOMException('已取消', 'AbortError'));
+    signal?.addEventListener('abort', abort, { once: true });
+    port.onMessage.addListener((message) => {
+      if (settled) return;
+      if (message?.type === 'progress') {
+        if (!signal?.aborted) onProgress?.(message);
+        return;
+      }
+      if (message?.type !== 'done') return;
+      if (!message.ok) finish(new Error(message.error || '评教请求失败'));
+      else finish(null, message.items || []);
+    });
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError;
+      finish(new Error('与后台的连接已断开'));
+    });
+    port.postMessage({ type: 'start', selected });
+  });
+}
+
 function courses(doc) {
   const table = Array.from(doc.querySelectorAll('table.table-bordered')).find(t =>
     Array.from(t.rows[0]?.cells || [], c => c.textContent.trim()).join('|') ===
@@ -190,22 +227,50 @@ export function createAssessment() {
     const { signal } = controller;
     submit.disabled = true;
     for (const item of items) item.box.disabled = true;
-    status.textContent = '正在后台提交评教…';
+    status.textContent = '正在读取评教列表…';
+    const byView = new Map(selected.map(item => [item.view, item]));
+    const applyResult = (view, result) => {
+      const item = byView.get(view);
+      if (!item) return;
+      item.cell.querySelector('small')?.remove();
+      if (result?.ok) { showView(item); return; }
+      const reason = document.createElement('small');
+      reason.textContent = ' ' + (result?.error || '课程已变更');
+      item.cell.append(reason);
+    };
     try {
-      const results = await assessmentRequest(selected.map(item => item.view));
+      const results = await submitAssessment(selected.map(item => item.view), progress => {
+        if (signal.aborted) return;
+        if (progress.phase === 'listing') {
+          status.textContent = '正在读取评教列表…';
+          return;
+        }
+        if (progress.phase !== 'submitting') return;
+        const total = Math.max(0, Number(progress.total) || 0);
+        const completed = Math.max(0, Number(progress.completed) || 0);
+        if (!total) {
+          status.textContent = '暂无待评教课程';
+          return;
+        }
+        const name = progress.current?.name || '';
+        if (progress.result) {
+          applyResult(progress.result.view, progress.result);
+          status.textContent = `已提交 ${completed}/${total} 门，最近：${name}`
+            + (progress.result.ok ? '' : `（提交失败：${progress.result.error || '未确认'}）`);
+        } else {
+          status.textContent = `正在评教 ${completed + 1}/${total}：${name}`;
+        }
+      }, signal);
       if (signal.aborted) return;
       let success = 0;
       for (const item of selected) {
-        item.cell.querySelector('small')?.remove();
         const result = results.find(entry => entry.view === item.view);
-        if (result?.ok) { showView(item); success++; }
-        else {
-          const reason = document.createElement('small');
-          reason.textContent = ' ' + (result?.error || '课程已变更');
-          item.cell.append(reason);
-        }
+        applyResult(item.view, result);
+        if (result?.ok) success++;
       }
-      status.textContent = '已确认成功 ' + success + ' 门，失败或未确认 ' + (selected.length - success) + ' 门';
+      status.textContent = results.length
+        ? '已确认成功 ' + success + ' 门，失败或未确认 ' + (selected.length - success) + ' 门'
+        : '暂无待评教课程';
     } catch (error) {
       if (!signal.aborted) status.textContent = error.message;
     } finally {

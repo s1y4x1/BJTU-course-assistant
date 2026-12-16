@@ -107,6 +107,7 @@
     return update;
   }
   const ACADEMIC_OPTIONS_REQUEST_PORT = 'bjtu-academic-options-requests';
+  const ACADEMIC_ASSESSMENT_PORT = 'bjtu-academic-assessment';
   const ACADEMIC_REQUEST_PRIORITY = Object.freeze({
     LOGIN: 300,
     SCHEDULE: 200,
@@ -1908,21 +1909,32 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
   }
 
   let assessmentBusy = false;
-  async function runAssessment(selected) {
+  function reportAssessmentProgress(onProgress, payload) {
+    if (typeof onProgress !== 'function') return;
+    try { onProgress(payload); } catch { /* 前端已断开时忽略进度 */ }
+  }
+  async function runAssessment(selected, onProgress) {
     if (selected === undefined) return assessmentPage(assessmentList, 'list');
     if (assessmentBusy) throw new Error('正在提交评教，请勿重复操作');
     assessmentBusy = true;
     try {
+      reportAssessmentProgress(onProgress, {phase:'listing'});
       const courses = await assessmentPage(assessmentList, 'list');
       const targets = courses.filter(item => selected === 'pending' ? !item.done : selected.includes(item.view));
       const results = [];
+      reportAssessmentProgress(onProgress, {phase:'submitting', completed:0, total:targets.length, results:[]});
       for (const course of targets) {
+        const current = {view:course.view, name:course.fields?.[1] || '', teacher:course.fields?.[2] || ''};
+        reportAssessmentProgress(onProgress, {phase:'submitting', completed:results.length, total:targets.length, current});
+        let result;
         try {
           await submitCourse(course);
-          results.push({view:course.view, ok:true});
+          result = {view:course.view, name:current.name, ok:true};
         } catch (error) {
-          results.push({view:course.view, error:error.message});
+          result = {view:course.view, name:current.name, error:error.message};
         }
+        results.push(result);
+        reportAssessmentProgress(onProgress, {phase:'submitting', completed:results.length, total:targets.length, current, result, results:[...results]});
       }
       return results;
     } finally { assessmentBusy = false; }
@@ -2540,6 +2552,35 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
       port.onDisconnect.addListener(() => {
         academicOptionsRequestPorts.delete(port);
         void runAcademicRequestWorker();
+      });
+    });
+
+    chrome.runtime.onConnect.addListener((port) => {
+      if (port?.name !== ACADEMIC_ASSESSMENT_PORT) return;
+      const sender = port.sender;
+      const local = sender?.url?.startsWith(chrome.runtime.getURL(''));
+      const website = sender?.url?.split(/[?#]/)[0] === assessmentList;
+      if (sender?.id !== chrome.runtime.id || (!local && !website)) {
+        port.disconnect();
+        return;
+      }
+      let started = false;
+      port.onMessage.addListener((message) => {
+        if (started || message?.type !== 'start') return;
+        const selected = message.selected === 'pending'
+          ? 'pending'
+          : Array.isArray(message.selected)
+            ? message.selected.filter((view) => typeof view === 'string')
+            : null;
+        if (!selected || (!local && selected !== 'pending')) return;
+        started = true;
+        runAssessment(selected, (progress) => {
+          try { port.postMessage({type:'progress', ...progress}); } catch { /* 页面已关闭 */ }
+        }).then((items) => {
+          try { port.postMessage({type:'done', ok:true, items}); } catch { /* 页面已关闭 */ }
+        }, (error) => {
+          try { port.postMessage({type:'done', ok:false, error:String(error?.message || error)}); } catch { /* 页面已关闭 */ }
+        });
       });
     });
 
