@@ -18,6 +18,19 @@
   const BB_WISH_LIST_KEY = 'academicBbWishListCourses';
   const BB_REFRESH_DELAY_KEY = 'academicBbRefreshDelayMs';
   const DEFAULT_BB_REFRESH_DELAY_MS = 3000;
+  const ASSESSMENT_COMMENTS_KEY = 'academicAssessmentComments';
+  const DEFAULT_ASSESSMENT_COMMENTS = Object.freeze([
+    '老师讲解清晰，重点突出，对学生很有耐心。',
+    '课程安排合理，内容充实，受益良多。',
+    '课堂氛围活跃，老师教学认真，效果显著。',
+    '讲授内容贴合实际，提升了我的理解与应用能力。',
+    '教学严谨，课件内容详实，帮助很大。',
+    '老师风趣幽默，激发了我对课程的兴趣。',
+    '知识点讲解透彻，解答问题耐心细致。',
+    '课程内容系统完整，对今后学习有重要帮助。',
+    '通过本课程提升了自学能力和思考能力。',
+    '老师关注学生反馈，善于调整教学方法。'
+  ]);
   const ACADEMIC_CACHE_KEYS = ['academicScheduleCache', 'academicScoreCache', 'academicExamCache'];
   const ACADEMIC_STUDENT_ID_KEY = 'academicSystemStudentId';
   const ACADEMIC_OPTIONS_REQUEST_PORT = 'bjtu-academic-options-requests';
@@ -39,6 +52,7 @@
     academicScoreSemester: '',
     [ASSESSMENT_SCRIPT_STORAGE_KEY]: true,
     [BB_SCRIPT_STORAGE_KEY]: true,
+    [ASSESSMENT_COMMENTS_KEY]: DEFAULT_ASSESSMENT_COMMENTS,
     [BB_WISH_LIST_KEY]: [],
     [BB_REFRESH_DELAY_KEY]: DEFAULT_BB_REFRESH_DELAY_MS
   });
@@ -336,6 +350,55 @@
     return text;
   }
 
+  function transformAssessmentScript(source) {
+    const text = validateAssessmentScript(source);
+    const listMatch = text.match(/const\s+comments\s*=\s*(\[[\s\S]*?\n\s*\]);?/);
+    if (!listMatch) {
+      throw new Error('「BJTU 北京交通大学 一键评教为“非常满意”并填写主观意见」结构已变化，无法应用主观意见设置');
+    }
+    const defaults = listMatch[1];
+    let output = text.replace(listMatch[0], '');
+    const bootstrap = `
+    const __bjtuDefaultComments = ${defaults};
+    const __bjtuNormalizeComments = (value) => {
+        const source = Array.isArray(value) ? value : String(value || '').split(/\\r?\\n/);
+        const list = [];
+        const seen = new Set();
+        for (const item of source) {
+            const text = String(item || '').replace(/\\s+/g, ' ').trim();
+            if (!text || seen.has(text)) continue;
+            seen.add(text);
+            list.push(text);
+        }
+        return list.length ? list : __bjtuDefaultComments.slice();
+    };
+    let __bjtuAssessmentComments = __bjtuDefaultComments.slice();
+    const __bjtuApplyComments = (value) => {
+        __bjtuAssessmentComments = __bjtuNormalizeComments(value);
+    };
+    const __bjtuCommentStorage = globalThis.chrome?.storage?.local;
+    if (__bjtuCommentStorage) {
+        __bjtuCommentStorage.get(['academicAssessmentComments']).then(settings => {
+            __bjtuApplyComments(settings.academicAssessmentComments);
+        }).catch(() => {});
+        globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+            if (area !== 'local' || !changes.academicAssessmentComments) return;
+            __bjtuApplyComments(changes.academicAssessmentComments.newValue);
+        });
+    }
+`;
+    output = output.replace(/(['"]use strict['"];)/, `$1${bootstrap}`);
+    output = output.replace(/comments\[Math\.floor\(Math\.random\(\)\s*\*\s*comments\.length\)\]/g,
+      '__bjtuAssessmentComments[Math.floor(Math.random() * __bjtuAssessmentComments.length)]');
+    if (output === text
+        || output.includes('const comments =')
+        || output.includes('comments[Math.floor(Math.random() * comments.length)]')
+        || !output.includes('__bjtuAssessmentComments[Math.floor')) {
+      throw new Error('「BJTU 北京交通大学 一键评教为“非常满意”并填写主观意见」结构已变化，无法安全应用主观意见设置');
+    }
+    return output;
+  }
+
   async function reloadAcademicOptionsPage(source = ASSESSMENT_SCRIPT_ID) {
     const currentTab = await chrome.tabs.getCurrent().catch(() => null);
     const standalone = /\/modules\/academic\/options\.html$/i.test(location.pathname);
@@ -358,7 +421,7 @@
   }
 
   async function fetchAssessmentScript(onProgress) {
-    return validateAssessmentScript(await downloadTextWithProgress(ASSESSMENT_SCRIPT_URL, onProgress));
+    return transformAssessmentScript(await downloadTextWithProgress(ASSESSMENT_SCRIPT_URL, onProgress));
   }
 
   async function downloadAssessmentScript({ enableAfterDownload = false } = {}) {
@@ -535,6 +598,33 @@
       setAssessmentScriptStatus(String(error?.message || error), true);
       setMessage(`检查外部脚本更新失败：${String(error?.message || error)}`, false);
     }
+  }
+
+  function normalizeAssessmentComments(value) {
+    const source = Array.isArray(value) ? value : String(value || '').split(/\r?\n/);
+    const list = [];
+    const seen = new Set();
+    for (const item of source) {
+      const text = String(item || '').replace(/\s+/g, ' ').trim();
+      if (!text || seen.has(text)) continue;
+      seen.add(text);
+      list.push(text);
+    }
+    return list.length ? list : DEFAULT_ASSESSMENT_COMMENTS.slice();
+  }
+
+  function renderAssessmentComments(settings = {}) {
+    const textarea = element('academicAssessmentComments');
+    if (textarea instanceof HTMLTextAreaElement) {
+      textarea.value = normalizeAssessmentComments(settings[ASSESSMENT_COMMENTS_KEY]).join('\n');
+    }
+  }
+
+  async function saveAssessmentComments() {
+    const list = normalizeAssessmentComments(element('academicAssessmentComments')?.value);
+    await chrome.storage.local.set({ [ASSESSMENT_COMMENTS_KEY]: list });
+    renderAssessmentComments({ [ASSESSMENT_COMMENTS_KEY]: list });
+    setMessage(`评教主观意见已保存：${list.length} 条`);
   }
 
   function normalizeBbWishList(value) {
@@ -748,7 +838,7 @@
       url: ASSESSMENT_SCRIPT_URL,
       contentScriptId: ASSESSMENT_CONTENT_SCRIPT_ID,
       controlPrefix: 'academicAssessmentScript',
-      prepare: validateAssessmentScript
+      prepare: transformAssessmentScript
     },
     {
       id: BB_SCRIPT_ID,
@@ -2576,6 +2666,9 @@
         void externalScriptAction(script.id, 'enabled', event.currentTarget.checked === true);
       });
     });
+    element('academicAssessmentComments')?.addEventListener('change', () => {
+      void saveAssessmentComments();
+    });
     element('academicBbWishListCourses')?.addEventListener('change', () => {
       void saveBbSettings();
     });
@@ -2903,6 +2996,11 @@
           renderExternalScriptState(script);
         }
       });
+      if (changes[ASSESSMENT_COMMENTS_KEY]) {
+        renderAssessmentComments({
+          [ASSESSMENT_COMMENTS_KEY]: changes[ASSESSMENT_COMMENTS_KEY].newValue
+        });
+      }
       if (changes[BB_WISH_LIST_KEY] || changes[BB_REFRESH_DELAY_KEY]) {
         const wishList = changes[BB_WISH_LIST_KEY]
           ? changes[BB_WISH_LIST_KEY].newValue
@@ -2952,6 +3050,7 @@
       element('academicAssessmentMonitorEnabled').checked = stored.academicAssessmentMonitorEnabled !== false;
       element('academicAssessmentButtonEnabled').checked = stored.academicAssessmentButtonEnabled !== false;
       element('academicClassReminderEnabled').checked = stored.academicClassReminderEnabled === true;
+      renderAssessmentComments(stored);
       renderBbSettings(stored);
     }
     applyWideLayout();
@@ -3004,6 +3103,7 @@
     element('academicAssessmentMonitorEnabled').checked = true;
     element('academicAssessmentButtonEnabled').checked = true;
     element('academicClassReminderEnabled').checked = false;
+    renderAssessmentComments(DEFAULTS);
     renderBbSettings(DEFAULTS);
     scheduleSemesterPreference = '';
     scoreSemesterPreference = '';

@@ -46,6 +46,12 @@
       <button id="academicAssessmentScriptDownload" type="button" class="academic-external-script-action" disabled>下载</button>
       <button id="academicAssessmentScriptCheckUpdate" type="button" class="academic-external-script-action" hidden disabled>检查更新</button>
       <button id="academicAssessmentScriptDelete" type="button" class="academic-external-script-action academic-external-script-delete" hidden disabled>删除</button>
+      <div class="academic-external-script-config">
+        <label for="academicAssessmentComments">主观意见</label>
+        <textarea id="academicAssessmentComments" class="academic-external-script-config-wide" rows="4" spellcheck="false" placeholder="每行一条，评教时随机选择
+如：老师讲解清晰，重点突出，对学生很有耐心。"></textarea>
+        <span class="tip">每行一条，评教时随机选择；内置「一键评教」立即生效，外部脚本在下载或更新后生效。</span>
+      </div>
       <div id="academicAssessmentScriptProgress" class="academic-external-script-progress" hidden>
         <div class="academic-external-script-progress-label">正在下载…</div>
         <div class="academic-external-script-progress-track">

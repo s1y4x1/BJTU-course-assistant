@@ -1,6 +1,40 @@
 const origin = 'https://aa.bjtu.edu.cn';
 const list = origin + '/teaching_assessment/stu/list/';
-const comments = ['老师讲解清晰，重点突出，对学生很有耐心。', '课程安排合理，内容充实，受益良多。'];
+const COMMENTS_KEY = 'academicAssessmentComments';
+const DEFAULT_COMMENTS = Object.freeze([
+  '老师讲解清晰，重点突出，对学生很有耐心。',
+  '课程安排合理，内容充实，受益良多。',
+  '课堂氛围活跃，老师教学认真，效果显著。',
+  '讲授内容贴合实际，提升了我的理解与应用能力。',
+  '教学严谨，课件内容详实，帮助很大。',
+  '老师风趣幽默，激发了我对课程的兴趣。',
+  '知识点讲解透彻，解答问题耐心细致。',
+  '课程内容系统完整，对今后学习有重要帮助。',
+  '通过本课程提升了自学能力和思考能力。',
+  '老师关注学生反馈，善于调整教学方法。'
+]);
+
+function normalizeComments(value) {
+  const source = Array.isArray(value) ? value : String(value || '').split(/\r?\n/);
+  const result = [];
+  const seen = new Set();
+  for (const item of source) {
+    const text = String(item || '').replace(/\s+/g, ' ').trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    result.push(text);
+  }
+  return result.length ? result : DEFAULT_COMMENTS.slice();
+}
+
+async function loadComments() {
+  try {
+    const stored = await chrome.storage.local.get(COMMENTS_KEY);
+    return normalizeComments(stored[COMMENTS_KEY]);
+  } catch {
+    return DEFAULT_COMMENTS.slice();
+  }
+}
 
 async function assessmentRequest(selected) {
   const result = await chrome.runtime.sendMessage({type:'ACADEMIC_ASSESSMENT', selected});
@@ -32,7 +66,7 @@ function courses(doc) {
   return result;
 }
 
-function answers(doc) {
+function answers(doc, commentList = DEFAULT_COMMENTS) {
   const form = doc.querySelector('input[name="csrfmiddlewaretoken"]')?.form;
   if (!form) throw new Error('未找到评教表单');
   const data = new URLSearchParams();
@@ -60,7 +94,7 @@ function answers(doc) {
     const key = 'comment-' + i;
     const name = key + '-comment_result';
     if (!data.get(key + '-id') || !form.elements.namedItem(name)) throw new Error('主观题不完整');
-    data.set(name, comments[Math.floor(Math.random() * comments.length)]);
+    data.set(name, commentList[Math.floor(Math.random() * commentList.length)]);
   }
   return data;
 }
@@ -68,19 +102,24 @@ function answers(doc) {
 if (location.pathname.endsWith('/assessment-parser.html')) {
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (message?.type !== 'ACADEMIC_PARSE' || sender.id !== chrome.runtime.id || sender.tab) return;
-    try {
-      const doc = new DOMParser().parseFromString(message.html, 'text/html');
-      if (message.mode === 'answers') respond({data:answers(doc).toString()});
-      else if (message.mode === 'result') {
-        const error = doc.querySelector('.errorlist, .alert-danger, .alert-error');
-        if (error || doc.querySelector('input[name="select-TOTAL_FORMS"]'))
-          throw new Error(error?.textContent.trim() || '服务器返回评教表单');
-        if (!doc.querySelector('.alert-success') &&
-            !courses(doc).some(item => item.view === message.view && item.done))
-          throw new Error('未确认提交结果，请查看教务系统');
-        respond({data:true});
-      } else respond({data:courses(doc)});
-    } catch (error) { respond({error:error.message}); }
+    void (async () => {
+      try {
+        const doc = new DOMParser().parseFromString(message.html, 'text/html');
+        if (message.mode === 'answers') {
+          const commentList = await loadComments();
+          respond({data:answers(doc, commentList).toString()});
+        } else if (message.mode === 'result') {
+          const error = doc.querySelector('.errorlist, .alert-danger, .alert-error');
+          if (error || doc.querySelector('input[name="select-TOTAL_FORMS"]'))
+            throw new Error(error?.textContent.trim() || '服务器返回评教表单');
+          if (!doc.querySelector('.alert-success') &&
+              !courses(doc).some(item => item.view === message.view && item.done))
+            throw new Error('未确认提交结果，请查看教务系统');
+          respond({data:true});
+        } else respond({data:courses(doc)});
+      } catch (error) { respond({error:error.message}); }
+    })();
+    return true;
   });
 }
 
