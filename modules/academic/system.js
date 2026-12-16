@@ -622,18 +622,21 @@
     }
     return accounts;
   }
-  async function saveAcademicAccount(studentId, patch = {}) {
+  async function saveAcademicAccount(studentId, patch = {}, { passwordOnlyIfEmpty = false } = {}) {
     const id = String(studentId || '').trim();
     if (!id) throw new Error('学号为空');
     const write = accountWritePromise.then(async () => {
       const accounts = await getAcademicAccounts();
       const current = accounts[id] || { studentId: id, userName: '', password: '', updatedAt: 0, lastLoginAt: 0 };
+      const nextPassword = patch.password === undefined
+        ? String(current.password || '')
+        : (passwordOnlyIfEmpty && current.password ? String(current.password) : String(patch.password || ''));
       accounts[id] = {
         ...current,
         ...patch,
         studentId: id,
         userName: patch.userName === undefined ? String(current.userName || '') : String(patch.userName || ''),
-        password: patch.password === undefined ? String(current.password || '') : String(patch.password || ''),
+        password: nextPassword,
         updatedAt: Date.now()
       };
       await chrome.storage.local.set({ [ACCOUNTS_KEY]: accounts, [STUDENT_ID_KEY]: id });
@@ -778,9 +781,35 @@
         break;
       }
       if (result.ok) {
-        await saveAcademicAccount(id, { password: secret, lastLoginAt: Date.now() });
-        await broadcastStatus({ status: 'login-done', studentId: id });
-        scheduleAcademicChecks();
+        let profile;
+        try {
+          profile = await fetchAcademicLoginProfile({
+            loginRequest,
+            fallbackStudentId: id,
+            expectedStudentId: id
+          });
+        } catch (error) {
+          const message = String(error?.message || error);
+          await broadcastStatus({ status: 'login-error', studentId: id, error: message });
+          return { ok: false, message };
+        }
+        const accountId = profile.studentId;
+        await saveAcademicAccount(accountId, {
+          password: secret,
+          userName: profile.userName,
+          lastLoginAt: Date.now()
+        });
+        academicAccountCache = profile;
+        academicSessionAccount = profile;
+        await broadcastStatus({ status: 'login-done', studentId: accountId });
+        result = {
+          ok: true,
+          url: result.url,
+          studentId: accountId,
+          userName: profile.userName,
+          idNumber: profile.idNumber
+        };
+        setTimeout(scheduleAcademicChecks, 0);
       } else {
         await broadcastStatus({ status: 'login-error', studentId: id, error: result.message });
       }
@@ -910,29 +939,37 @@
       return loginAcademicViaMis({ identityFallbackAttempted: true, loginRequest });
     }
     // A successful token login is complete as soon as AA returns its notice page.
-    // Do not keep the caller (and its disabled button) waiting for another page
-    // which may independently enter the site's transient-error retry loop.
-    let account = null;
-    if (redirectStudentId) {
-      const accounts = await getAcademicAccounts();
-      const saved = accounts[redirectStudentId];
-      account = {
-        studentId: redirectStudentId,
-        userName: String(saved?.userName || '')
-      };
-      await saveAcademicAccount(account.studentId, {
-        userName: account.userName,
-        lastLoginAt: Date.now()
+    // Fetch the census-card profile next: login only counts as successful once
+    // the student's name and ID number have actually been read.
+    let profile;
+    try {
+      profile = await fetchAcademicLoginProfile({
+        loginRequest,
+        fallbackStudentId: redirectStudentId,
+        expectedStudentId: redirectStudentId
       });
-      academicSessionAccount = account;
-    } else {
-      account = await fetchCurrentAcademicAccount({ loginRequest });
-      if (!account?.studentId) throw new Error('MIS 未能登录教务系统');
-      academicSessionAccount = account;
+    } catch (error) {
+      const message = String(error?.message || error);
+      await broadcastStatus({ status: 'login-error', studentId: redirectStudentId, error: message });
+      return { ok: false, message };
     }
-    checkScores('mis-login', { force: true }).catch(() => {});
-    checkExams('mis-login', { force: true }).catch(() => {});
-    return { ok: true, studentId: account.studentId, userName: account.userName };
+    await saveAcademicAccount(profile.studentId, {
+      userName: profile.userName,
+      lastLoginAt: Date.now(),
+      ...(profile.password ? { password: profile.password } : {})
+    }, { passwordOnlyIfEmpty: true });
+    academicAccountCache = profile;
+    academicSessionAccount = profile;
+    setTimeout(() => {
+      checkScores('mis-login', { force: true }).catch(() => {});
+      checkExams('mis-login', { force: true }).catch(() => {});
+    }, 0);
+    return {
+      ok: true,
+      studentId: profile.studentId,
+      userName: profile.userName,
+      idNumber: profile.idNumber
+    };
   }
 
   async function loginSavedAcademicAccount(studentId, options) {
@@ -949,12 +986,15 @@
         && /name\s*=\s*["']loginname["']/i.test(String(html || ''));
   }
 
-  async function fetchCurrentAcademicAccount({ loginRequest = false, fresh = false } = {}) {
-    if (!fresh && academicAccountCache) return academicAccountCache;
-    const previousAccount = academicAccountCache;
-    if (fresh) { academicAccountCache = null; academicSessionAccount = null; }
-    const stored = await chrome.storage.local.get([STUDENT_ID_KEY, 'username']).catch(() => ({}));
-    const fallbackStudentId = String(stored?.[STUDENT_ID_KEY] || stored?.username || '').trim();
+  function normalizeAcademicLoginProfile(account) {
+    return {
+      studentId: String(account?.studentId || '').trim(),
+      userName: String(account?.userName || '').trim(),
+      idNumber: String(account?.idNumber || '').trim()
+    };
+  }
+
+  async function readAcademicCensusAccount({ loginRequest = false, fallbackStudentId = '' } = {}) {
     const response = await fetchAcademicWith503Retry(TRAINING_PROGRAM_URL, {
       loginRequest,
       credentials: 'include', cache: 'no-store', redirect: 'follow'
@@ -962,13 +1002,46 @@
     const html = await response.text();
     if (!response.ok) throw new Error(`学籍卡片页面 HTTP ${response.status}`);
     if (isLoginPageResponse(response.url, html)) return null;
-    const account = parseCensusAccountPage(html, fresh ? '' : fallbackStudentId);
+    const account = parseCensusAccountPage(html, fallbackStudentId);
     if (!account?.studentId) throw new Error('学籍卡片页面中未找到当前学生信息');
+    return account;
+  }
+
+  async function fetchAcademicLoginProfile({ loginRequest = false, fallbackStudentId = '', expectedStudentId = '' } = {}) {
+    let account;
+    try {
+      account = await readAcademicCensusAccount({ loginRequest, fallbackStudentId });
+    } catch (error) {
+      throw new Error(`获取学籍卡片失败：${String(error?.message || error)}`);
+    }
+    if (!account) throw new Error('登录后未进入教务系统，未能获取学籍卡片');
+    const profile = normalizeAcademicLoginProfile(account);
+    if (!profile.studentId || !profile.userName || !profile.idNumber) {
+      throw new Error('学籍卡片中未找到姓名或身份证号，教务系统登录未完成');
+    }
+    const expected = String(expectedStudentId || fallbackStudentId || '').trim();
+    if (expected && profile.studentId !== expected) {
+      throw new Error(`学籍卡片账号 ${profile.studentId} 与登录账号 ${expected} 不一致`);
+    }
+    return { ...account, ...profile };
+  }
+
+  async function fetchCurrentAcademicAccount({ loginRequest = false, fresh = false } = {}) {
+    if (!fresh && academicAccountCache) return academicAccountCache;
+    const previousAccount = academicAccountCache;
+    if (fresh) { academicAccountCache = null; academicSessionAccount = null; }
+    const stored = await chrome.storage.local.get([STUDENT_ID_KEY, 'username']).catch(() => ({}));
+    const fallbackStudentId = String(stored?.[STUDENT_ID_KEY] || stored?.username || '').trim();
+    const account = await readAcademicCensusAccount({
+      loginRequest,
+      fallbackStudentId: fresh ? '' : fallbackStudentId
+    });
+    if (!account) return null;
     if (fresh && account.studentId !== (previousAccount?.studentId || fallbackStudentId)) await clearAcademicSourceCaches();
     await saveAcademicAccount(account.studentId, {
       userName: account.userName,
       ...(account.password ? { password: account.password } : {})
-    });
+    }, { passwordOnlyIfEmpty: true });
     academicAccountCache = account;
     if (fresh) academicSessionAccount = account;
     return account;
@@ -2650,7 +2723,12 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
       if (message?.type === 'ACADEMIC_PRELOAD_ACCOUNT') {
         fetchCurrentAcademicAccount({ fresh: message.payload?.fresh === true })
           .then((account) => sendResponse(account
-            ? { ok: true, studentId: account.studentId, userName: account.userName }
+            ? {
+              ok: true,
+              studentId: account.studentId,
+              userName: account.userName,
+              idNumber: account.idNumber || ''
+            }
             : { ok: false, code: 'not-logged-in', message: '教务系统未登录' }))
           .catch((error) => sendResponse({
             ok: false,

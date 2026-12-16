@@ -1469,6 +1469,12 @@
       : String(accounts[0]?.studentId || '');
   }
 
+  function academicLoginDetail(result, fallbackStudentId = '') {
+    const studentId = String(result?.studentId || fallbackStudentId || '').trim();
+    const userName = String(result?.userName || '').trim();
+    return [studentId, userName].filter(Boolean).join(' ');
+  }
+
   function renderEmptyDataStatus(target, bodyId, loadingId, message) {
     if (!(target instanceof HTMLElement)) return;
     const loading = element(loadingId);
@@ -2687,12 +2693,17 @@
         const result = await send(password ? 'ACADEMIC_LOGIN_WITH_PASSWORD' : 'ACADEMIC_SWITCH_ACCOUNT', { studentId, password });
         if (!result?.ok) throw new Error(result?.message || '登录失败');
         element('academicPassword').value = '';
-        setMessage(`教务系统账号 ${studentId} 登录成功`);
-        await persistAcademicDataCache();
-        invalidateAcademicCaches();
-        await refreshContext();
-        const restored = !same && await restoreAcademicDataCache().catch(() => false);
-        await loadAll({ preserveRendered: restored, fresh: same });
+        button.disabled = false;
+        setMessage(`教务系统账号 ${academicLoginDetail(result, studentId)} 登录成功`);
+        try {
+          await persistAcademicDataCache();
+          invalidateAcademicCaches();
+          await refreshContext();
+          const restored = !same && await restoreAcademicDataCache().catch(() => false);
+          await loadAll({ preserveRendered: restored, fresh: same });
+        } catch (error) {
+          setMessage(`教务数据加载失败：${String(error?.message || error)}`, false);
+        }
       } catch (error) {
         setMessage(`教务系统登录失败：${String(error?.message || error)}`, false);
       } finally {
@@ -2731,8 +2742,9 @@
           await restoreAcademicDataCache(previousStudentId).catch(() => false);
           return;
         }
+        select.disabled = false;
+        setMessage(`已切换至教务系统账号 ${academicLoginDetail(result, studentId)}`);
         await refreshContext();
-        setMessage(`已切换至教务系统账号 ${studentId}`);
         void loadAll({ preserveRendered: restored, fresh: same });
       } catch (error) {
         setMessage(`切换教务系统账号失败：${String(error?.message || error)}`, false);
@@ -2752,11 +2764,13 @@
           identityPanelVisible: !!document.querySelector('.fullscreen-module-window[data-module="sso"]:not([hidden])')
         });
         if (!result?.ok) {
+          button.disabled = false;
           setMessage(`通过 MIS 登录教务系统失败：${result?.message || '未知错误'}`, false);
           return;
         }
         const studentId = String(result.studentId || '').trim();
-        setMessage(`已通过 MIS 登录教务系统：${studentId}${result.userName ? ` ${result.userName}` : ''}`);
+        button.disabled = false;
+        setMessage(`已通过 MIS 登录教务系统：${academicLoginDetail(result, studentId)}`);
         invalidateAcademicCaches();
         const same = studentId === context?.studentId;
         context = { ...(context || {}), studentId };
@@ -3020,12 +3034,14 @@
     if (!status?.ok || status.loggedIn) return;
     const candidate = (context?.accounts || []).find((account) => account.hasPassword);
     if (!candidate) return;
-    setMessage(`正在使用已保存账号 ${candidate.studentId} 自动登录教务系统…`);
+    setMessage(`正在使用已保存账号 ${candidate.studentId} 自动登录教务系统…`, true, {
+      type: 'info', loading: true, persistent: true
+    });
     try {
       const result = await send('ACADEMIC_SWITCH_ACCOUNT', { studentId: candidate.studentId });
       if (!result?.ok) throw new Error(result?.message || '未知错误');
+      setMessage(`已使用保存的账号 ${academicLoginDetail(result, candidate.studentId)} 自动登录教务系统`);
       await refreshContext();
-      setMessage(`已使用保存的账号 ${candidate.studentId} 自动登录教务系统`);
     } catch (error) {
       setMessage(`教务系统自动登录失败：${String(error?.message || error)}`, false);
     }
