@@ -1908,11 +1908,22 @@
     select.value = [...select.options].some((option) => option.value === String(preferredValue))
       ? String(preferredValue)
       : 'all';
+    syncScheduleWeekButton();
+  }
+
+  function syncScheduleWeekButton() {
+    const select = element('academicScheduleWeek');
     const button = element('academicScheduleCurrentWeekBtn');
-    if (button instanceof HTMLButtonElement) {
-      button.disabled = currentWeek <= 0;
-      button.textContent = select.value === String(currentWeek) ? '全部' : '本周';
-    }
+    if (!(select instanceof HTMLSelectElement) || !(button instanceof HTMLButtonElement)) return;
+    const currentTerm = String(scheduleCache?.currentXnxq || '');
+    const semesterSelect = element('academicScheduleSemester');
+    const selectedTerm = semesterSelect instanceof HTMLSelectElement && semesterSelect.value
+      ? String(semesterSelect.value)
+      : String(scheduleData?.xnxq || '');
+    const otherSemester = !!currentTerm && !!selectedTerm && selectedTerm !== currentTerm;
+    const currentWeek = String(scheduleData?.currentWeek || '');
+    button.textContent = otherSemester || (!!currentWeek && select.value === currentWeek) ? '全部' : '本周';
+    button.disabled = select.value === 'all';
   }
 
   function appendScheduleCourse(cell, course) {
@@ -2290,7 +2301,7 @@
     }
     const schedule = cachedByTerm.get(scheduleSelected);
     if (schedule) applyScheduleView(schedule);
-    else { scheduleData = null; renderSchedule(); }
+    else { scheduleData = null; syncScheduleWeekButton(); renderSchedule(); }
   }
 
   function updateScheduleSemesterToggle(selectedValue = '') {
@@ -2806,6 +2817,7 @@
       const selected = String(event.currentTarget.value || '');
       const current = String(scheduleCache?.currentXnxq || '');
       updateScheduleSemesterToggle(selected);
+      syncScheduleWeekButton();
       scheduleSemesterPreference = selected === current ? '' : selected;
       await chrome.storage.local.set({ academicScheduleSemester: scheduleSemesterPreference });
       const cached = (scheduleCache?.results || []).find((item) => item.xnxq === selected);
@@ -2835,19 +2847,14 @@
     });
     element('academicScheduleWeek')?.addEventListener('change', (event) => {
       const selectedWeek = String(event.currentTarget.value || 'all');
-      const button = element('academicScheduleCurrentWeekBtn');
-      button.textContent = selectedWeek === String(scheduleData?.currentWeek || '') ? '全部' : '本周';
+      syncScheduleWeekButton();
       renderSchedule();
       chrome.storage.local.set({ academicScheduleWeek: selectedWeek }).catch(() => {});
     });
-    element('academicScheduleCurrentWeekBtn')?.addEventListener('click', async () => {
-      if (scheduleData?.xnxq === scheduleCache?.currentXnxq
-          && new Date(scheduleData?.weekCheckedAt || 0).toDateString() !== new Date().toDateString()) {
-        await refreshCachedScheduleWeek();
-      }
+    element('academicScheduleCurrentWeekBtn')?.addEventListener('click', () => {
       const select = element('academicScheduleWeek');
-      const currentWeek = Number(scheduleData?.currentWeek || 0);
-      select.value = currentWeek > 0 && select.value !== String(currentWeek) ? String(currentWeek) : 'all';
+      if (!(select instanceof HTMLSelectElement) || select.value === 'all') return;
+      select.value = 'all';
       select.dispatchEvent(new Event('change'));
     });
     element('academicScoreSemester')?.addEventListener('change', async (event) => {
@@ -2981,6 +2988,7 @@
         const value = String(changes.academicScheduleWeek.newValue || 'all');
         const select = element('academicScheduleWeek');
         select.value = [...select.options].some((option) => option.value === value) ? value : 'all';
+        syncScheduleWeekButton();
         renderSchedule();
       }
       if (functionalPage && changes.academicScheduleSemester) {

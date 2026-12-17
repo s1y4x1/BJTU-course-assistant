@@ -478,6 +478,7 @@ async function initFullscreenModuleButtons() {
   };
   const moduleViewPromises = new Map();
   const moduleWindows = new Map();
+  const windowPreferredSizes = new WeakMap();
   const openingModules = new Map();
   let followersOpening = null;
   let followerSourceRect = null;
@@ -558,6 +559,18 @@ async function initFullscreenModuleButtons() {
     view.style.top = `${top}px`;
     view.style.right = 'auto';
     view.style.bottom = 'auto';
+  };
+
+  const restoreWindowSize = (view, edgeGap = 12) => {
+    if (!(view instanceof HTMLElement) || view.dataset.closing === '1') return;
+    if (isPortraitWindow() || view.parentElement === portraitGroup || view.dataset.maximized === '1' ||
+        view.dataset.manualResize === '1' || followingViews().includes(view)) return;
+    const preferred = windowPreferredSizes.get(view);
+    if (!preferred) return;
+    const availableWidth = Math.max(240, window.innerWidth - edgeGap * 2);
+    const availableHeight = Math.max(200, window.innerHeight - edgeGap * 2);
+    view.style.width = `${Math.min(preferred.width, availableWidth)}px`;
+    view.style.height = `${Math.min(preferred.height, availableHeight)}px`;
   };
 
   const isPortraitWindow = () => window.matchMedia('(orientation: portrait)').matches;
@@ -813,6 +826,7 @@ async function initFullscreenModuleButtons() {
     grip.addEventListener('pointermove', (event) => {
       if (resize?.pointer !== event.pointerId) return;
       const { rect, x, y, minWidth, minHeight, left, top } = resize;
+      view.dataset.manualResize = '1';
       view.style.width = `${Math.max(minWidth, Math.min(rect.width + event.clientX - x, window.innerWidth - rect.left - 12))}px`;
       view.style.height = `${Math.max(minHeight, Math.min(rect.height + event.clientY - y, window.innerHeight - rect.top - 12))}px`;
       scrollBody.scrollTo({ left, top, behavior: 'instant' });
@@ -938,8 +952,11 @@ async function initFullscreenModuleButtons() {
       moduleWindows.set(moduleId, view);
       if (!view.dataset.positioned) {
         view.dataset.positioned = '1';
-        view.style.width = `${config.entry?Math.min(420,Math.round(window.innerWidth*0.8)):Math.round(window.innerWidth * 0.75)}px`;
-        view.style.height = `${Math.round(window.innerHeight * 0.9)}px`;
+        const width = config.entry ? Math.min(420, Math.round(window.innerWidth * 0.8)) : Math.round(window.innerWidth * 0.75);
+        const height = Math.round(window.innerHeight * 0.9);
+        windowPreferredSizes.set(view, { width, height });
+        view.style.width = `${width}px`;
+        view.style.height = `${height}px`;
         view.style.left = `${Math.round(window.innerWidth * 0.125)}px`;
         view.style.top = `${Math.round(window.innerHeight * 0.05)}px`;
       }
@@ -951,6 +968,7 @@ async function initFullscreenModuleButtons() {
         if (frame.src !== page) frame.src = page;
       }
       syncPortraitGroup();
+      restoreWindowSize(view);
       if (usesCas) positionDependentPanel(view);
       view.hidden = false;
       button?.classList.remove('is-loading');
@@ -1043,6 +1061,7 @@ async function initFullscreenModuleButtons() {
   };
   window.addEventListener('resize', () => {
     syncPortraitGroup();layoutFollowingPanels();
+    for(const [,view] of moduleWindows)restoreWindowSize(view);
     for(const [id,view] of moduleWindows){if(['mail','academic'].includes(id))positionDependentPanel(view);clampWindow(view);}
   });
   apply(stored);

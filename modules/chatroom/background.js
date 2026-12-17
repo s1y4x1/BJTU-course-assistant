@@ -12,6 +12,13 @@
   const alarm = 'bjtuca-chatroom-background';
   const pending = new Map();
   let reconcilePromise;
+  function scheduleNotification(conversationId, job) {
+    clearTimeout(pending.get(conversationId));
+    pending.set(conversationId, setTimeout(() => {
+      pending.delete(conversationId);
+      void Promise.resolve().then(job).catch(error => console.warn('[bjtu] chatroom notification:',error));
+    },400));
+  }
   const report = error => console.warn('[bjtu] chatroom background:',error);
   function reconcile() {
     if (reconcilePromise) return reconcilePromise;
@@ -109,6 +116,7 @@
     if (area !== 'local' || !changes.chatroomState?.newValue) return;
     const value = changes.chatroomState.newValue, old = changes.chatroomState.oldValue;
     const known = new Set((old?.messages || []).map(message => message.id));
+    const knownSessions = new Set((old?.syncSessions || []).map(session => session.id));
     const knownRequests = new Set((old?.requests || []).map(request => request.id));
     const remainingRequests = new Set((value.requests || []).map(request => request.id));
     for (const id of knownRequests) if (!remainingRequests.has(id)) {
@@ -119,14 +127,17 @@
       void notifyRequest(request.id).catch(report);
     }
     for (const message of value.messages || []) {
-      if (known.has(message.id) || message.suppressNotification) continue;
+      if (known.has(message.id) || (message.suppressNotification && message.synced !== true)) continue;
       const view = value.conversations?.[message.conversationId];
-      if (!view?.unread || view.muted || view.lastOwn) continue;
-      clearTimeout(pending.get(message.conversationId));
-      pending.set(message.conversationId, setTimeout(() => {
-        pending.delete(message.conversationId);
-        void notify(message.conversationId, message.id).catch(error => console.warn('[bjtu] chatroom notification:',error));
-      },400));
+      if (!view?.unread || view.muted) continue;
+      if (!message.synced && view.lastOwn) continue;
+      scheduleNotification(message.conversationId, () => notify(message.conversationId, message.id, message.synced === true));
+    }
+    for (const session of value.syncSessions || []) {
+      if (knownSessions.has(session.id) || session.role !== 'invitee' || session.status !== 'pending') continue;
+      const view = value.conversations?.[session.conversationId];
+      if (!view?.unread || view.muted || view.hidden) continue;
+      scheduleNotification(session.conversationId, () => notifySyncRequest(session.id));
     }
   });
   async function requestNotification(id, title, message, buttons) {
@@ -255,16 +266,38 @@
     await requestNotification(encodeURIComponent('media:'+key),'聊天室 · 后台邀请已拒绝',
       `${media === 'screen' ? '屏幕共享' : '文件「'+String(name || '未命名文件').slice(0,100)+'」'}：${String(reason || '后台无法接收').slice(0,100)}。打开聊天室后请对方重新发送。`);
   }
-  async function notify(conversationId, messageId) {
+  function conversationTitle(state, conversationId, view) {
+    const peer = state.peers?.find(peer => peer.id === view.lastSenderId);
+    return conversationId === 'public' ? view.remark || '公共群聊' : conversationId.startsWith('peer:')
+      ? peer?.remark || peer?.nickname || peer?.ip || '私聊' : view.remark || state.rooms?.find(room => room.id === conversationId)?.name || '群聊';
+  }
+  async function notify(conversationId, messageId, synced = false) {
     const stored = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
     const state = stored.chatroomState, view = state?.conversations?.[conversationId];
-    if (stored.chatroomNotifyNewMessages === false || !view?.unread || view.muted || view.hidden || view.lastOwn || view.lastMessageId !== messageId) return;
-    const peer = state.peers?.find(peer => peer.id === view.lastSenderId);
-    const title = conversationId === 'public' ? view.remark || '公共群聊' : conversationId.startsWith('peer:')
-      ? peer?.remark || peer?.nickname || peer?.ip || '私聊' : view.remark || state.rooms?.find(room => room.id === conversationId)?.name || '群聊';
+    if (stored.chatroomNotifyNewMessages === false || !view?.unread || view.muted || view.hidden) return;
+    if (!synced && (view.lastOwn || view.lastMessageId !== messageId)) return;
+    const message = synced ? state.messages?.find(item => item.id === messageId) : null;
+    if (synced && !message) return;
     const create = global.BjtuSystemNotifications?.create || ((id,options)=>chrome.notifications.create(id,options));
     await create(prefix+encodeURIComponent(conversationId), {
-      type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'), title:`${title} · ${view.unread} 条新消息`, message:plain(view.lastText)
+      type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'),
+      title:`${conversationTitle(state,conversationId,view)} · ${view.unread} 条新消息`,
+      message:plain(synced ? message.text || view.lastText : view.lastText)
+    },'chatroom-message',true);
+  }
+  async function notifySyncRequest(sessionId) {
+    const stored = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
+    const state = stored.chatroomState;
+    const session = state?.syncSessions?.find(item => item.id === sessionId);
+    const view = state?.conversations?.[session?.conversationId];
+    if (stored.chatroomNotifyNewMessages === false || !session || !view?.unread || view.muted || view.hidden) return;
+    const peer = state.peers?.find(item => item.id === session.inviter);
+    const who = peer?.remark || peer?.nickname || peer?.ip || '成员';
+    const create = global.BjtuSystemNotifications?.create || ((id,options)=>chrome.notifications.create(id,options));
+    await create(prefix+encodeURIComponent(session.conversationId), {
+      type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'),
+      title:`${conversationTitle(state,session.conversationId,view)} · 同步请求`,
+      message:`「${who}」请求同步离线聊天记录`
     },'chatroom-message',true);
   }
   async function focusTab(tab) {

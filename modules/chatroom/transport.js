@@ -885,15 +885,26 @@
     return Array.isArray(m.proof.audience) && [publicIdentity.id,target,m.senderId].every(
       member => group?.members.includes(member) && m.proof.audience.includes(member));
   }
+  // Manual sync fills gaps for current group members, including messages sent
+  // before a member joined (their id is missing from the signed audience).
+  function canSyncShare(m, target) {
+    if (!m.proof || m.system || m.conversationId.startsWith('peer:')) return false;
+    if (m.conversationId === 'public') return m.proof.audience === null;
+    const group = data.rooms.find(r => r.id === m.conversationId);
+    return !!group && Array.isArray(m.proof.audience) &&
+      [publicIdentity.id,target,m.senderId].every(member => group.members.includes(member)) &&
+      m.proof.audience.includes(m.senderId);
+  }
   function invitationArchive(m, roomId, inviter) {
     const r = data.rooms.find(item => item.id === roomId);
     return m.conversationId === roomId && !m.system && Array.isArray(m.proof?.audience) &&
       [inviter,m.senderId].every(member => r?.members.includes(member) && m.proof.audience.includes(member));
   }
-  async function validArchive(m, from, invitedRoom) {
+  async function validArchive(m, from, invitedRoom, { sync = false } = {}) {
     try {
       if (m.senderId === publicIdentity.id || !notBlocked(m.senderId)) return false;
-      if (invitedRoom ? !invitationArchive(m,invitedRoom,from) : !canShare(m,from)) return false;
+      if (invitedRoom ? !invitationArchive(m,invitedRoom,from)
+          : !(sync ? canSyncShare(m,from) : canShare(m,from))) return false;
       const {signature,x,y,audience} = m.proof;
       const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
       return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),archiveBytes(m,audience));
@@ -991,7 +1002,7 @@
       if (m.senderId === receiverId) continue;
       if (!notBlocked(m.senderId)) continue;
       if (['withdrawn','rejected'].includes(m.delivery?.[receiverId]?.status)) continue;
-      if (!canShare(m, receiverId)) continue;
+      if (!canSyncShare(m, receiverId)) continue;
       items.push({id:archiveId(m), senderId:m.senderId, conversationId:m.conversationId,
         text:m.text, createdAt:m.createdAt, proof:m.proof, ...(m.file ? {file:m.file} : {})});
     }
@@ -1113,6 +1124,9 @@
       id:syncId, conversationId, since:payload.since, role:'invitee', status:'pending', inviter:from,
       choices:{send:true, receive:true}, createdAt:Date.now()
     });
+    const view = conversationView(conversationId);
+    view.hidden = false;
+    view.unread = Math.min(999999, (Number(view.unread) || 0) + 1);
     setSyncTimer(syncId, () => { void expireInviteeSync(syncId, 'pending'); }, SYNC_PENDING_MS);
   }
   function receiveSyncResponse(from, payload, effects) {
@@ -1186,12 +1200,12 @@
           item.createdAt <= (data.conversations?.[item.conversationId]?.clearedAt || 0) ||
           data.messages.some(m => m.id === item.id)) continue;
       const m = {id:item.id, senderId:item.senderId, conversationId:session.conversationId,
-        text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, suppressNotification:true, synced:true};
+        text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, synced:true};
       if (item.file) {
         if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
         m.media = true; m.file = {name:str(item.file.name,180), size:item.file.size};
       }
-      if (!await validArchive(m, from, null)) continue;
+      if (!await validArchive(m, from, null, {sync:true})) continue;
       if (session.status !== 'syncing') return;
       if (data.messages.some(existing => existing.id === m.id)) continue;
       history(m);
