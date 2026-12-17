@@ -180,7 +180,7 @@
   domainTypes.add('history-request');
   domainTypes.add('history-page');
   const syncSessions = new Map(), syncTimers = new Map();
-  const SYNC_COLLECT_MS = 15000, SYNC_SYNCING_MS = 120000, SYNC_PENDING_MS = 120000;
+  const SYNC_SYNCING_MS = 120000, SYNC_DONE_MS = 3000;
   function visibleSyncSession(session) {
     const out = copy(session);
     delete out.bufferedPages;
@@ -223,6 +223,7 @@
     if (!value || value.schema !== 1 || value.identity?.publicKey?.x !== data.identity.publicKey.x
         || value.identity?.publicKey?.y !== data.identity.publicKey.y) fail('聊天室身份存储已更改，请重新打开聊天室。');
     data = copy(value);
+    delete data.syncSessions;
     data.groupJoinProofs ||= {};
     removeStoredPresenceMessages();
     publicIdentity.nickname = data.settings.nickname;
@@ -233,8 +234,10 @@
     }
   }
   async function save() {
-    lastSaved = JSON.stringify(data);
-    await storage.set({ [KEY]: data });
+    const stored = {...data, syncSessions: syncSessionList()};
+    delete data.syncSessions;
+    lastSaved = JSON.stringify(stored);
+    await storage.set({ [KEY]: stored });
   }
   function linkedPeers() {
     return data.peers.filter(p => !p.blocked && p.online && link && (!link.isConnected || link.isConnected(p.id))).map(p => p.id);
@@ -724,7 +727,7 @@
     const stored = (await storage.get(KEY))[KEY];
     if (stored && stored.schema !== 1) fail('聊天室存储版本不兼容，未覆盖现有身份。');
     if (stored) {
-      data = copy(stored);
+      data = copy(stored); delete data.syncSessions;
       if (!data.identity?.privateKey || !data.identity?.publicKey) fail('身份存储不完整，未重置原身份。');
       privateKey = await crypto.subtle.importKey('jwk', data.identity.privateKey, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
     } else {
@@ -960,8 +963,8 @@
     for (const item of items) {
       if (!item || !Number.isSafeInteger(item.createdAt) || item.createdAt < job.since ||
           item.createdAt > Date.now()+60000 || data.messages.some(m => m.id === item.id)) continue;
-      if (typeof item.id !== 'string' || !item.id.startsWith(item.senderId+':') || item.id.length > 165 ||
-          item.createdAt <= (data.conversations?.[item.conversationId]?.clearedAt || 0)) continue;
+      if (typeof item.id !== 'string' || !item.id.startsWith(item.senderId+':') ||
+          item.id.length > 165) continue;
       const m = {id:item.id,senderId:item.senderId,conversationId:token(item.conversationId),
         text:messageText(item.text),createdAt:item.createdAt,proof:item.proof,suppressNotification:true,synced:true};
       if (item.file) {
@@ -1020,19 +1023,28 @@
     if (!pages.length) pages.push([]);
     return {items:pages, total:items.length};
   }
+  function finishSync(session, outcome) {
+    session.status = 'done'; session.outcome = outcome; session.completedAt = Date.now();
+    clearSyncTimer(session.id);
+    setSyncTimer(session.id, () => dismissDoneSync(session.id), SYNC_DONE_MS);
+  }
+  async function dismissDoneSync(syncId) {
+    await commit(() => {
+      const session = syncSessions.get(syncId);
+      if (!session || session.status !== 'done') return;
+      clearSyncTimer(syncId); syncSessions.delete(syncId);
+    });
+  }
   function maybeCompleteSync(session) {
     if (session.status !== 'syncing') return;
     const incoming = Object.values(session.incoming || {});
-    if (incoming.every(entry => entry.finished) && session.outboundDone) {
-      session.status = 'done'; session.outcome = '同步完成'; session.completedAt = Date.now();
-      clearSyncTimer(session.id);
-    }
+    if (incoming.every(entry => entry.finished) && session.outboundDone) finishSync(session, '同步完成');
   }
   function startSyncTransfer(session, effects) {
     clearSyncTimer(session.id);
     const selfId = publicIdentity.id;
     const own = session.participants.find(p => p.peerId === selfId);
-    if (!own) { session.status = 'done'; session.outcome = '同步成员信息无效'; session.completedAt = Date.now(); return; }
+    if (!own) { finishSync(session, '同步成员信息无效'); return; }
     const incoming = {};
     if (own.receive) for (const p of session.participants) {
       if (p.peerId !== selfId && p.send)
@@ -1075,7 +1087,7 @@
     for (const peerId of session.invited || []) if (!included.has(peerId) && peer(peerId)?.online)
       enqueue(effects, peerId, 'history-sync-cancel', {syncId:session.id, conversationId:session.conversationId});
     if (participants.length < 2) {
-      session.status = 'done'; session.outcome = '没有其他在线成员接受同步请求'; session.completedAt = Date.now();
+      finishSync(session, '没有其他在线成员接受同步请求');
       return;
     }
     session.participants = participants;
@@ -1086,31 +1098,15 @@
       });
     startSyncTransfer(session, effects);
   }
-  async function finalizeSyncCollect(syncId) {
-    const {effects} = await commit(effects => {
-      const session = syncSessions.get(syncId);
-      if (!session || session.role !== 'initiator' || session.status !== 'collecting') return;
-      finalizeInitiator(session, effects);
-    });
-    if (effects.length) await deliver(effects);
-  }
   async function expireSync(syncId, outcome) {
     const {effects} = await commit(effects => {
       const session = syncSessions.get(syncId);
       if (!session || session.status !== 'syncing') return;
-      clearSyncTimer(syncId);
       for (const p of session.participants || []) if (p.peerId !== publicIdentity.id && peer(p.peerId)?.online)
         enqueue(effects, p.peerId, 'history-sync-cancel', {syncId, conversationId:session.conversationId});
-      session.status = 'done'; session.outcome = outcome; session.completedAt = Date.now();
+      finishSync(session, outcome);
     });
     if (effects.length) await deliver(effects);
-  }
-  async function expireInviteeSync(syncId, status) {
-    await commit(() => {
-      const session = syncSessions.get(syncId);
-      if (!session || session.role !== 'invitee' || session.status !== status) return;
-      clearSyncTimer(syncId); syncSessions.delete(syncId);
-    });
   }
   function receiveSyncRequest(from, payload) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
@@ -1127,7 +1123,6 @@
     const view = conversationView(conversationId);
     view.hidden = false;
     view.unread = Math.min(999999, (Number(view.unread) || 0) + 1);
-    setSyncTimer(syncId, () => { void expireInviteeSync(syncId, 'pending'); }, SYNC_PENDING_MS);
   }
   function receiveSyncResponse(from, payload, effects) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
@@ -1197,7 +1192,6 @@
           item.conversationId !== session.conversationId || !Number.isSafeInteger(item.createdAt) ||
           item.createdAt < session.since || item.createdAt > Date.now() + 60000) continue;
       if (!item.id.startsWith(item.senderId + ':') || item.id.length > 165 ||
-          item.createdAt <= (data.conversations?.[item.conversationId]?.clearedAt || 0) ||
           data.messages.some(m => m.id === item.id)) continue;
       const m = {id:item.id, senderId:item.senderId, conversationId:session.conversationId,
         text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, synced:true};
@@ -1612,7 +1606,6 @@
         });
         for (const peerId of invited)
           enqueue(effects, peerId, 'history-sync-request', {syncId, conversationId, since:args.since});
-        setSyncTimer(syncId, () => { void finalizeSyncCollect(syncId); }, SYNC_COLLECT_MS);
         return {syncId};
       }
       case 'history-sync-respond': {
@@ -1627,7 +1620,6 @@
           enqueue(effects, session.inviter, 'history-sync-response', {
             syncId, conversationId:session.conversationId, accept:true, send:args.send, receive:args.receive
           });
-          setSyncTimer(syncId, () => { void expireInviteeSync(syncId, 'waiting'); }, SYNC_PENDING_MS);
         } else {
           enqueue(effects, session.inviter, 'history-sync-response', {
             syncId, conversationId:session.conversationId, accept:false

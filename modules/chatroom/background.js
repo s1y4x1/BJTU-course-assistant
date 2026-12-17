@@ -2,20 +2,22 @@
   'use strict';
   if (!global.BjtuOffscreenManager) importScripts(chrome.runtime.getURL('core/offscreen-manager.js'));
   const prefix = 'bjtuca-chatroom-message:';
+  const syncPrefix = 'bjtuca-chatroom-sync:';
   const requestPrefix = 'bjtuca-chatroom-request:';
   const filePrefix = 'bjtuca-chatroom-file:';
   const presencePrefix = 'bjtuca-chatroom-presence:';
   const chatUrl = chrome.runtime.getURL('modules/chatroom/chat.html');
   const inviteKey = id => encodeURIComponent('request:'+id);
   const inviteNotificationId = id => requestPrefix + inviteKey(id);
+  const syncNotificationId = id => syncPrefix + encodeURIComponent(id);
   const deciding = new Set();
   const alarm = 'bjtuca-chatroom-background';
   const pending = new Map();
   let reconcilePromise;
-  function scheduleNotification(conversationId, job) {
-    clearTimeout(pending.get(conversationId));
-    pending.set(conversationId, setTimeout(() => {
-      pending.delete(conversationId);
+  function scheduleNotification(key, job) {
+    clearTimeout(pending.get(key));
+    pending.set(key, setTimeout(() => {
+      pending.delete(key);
       void Promise.resolve().then(job).catch(error => console.warn('[bjtu] chatroom notification:',error));
     },400));
   }
@@ -116,7 +118,8 @@
     if (area !== 'local' || !changes.chatroomState?.newValue) return;
     const value = changes.chatroomState.newValue, old = changes.chatroomState.oldValue;
     const known = new Set((old?.messages || []).map(message => message.id));
-    const knownSessions = new Set((old?.syncSessions || []).map(session => session.id));
+    const oldSessions = new Map((old?.syncSessions || []).map(session => [session.id, session]));
+    const sessions = new Map((value.syncSessions || []).map(session => [session.id, session]));
     const knownRequests = new Set((old?.requests || []).map(request => request.id));
     const remainingRequests = new Set((value.requests || []).map(request => request.id));
     for (const id of knownRequests) if (!remainingRequests.has(id)) {
@@ -126,18 +129,23 @@
       if (knownRequests.has(request.id)) continue;
       void notifyRequest(request.id).catch(report);
     }
+    for (const [id, session] of oldSessions) {
+      if (session.role === 'invitee' && session.status === 'pending' && sessions.get(id)?.status !== 'pending')
+        void chrome.notifications.clear(syncNotificationId(id)).catch(report);
+    }
     for (const message of value.messages || []) {
       if (known.has(message.id) || (message.suppressNotification && message.synced !== true)) continue;
       const view = value.conversations?.[message.conversationId];
       if (!view?.unread || view.muted) continue;
       if (!message.synced && view.lastOwn) continue;
-      scheduleNotification(message.conversationId, () => notify(message.conversationId, message.id, message.synced === true));
+      scheduleNotification('message:'+message.conversationId,
+        () => notify(message.conversationId, message.id, message.synced === true));
     }
     for (const session of value.syncSessions || []) {
-      if (knownSessions.has(session.id) || session.role !== 'invitee' || session.status !== 'pending') continue;
+      if (oldSessions.has(session.id) || session.role !== 'invitee' || session.status !== 'pending') continue;
       const view = value.conversations?.[session.conversationId];
       if (!view?.unread || view.muted || view.hidden) continue;
-      scheduleNotification(session.conversationId, () => notifySyncRequest(session.id));
+      scheduleNotification('sync:'+session.id, () => notifySyncRequest(session.id));
     }
   });
   async function requestNotification(id, title, message, buttons) {
@@ -184,6 +192,7 @@
   chrome.notifications.onButtonClicked.addListener((id,index) => {
     if (![0,1].includes(index)) return;
     if (id.startsWith(inviteNotificationId(''))) { void decideRequest(id,index === 0).catch(report); return; }
+    if (id.startsWith(syncPrefix)) { void decideSyncRequest(id,index === 0).catch(report); return; }
     if (!id.startsWith(filePrefix)) return;
     void (async () => {
       const invitation = await takeFileNotification(id);
@@ -195,6 +204,20 @@
       if (result?.ok === false) await requestNotification(encodeURIComponent(id),invitation.offer ? '聊天室 · 文件发送未开始' : '聊天室 · 文件接收未开始',result.error || '请打开聊天室后重试。');
     })().catch(report);
   });
+  async function runEngineAction(name,args,backgroundEnabled,errorText) {
+    let target = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_DISCOVER'}).catch(() => null);
+    if (!target?.engineId && backgroundEnabled !== false) {
+      await global.BjtuOffscreenManager.ensure('chatroom');
+      for (let attempt = 0; attempt < 20 && !target?.engineId; attempt++) {
+        target = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_DISCOVER'}).catch(() => null);
+        if (!target?.engineId) await new Promise(resolve => setTimeout(resolve,100));
+      }
+    }
+    if (!target?.engineId) throw new Error('聊天室连接引擎未就绪');
+    const reply = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_ACTION',engineId:target.engineId,name,args});
+    if (!reply?.ok || reply.result?.ok === false) throw new Error(reply?.result?.error || reply?.error || errorText);
+    return reply;
+  }
   async function decideRequest(id,allow) {
     if (deciding.has(id)) return;
     deciding.add(id);
@@ -203,22 +226,35 @@
       const request = stored.chatroomState?.requests?.find(item => inviteNotificationId(item.id) === id);
       if (!request || !['friend','group'].includes(request.type)) { await chrome.notifications.clear(id); return; }
       try {
-        let target = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_DISCOVER'}).catch(() => null);
-        if (!target?.engineId && stored.chatroomBackgroundEnabled !== false) {
-          await global.BjtuOffscreenManager.ensure('chatroom');
-          for (let attempt = 0; attempt < 20 && !target?.engineId; attempt++) {
-            target = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_DISCOVER'}).catch(() => null);
-            if (!target?.engineId) await new Promise(resolve => setTimeout(resolve,100));
-          }
-        }
-        if (!target?.engineId) throw new Error('聊天室连接引擎未就绪');
-        const reply = await chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_ACTION',engineId:target.engineId,
-          name:request.type === 'friend' ? 'friend-response' : 'group-response',args:{requestId:request.id,allow}});
-        if (!reply?.ok || reply.result?.ok === false) throw new Error(reply?.result?.error || reply?.error || '无法处理邀请');
+        await runEngineAction(request.type === 'friend' ? 'friend-response' : 'group-response',
+          {requestId:request.id,allow}, stored.chatroomBackgroundEnabled, '无法处理邀请');
       } catch (error) {
         report(error);
         const {chatroomState:current} = await chrome.storage.local.get('chatroomState');
         if (current?.requests?.some(item => item.id === request.id)) await openConversation(null);
+      }
+      await chrome.notifications.clear(id);
+    } finally { deciding.delete(id); }
+  }
+  async function decideSyncRequest(id,accept) {
+    if (deciding.has(id)) return;
+    deciding.add(id);
+    try {
+      const syncId = decodeURIComponent(id.slice(syncPrefix.length));
+      const stored = await chrome.storage.local.get(['chatroomState','chatroomBackgroundEnabled']);
+      const session = stored.chatroomState?.syncSessions?.find(item => item.id === syncId);
+      if (!session || session.role !== 'invitee' || session.status !== 'pending') {
+        await chrome.notifications.clear(id); return;
+      }
+      try {
+        await runEngineAction('history-sync-respond',
+          {syncId, accept, ...(accept ? {send:true,receive:true} : {})},
+          stored.chatroomBackgroundEnabled, '无法处理同步请求');
+      } catch (error) {
+        report(error);
+        const {chatroomState:current} = await chrome.storage.local.get('chatroomState');
+        if (current?.syncSessions?.some(item => item.id === syncId && item.status === 'pending'))
+          await openConversation(session.conversationId);
       }
       await chrome.notifications.clear(id);
     } finally { deciding.delete(id); }
@@ -290,14 +326,16 @@
     const state = stored.chatroomState;
     const session = state?.syncSessions?.find(item => item.id === sessionId);
     const view = state?.conversations?.[session?.conversationId];
-    if (stored.chatroomNotifyNewMessages === false || !session || !view?.unread || view.muted || view.hidden) return;
+    if (stored.chatroomNotifyNewMessages === false || session?.role !== 'invitee' ||
+        session?.status !== 'pending' || !view?.unread || view.muted || view.hidden) return;
     const peer = state.peers?.find(item => item.id === session.inviter);
     const who = peer?.remark || peer?.nickname || peer?.ip || '成员';
     const create = global.BjtuSystemNotifications?.create || ((id,options)=>chrome.notifications.create(id,options));
-    await create(prefix+encodeURIComponent(session.conversationId), {
+    await create(syncNotificationId(sessionId), {
       type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'),
       title:`${conversationTitle(state,session.conversationId,view)} · 同步请求`,
-      message:`「${who}」请求同步离线聊天记录`
+      message:`「${who}」请求同步聊天记录`,
+      buttons:[{title:'同步'},{title:'拒绝'}]
     },'chatroom-message',true);
   }
   async function focusTab(tab) {
@@ -338,13 +376,21 @@
   }
   global.BjtuChatroomNavigation={openConversation};
   chrome.notifications.onClicked.addListener(id => {
+    const isSync = id.startsWith(syncPrefix);
     const isRequest = id.startsWith(requestPrefix);
     const isFile = id.startsWith(filePrefix);
     const isPresence = id.startsWith(presencePrefix);
-    if (!id.startsWith(prefix) && !isRequest && !isFile && !isPresence) return;
+    if (!id.startsWith(prefix) && !isSync && !isRequest && !isFile && !isPresence) return;
     void (async () => {
       const stored = isFile ? await chrome.storage.session.get('chatroomFileNotifications') : null;
-      const conversationId = isFile ? stored?.chatroomFileNotifications?.[id]?.conversationId : isRequest ? null : isPresence ? 'public' : decodeURIComponent(id.slice(prefix.length));
+      let conversationId;
+      if (isSync) {
+        const syncId = decodeURIComponent(id.slice(syncPrefix.length));
+        const {chatroomState} = await chrome.storage.local.get('chatroomState');
+        conversationId = chatroomState?.syncSessions?.find(session => session.id === syncId)?.conversationId || null;
+      } else {
+        conversationId = isFile ? stored?.chatroomFileNotifications?.[id]?.conversationId : isRequest ? null : isPresence ? 'public' : decodeURIComponent(id.slice(prefix.length));
+      }
       await openConversation(conversationId);
       await chrome.notifications.clear(id);
     })().catch(error => console.warn('[bjtu] open chatroom:',error));

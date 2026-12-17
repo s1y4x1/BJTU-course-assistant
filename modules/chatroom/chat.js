@@ -99,7 +99,7 @@
   const presenceMessages = [];
   let draftRevision = 0, sharedDraft = null, draftSendTimer, draftRenderTimer, draftStartedAt = Date.now();
   let sendInFlight = false;
-  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map() };
+  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map(), autoClose: new Map() };
   const textEncoder = new TextEncoder();
   const MESSAGE_FILE_LIMIT = 16 * 1024;
   function clearSharedDraft() {
@@ -410,7 +410,7 @@
     return room.members.filter(id => id !== state.self.id && state.peers.some(p => p.id === id && p.online && !p.blocked));
   }
   function openSyncDraft() {
-    if (background || !syncGroupActive()) { toast('仅当前群聊支持离线消息同步。'); return; }
+    if (background || !syncGroupActive()) { toast('仅当前群聊支持聊天记录同步。'); return; }
     if (!online) { toast('连接引擎尚未就绪，请稍后重试。'); return; }
     if (!syncUi.draft || syncUi.draft.conversationId !== selected) {
       const targets = syncTargets();
@@ -458,7 +458,7 @@
   function buildSyncDraftCard(draft) {
     const card = node('div', undefined, 'history-sync-card');
     card.dataset.conversationId = draft.conversationId;
-    card.append(node('div', `同步「${state.conversations?.[draft.conversationId]?.remark || (draft.conversationId === 'public' ? '公共群聊' : state.rooms.find(r => r.id === draft.conversationId)?.name || '群聊')}」的离线聊天记录`, 'history-sync-title'));
+    card.append(node('div', `同步「${state.conversations?.[draft.conversationId]?.remark || (draft.conversationId === 'public' ? '公共群聊' : state.rooms.find(r => r.id === draft.conversationId)?.name || '群聊')}」的聊天记录`, 'history-sync-title'));
     const row = node('div', undefined, 'history-sync-row');
     const timeLabel = node('label', '同步起始时间');
     const timeInput = node('input'); timeInput.type = 'datetime-local'; timeInput.value = draft.since;
@@ -535,7 +535,7 @@
   }
   function buildSyncPendingCard(session) {
     const card = node('div', undefined, 'history-sync-card');
-    card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前群聊的离线聊天记录`, 'history-sync-title'));
+    card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前群聊的聊天记录`, 'history-sync-title'));
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)}`, 'history-sync-row'));
     const choice = syncChoiceFor(session);
     const options = node('div', undefined, 'history-sync-row');
@@ -613,14 +613,40 @@
     card.append(actions);
     return card;
   }
+  function scheduleSyncCardClose(session, closeButton) {
+    let state = syncUi.autoClose.get(session.id);
+    if (!state) {
+      const completedAt = Number.isFinite(session.completedAt) ? session.completedAt : Date.now();
+      state = { deadline: completedAt + 3000, timer: null, dismissed: false };
+      syncUi.autoClose.set(session.id, state);
+    }
+    const tick = () => {
+      if (syncUi.autoClose.get(session.id) !== state) return;
+      const remaining = Math.max(0, state.deadline - Date.now());
+      closeButton.textContent = remaining > 0 ? `关闭（${Math.ceil(remaining / 1000)}）` : '关闭';
+      if (remaining > 0 || state.dismissed) return;
+      state.dismissed = true;
+      if (state.timer) { clearInterval(state.timer); state.timer = null; }
+      void runSyncAction('history-sync-dismiss', { syncId: session.id }).finally(() => {
+        if (syncUi.autoClose.get(session.id) === state) syncUi.autoClose.delete(session.id);
+      });
+    };
+    tick();
+    if (!state.dismissed && !state.timer) state.timer = setInterval(tick, 100);
+  }
   function buildSyncDoneCard(session) {
     const card = node('div', undefined, 'history-sync-card');
-    card.append(node('div', '离线消息同步', 'history-sync-title'));
+    card.append(node('div', '聊天记录同步', 'history-sync-title'));
     card.append(node('div', session.outcome || '同步完成', 'history-sync-row'));
     const actions = node('div', undefined, 'history-sync-actions');
-    actions.append(button('关闭', async () => {
+    const close = button('关闭', async () => {
+      const state = syncUi.autoClose.get(session.id);
+      if (state?.timer) clearInterval(state.timer);
+      syncUi.autoClose.delete(session.id);
       await runSyncAction('history-sync-dismiss', { syncId: session.id });
-    }, 'secondary'));
+    }, 'secondary');
+    scheduleSyncCardClose(session, close);
+    actions.append(close);
     card.append(actions);
     return card;
   }
@@ -629,7 +655,7 @@
     if (session.status === 'collecting') return [session.id, session.status, session.since, JSON.stringify(session.choices || {}), JSON.stringify(session.responses || {})].join('|');
     if (session.status === 'waiting') return [session.id, session.status, session.since, session.inviter].join('|');
     if (session.status === 'syncing') return [session.id, session.status, JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || [])].join('|');
-    return [session.id, session.status, session.outcome || ''].join('|');
+    return [session.id, session.status, session.outcome || '', session.completedAt || 0].join('|');
   }
   function buildSyncSessionCard(session) {
     if (session.status === 'pending' && session.role === 'invitee') return buildSyncPendingCard(session);
@@ -668,6 +694,10 @@
     }
     for (const [id, entry] of [...syncUi.cards]) if (!active.has(id)) {
       entry.el.remove(); syncUi.cards.delete(id); syncUi.choices.delete(id);
+    }
+    for (const [id, state] of [...syncUi.autoClose]) if (!active.has(id)) {
+      if (state.timer) clearInterval(state.timer);
+      syncUi.autoClose.delete(id);
     }
     panel.hidden = !children.length;
     const same = panel.childNodes.length === children.length && children.every((el, index) => panel.childNodes[index] === el);
@@ -760,7 +790,7 @@
     const groupSync = selected === 'public' || !!room;
     $('sync-history').hidden = !groupSync;
     $('sync-history').disabled = !online || !groupSync;
-    $('sync-history').title = groupSync ? '同步离线群消息' : '';
+    $('sync-history').title = groupSync ? '同步聊天记录' : '';
     $('message-form').hidden = left;
     $('left-group-status').hidden = !left;
     $('share-draft-label').textContent = peerId ? '允许对方实时观看' : '允许他人实时观看';
@@ -2716,6 +2746,8 @@
   }, { signal: uiAbort.signal });
   window.addEventListener('pagehide', () => {
     stopReading(); closeReadRatePopover(); syncUi.draft = null; syncUi.draftEl = null; syncUi.cards.clear(); syncUi.choices.clear();
+    for (const state of syncUi.autoClose.values()) if (state.timer) clearInterval(state.timer);
+    syncUi.autoClose.clear();
     clearSharedDraft(); clearInterval(draftHeartbeat); clearTimeout(draftRenderTimer); liveDrafts.clear();
     stopped = true; clearTimeout(stateTimer); uiAbort.abort(); membersObserver.disconnect();
     globalThis.BjtuChatroomLink?.close();
