@@ -37,6 +37,14 @@
     <input type="checkbox" id="mailMonitorEnabled">监测收件箱并通知
   </label>
   <div class="tip">检测时会按「统一身份认证」中的平台选择，使用已保存的账号密码恢复登录，再通过 MIS 登录邮箱；首次检测仅建立基线，已读的新邮件不会发送通知。</div>
+  <label id="mailMonitorModeEditor" class="schedule-interval-editor">
+    <span>收信方式</span>
+    <select id="mailMonitorMode">
+      <option value="poll">定时检查（HTTPS）</option>
+      <option value="push">实时推送（WebSocket）</option>
+    </select>
+    <span id="mailPushState" role="status"></span>
+  </label>
   <div id="mailMonitorIntervalEditor" class="schedule-interval-editor">
     <span>检查间隔</span>
     <input type="number" id="mailMonitorIntervalValue" class="bjtu-content-sized-input" min="1" step="1" value="10"

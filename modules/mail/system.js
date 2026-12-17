@@ -120,6 +120,7 @@
 
   function invalidateSid() {
     cachedSid = '';
+    pushClient?.close();
   }
 
   async function requestJson(url, options = {}) {
@@ -601,9 +602,102 @@
       : DEFAULT_INTERVAL_MINUTES;
   }
 
+  let pushClient, retryTimer, syncTimer, retryDelay = 3000;
+  let pushState = '';
+  function showPushState(value) {
+    pushState = value;
+    void chrome.storage.local.set({ mailPushState: value });
+  }
+
+  function syncInbox() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(async () => {
+      // 已在读取的快照可能早于这次事件。
+      await mailCheckPromise?.catch(() => {});
+      if (pushClient?.ready) checkMail('push').catch(() => {});
+    }, 500);
+  }
+
+  async function connectPush() {
+    if (pushClient || retryTimer) return;
+    let ws, heartbeat, pongTimeout, deadline;
+    const client = pushClient = {
+      close(retry = true) {
+        if (client !== pushClient) return;
+        pushClient = null;
+        clearInterval(heartbeat);
+        clearTimeout(pongTimeout);
+        clearTimeout(deadline);
+        ws?.close();
+        if (!retry) return;
+        showPushState('未连接，自动重试中…');
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          void ensureAlarm();
+        }, retryDelay);
+        retryDelay = Math.min(60000, retryDelay * 2);
+      }
+    };
+    showPushState('正在连接…');
+    try {
+      const sid = await getMailSid();
+      const { email: username } = await fetchMailUser(sid);
+      if (client !== pushClient) return;
+      if (!username || sid !== cachedSid) return client.close();
+      // Engine.IO v3 直接使用 WebSocket，不复用轮询连接的 transport sid。
+      ws = new WebSocket('wss://mail.bjtu.edu.cn/socket.io/?EIO=3&transport=websocket');
+      const emit = (name, body) => ws.send('42' + JSON.stringify([name, body]));
+      deadline = setTimeout(() => client.close(), 20000);
+      ws.onclose = ws.onerror = () => client.close();
+      ws.onmessage = ({ data }) => {
+        if (client !== pushClient || typeof data !== 'string') return;
+        try {
+          if (data.startsWith('0') && !heartbeat) {
+            const hello = JSON.parse(data.slice(1));
+            heartbeat = setInterval(() => {
+              if (ws.readyState !== WebSocket.OPEN) return client.close();
+              ws.send('2');
+              pongTimeout ??= setTimeout(() => client.close(), Number(hello.pingTimeout) || 20000);
+            }, Math.min(20000, Number(hello.pingInterval) || 20000));
+          } else if (data === '3') {
+            clearTimeout(pongTimeout);
+            pongTimeout = null;
+          } else if (data === '40') {
+            emit('auth', { clientId: 'webmail:' + sid, sid, username });
+          } else if (data.startsWith('42')) {
+            const [event] = JSON.parse(data.slice(2));
+            if (event === 'ready') {
+              emit('subscribe', { topic: '/student/onstat/mail/' + username + '/in_mail' });
+              clearTimeout(deadline);
+              client.ready = true;
+              retryDelay = 3000;
+              showPushState('已连接');
+              syncInbox();
+            } else if (event === 'error') client.close();
+            else if (client.ready) syncInbox();
+          } else if (data === '1' || data === '41' || data.startsWith('44')) client.close();
+        } catch { client.close(); }
+      };
+    } catch {
+      if (client === pushClient) {
+        cachedSid = '';
+        client.close();
+      }
+    }
+  }
+
   async function ensureAlarm() {
-    const stored = await chrome.storage.local.get([INTERVAL_KEY]).catch(() => ({}));
-    const interval = normalizeIntervalMinutes(stored?.[INTERVAL_KEY]);
+    const stored = await chrome.storage.local.get([INTERVAL_KEY, ENABLED_KEY, 'mailMonitorMode']);
+    const push = stored.mailMonitorMode === 'push' && stored[ENABLED_KEY] !== false;
+    if (push) void connectPush();
+    else {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+      pushClient?.close(false);
+      if (pushState) showPushState('');
+    }
+    // 推送模式下闹钟只负责唤醒断开的连接，在线时不轮询收件箱。
+    const interval = push ? 1 : normalizeIntervalMinutes(stored?.[INTERVAL_KEY]);
     const existing = await chrome.alarms.get(ALARM_NAME).catch(() => null);
     if (existing && Number(existing.periodInMinutes || 0) === interval) return existing;
     if (existing) await chrome.alarms.clear(ALARM_NAME).catch(() => false);
@@ -611,13 +705,19 @@
     return chrome.alarms.get(ALARM_NAME).catch(() => null);
   }
 
-  function scheduleMailChecks() {
+  async function scheduleMailChecks() {
+    const settings = await chrome.storage.local.get(['mailMonitorMode', ENABLED_KEY]);
+    if (settings[ENABLED_KEY] === false) return;
+    if (settings.mailMonitorMode === 'push') {
+      void connectPush();
+      if (pushClient?.ready) return;
+    }
     checkMail('scheduled').catch(() => {});
   }
 
   async function buildMailContext() {
     const stored = await chrome.storage.local.get([
-      ENABLED_KEY, INTERVAL_KEY, LIST_LIMIT_KEY, STATUS_KEY
+      ENABLED_KEY, INTERVAL_KEY, LIST_LIMIT_KEY, STATUS_KEY, 'mailMonitorMode'
     ]);
     let ssoLoginName = '';
     try {
@@ -629,6 +729,8 @@
     return {
       ok: true,
       enabled: stored?.[ENABLED_KEY] !== false,
+      monitorMode: stored.mailMonitorMode || 'poll',
+      pushState,
       intervalMinutes: normalizeIntervalMinutes(stored?.[INTERVAL_KEY]),
       listLimit: normalizeListLimit(stored?.[LIST_LIMIT_KEY] ?? DEFAULT_LIST_LIMIT),
       status: stored?.[STATUS_KEY] || null,
@@ -756,7 +858,7 @@
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local'
-        || (!changes[ENABLED_KEY] && !changes[INTERVAL_KEY])) return;
+        || (!changes[ENABLED_KEY] && !changes[INTERVAL_KEY] && !changes.mailMonitorMode)) return;
       void ensureAlarm();
       if (changes[ENABLED_KEY]) {
         if (changes[ENABLED_KEY].newValue !== false) checkMail('enabled').catch(() => {});

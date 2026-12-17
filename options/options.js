@@ -2957,7 +2957,7 @@ function showUninstallAlternatives() {
   }
   for(const selector of [
     '#homeworkReminderEditor','#homeworkReminderNodeList','#homeworkBackgroundRefreshDetail',
-    '#backgroundAutoUpdateIntervalEditor','#mailMonitorIntervalEditor','#academicScoreMonitorIntervalEditor',
+    '#backgroundAutoUpdateIntervalEditor','#mailMonitorModeEditor','#mailMonitorIntervalEditor','#academicScoreMonitorIntervalEditor',
     '#academicClassReminderLeadEditor','#campusNetworkReconnectDetail',
     '#lepaoReminderUnavailable'
   ])keep(document.querySelector(selector));

@@ -62,8 +62,12 @@
     if (fullscreenButtonIcon instanceof HTMLSelectElement) fullscreenButtonIcon.disabled = !fullscreenButtonEnabled;
     const enabled = element(ENABLED_KEY)?.checked === true;
     const editor = element('mailMonitorIntervalEditor');
-    editor?.classList.toggle('is-disabled', !enabled);
-    editor?.querySelectorAll('input,select').forEach((control) => { control.disabled = !enabled; });
+    const mode = element('mailMonitorMode');
+    if (mode) mode.disabled = !enabled;
+    const push = enabled && mode?.value === 'push';
+    if (element('mailPushState')) element('mailPushState').hidden = !push;
+    editor?.classList.toggle('is-disabled', !enabled || push);
+    editor?.querySelectorAll('input,select').forEach((control) => { control.disabled = !enabled || push; });
   }
 
   function renderCheckedAt(target, value) {
@@ -510,6 +514,8 @@
     updateDisabledState();
     if (!context?.ok) return null;
     if (element(ENABLED_KEY)) element(ENABLED_KEY).checked = context.enabled === true;
+    if (element('mailMonitorMode')) element('mailMonitorMode').value = context.monitorMode;
+    if (element('mailPushState')) element('mailPushState').textContent = context.pushState || '';
     setIntervalEditor(context.intervalMinutes, DEFAULT_INTERVAL_MINUTES);
     const limitInput = element(LIST_LIMIT_INPUT_ID);
     if (limitInput instanceof HTMLInputElement && document.activeElement !== limitInput) {
@@ -598,6 +604,10 @@
       updateDisabledState();
       setMessage(enabled ? '已启用邮件监测' : '已关闭邮件监测');
     });
+    element('mailMonitorMode')?.addEventListener('change', (event) => {
+      updateDisabledState();
+      void chrome.storage.local.set({ mailMonitorMode: event.currentTarget.value });
+    });
     const saveInterval = async () => {
       const minutes = readIntervalEditor();
       await chrome.storage.local.set({ [INTERVAL_KEY]: minutes });
@@ -631,6 +641,13 @@
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
+      if (changes.mailMonitorMode && element('mailMonitorMode')) {
+        element('mailMonitorMode').value = changes.mailMonitorMode.newValue || 'poll';
+        updateDisabledState();
+      }
+      if (changes.mailPushState && element('mailPushState')) {
+        element('mailPushState').textContent = changes.mailPushState.newValue || '';
+      }
       if (changes[MARK_READ_KEY]) {
         markReadOnPreview = changes[MARK_READ_KEY].newValue !== false;
         if (element(MARK_READ_KEY)) element(MARK_READ_KEY).checked = markReadOnPreview;
