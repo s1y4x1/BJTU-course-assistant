@@ -2759,7 +2759,15 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     if (!(resetConfirmModal instanceof HTMLElement)) return;
     resetDeleteInputs.forEach((input) => { input.checked = false; });
     const list = document.getElementById('reset-module-options');
-    list.replaceChildren();
+    const invert = document.createElement('button');
+    invert.type = 'button';
+    invert.textContent = '反选';
+    invert.addEventListener('click', () => {
+      for (const input of list.querySelectorAll('input[type="checkbox"]:enabled')) {
+        input.checked = !input.checked;
+      }
+    });
+    list.replaceChildren(invert);
     for (const section of document.querySelectorAll('[data-options-section]')) {
       const label=document.createElement('label'),input=document.createElement('input');
       input.type='checkbox';input.value=section.dataset.optionsSection;input.checked=true;

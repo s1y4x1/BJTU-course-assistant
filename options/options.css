@@ -489,6 +489,7 @@ html[data-color-scheme="dark"] .extension-image-preview {
 .reset-module-options { display:flex; flex-wrap:wrap; gap:6px 16px; margin:12px 0; }
 .reset-module-options label { display:inline-flex; align-items:center; gap:6px; }
 .reset-module-options input { width:auto; }
+.reset-module-options > button { width:auto; padding:2px 10px; margin:0; }
 #uninstall-conversation-notifications { display:grid; gap:6px; }
 #uninstall-conversation-notifications label { display:flex; align-items:center; gap:6px; margin:0; }
 #uninstall-conversation-notifications label > span { flex:1; overflow-wrap:anywhere; }
