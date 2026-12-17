@@ -48,7 +48,7 @@ const resourceSpaceSection = document.getElementById('resource-space-section');
 const resourceSpaceStatus = document.getElementById('resource-space-status');
 const resourceSpaceList = document.getElementById('resource-space-list');
 const resourceSearchInput = document.getElementById('resource-search-input');
-const resourceSelectAllBtn = document.getElementById('resource-select-all-btn');
+const resourceInvertBtn = document.getElementById('resource-invert-btn');
 const resourceCopySelectedBtn = document.getElementById('resource-copy-selected-btn');
 const resourceDownloadSelectedBtn = document.getElementById('resource-download-selected-btn');
 const resourceSpaceCount = document.getElementById('resource-space-count');
@@ -6023,7 +6023,7 @@ function toggleCoursewareSelectionForCard(card) {
   });
 
   syncCoursewareSelectAllButton(card);
-  refreshResourceSelectAllButton();
+  refreshResourceInvertButton();
 }
 
 function buildCoursewareListHtml(courseId, items, toolbarEndHtml = '') {
@@ -7417,7 +7417,7 @@ courseListDiv.addEventListener('click', async (e) => {
     else window.resourceSpaceSelected.delete(id);
     const card = t.closest('[id^="course-"]');
     syncCoursewareSelectAllButton(card);
-    refreshResourceSelectAllButton();
+    refreshResourceInvertButton();
     return;
   }
 
@@ -7458,14 +7458,14 @@ courseListDiv.addEventListener('change', (e) => {
     t.checked = false;
     const card = t.closest('[id^="course-"]');
     syncCoursewareSelectAllButton(card);
-    refreshResourceSelectAllButton();
+    refreshResourceInvertButton();
     return;
   }
   if (t.checked) window.resourceSpaceSelected.add(id);
   else window.resourceSpaceSelected.delete(id);
   const card = t.closest('[id^="course-"]');
   syncCoursewareSelectAllButton(card);
-  refreshResourceSelectAllButton();
+  refreshResourceInvertButton();
 });
 
 courseListDiv.addEventListener('wheel', (e) => {

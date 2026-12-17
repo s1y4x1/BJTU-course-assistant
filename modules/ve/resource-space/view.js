@@ -25,7 +25,7 @@ function setResourceSpaceCount(count = 0, mode = 'total') {
 }
 
 function refreshResourceSelectedActions() {
-  if (resourceSelectAllBtn) resourceSelectAllBtn.disabled = typeof getResourceSpaceSelectableIds !== 'function' || getResourceSpaceSelectableIds().length === 0;
+  if (resourceInvertBtn) resourceInvertBtn.disabled = typeof getResourceSpaceSelectableIds !== 'function' || getResourceSpaceSelectableIds().length === 0;
   const selected = typeof getSelectableDownloadItems === 'function'
     ? getSelectableDownloadItems().filter((item) => window.resourceSpaceSelected.has(String(item.id || '')))
     : [];
@@ -35,16 +35,16 @@ function refreshResourceSelectedActions() {
   }
 }
 
-function refreshResourceSelectAllButton() {
+function refreshResourceInvertButton() {
   refreshResourceSelectedActions();
-  if (!(resourceSelectAllBtn instanceof HTMLButtonElement)) return;
+  if (!(resourceInvertBtn instanceof HTMLButtonElement)) return;
   const ids = getResourceSpaceSelectableIds();
-  resourceSelectAllBtn.textContent = '反选';
+  resourceInvertBtn.textContent = '反选';
   if (!ids.length) {
-    resourceSelectAllBtn.disabled = true;
+    resourceInvertBtn.disabled = true;
     return;
   }
-  resourceSelectAllBtn.disabled = false;
+  resourceInvertBtn.disabled = false;
 }
 
 function renderResourceSpaceList() {
@@ -53,7 +53,7 @@ function renderResourceSpaceList() {
   if (!list.length) {
     resourceSpaceList.replaceChildren();
     if (!String(resourceSpaceStatus?.textContent || '').trim()) setResourceSpaceStatus('暂无资源文件');
-    refreshResourceSelectAllButton();
+    refreshResourceInvertButton();
     return;
   }
   if (resourceSpaceStatus?.textContent === '暂无资源文件') setResourceSpaceStatus('');
@@ -91,6 +91,6 @@ function renderResourceSpaceList() {
       </div>
     `;
   }).join('');
-  refreshResourceSelectAllButton();
+  refreshResourceInvertButton();
   updateResourceDownloadTotals();
 }

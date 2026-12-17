@@ -26,7 +26,7 @@ function invertResourceSpaceSelectionByVisibleItems() {
       el.checked = window.resourceSpaceSelected.has(id);
     });
   }
-  refreshResourceSelectAllButton();
+  refreshResourceInvertButton();
 }
 
 async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSearchKeyword, options = {}) {
@@ -134,8 +134,8 @@ function initializeVeResourceSpace() {
     });
   }
 
-  if (resourceSelectAllBtn) {
-    resourceSelectAllBtn.addEventListener('click', () => {
+  if (resourceInvertBtn) {
+    resourceInvertBtn.addEventListener('click', () => {
       const ids = getResourceSpaceSelectableIds();
       if (!ids.length) {
         return;
@@ -198,7 +198,7 @@ function initializeVeResourceSpace() {
         window.resourceSpaceSelected.delete(rid);
       });
 
-      refreshResourceSelectAllButton();
+      refreshResourceInvertButton();
       if (queuedCount > 0) {
         const prevTotal = Math.max(0, Number(window.resourceDownloadQueueStatus?.totalFiles || 0));
         window.resourceDownloadQueueStatus.totalFiles = prevTotal + queuedCount;
@@ -290,12 +290,12 @@ function initializeVeResourceSpace() {
       if (!id) return;
       if (isResourceDownloadActive(id)) {
         t.checked = false;
-        refreshResourceSelectAllButton();
+        refreshResourceInvertButton();
         return;
       }
       if (t.checked) window.resourceSpaceSelected.add(id);
       else window.resourceSpaceSelected.delete(id);
-      refreshResourceSelectAllButton();
+      refreshResourceInvertButton();
     });
   }
 }
