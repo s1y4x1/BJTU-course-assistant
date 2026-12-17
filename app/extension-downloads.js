@@ -207,7 +207,7 @@
       link.rel = 'noopener noreferrer';
     }
     controls.append(link);
-    actionButton(controls,'上传','resource-copy-btn',() => uploadFiles([entry]));
+    actionButton(controls,'上传','extension-download-upload-btn',() => uploadFiles([entry]));
     actionButton(controls,'另存','resource-download-btn',() => exportFile(handle,name,true));
     actionButton(controls,'删除','resource-download-btn is-cancel',() => deleteFiles([entry]));
     row.append(controls);
