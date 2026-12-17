@@ -18,7 +18,8 @@ html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { colo
 :is(.chatroom-options-card,#sidebar-host) :is(.check,.chatroom-option-check,.chatroom-auto-save-option) > span:has(> .option-tip-trigger) { display:inline-flex; align-items:center; gap:4px; }
 .chatroom-options-card > .option-action-link { display:inline-block; margin:10px 12px 0 0; }
 .chatroom-options-card > #chatroomOpen { display:block; width:fit-content; }
-.chatroom-options-card[data-options-fragment] > :is(.chatroom-conversation-heading,#conversations) { display:none; }
+.chatroom-options-card[data-options-fragment] > :is(.chatroom-conversation-heading,#conversations,.chatroom-chat-only) { display:none; }
+#sidebar-host > .chatroom-options-only { display:none; }
 .conversation-entry { display:flex; align-items:center; }
 .conversation-entry .conversation-link { flex:1; min-width:0; }
 .conversation-preview { flex:1; min-width:0; }

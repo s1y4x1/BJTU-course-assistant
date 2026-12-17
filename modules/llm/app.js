@@ -25,12 +25,13 @@
   const LLM_READ_HIGHLIGHT_NAME = 'chatroom-read-aloud';
   const LLM_READ_RATE_MIN = 0.5, LLM_READ_RATE_MAX = 3, LLM_READ_RATE_STEP = 0.05;
   let llmReadRate = 1;
+  let llmReadVoice = '';
   const llmReadHighlightSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
   const llmReadButtons = new WeakMap();
-  const llmReadRateUi = { popover: null, slider: null, value: null, anchor: null };
+  const llmReadRateUi = { popover: null, slider: null, value: null, anchor: null, voiceSelect: null };
   const llmReader = {
     token: 0, active: false, bubble: null, bubbles: [], index: 0,
-    segments: [], chunks: [], chunkIndex: 0, utterance: null, speakTimer: null
+    segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
   };
   let chatroomNames={user:'我',assistant:'AI 助手'};
   let composerHiddenContext=[];
@@ -50,12 +51,14 @@
     const data=event.data;
     if(data?.type==='BJTU_LLM_READ_RATE'){
       if(data.readRate!=null)setLlmReadRate(data.readRate, { persist: false });
+      if(data.readVoice!=null)setLlmReadVoice(data.readVoice, { persist: false });
       return;
     }
     if(data?.type!=='BJTU_LLM_VISIBILITY')return;
     chatroomVisible=data.visible===true;
     if(!chatroomVisible)stopLlmReading();
     if(data.readRate!=null)setLlmReadRate(data.readRate, { persist: false });
+    if(data.readVoice!=null)setLlmReadVoice(data.readVoice, { persist: false });
     chatroomNames={user:String(data.selfName || '我'),assistant:String(data.assistantName || 'AI 助手')};
     global.BjtuLlmComposer.setSelfName(chatroomNames.user);
     const title=document.querySelector('.llm-chat-title');
@@ -273,12 +276,46 @@
   function formatLlmReadRate(value = llmReadRate) {
     return `${Number(Number(value).toFixed(2))}×`;
   }
+  function availableLlmReadVoices() {
+    const synth = global.speechSynthesis;
+    if (!synth || typeof synth.getVoices !== 'function') return [];
+    try { return [...synth.getVoices()].filter(Boolean); } catch { return []; }
+  }
+  function llmReadVoiceKey(voice) {
+    return String(voice?.voiceURI || voice?.name || '');
+  }
+  function selectedLlmReadVoice() {
+    if (!llmReadVoice) return null;
+    return availableLlmReadVoices().find((voice) => llmReadVoiceKey(voice) === llmReadVoice) || null;
+  }
+  function populateLlmReadVoiceSelect(select) {
+    if (!(select instanceof HTMLSelectElement)) return;
+    const voices = availableLlmReadVoices();
+    const seen = new Set();
+    const options = [new Option('自动（按语言）', '')];
+    if (llmReadVoice && !voices.some((voice) => llmReadVoiceKey(voice) === llmReadVoice)) {
+      options.push(new Option('已保存的音色（当前不可用）', llmReadVoice));
+    }
+    const sorted = voices.slice().sort((left, right) => (
+      String(left.lang || '').localeCompare(String(right.lang || ''))
+      || String(left.name || '').localeCompare(String(right.name || ''))
+    ));
+    for (const voice of sorted) {
+      const key = llmReadVoiceKey(voice);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const label = `${voice.name || key}${voice.lang ? ` (${voice.lang})` : ''}${voice.default ? ' · 默认' : ''}`;
+      options.push(new Option(label, key));
+    }
+    select.replaceChildren(...options);
+    select.value = llmReadVoice && options.some((option) => option.value === llmReadVoice) ? llmReadVoice : '';
+  }
   function updateLlmReadRateLabels() {
     const label = formatLlmReadRate();
     for (const btn of document.querySelectorAll('.llm-chat-assistant-read-rate-btn')) {
       if (btn.textContent !== label) btn.textContent = label;
-      btn.title = `朗读倍速：${label}（点击调整）`;
-      btn.setAttribute('aria-label', `朗读倍速 ${label}`);
+      btn.title = `朗读倍速与音色：${label}（点击调整）`;
+      btn.setAttribute('aria-label', `朗读设置，倍速 ${label}`);
     }
     if (llmReadRateUi.slider) llmReadRateUi.slider.value = String(llmReadRate);
     if (llmReadRateUi.value) llmReadRateUi.value.textContent = label;
@@ -289,7 +326,7 @@
     popover.className = 'bjtu-read-rate-popover';
     popover.hidden = true;
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', '朗读倍速');
+    popover.setAttribute('aria-label', '朗读设置');
     const title = document.createElement('span');
     title.className = 'bjtu-read-rate-title';
     title.textContent = '朗读倍速';
@@ -305,11 +342,29 @@
     value.className = 'bjtu-read-rate-value';
     value.textContent = formatLlmReadRate();
     slider.addEventListener('input', () => setLlmReadRate(slider.value));
-    popover.append(title, slider, value);
+    const voiceRow = document.createElement('label');
+    voiceRow.className = 'bjtu-read-voice-row';
+    const voiceTitle = document.createElement('span');
+    voiceTitle.className = 'bjtu-read-rate-title';
+    voiceTitle.textContent = '音色';
+    const voiceSelect = document.createElement('select');
+    voiceSelect.className = 'bjtu-read-voice-select';
+    voiceSelect.setAttribute('aria-label', '朗读音色');
+    populateLlmReadVoiceSelect(voiceSelect);
+    voiceSelect.addEventListener('change', () => setLlmReadVoice(voiceSelect.value));
+    voiceRow.append(voiceTitle, voiceSelect);
+    popover.append(title, slider, value, voiceRow);
     document.body.append(popover);
     llmReadRateUi.popover = popover;
     llmReadRateUi.slider = slider;
     llmReadRateUi.value = value;
+    llmReadRateUi.voiceSelect = voiceSelect;
+    const synth = global.speechSynthesis;
+    if (synth && typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', () => {
+        if (llmReadRateUi.voiceSelect?.isConnected) populateLlmReadVoiceSelect(llmReadRateUi.voiceSelect);
+      }, { once: false });
+    }
     return popover;
   }
   function positionLlmReadRatePopover() {
@@ -339,6 +394,7 @@
     anchor.setAttribute('aria-expanded', 'true');
     llmReadRateUi.slider.value = String(llmReadRate);
     llmReadRateUi.value.textContent = formatLlmReadRate();
+    if (llmReadRateUi.voiceSelect) populateLlmReadVoiceSelect(llmReadRateUi.voiceSelect);
     pop.hidden = false;
     positionLlmReadRatePopover();
   }
@@ -348,6 +404,14 @@
     llmReadRate = next;
     updateLlmReadRateLabels();
     if (persist) void chrome.storage.local.set({ chatroomReadRate: llmReadRate });
+    if (changed) applyLlmReadRateChange();
+  }
+  function setLlmReadVoice(value, { persist = true } = {}) {
+    const next = String(value || '');
+    const changed = next !== llmReadVoice;
+    llmReadVoice = next;
+    if (llmReadRateUi.voiceSelect) populateLlmReadVoiceSelect(llmReadRateUi.voiceSelect);
+    if (persist) void chrome.storage.local.set({ chatroomReadVoice: llmReadVoice });
     if (changed) applyLlmReadRateChange();
   }
   function reportLlmReadError(message) {
@@ -374,8 +438,8 @@
     rate.type = 'button';
     rate.className = 'bjtu-message-read-rate-btn llm-chat-assistant-read-rate-btn';
     rate.textContent = formatLlmReadRate();
-    rate.title = `朗读倍速：${formatLlmReadRate()}（点击调整）`;
-    rate.setAttribute('aria-label', `朗读倍速 ${formatLlmReadRate()}`);
+    rate.title = `朗读倍速与音色：${formatLlmReadRate()}（点击调整）`;
+    rate.setAttribute('aria-label', `朗读设置，倍速 ${formatLlmReadRate()}`);
     rate.setAttribute('aria-haspopup', 'dialog');
     rate.setAttribute('aria-expanded', 'false');
     rate.addEventListener('click', event => { event.stopPropagation(); toggleLlmReadRatePopover(rate); });
@@ -514,15 +578,18 @@
     if (llmReader.speakTimer) { clearTimeout(llmReader.speakTimer); llmReader.speakTimer = null; }
     llmReader.token++;
     llmReader.active = false; llmReader.bubble = null; llmReader.bubbles = []; llmReader.index = 0;
-    llmReader.segments = []; llmReader.chunks = []; llmReader.chunkIndex = 0; llmReader.utterance = null;
+    llmReader.segments = []; llmReader.chunks = []; llmReader.chunkIndex = 0; llmReader.utterance = null; llmReader.utteranceVoiceKey = '';
     try { global.speechSynthesis?.cancel?.(); } catch {}
     clearLlmReadHighlight(); syncLlmReadButtons();
   }
   function applyLlmReadRateChange() {
-    if (!llmReader.active || !llmReader.utterance || llmReader.utterance.rate === llmReadRate) return;
+    if (!llmReader.active || !llmReader.utterance) return;
+    const desiredVoice = selectedLlmReadVoice();
+    const desiredVoiceKey = desiredVoice ? llmReadVoiceKey(desiredVoice) : '';
+    if (llmReader.utterance.rate === llmReadRate && llmReader.utteranceVoiceKey === desiredVoiceKey) return;
     const token = llmReader.token;
     try { global.speechSynthesis?.cancel?.(); } catch {}
-    llmReader.utterance = null;
+    llmReader.utterance = null; llmReader.utteranceVoiceKey = '';
     if (llmReader.speakTimer) { clearTimeout(llmReader.speakTimer); llmReader.speakTimer = null; }
     llmReader.speakTimer = setTimeout(() => { llmReader.speakTimer = null; speakLlmReadChunk(token); }, 30);
   }
@@ -551,14 +618,23 @@
     const base = Math.max(0, Math.min(chunk.text.length, chunk.resumeOffset || 0));
     const remaining = chunk.text.slice(base);
     if (!remaining.trim()) {
-      llmReader.utterance = null; llmReader.chunkIndex++;
+      llmReader.utterance = null; llmReader.utteranceVoiceKey = ''; llmReader.chunkIndex++;
       if (llmReader.chunkIndex < llmReader.chunks.length) speakLlmReadChunk(token);
       else speakNextLlmReadBubble(token);
       return;
     }
     const utterance = new global.SpeechSynthesisUtterance(remaining);
-    utterance.lang = llmReadSpeechLang(remaining); utterance.rate = llmReadRate;
+    const voice = selectedLlmReadVoice();
+    const voiceKey = voice ? llmReadVoiceKey(voice) : '';
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang || llmReadSpeechLang(remaining);
+    } else {
+      utterance.lang = llmReadSpeechLang(remaining);
+    }
+    utterance.rate = llmReadRate;
     llmReader.utterance = utterance;
+    llmReader.utteranceVoiceKey = voiceKey;
     setLlmReadHighlight(chunk.start + base, chunk.end);
     utterance.onboundary = event => {
       if (token !== llmReader.token || llmReader.utterance !== utterance) return;
@@ -581,7 +657,7 @@
     };
     utterance.onend = () => {
       if (token !== llmReader.token || llmReader.utterance !== utterance) return;
-      llmReader.utterance = null; llmReader.chunkIndex++;
+      llmReader.utterance = null; llmReader.utteranceVoiceKey = ''; llmReader.chunkIndex++;
       if (llmReader.chunkIndex < llmReader.chunks.length) speakLlmReadChunk(token);
       else speakNextLlmReadBubble(token);
     };
@@ -2650,7 +2726,11 @@
         header.append(heading,actions);
       }
     }
-    llmReadRate = normalizeLlmReadRate((await chrome.storage.local.get('chatroomReadRate')).chatroomReadRate);
+    {
+      const readPrefs = await chrome.storage.local.get(['chatroomReadRate', 'chatroomReadVoice']);
+      llmReadRate = normalizeLlmReadRate(readPrefs.chatroomReadRate);
+      llmReadVoice = String(readPrefs.chatroomReadVoice || '');
+    }
     updateLlmReadRateLabels();
     if (new URLSearchParams(global.location?.search || '').get('popup') === '1') {
       const fab = el(FAB_ID);
@@ -2737,6 +2817,7 @@
       }
       if (changes.llmLastChatId && changes.llmEnabled?.newValue !== 'hidden') adoptSharedChatId(changes.llmLastChatId.newValue);
       if (changes.chatroomReadRate) setLlmReadRate(changes.chatroomReadRate.newValue, { persist: false });
+      if (changes.chatroomReadVoice) setLlmReadVoice(changes.chatroomReadVoice.newValue, { persist: false });
     });
     document.addEventListener('pointerdown', event => {
       if (!llmReadRateUi.popover || llmReadRateUi.popover.hidden) return;

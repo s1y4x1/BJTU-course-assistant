@@ -579,6 +579,7 @@ html[data-color-scheme="dark"] ::highlight(chatroom-read-aloud) {
   position: fixed;
   z-index: 2147483646;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
@@ -597,6 +598,34 @@ html[data-color-scheme="dark"] ::highlight(chatroom-read-aloud) {
 
 .bjtu-read-rate-title {
   color: #64748b;
+}
+
+.bjtu-read-rate-popover .bjtu-read-voice-row {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bjtu-read-rate-popover .bjtu-read-voice-select {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 230px;
+  height: 24px !important;
+  margin: 0 !important;
+  padding: 0 4px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+}
+
+html[data-color-scheme="dark"] .bjtu-read-rate-popover .bjtu-read-voice-select {
+  background: #0f172a;
+  border-color: #475569 !important;
+  color: #e2e8f0;
 }
 
 .bjtu-read-rate-popover .bjtu-read-rate-slider {

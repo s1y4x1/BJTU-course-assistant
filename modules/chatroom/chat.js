@@ -591,6 +591,12 @@
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · 我的选择：${syncChoiceText(session.choices)}`, 'history-sync-row'));
     const progress = node('div', undefined, 'history-sync-members');
     const outbound = session.outbound || {};
+    if (session.role === 'initiator' && session.finalized !== true && Array.isArray(session.invited)) {
+      const pending = session.invited.filter(peerId => !session.responses?.[peerId]);
+      if (pending.length) {
+        progress.append(node('div', `仍在等待回应：${pending.map(peerId => `「${nameOf(peerId)}」`).join('、')}`, 'muted'));
+      }
+    }
     if (session.choices?.send) {
       progress.append(node('div', outbound.pages ? `已发送本地记录：${outbound.pages} 页（${outbound.receivers} 名接收者）` : '已发送本地记录：无需发送的消息'));
     }
@@ -654,7 +660,7 @@
     if (session.status === 'pending') return [session.id, session.status, session.since, session.inviter].join('|');
     if (session.status === 'collecting') return [session.id, session.status, session.since, JSON.stringify(session.choices || {}), JSON.stringify(session.responses || {})].join('|');
     if (session.status === 'waiting') return [session.id, session.status, session.since, session.inviter].join('|');
-    if (session.status === 'syncing') return [session.id, session.status, JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || [])].join('|');
+    if (session.status === 'syncing') return [session.id, session.status, session.finalized === true, JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || []), JSON.stringify(session.responses || {})].join('|');
     return [session.id, session.status, session.outcome || '', session.completedAt || 0].join('|');
   }
   function buildSyncSessionCard(session) {
@@ -764,7 +770,7 @@
   }
   function notifyLlmFrameReadRate() {
     const frame = $('chatroom-llm-frame');
-    frame?.contentWindow?.postMessage({ type: 'BJTU_LLM_READ_RATE', readRate }, location.origin);
+    frame?.contentWindow?.postMessage({ type: 'BJTU_LLM_READ_RATE', readRate, readVoice }, location.origin);
   }
   function updateConversation() {
     const assistant=selected==='llm' && globalThis.__bjtuChatroomLlmAvailable;
@@ -780,7 +786,7 @@
     }
     if(frame){
       frame.hidden=!assistant;
-      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && isConversationVisible() && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手',readRate},location.origin);
+      const notify=()=>frame.contentWindow?.postMessage({type:'BJTU_LLM_VISIBILITY',visible:assistant && isConversationVisible() && embeddedVisible && document.visibilityState==='visible',selfName:nameOf(state.self.id),assistantName:state.conversations?.llm?.remark || 'AI 助手',readRate,readVoice},location.origin);
       frame.onload=notify;notify();
     }
     if (selected === 'llm') { $('sync-history').hidden = true; $('sync-history').disabled = true; }
@@ -882,8 +888,8 @@
     });
     const rate = node('button', formatReadRate(), 'bjtu-message-read-rate-btn');
     rate.type = 'button';
-    rate.title = `朗读倍速：${formatReadRate()}（点击调整）`;
-    rate.setAttribute('aria-label', `朗读倍速 ${formatReadRate()}`);
+    rate.title = `朗读倍速与音色：${formatReadRate()}（点击调整）`;
+    rate.setAttribute('aria-label', `朗读设置，倍速 ${formatReadRate()}`);
     rate.setAttribute('aria-haspopup', 'dialog');
     rate.setAttribute('aria-expanded', 'false');
     rate.addEventListener('click', event => { event.stopPropagation(); toggleReadRatePopover(rate); });
@@ -894,6 +900,7 @@
   const readHighlightSupported = typeof CSS !== 'undefined' && !!CSS.highlights && typeof Highlight === 'function';
   const READ_RATE_MIN = 0.5, READ_RATE_MAX = 3, READ_RATE_STEP = 0.05;
   let readRate = 1;
+  let readVoice = '';
   function normalizeReadRate(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return 1;
@@ -902,13 +909,47 @@
   function formatReadRate(value = readRate) {
     return `${Number(Number(value).toFixed(2))}×`;
   }
-  const readRateUi = { popover: null, slider: null, value: null, anchor: null };
+  function availableReadVoices() {
+    const synth = globalThis.speechSynthesis;
+    if (!synth || typeof synth.getVoices !== 'function') return [];
+    try { return [...synth.getVoices()].filter(Boolean); } catch { return []; }
+  }
+  function readVoiceKey(voice) {
+    return String(voice?.voiceURI || voice?.name || '');
+  }
+  function selectedReadVoice() {
+    if (!readVoice) return null;
+    return availableReadVoices().find((voice) => readVoiceKey(voice) === readVoice) || null;
+  }
+  const readRateUi = { popover: null, slider: null, value: null, anchor: null, voiceSelect: null };
+  function populateReadVoiceSelect(select) {
+    if (!(select instanceof HTMLSelectElement)) return;
+    const voices = availableReadVoices();
+    const seen = new Set();
+    const options = [new Option('自动（按语言）', '')];
+    if (readVoice && !voices.some((voice) => readVoiceKey(voice) === readVoice)) {
+      options.push(new Option('已保存的音色（当前不可用）', readVoice));
+    }
+    const sorted = voices.slice().sort((left, right) => (
+      String(left.lang || '').localeCompare(String(right.lang || ''))
+      || String(left.name || '').localeCompare(String(right.name || ''))
+    ));
+    for (const voice of sorted) {
+      const key = readVoiceKey(voice);
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      const label = `${voice.name || key}${voice.lang ? ` (${voice.lang})` : ''}${voice.default ? ' · 默认' : ''}`;
+      options.push(new Option(label, key));
+    }
+    select.replaceChildren(...options);
+    select.value = readVoice && options.some((option) => option.value === readVoice) ? readVoice : '';
+  }
   function updateReadRateLabels() {
     const label = formatReadRate();
     for (const btn of document.querySelectorAll('.bjtu-message-read-rate-btn')) {
       if (btn.textContent !== label) btn.textContent = label;
-      btn.title = `朗读倍速：${label}（点击调整）`;
-      btn.setAttribute('aria-label', `朗读倍速 ${label}`);
+      btn.title = `朗读倍速与音色：${label}（点击调整）`;
+      btn.setAttribute('aria-label', `朗读设置，倍速 ${label}`);
     }
     if (readRateUi.slider) readRateUi.slider.value = String(readRate);
     if (readRateUi.value) readRateUi.value.textContent = label;
@@ -918,7 +959,7 @@
     const popover = node('div', undefined, 'bjtu-read-rate-popover');
     popover.hidden = true;
     popover.setAttribute('role', 'dialog');
-    popover.setAttribute('aria-label', '朗读倍速');
+    popover.setAttribute('aria-label', '朗读设置');
     const title = node('span', '朗读倍速', 'bjtu-read-rate-title');
     const slider = document.createElement('input');
     slider.type = 'range';
@@ -930,11 +971,26 @@
     slider.setAttribute('aria-label', '朗读倍速');
     const value = node('output', formatReadRate(), 'bjtu-read-rate-value');
     slider.addEventListener('input', () => setReadRate(slider.value));
-    popover.append(title, slider, value);
+    const voiceRow = node('label', undefined, 'bjtu-read-voice-row');
+    voiceRow.append(node('span', '音色', 'bjtu-read-rate-title'));
+    const voiceSelect = document.createElement('select');
+    voiceSelect.className = 'bjtu-read-voice-select';
+    voiceSelect.setAttribute('aria-label', '朗读音色');
+    populateReadVoiceSelect(voiceSelect);
+    voiceSelect.addEventListener('change', () => setReadVoice(voiceSelect.value));
+    voiceRow.append(voiceSelect);
+    popover.append(title, slider, value, voiceRow);
     document.body.append(popover);
     readRateUi.popover = popover;
     readRateUi.slider = slider;
     readRateUi.value = value;
+    readRateUi.voiceSelect = voiceSelect;
+    const synth = globalThis.speechSynthesis;
+    if (synth && typeof synth.addEventListener === 'function') {
+      synth.addEventListener('voiceschanged', () => {
+        if (readRateUi.voiceSelect?.isConnected) populateReadVoiceSelect(readRateUi.voiceSelect);
+      }, { once: false });
+    }
     return popover;
   }
   function positionReadRatePopover() {
@@ -964,6 +1020,7 @@
     anchor.setAttribute('aria-expanded', 'true');
     readRateUi.slider.value = String(readRate);
     readRateUi.value.textContent = formatReadRate();
+    if (readRateUi.voiceSelect) populateReadVoiceSelect(readRateUi.voiceSelect);
     pop.hidden = false;
     positionReadRatePopover();
   }
@@ -976,9 +1033,18 @@
     if (notify) notifyLlmFrameReadRate();
     if (changed) applyReadRateChange();
   }
+  function setReadVoice(value, { persist = true, notify = true } = {}) {
+    const next = String(value || '');
+    const changed = next !== readVoice;
+    readVoice = next;
+    if (readRateUi.voiceSelect) populateReadVoiceSelect(readRateUi.voiceSelect);
+    if (persist) void chrome.storage.local.set({ chatroomReadVoice: readVoice });
+    if (notify) notifyLlmFrameReadRate();
+    if (changed) applyReadRateChange();
+  }
   const reader = {
     token: 0, active: false, conversationId: '', messageIds: [], index: 0, messageId: null,
-    segments: [], chunks: [], chunkIndex: 0, utterance: null, speakTimer: null
+    segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
   };
   function messageCardById(messageId) {
     const cached = messageNodes.get(messageId)?.el;
@@ -1104,7 +1170,7 @@
   }
   function finishReading() {
     reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
-    reader.chunkIndex = 0; reader.utterance = null; reader.messageIds = []; reader.index = 0;
+    reader.chunkIndex = 0; reader.utterance = null; reader.utteranceVoiceKey = ''; reader.messageIds = []; reader.index = 0;
     reader.token++;
     if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
     clearReadHighlight(); syncReadButtons();
@@ -1113,15 +1179,18 @@
     if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
     reader.token++;
     reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
-    reader.chunkIndex = 0; reader.utterance = null; reader.messageIds = []; reader.index = 0;
+    reader.chunkIndex = 0; reader.utterance = null; reader.utteranceVoiceKey = ''; reader.messageIds = []; reader.index = 0;
     try { globalThis.speechSynthesis?.cancel?.(); } catch {}
     clearReadHighlight(); syncReadButtons();
   }
   function applyReadRateChange() {
-    if (!reader.active || !reader.utterance || reader.utterance.rate === readRate) return;
+    if (!reader.active || !reader.utterance) return;
+    const desiredVoice = selectedReadVoice();
+    const desiredVoiceKey = desiredVoice ? readVoiceKey(desiredVoice) : '';
+    if (reader.utterance.rate === readRate && reader.utteranceVoiceKey === desiredVoiceKey) return;
     const token = reader.token;
     try { globalThis.speechSynthesis?.cancel?.(); } catch {}
-    reader.utterance = null;
+    reader.utterance = null; reader.utteranceVoiceKey = '';
     if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
     reader.speakTimer = setTimeout(() => { reader.speakTimer = null; speakReadChunk(token); }, 30);
   }
@@ -1151,14 +1220,23 @@
     const base = Math.max(0, Math.min(chunk.text.length, chunk.resumeOffset || 0));
     const remaining = chunk.text.slice(base);
     if (!remaining.trim()) {
-      reader.utterance = null; reader.chunkIndex++;
+      reader.utterance = null; reader.utteranceVoiceKey = ''; reader.chunkIndex++;
       if (reader.chunkIndex < reader.chunks.length) speakReadChunk(token);
       else speakNextReadMessage(token);
       return;
     }
     const utterance = new globalThis.SpeechSynthesisUtterance(remaining);
-    utterance.lang = readSpeechLang(remaining); utterance.rate = readRate;
+    const voice = selectedReadVoice();
+    const voiceKey = voice ? readVoiceKey(voice) : '';
+    if (voice) {
+      utterance.voice = voice;
+      utterance.lang = voice.lang || readSpeechLang(remaining);
+    } else {
+      utterance.lang = readSpeechLang(remaining);
+    }
+    utterance.rate = readRate;
     reader.utterance = utterance;
+    reader.utteranceVoiceKey = voiceKey;
     setReadHighlight(chunk.start + base, chunk.end);
     utterance.onboundary = event => {
       if (token !== reader.token || reader.utterance !== utterance) return;
@@ -1181,7 +1259,7 @@
     };
     utterance.onend = () => {
       if (token !== reader.token || reader.utterance !== utterance) return;
-      reader.utterance = null; reader.chunkIndex++;
+      reader.utterance = null; reader.utteranceVoiceKey = ''; reader.chunkIndex++;
       if (reader.chunkIndex < reader.chunks.length) speakReadChunk(token);
       else speakNextReadMessage(token);
     };
@@ -2634,7 +2712,11 @@
   };
   updateSendShortcut((await chrome.storage.local.get('chatroomSendShortcut')).chatroomSendShortcut);
   listen('send-shortcut','change', () => { updateSendShortcut($('send-shortcut').value); void chrome.storage.local.set({chatroomSendShortcut:sendShortcut}); });
-  readRate = normalizeReadRate((await chrome.storage.local.get('chatroomReadRate')).chatroomReadRate);
+  {
+    const readPrefs = await chrome.storage.local.get(['chatroomReadRate', 'chatroomReadVoice']);
+    readRate = normalizeReadRate(readPrefs.chatroomReadRate);
+    readVoice = String(readPrefs.chatroomReadVoice || '');
+  }
   updateReadRateLabels();
   document.addEventListener('pointerdown', event => {
     if (!readRateUi.popover || readRateUi.popover.hidden) return;
@@ -2818,6 +2900,7 @@
     if (area==='local' && changes.chatroomDraftPreviewEnabled) {$('draft-preview').checked = changes.chatroomDraftPreviewEnabled.newValue === true; updateDraftPreview();}
     if (area==='local' && changes.chatroomSendShortcut) updateSendShortcut(changes.chatroomSendShortcut.newValue);
     if (area==='local' && changes.chatroomReadRate) setReadRate(changes.chatroomReadRate.newValue, { persist: false, notify: true });
+    if (area==='local' && changes.chatroomReadVoice) setReadVoice(changes.chatroomReadVoice.newValue, { persist: false, notify: true });
     if (area==='local' && changes.chatroomNavigation) void consumeNavigation(changes.chatroomNavigation.newValue).catch(report);
   };
   chrome.storage.onChanged.addListener(onNavigation);

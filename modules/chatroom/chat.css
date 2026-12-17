@@ -79,7 +79,7 @@ html[data-color-scheme="dark"] .chatroom-page .message.has-copy .bjtu-message-re
 }
 .chatroom-page .message.has-copy .bjtu-message-read-rate-btn:hover { background:var(--chat-soft); color:var(--chat-accent); opacity:1; }
 .bjtu-read-rate-popover {
-  position:fixed; z-index:2147483646; display:flex; align-items:center; gap:6px;
+  position:fixed; z-index:2147483646; display:flex; flex-wrap:wrap; align-items:center; gap:6px;
   padding:6px 8px; border:1px solid #cbd5e1; border-radius:8px;
   background:#fff; color:#0f172a;
   box-shadow:0 4px 16px rgba(15,23,42,.18);
@@ -87,6 +87,17 @@ html[data-color-scheme="dark"] .chatroom-page .message.has-copy .bjtu-message-re
 }
 .bjtu-read-rate-popover[hidden] { display:none; }
 .bjtu-read-rate-title { color:#64748b; }
+.bjtu-read-rate-popover .bjtu-read-voice-row {
+  flex:0 0 100%; display:flex; align-items:center; gap:6px; min-width:0;
+}
+.bjtu-read-rate-popover .bjtu-read-voice-select {
+  flex:1 1 auto; min-width:0; max-width:230px; height:24px !important;
+  margin:0 !important; padding:0 4px !important; border:1px solid #cbd5e1 !important;
+  border-radius:6px; background:#fff; color:#0f172a; font:inherit;
+}
+html[data-color-scheme="dark"] .bjtu-read-rate-popover .bjtu-read-voice-select {
+  background:#0f172a; border-color:#475569 !important; color:#e2e8f0;
+}
 .bjtu-read-rate-popover .bjtu-read-rate-slider {
   width:112px !important; min-width:0 !important; height:18px !important; margin:0 !important;
   padding:0 !important; border:0 !important; border-radius:0 !important; background:transparent !important;

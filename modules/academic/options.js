@@ -1922,8 +1922,9 @@
       : String(scheduleData?.xnxq || '');
     const otherSemester = !!currentTerm && !!selectedTerm && selectedTerm !== currentTerm;
     const currentWeek = String(scheduleData?.currentWeek || '');
-    button.textContent = otherSemester || (!!currentWeek && select.value === currentWeek) ? '全部' : '本周';
-    button.disabled = select.value === 'all';
+    const allWeeks = select.value === 'all';
+    button.textContent = allWeeks ? '本周' : '全部';
+    button.disabled = allWeeks && (!currentWeek || otherSemester);
   }
 
   function appendScheduleCourse(cell, course) {
@@ -2853,8 +2854,14 @@
     });
     element('academicScheduleCurrentWeekBtn')?.addEventListener('click', () => {
       const select = element('academicScheduleWeek');
-      if (!(select instanceof HTMLSelectElement) || select.value === 'all') return;
-      select.value = 'all';
+      if (!(select instanceof HTMLSelectElement)) return;
+      if (select.value !== 'all') {
+        select.value = 'all';
+      } else {
+        const currentWeek = String(scheduleData?.currentWeek || '');
+        if (!currentWeek || ![...select.options].some((option) => option.value === currentWeek)) return;
+        select.value = currentWeek;
+      }
       select.dispatchEvent(new Event('change'));
     });
     element('academicScoreSemester')?.addEventListener('change', async (event) => {
