@@ -284,7 +284,21 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
         {transform:'translate(0,0)',opacity:0,offset:.76},
         {transform:'translate(0,0)',opacity:1}
       ]);
-      if (moduleId === 'sso') slide('.launcher-intro-arrow',14);
+      if (moduleId === 'sso') {
+        animate(icon.querySelector('.launcher-intro-arrow'), [
+          {transform:'translateX(0)',opacity:1},
+          {transform:'translateX(4px)',opacity:1,offset:.38},
+          {transform:'translateX(6px)',opacity:0,offset:.56},
+          {transform:'translateX(6px)',opacity:0}
+        ]);
+        animate(icon.querySelector('.launcher-intro-check'), [
+          {strokeDashoffset:1,opacity:0},
+          {strokeDashoffset:1,opacity:0,offset:.42},
+          {strokeDashoffset:1,opacity:1,offset:.45},
+          {strokeDashoffset:0,opacity:1,offset:.82},
+          {strokeDashoffset:0,opacity:1}
+        ]);
+      }
       else if (moduleId === 'ecard') slide('.launcher-intro-ecard-line',8);
       else if (moduleId === 'academic') {
         // The cord stays pinned to the cap while the tassel swings over its front edge.
@@ -432,7 +446,11 @@ async function initFullscreenModuleButtons() {
       return `M${12-offset} ${20-offset}a${radius} ${radius} 0 0 1 ${2*offset} 0`;
     });
     const icons={
-      sso:'<path d="M10 4H4v16h6"/><g class="launcher-intro-arrow"><path d="M14 8l4 4-4 4M8 12h10"/></g>',
+      sso:`<g stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10 8V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-3"/>
+        <path class="launcher-intro-arrow" d="M2 12h13m-4-4 4 4-4 4"/>
+        <path class="launcher-intro-check" d="m12 12 2.5 2.5 4-5" pathLength="1" stroke-dasharray="1" opacity="0"/>
+      </g>`,
       campusnet:'<g class="launcher-intro-arcs">'+campusnetPath.map(path=>'<path d="'+path+'"/>').join('')+'</g>',
       ecard:'<path d="M3 5h18v14H3zM3 9h18"/><path class="launcher-intro-ecard-line" d="M7 14h4"/>'
     };
