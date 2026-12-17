@@ -66,7 +66,7 @@
     const visible = () => selections.filter(({checkbox}) => !checkbox.closest('[hidden]'));
     const selected = () => visible().filter(({checkbox}) => checkbox.checked).map(({link}) => link);
     if (selections.length) {
-      button('反选',toolbar,() => { for (const {checkbox} of visible()) checkbox.checked = !checkbox.checked; sync(); });
+      button('反选',toolbar,() => { for (const {checkbox} of visible()) checkbox.checked = !checkbox.checked; sync(); },'invert-selection-btn');
       const copySelected = button('复制选中链接',toolbar,() => copy(selected().map(link => link.dataset.shareUrl)));
       const downloadSelected = button('下载选中文件',toolbar,() => selected().forEach(download));
       function sync() { copySelected.disabled = downloadSelected.disabled = !selected().length; }
@@ -98,7 +98,7 @@
   tooltip.append(status,spinner,progress,image,link,dismiss); document.body.append(tooltip);
   let activeHeader = null, hideTimer;
   function nativeStyles() {
-    const allowed = /\.(?:btn\b|file-item\b|homework-|hw-card-item\b|course-card-|course-actions\b|resource-|expandable-|ve-meta-|ve-teacher-name\b|ve-student-count-text\b|file-size-)/;
+    const allowed = /\.(?:btn\b|invert-selection-btn\b|file-item\b|homework-|hw-card-item\b|course-card-|course-actions\b|resource-|expandable-|ve-meta-|ve-teacher-name\b|ve-student-count-text\b|file-size-)/;
     const rules = [];
     for (const sheet of document.styleSheets) {
       if (!sheet.href || !/\/(?:app\/app|modules\/ve\/platform|UI\/theme|UI\/file-size-emphasis)\.css$/.test(sheet.href)) continue;

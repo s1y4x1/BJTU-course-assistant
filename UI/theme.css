@@ -582,12 +582,24 @@ html[data-color-scheme="dark"] .platform-column-resizer.dragging::after {
   background: #60a5fa;
 }
 
-html[data-color-scheme="dark"] #invert-save-uploads-btn,
-html[data-color-scheme="dark"] #resource-select-all-btn,
-html[data-color-scheme="dark"] .courseware-select-all-btn,
-html[data-color-scheme="dark"] #invert-save-uploads-btn:hover,
-html[data-color-scheme="dark"] #resource-select-all-btn:hover,
-html[data-color-scheme="dark"] .courseware-select-all-btn:hover {
+html button.invert-selection-btn {
+  flex:none;
+  width:auto;
+  height:auto;
+  margin:0;
+  border:0;
+  border-radius:4px;
+  padding:3px 8px;
+  font-size:11px;
+  line-height:1.2;
+  white-space:nowrap;
+  cursor:pointer;
+  background:#000;
+  color:#fff;
+}
+html button.invert-selection-btn:hover:not(:disabled) { background:#333; }
+html button.invert-selection-btn:disabled { opacity:.5; cursor:not-allowed; }
+html[data-color-scheme="dark"] button.invert-selection-btn {
   background: #fff !important;
   border-color: #fff !important;
   color: #000 !important;

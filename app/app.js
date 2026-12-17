@@ -6034,7 +6034,7 @@ function buildCoursewareListHtml(courseId, items, toolbarEndHtml = '') {
 
   const currentCourseId = String(courseId || '').trim();
   const selectAllToolbar = currentCourseId
-    ? `<div class="courseware-toolbar"><button class="btn courseware-select-all-btn" data-action="courseware-select-all" data-course-id="${escapeHtml(currentCourseId)}" style="background:#000; color:#fff; padding:3px 8px; font-size:11px; line-height:1.2;">反选</button>${toolbarEndHtml}</div>`
+    ? `<div class="courseware-toolbar"><button class="btn invert-selection-btn" data-action="courseware-select-all" data-course-id="${escapeHtml(currentCourseId)}">反选</button>${toolbarEndHtml}</div>`
     : '';
 
   const rowsHtml = list.map((item, index) => {

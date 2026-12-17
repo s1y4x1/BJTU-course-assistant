@@ -2755,38 +2755,38 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   const closeResetConfirmModal = () => {
     if (resetConfirmModal instanceof HTMLElement) resetConfirmModal.style.display = 'none';
   };
-  document.getElementById('resetBtn').addEventListener('click', () => {
-    if (!(resetConfirmModal instanceof HTMLElement)) return;
+  const list = document.getElementById('reset-module-options');
+  document.getElementById('reset-module-invert').addEventListener('click', () => {
+    for (const input of list.querySelectorAll('input:enabled')) input.checked = !input.checked;
+  });
+  function prepareResetOptions() {
     resetDeleteInputs.forEach((input) => { input.checked = false; });
-    const list = document.getElementById('reset-module-options');
-    const invert = document.createElement('button');
-    invert.type = 'button';
-    invert.textContent = '反选';
-    invert.addEventListener('click', () => {
-      for (const input of list.querySelectorAll('input[type="checkbox"]:enabled')) {
-        input.checked = !input.checked;
-      }
-    });
-    list.replaceChildren(invert);
+    list.replaceChildren();
     for (const section of document.querySelectorAll('[data-options-section]')) {
       const label=document.createElement('label'),input=document.createElement('input');
       input.type='checkbox';input.value=section.dataset.optionsSection;input.checked=true;
       label.append(input,section.dataset.optionsLabel || section.querySelector('.section-title')?.textContent.trim() || input.value);
       list.append(label);
     }
+  }
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    prepareResetOptions();
     resetConfirmModal.style.display = 'flex';
     document.getElementById('reset-confirm-submit')?.focus();
   });
   document.getElementById('reset-confirm-close')?.addEventListener('click', closeResetConfirmModal);
   document.getElementById('reset-confirm-cancel')?.addEventListener('click', closeResetConfirmModal);
   document.getElementById('reset-confirm-submit')?.addEventListener('click', async () => {
-    const resetBtn = document.getElementById('resetBtn');
+    const resetBtn = document.getElementById('reset-confirm-submit');
     const selected = new Set(resetDeleteInputs.filter((input) => input.checked).map((input) => input.value));
     const sections = new Set([...document.querySelectorAll('#reset-module-options input:checked')].map(input=>input.value));
     if (!sections.size) { setMsg('请至少选择一个模块',false);return; }
     closeResetConfirmModal();
     resetBtn.disabled = true;
-    try { await restoreDefaultSettings(selected,sections); }
+    try {
+      await restoreDefaultSettings(selected,sections);
+      resetDeleteInputs.forEach(input => { input.checked = false; });
+    }
     catch (error) { setMsg(`恢复默认失败：${String(error?.message || error)}`, false); }
     finally { resetBtn.disabled = false; }
   });
@@ -2892,7 +2892,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   console.error('[bjtu] options initialization failed:',error);
   setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
 }).finally(() => {
-  if (new URL(location.href).searchParams.get('view') === 'uninstall') showUninstallAlternatives();
+  if (new URL(location.href).searchParams.get('view') === 'uninstall') {
+    prepareResetOptions();
+    showUninstallAlternatives();
+  }
   document.documentElement.classList.remove('options-loading');
 });
 
@@ -2931,7 +2934,8 @@ function showUninstallAlternatives() {
     return section;
   };
   const reset = group('想重新开始？');
-  reset.append(document.getElementById('resetBtn'));
+  document.getElementById('reset-confirm-cancel').remove();
+  reset.append(...document.querySelectorAll('#reset-confirm-title ~ *'));
   const modules = group('想移除某些模块？');
   modules.append(document.querySelector('.installed-modules-block'));
   const notifications = group('想减少打扰？');
