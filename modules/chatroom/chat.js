@@ -1658,8 +1658,6 @@
     }
   }
   function finishSearch(job) {
-    clearTimeout(job.timer);
-    clearTimeout(job.wait);
     fileSearches.delete(job.sid);
     for (const row of job.rows.values()) if (!row.replied) row.status.textContent = '未回应';
     job.summary.textContent = '寻求详情 · ' + (job.received ? '已找到文件' : '未找到可用文件');
@@ -1673,7 +1671,6 @@
     }
     job.current = peerId;
     job.rows.get(peerId).status.textContent = '等待对方同意';
-    job.wait = setTimeout(() => searchReply(job,peerId,'等待确认超时'),60000);
     signal({peerId,id:job.sid},'file-request',{id:job.id})
       .catch(() => searchReply(job,peerId,'请求发送失败'));
   }
@@ -1683,7 +1680,7 @@
     row.replied = true;
     row.status.textContent = status;
     if (available) job.available.push(peerId);
-    if (job.current === peerId) { clearTimeout(job.wait); job.current = null; }
+    if (job.current === peerId) job.current = null;
     job.summary.textContent = '寻求详情 · ' + [...job.rows.values()].filter(r=>r.replied).length + '/' + job.rows.size + ' 已回应';
     chooseProvider(job);
   }
@@ -1706,9 +1703,6 @@
       details.append(line);
       job.rows.set(peerId,{line,status});
     }
-    job.timer = setTimeout(() => {
-      for (const [peerId,row] of job.rows) if (!row.replied) searchReply(job,peerId,'未回应');
-    },30000);
     for (const peerId of targets) {
       if (!permitted(peerId)) { searchReply(job,peerId,'联系策略不允许'); continue; }
       signal({id:job.sid,peerId},'file-seek',{id:message.id})
@@ -1721,8 +1715,10 @@
       const card = node('article',undefined,'request file-offer');
       const controls = node('div',undefined,'actions');
       const sid = background ? uuid() : null;
+      let settled = false;
       const finish = answer => {
-        clearTimeout(timer);
+        if (settled) return;
+        settled = true;
         if (background) {
           if (!pendingOffers.delete(sid)) return;
           void backgroundMode.closeInvitation(peerId,sid);
@@ -1731,7 +1727,6 @@
         else card.remove();
         resolve(answer ? card : null);
       };
-      const timer = setTimeout(()=>finish(false),55000);
       if (background) {
         pendingOffers.set(sid,{peerId,finish});
         void backgroundMode.notifyInvitation({peerId,sid,conversationId,media:'file',pending:true,
@@ -1779,7 +1774,6 @@
       if (!m.fileHandleRef && !source) return reply('file-declined','missing');
       if (fileOffers.size >= 32 || fileOffers.has(key)) return reply('file-declined','busy');
       fileOffers.set(key,id);
-      setTimeout(() => fileOffers.delete(key),180000);
       return reply('file-available');
     }
     if (fileOffers.get(key) !== id) return reply('file-declined','expired');
@@ -1986,7 +1980,7 @@
           const {defaults,shouldAutoReceiveFile} = globalThis.BjtuChatroomSettings;
           const settings = await chrome.storage.local.get(defaults);
           if (s.ended) return;
-          if (shouldAutoReceiveFile(s.size, settings))
+          if (search || shouldAutoReceiveFile(s.size, settings))
             await acceptInvitation(s, true);
           else showInvitation(s);
         }

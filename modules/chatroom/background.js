@@ -163,7 +163,7 @@
   function editFileNotifications(edit) {
     const job = fileNotificationsQueue.then(async () => {
       const {chatroomFileNotifications:stored = {}} = await chrome.storage.session.get('chatroomFileNotifications');
-      const entries = Object.fromEntries(Object.entries(stored).filter(([,value]) => Date.now()-value.createdAt < 120000));
+      const entries = Object.fromEntries(Object.entries(stored).filter(([,value]) => value.offer || Date.now()-value.createdAt < 120000));
       const result = edit(entries);
       await chrome.storage.session.set({chatroomFileNotifications:entries}); return result;
     });
