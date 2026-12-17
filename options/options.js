@@ -2657,6 +2657,11 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     }
     if (deleteOptions.has('uploads')) await storage.remove(['savedUploads', 'savedUploadedFiles']);
     if (deleteOptions.has('executionHistory')) await storage.remove('llmExecutionHistory');
+    if (!selectedSections.size) {
+      setMsg('已删除所选数据');
+      location.reload();
+      return;
+    }
     const modules = new Set([...selectedSections].filter(id=>id.startsWith('module:')).map(id=>id.slice(7)));
     await globalThis.BjtuOptionsModules?.resetAll({ deleteModels, modules });
     const defaultPlatform = { ...DEFAULT_PLATFORM_ENABLED };
@@ -2756,8 +2761,16 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     if (resetConfirmModal instanceof HTMLElement) resetConfirmModal.style.display = 'none';
   };
   const list = document.getElementById('reset-module-options');
+  const resetSubmit = document.getElementById('reset-confirm-submit');
+  let resetting = false;
+  function syncResetSubmit() {
+    resetSubmit.disabled = resetting || (!list.querySelector('input:checked') && !resetDeleteInputs.some(input => input.checked));
+  }
+  list.addEventListener('change', syncResetSubmit);
+  document.getElementById('reset-delete-options').addEventListener('change', syncResetSubmit);
   document.getElementById('reset-module-invert').addEventListener('click', () => {
     for (const input of list.querySelectorAll('input:enabled')) input.checked = !input.checked;
+    syncResetSubmit();
   });
   function prepareResetOptions() {
     resetDeleteInputs.forEach((input) => { input.checked = false; });
@@ -2768,27 +2781,28 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       label.append(input,section.dataset.optionsLabel || section.querySelector('.section-title')?.textContent.trim() || input.value);
       list.append(label);
     }
+    syncResetSubmit();
   }
   document.getElementById('resetBtn').addEventListener('click', () => {
     prepareResetOptions();
     resetConfirmModal.style.display = 'flex';
-    document.getElementById('reset-confirm-submit')?.focus();
+    resetSubmit.focus();
   });
   document.getElementById('reset-confirm-close')?.addEventListener('click', closeResetConfirmModal);
   document.getElementById('reset-confirm-cancel')?.addEventListener('click', closeResetConfirmModal);
-  document.getElementById('reset-confirm-submit')?.addEventListener('click', async () => {
-    const resetBtn = document.getElementById('reset-confirm-submit');
+  resetSubmit.addEventListener('click', async () => {
     const selected = new Set(resetDeleteInputs.filter((input) => input.checked).map((input) => input.value));
     const sections = new Set([...document.querySelectorAll('#reset-module-options input:checked')].map(input=>input.value));
-    if (!sections.size) { setMsg('请至少选择一个模块',false);return; }
+    if ((!sections.size && !selected.size) || resetting) return;
     closeResetConfirmModal();
-    resetBtn.disabled = true;
+    resetting = true;
+    syncResetSubmit();
     try {
       await restoreDefaultSettings(selected,sections);
       resetDeleteInputs.forEach(input => { input.checked = false; });
     }
     catch (error) { setMsg(`恢复默认失败：${String(error?.message || error)}`, false); }
-    finally { resetBtn.disabled = false; }
+    finally { resetting = false; syncResetSubmit(); }
   });
   resetConfirmModal?.addEventListener('click', (event) => {
     if (event.target === resetConfirmModal) closeResetConfirmModal();
@@ -2888,14 +2902,14 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     if (event.key === 'Escape' && resetConfirmModal?.style.display === 'flex') closeResetConfirmModal();
     if (event.key === 'Escape' && settingsImportModal?.style.display === 'flex') closeSettingsImportModal();
   });
-})().catch(error => {
-  console.error('[bjtu] options initialization failed:',error);
-  setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
-}).finally(() => {
   if (new URL(location.href).searchParams.get('view') === 'uninstall') {
     prepareResetOptions();
     showUninstallAlternatives();
   }
+})().catch(error => {
+  console.error('[bjtu] options initialization failed:',error);
+  setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
+}).finally(() => {
   document.documentElement.classList.remove('options-loading');
 });
 

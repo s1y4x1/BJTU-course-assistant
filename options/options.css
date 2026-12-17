@@ -257,7 +257,6 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
   background:#9ca3af !important;
   color:#f3f4f6 !important;
   cursor:not-allowed;
-  pointer-events:none;
   opacity:1;
 }
 .back-home-link { color: #1976d2; cursor: pointer; text-decoration: none; }
@@ -376,6 +375,8 @@ html[data-color-scheme="dark"] .export-bind-data-actions a:hover { background:#3
 .reset-confirm-message { margin:12px 0 16px; color:#475569; font-size:var(--bjtu-font-size-body,13px); line-height:1.6; }
 .reset-confirm-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
 .reset-confirm-actions button { width:100%; margin:0; }
+#reset-confirm-submit { background:#dc2626; }
+#reset-confirm-submit:disabled { background:#94a3b8; cursor:not-allowed; }
 .reset-confirm-close { position:absolute; top:10px; right:10px; width:28px; height:28px; margin:0; padding:0; border-radius:50%; background:#64748b; font-size:18px; line-height:28px; }
 .settings-import-card { width:min(620px,calc(100vw - 32px)); }
 .settings-import-description { margin:12px 0 8px; color:#475569; font-size:13px; line-height:1.5; }
