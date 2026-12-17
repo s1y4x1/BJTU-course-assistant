@@ -723,7 +723,7 @@
 
   async function ensureAlarm() {
     const stored = await chrome.storage.local.get([INTERVAL_KEY, ENABLED_KEY, 'mailMonitorMode']);
-    const push = stored.mailMonitorMode === 'push' && stored[ENABLED_KEY] !== false;
+    const push = stored.mailMonitorMode !== 'poll' && stored[ENABLED_KEY] !== false;
     if (push) void connectPush();
     else {
       clearTimeout(retryTimer);
@@ -743,7 +743,7 @@
   async function scheduleMailChecks() {
     const settings = await chrome.storage.local.get(['mailMonitorMode', ENABLED_KEY]);
     if (settings[ENABLED_KEY] === false) return;
-    if (settings.mailMonitorMode === 'push') {
+    if (settings.mailMonitorMode !== 'poll') {
       void connectPush();
       if (pushClient?.ready) return;
     }
@@ -764,7 +764,7 @@
     return {
       ok: true,
       enabled: stored?.[ENABLED_KEY] !== false,
-      monitorMode: stored.mailMonitorMode || 'poll',
+      monitorMode: stored.mailMonitorMode === 'poll' ? 'poll' : 'push',
       pushState,
       intervalMinutes: normalizeIntervalMinutes(stored?.[INTERVAL_KEY]),
       listLimit: normalizeListLimit(stored?.[LIST_LIMIT_KEY] ?? DEFAULT_LIST_LIMIT),
@@ -922,7 +922,14 @@
       })();
     });
 
-    void ensureAlarm();
+    // 解压安装的扩展覆盖后可能只触发重新加载，因此首次启动时迁移一次。
+    void (async () => {
+      const { mailPushDefaultApplied } = await chrome.storage.local.get('mailPushDefaultApplied');
+      if (!mailPushDefaultApplied) {
+        await chrome.storage.local.set({ mailMonitorMode: 'push', mailPushDefaultApplied: true });
+      }
+      await ensureAlarm();
+    })();
   }
 
   global.BjtuMailSystemInternals = {

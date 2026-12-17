@@ -642,7 +642,7 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.mailMonitorMode && element('mailMonitorMode')) {
-        element('mailMonitorMode').value = changes.mailMonitorMode.newValue || 'poll';
+        element('mailMonitorMode').value = changes.mailMonitorMode.newValue || 'push';
         updateDisabledState();
       }
       if (changes.mailPushState && element('mailPushState')) {
@@ -708,6 +708,7 @@
   async function reset() {
     await chrome.storage.local.set({
       [ENABLED_KEY]: true,
+      mailMonitorMode: 'push',
       [INTERVAL_KEY]: DEFAULT_INTERVAL_MINUTES,
       [LIST_LIMIT_KEY]: DEFAULT_LIST_LIMIT,
       [FULLSCREEN_BUTTON_KEY]: true,
