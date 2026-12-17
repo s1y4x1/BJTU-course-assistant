@@ -353,7 +353,10 @@
     populateLlmReadVoiceSelect(voiceSelect);
     voiceSelect.addEventListener('change', () => setLlmReadVoice(voiceSelect.value));
     voiceRow.append(voiceTitle, voiceSelect);
-    popover.append(title, slider, value, voiceRow);
+    const rateRow = document.createElement('div');
+    rateRow.className = 'bjtu-read-rate-row';
+    rateRow.append(title, slider, value);
+    popover.append(rateRow, voiceRow);
     document.body.append(popover);
     llmReadRateUi.popover = popover;
     llmReadRateUi.slider = slider;

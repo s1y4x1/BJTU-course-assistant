@@ -9,7 +9,7 @@
     const root = document.querySelector('.chatroom-options-card[data-options-fragment]');
     if (!root) return;
     if (instances.has(root)) return instances.get(root).ready;
-    const entry = {ready:null,sidebar:null};
+    const entry = {ready:null,settings:null};
     instances.set(root,entry);
     entry.ready = (async () => {
       render(root,await chrome.storage.local.get(defaults));
@@ -23,17 +23,14 @@
           await global.BjtuChatroomLauncher.open();
         } catch(e) { setMessage(e.message,false); }
       });
-      // Registry supplies these scripts for dynamic fragments; standalone HTML
-      // includes the same dependencies directly, in the same order.
-      if (!global.BjtuChatroomSidebar) throw new Error('聊天室 sidebar.js 未加载，请检查模块依赖。');
-      entry.sidebar = global.BjtuChatroomSidebar.mount({
-        root,
-        report:error => setMessage(error.message,false)
-      });
+      // Registry supplies settings.js for dynamic fragments; standalone HTML
+      // includes the same dependency directly.
+      if (!global.BjtuChatroomSettings) throw new Error('聊天室 settings.js 未加载，请检查模块依赖。');
+      entry.settings = await global.BjtuChatroomSettings.mount(root, error => setMessage(error.message,false));
       global.BjtuOptionTips?.setup();
       const onStorage = (changes, area) => {
         if (area !== 'local') return;
-        if (!root.isConnected) { chrome.storage.onChanged.removeListener(onStorage); entry.sidebar.destroy(); return; }
+        if (!root.isConnected) { chrome.storage.onChanged.removeListener(onStorage); entry.settings?.destroy(); return; }
         for (const key of Object.keys(defaults)) if (changes[key]) {
           const el = root.querySelector('#' + key);
           if (el.type === 'checkbox') el.checked = changes[key].newValue !== false;
@@ -41,9 +38,8 @@
       };
       chrome.storage.onChanged.addListener(onStorage);
       global.addEventListener('pagehide', () => {
-        chrome.storage.onChanged.removeListener(onStorage); entry.sidebar.destroy();
+        chrome.storage.onChanged.removeListener(onStorage); entry.settings?.destroy();
       }, {once:true});
-      await entry.sidebar.ready;
     })();
     try { await entry.ready; } catch(error) { instances.delete(root); throw error; }
   }

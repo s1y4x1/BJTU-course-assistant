@@ -217,12 +217,14 @@
     const $ = id => root.querySelector('#' + id);
     const abort = new AbortController();
     const dirty = new Set(), revisions = new Map();
+    const authorizeButton = $('chatroomAuthorizeDownloads');
     let permissionRevision = 0;
     async function refreshAuthorization() {
+      if (!authorizeButton) return;
       const version = ++permissionRevision;
       const granted = await authorizedDirectory().then(() => true, () => false);
       if (!abort.signal.aborted && version === permissionRevision) {
-        $('chatroomAuthorizeDownloads').hidden = granted;
+        authorizeButton.hidden = granted;
       }
     }
     let values = await chrome.storage.local.get(defaults), saveQueue = Promise.resolve();
@@ -231,21 +233,38 @@
       await chrome.storage.local.set({chatroomSignalingUrl: defaults.chatroomSignalingUrl});
     }
     function render() {
-      for (const key of preferenceKeys) $(key).checked = values[key] !== false;
-      $('chatroomNotifyPublicPresence').disabled = values.chatroomNotifyNewMessages === false;
-      $('chatroomBackgroundReceiveFiles').disabled = values.chatroomBackgroundEnabled === false;
-      $('chatroomForegroundProxyEnabled').disabled = values.chatroomBackgroundEnabled === false;
-      $('chatroomReconnectIntervalSeconds').disabled = values.chatroomAutoReconnectEnabled === false;
-      if (!dirty.has('reconnect')) $('chatroomReconnectIntervalSeconds').value = values.chatroomReconnectIntervalSeconds;
-      $('chatroomAutoScanLanIntervalSeconds').disabled = values.chatroomAutoScanLanEnabled === false;
-      if (!dirty.has('lan-interval')) $('chatroomAutoScanLanIntervalSeconds').value = values.chatroomAutoScanLanIntervalSeconds;
-      if (!dirty.has('url')) $('chatroomSignalingUrl').value = values.chatroomSignalingUrl;
-      $('chatroomAutoSaveEnabled').checked = values.chatroomAutoSaveEnabled !== false;
-      if (!dirty.has('limit')) {
-        const limit = displayLimit(values.chatroomAutoSaveMaxBytes);
-        $('chatroomAutoSaveValue').value = limit.value; $('chatroomAutoSaveUnit').value = limit.unit;
+      for (const key of preferenceKeys) {
+        const el = $(key);
+        if (el) el.checked = values[key] !== false;
       }
-      $('chatroomAutoSaveValue').disabled = $('chatroomAutoSaveUnit').disabled = values.chatroomAutoSaveEnabled === false;
+      const publicPresence = $('chatroomNotifyPublicPresence');
+      if (publicPresence) publicPresence.disabled = values.chatroomNotifyNewMessages === false;
+      const receiveFiles = $('chatroomBackgroundReceiveFiles');
+      if (receiveFiles) receiveFiles.disabled = values.chatroomBackgroundEnabled === false;
+      const foregroundProxy = $('chatroomForegroundProxyEnabled');
+      if (foregroundProxy) foregroundProxy.disabled = values.chatroomBackgroundEnabled === false;
+      const reconnectInterval = $('chatroomReconnectIntervalSeconds');
+      if (reconnectInterval) {
+        reconnectInterval.disabled = values.chatroomAutoReconnectEnabled === false;
+        if (!dirty.has('reconnect')) reconnectInterval.value = values.chatroomReconnectIntervalSeconds;
+      }
+      const scanInterval = $('chatroomAutoScanLanIntervalSeconds');
+      if (scanInterval) {
+        scanInterval.disabled = values.chatroomAutoScanLanEnabled === false;
+        if (!dirty.has('lan-interval')) scanInterval.value = values.chatroomAutoScanLanIntervalSeconds;
+      }
+      const signalingUrl = $('chatroomSignalingUrl');
+      if (signalingUrl && !dirty.has('url')) signalingUrl.value = values.chatroomSignalingUrl;
+      const autoSaveEnabled = $('chatroomAutoSaveEnabled');
+      if (autoSaveEnabled) autoSaveEnabled.checked = values.chatroomAutoSaveEnabled !== false;
+      const autoSaveValue = $('chatroomAutoSaveValue'), autoSaveUnit = $('chatroomAutoSaveUnit');
+      if (autoSaveValue && autoSaveUnit) {
+        if (!dirty.has('limit')) {
+          const limit = displayLimit(values.chatroomAutoSaveMaxBytes);
+          autoSaveValue.value = limit.value; autoSaveUnit.value = limit.unit;
+        }
+        autoSaveValue.disabled = autoSaveUnit.disabled = values.chatroomAutoSaveEnabled === false;
+      }
     }
     function save(patch, key) {
       const version = revisions.get(key);
@@ -258,65 +277,90 @@
       return saveQueue;
     }
     function markDirty(key) { dirty.add(key); revisions.set(key, (revisions.get(key) || 0) + 1); }
-    $('chatroomSignalingUrl').addEventListener('input', () => markDirty('url'), {signal: abort.signal});
-    $('chatroomSignalingUrl').addEventListener('change', () => {
-      try {
-        const url = new URL($('chatroomSignalingUrl').value.trim() || defaults.chatroomSignalingUrl);
-        if (!['ws:', 'wss:'].includes(url.protocol) || url.username || url.password || url.hash)
-          throw new Error('请填写不含凭据或片段的 ws:// 或 wss:// 地址。');
-        $('chatroomSignalingUrl').setCustomValidity('');
-        void save({chatroomSignalingUrl: url.href}, 'url');
-      } catch(error) { $('chatroomSignalingUrl').setCustomValidity(error.message); report(error); }
-    }, {signal: abort.signal});
+    const signalingUrl = $('chatroomSignalingUrl');
+    if (signalingUrl) {
+      signalingUrl.addEventListener('input', () => markDirty('url'), {signal: abort.signal});
+      signalingUrl.addEventListener('change', () => {
+        try {
+          const url = new URL(signalingUrl.value.trim() || defaults.chatroomSignalingUrl);
+          if (!['ws:', 'wss:'].includes(url.protocol) || url.username || url.password || url.hash)
+            throw new Error('请填写不含凭据或片段的 ws:// 或 wss:// 地址。');
+          signalingUrl.setCustomValidity('');
+          void save({chatroomSignalingUrl: url.href}, 'url');
+        } catch(error) { signalingUrl.setCustomValidity(error.message); report(error); }
+      }, {signal: abort.signal});
+    }
     function saveLimit() {
+      const valueInput = $('chatroomAutoSaveValue'), unitSelect = $('chatroomAutoSaveUnit');
+      if (!valueInput || !unitSelect) return;
       try {
-        if ($('chatroomAutoSaveValue').validity.badInput) throw new Error('请输入有效的文件大小，或留空表示不设限制。');
-        const bytes = normalizeLimit($('chatroomAutoSaveValue').value, $('chatroomAutoSaveUnit').value);
-        $('chatroomAutoSaveValue').setCustomValidity('');
+        if (valueInput.validity.badInput) throw new Error('请输入有效的文件大小，或留空表示不设限制。');
+        const bytes = normalizeLimit(valueInput.value, unitSelect.value);
+        valueInput.setCustomValidity('');
         void save({chatroomAutoSaveMaxBytes: bytes}, 'limit');
-      } catch(error) { $('chatroomAutoSaveValue').setCustomValidity(error.message); report(error); }
+      } catch(error) { valueInput.setCustomValidity(error.message); report(error); }
     }
     for (const id of ['chatroomAutoSaveValue', 'chatroomAutoSaveUnit']) {
-      $(id).addEventListener('input', () => markDirty('limit'), {signal: abort.signal});
-      $(id).addEventListener('change', saveLimit, {signal: abort.signal});
+      const el = $(id);
+      if (!el) continue;
+      el.addEventListener('input', () => markDirty('limit'), {signal: abort.signal});
+      el.addEventListener('change', saveLimit, {signal: abort.signal});
     }
-    $('chatroomAutoSaveEnabled').addEventListener('change', event => {
+    $('chatroomAutoSaveEnabled')?.addEventListener('change', event => {
       void save({chatroomAutoSaveEnabled: event.target.checked});
     }, {signal: abort.signal});
-    for (const key of preferenceKeys) $(key).addEventListener('change', event => {
-      if (key === 'chatroomBackgroundEnabled') {
-        $('chatroomBackgroundReceiveFiles').disabled = !event.target.checked;
-        $('chatroomForegroundProxyEnabled').disabled = !event.target.checked;
-      }
-      if (key === 'chatroomAutoReconnectEnabled') $('chatroomReconnectIntervalSeconds').disabled = !event.target.checked;
-      if (key === 'chatroomAutoScanLanEnabled') $('chatroomAutoScanLanIntervalSeconds').disabled = !event.target.checked;
-      void save({[key]: event.target.checked});
-    }, {signal: abort.signal});
-    $('chatroomAutoScanLanIntervalSeconds').addEventListener('input', () => {
-      markDirty('lan-interval'); $('chatroomAutoScanLanIntervalSeconds').setCustomValidity('');
-    }, {signal: abort.signal});
-    $('chatroomAutoScanLanIntervalSeconds').addEventListener('change', () => {
-      const input = $('chatroomAutoScanLanIntervalSeconds'), seconds = Number(input.value);
-      if (input.validity.badInput || !Number.isFinite(seconds) || seconds < 10 || seconds > 3600 || Math.abs(seconds - Math.round(seconds)) > 1e-8) {
-        dirty.delete('lan-interval'); revisions.set('lan-interval',(revisions.get('lan-interval') || 0)+1);
-        input.setCustomValidity(''); input.value = values.chatroomAutoScanLanIntervalSeconds;
-        report(new Error(`局域网扫描间隔必须为 10 至 3600 秒的整数；已恢复为 ${input.value} 秒。`)); return;
-      }
-      input.setCustomValidity(''); void save({chatroomAutoScanLanIntervalSeconds: Math.round(seconds)}, 'lan-interval');
-    }, {signal: abort.signal});
-    $('chatroomReconnectIntervalSeconds').addEventListener('input', () => {
-      markDirty('reconnect'); $('chatroomReconnectIntervalSeconds').setCustomValidity('');
-    }, {signal: abort.signal});
-    $('chatroomReconnectIntervalSeconds').addEventListener('change', () => {
-      const input = $('chatroomReconnectIntervalSeconds'), seconds = Number(input.value);
-      if (input.validity.badInput || !Number.isFinite(seconds) || seconds < 0.1 || seconds > 60 || Math.abs(seconds * 10 - Math.round(seconds * 10)) > 1e-8) {
-        dirty.delete('reconnect'); revisions.set('reconnect',(revisions.get('reconnect') || 0)+1);
-        input.setCustomValidity(''); input.value = values.chatroomReconnectIntervalSeconds;
-        report(new Error(`重试间隔必须为 0.1 至 60 秒，步长为 0.1 秒；已恢复为 ${input.value} 秒。`)); return;
-      }
-      input.setCustomValidity(''); void save({chatroomReconnectIntervalSeconds: seconds}, 'reconnect');
-    }, {signal: abort.signal});
-    $('chatroomAuthorizeDownloads').addEventListener('click', () => {
+    for (const key of preferenceKeys) {
+      const el = $(key);
+      if (!el) continue;
+      el.addEventListener('change', event => {
+        if (key === 'chatroomBackgroundEnabled') {
+          const receiveFiles = $('chatroomBackgroundReceiveFiles');
+          if (receiveFiles) receiveFiles.disabled = !event.target.checked;
+          const foregroundProxy = $('chatroomForegroundProxyEnabled');
+          if (foregroundProxy) foregroundProxy.disabled = !event.target.checked;
+        }
+        if (key === 'chatroomAutoReconnectEnabled') {
+          const reconnectInterval = $('chatroomReconnectIntervalSeconds');
+          if (reconnectInterval) reconnectInterval.disabled = !event.target.checked;
+        }
+        if (key === 'chatroomAutoScanLanEnabled') {
+          const scanInterval = $('chatroomAutoScanLanIntervalSeconds');
+          if (scanInterval) scanInterval.disabled = !event.target.checked;
+        }
+        void save({[key]: event.target.checked});
+      }, {signal: abort.signal});
+    }
+    const scanInterval = $('chatroomAutoScanLanIntervalSeconds');
+    if (scanInterval) {
+      scanInterval.addEventListener('input', () => {
+        markDirty('lan-interval'); scanInterval.setCustomValidity('');
+      }, {signal: abort.signal});
+      scanInterval.addEventListener('change', () => {
+        const input = scanInterval, seconds = Number(input.value);
+        if (input.validity.badInput || !Number.isFinite(seconds) || seconds < 10 || seconds > 3600 || Math.abs(seconds - Math.round(seconds)) > 1e-8) {
+          dirty.delete('lan-interval'); revisions.set('lan-interval',(revisions.get('lan-interval') || 0)+1);
+          input.setCustomValidity(''); input.value = values.chatroomAutoScanLanIntervalSeconds;
+          report(new Error(`局域网扫描间隔必须为 10 至 3600 秒的整数；已恢复为 ${input.value} 秒。`)); return;
+        }
+        input.setCustomValidity(''); void save({chatroomAutoScanLanIntervalSeconds: Math.round(seconds)}, 'lan-interval');
+      }, {signal: abort.signal});
+    }
+    const reconnectInterval = $('chatroomReconnectIntervalSeconds');
+    if (reconnectInterval) {
+      reconnectInterval.addEventListener('input', () => {
+        markDirty('reconnect'); reconnectInterval.setCustomValidity('');
+      }, {signal: abort.signal});
+      reconnectInterval.addEventListener('change', () => {
+        const input = reconnectInterval, seconds = Number(input.value);
+        if (input.validity.badInput || !Number.isFinite(seconds) || seconds < 0.1 || seconds > 60 || Math.abs(seconds * 10 - Math.round(seconds * 10)) > 1e-8) {
+          dirty.delete('reconnect'); revisions.set('reconnect',(revisions.get('reconnect') || 0)+1);
+          input.setCustomValidity(''); input.value = values.chatroomReconnectIntervalSeconds;
+          report(new Error(`重试间隔必须为 0.1 至 60 秒，步长为 0.1 秒；已恢复为 ${input.value} 秒。`)); return;
+        }
+        input.setCustomValidity(''); void save({chatroomReconnectIntervalSeconds: seconds}, 'reconnect');
+      }, {signal: abort.signal});
+    }
+    authorizeButton?.addEventListener('click', () => {
       authorize().then(async (handle) => {
         if (!handle) return;
         await refreshAuthorization();
@@ -324,7 +368,7 @@
         global.BjtuOptionsMessage?.show('已授权，文件将保存到扩展目录 downloads/。', true);
       }).catch(report);
     }, {signal: abort.signal});
-    global.addEventListener('focus', refreshAuthorization, {signal: abort.signal});
+    if (authorizeButton) global.addEventListener('focus', refreshAuthorization, {signal: abort.signal});
     root.querySelector('#settings-panel')?.addEventListener('toggle', refreshAuthorization, {signal: abort.signal});
     const changed = (changes, area) => {
       if (area !== 'local') return;

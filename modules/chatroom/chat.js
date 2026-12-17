@@ -48,18 +48,7 @@
   if (embedded) document.addEventListener('pointerdown', () => {
     try { parent.BjtuFullscreenModuleWindows?.focus('chatroom'); } catch {}
   }, {capture:true});
-  // Import only the shared controls, without the options page shell or scripts.
-  const response = await fetch(new URL('options.html', location.href));
-  if (!response.ok) throw new Error('无法加载聊天室联系人和设置。');
-  const source = new DOMParser().parseFromString(await response.text(), 'text/html');
-  const start = source.querySelector('[data-chatroom-sidebar-start]');
-  const end = source.querySelector('[data-chatroom-sidebar-end]');
-  if (!start || !end) throw new Error('聊天室联系人和设置模板缺失。');
-  const fragment = document.createDocumentFragment();
-  for (let control = start.nextSibling; control && control !== end; control = control.nextSibling) {
-    fragment.append(document.importNode(control, true));
-  }
-  $('sidebar-host').replaceChildren(fragment);
+  $('sidebar-host').querySelector('.chatroom-loading')?.remove();
   $('sidebar-host').removeAttribute('aria-busy');
   const LIMIT = { messages: 600, peers: 500, rooms: 100, requests: 100, sessions: 8, history: 32, chunk: 32 * 1024 };
   const PROTOCOL = 'bjtu-chatroom-rtc-v1';
@@ -979,7 +968,9 @@
     populateReadVoiceSelect(voiceSelect);
     voiceSelect.addEventListener('change', () => setReadVoice(voiceSelect.value));
     voiceRow.append(voiceSelect);
-    popover.append(title, slider, value, voiceRow);
+    const rateRow = node('div', undefined, 'bjtu-read-rate-row');
+    rateRow.append(title, slider, value);
+    popover.append(rateRow, voiceRow);
     document.body.append(popover);
     readRateUi.popover = popover;
     readRateUi.slider = slider;

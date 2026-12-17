@@ -1,4 +1,4 @@
-/* Shared sidebar. Static markup lives only in options.html.
+/* Chat sidebar. Static markup lives in chat.html.
  * Dependencies: transport.js -> link.js -> sidebar.js. Each page owns its Link.
  * mount({root,getState?,getSelected?,mutate?,onSelect?,onDisconnect?,report?}) returns
  * {ready,render,setReady,groupEditor,leaveGroup,destroy}. Without host callbacks,

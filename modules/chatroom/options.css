@@ -7,7 +7,7 @@
 html[data-color-scheme="dark"] .chatroom-options-card { border-color:#334155; }
 html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { color:#60a5fa; }
 
-/* Shared sidebar styles: used by standalone/dynamic options and chat.html. */
+/* Shared chatroom settings styles: options card and chat sidebar. */
 :is(.chatroom-options-card,#sidebar-host) {
   --chat-line:#dce3eb; --chat-muted:#64748b; --chat-soft:#f1f5f9; --chat-accent:#1976d2;
   box-sizing:border-box; min-width:0; color:inherit;
@@ -18,8 +18,6 @@ html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { colo
 :is(.chatroom-options-card,#sidebar-host) :is(.check,.chatroom-option-check,.chatroom-auto-save-option) > span:has(> .option-tip-trigger) { display:inline-flex; align-items:center; gap:4px; }
 .chatroom-options-card > .option-action-link { display:inline-block; margin:10px 12px 0 0; }
 .chatroom-options-card > #chatroomOpen { display:block; width:fit-content; }
-.chatroom-options-card[data-options-fragment] > :is(.chatroom-conversation-heading,#conversations,.chatroom-chat-only) { display:none; }
-#sidebar-host > .chatroom-options-only { display:none; }
 .conversation-entry { display:flex; align-items:center; }
 .conversation-entry .conversation-link { flex:1; min-width:0; }
 .conversation-preview { flex:1; min-width:0; }

@@ -22,7 +22,39 @@
 <body class="chatroom-page">
   <nav class="chatroom-mobile-navigation" aria-label="会话导航"><button id="conversation-back" class="secondary" type="button">‹ 返回会话列表</button></nav>
   <main class="chat-layout">
-    <div id="sidebar-host" aria-busy="true"><p class="muted chatroom-loading"><span class="spinner" aria-hidden="true"></span>正在加载会话和设置…</p></div>
+    <div id="sidebar-host" aria-busy="true">
+      <p class="muted chatroom-loading"><span class="spinner" aria-hidden="true"></span>正在加载会话和设置…</p>
+      <div class="section-heading chatroom-conversation-heading"><h2>会话</h2><button id="create-group" type="button" class="secondary">新建群聊</button></div>
+      <nav id="conversations" aria-label="群聊和私聊会话"></nav>
+      <div class="section-heading"><h2>服务器与设备发现</h2></div>
+      <label id="chatroomSignalingLabel" for="chatroomSignalingUrl">在线发现服务器 <span id="chatroomSignalingStatus" class="chatroom-server-status" data-state="disconnected" role="status">未连接</span><span class="tip" data-tip-target="#chatroomSignalingLabel">使用 BJTUCA Bridge 聊天室服务器。打开聊天室时自动连接；未连接时可在地址输入框回车重连。同一局域网中的服务器通过组播自动发现并互联，扩展可继续连接各自的本机服务器，无需更改地址。也可手动连接同一台服务器，如 ws://192.168.1.2:1897/chatroom。消息和文件优先加密直连，失败时可自动通过服务器端到端加密中转；屏幕共享目前仍需直连。</span></label>
+      <input id="chatroomSignalingUrl" type="url" spellcheck="false" placeholder="ws://127.0.0.1:1897/chatroom">
+      <div id="chatroomLanScanProgress" class="chatroom-lan-scan-progress" role="status" aria-live="polite" hidden>
+        <div class="chatroom-lan-scan-meta"><span id="chatroomLanScanText">正在扫描局域网…</span><span id="chatroomLanScanPercent">0%</span></div>
+        <progress id="chatroomLanScanBar" max="203" value="0"></progress>
+      </div>
+      <div id="chatroomServerActions" class="actions chatroom-server-actions" hidden><button id="disconnect" type="button" class="secondary">断开连接</button><button id="scan" type="button" class="secondary">刷新发现</button></div>
+      <a id="chatroomStartServer" class="option-action-link" href="bjtuca://chatroom?port=1897">启动本机聊天室服务器</a>
+      <p class="muted">同一局域网的本机服务器会自动发现并互联，无需手动连接设备；请允许专用网络的 TCP 服务端口与 UDP 1898。网络隔离或防火墙可能阻止发现与直连。</p>
+      <details id="pairing-panel"><summary>离线邀请 / 应答配对</summary><p class="muted">手动交换 WebRTC 连接信息，无需本地程序或信令服务器。甲复制邀请发给乙；乙粘贴邀请并复制应答发回甲；甲粘贴并提交应答。每份信息 5 分钟内有效，含本地网络候选与身份，仅分享给可信的人；网络隔离时可能无法直连。</p><div class="actions"><button id="pair-create" type="button" class="secondary" disabled>复制邀请</button></div><label>对方邀请 / 应答<textarea id="pair-input" rows="4" maxlength="262144" placeholder="粘贴对方发送的完整 JSON 信息"></textarea></label><div class="actions"><button id="pair-accept" type="button" disabled>接受邀请并复制应答</button><button id="pair-complete" type="button" class="secondary" disabled>提交对方应答</button></div><p id="pair-status" class="muted" role="status">等待连接引擎。</p></details>
+      <details id="settings-panel"><summary>个人设置与隐私</summary><form id="settings-form">
+        <label>昵称<input id="nickname" maxlength="40" autocomplete="nickname" required></label>
+        <label class="check"><input id="show-accounts" type="checkbox" checked><span>显示登录账号<span class="tip">开启后与其他开启此项的用户互相显示智慧课程平台、MIS 的登录账号。关闭后停止共享并隐藏他人账号；再次开启前必须先断开连接（包括直连设备）。已被对方看到或另行记录的信息无法撤回。设备信息与扩展版本仍可见。</span></span></label>
+        <label class="check"><input id="require-friend" type="checkbox">仅好友可以联系我</label>
+        <label>陌生人的群邀请<select id="invite-policy-stranger"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>
+        <label>好友的群邀请<select id="invite-policy-friend"><option value="ask">每次询问</option><option value="allow" selected>自动同意</option><option value="deny">拒绝所有</option></select></label>
+        <div class="chatroom-auto-save-option">
+          <label class="check"><input id="chatroomAutoSaveEnabled" type="checkbox" checked><span>自动保存小于</span></label>
+          <input id="chatroomAutoSaveValue" type="number" min="0" step="any" placeholder="∞" aria-label="自动保存的文件大小上限，留空表示不设限制">
+          <select id="chatroomAutoSaveUnit" aria-label="文件大小单位（按 1024 换算）" title="按 1024 换算；此处 1 MB = 1 MiB"><option>B</option><option>KB</option><option selected>MB</option><option>GB</option></select>
+          <span>的文件到扩展目录/downloads/<span class="tip">未授予扩展目录写入权限时，符合文件大小限制的文件仍会自动接收，保存到浏览器为聊天室提供的私有存储，可从会话中打开。</span></span>
+        </div>
+        <button id="chatroomAuthorizeDownloads" type="button" class="secondary">授权扩展目录</button>
+        <label id="chatroomManageDownloadsOption" class="check"><input id="chatroomManageDownloadsEnabled" type="checkbox" checked><span>在扩展页面管理收到的文件</span></label>
+      </form><p class="muted">局域网发现不等于身份认证，请核对对方身份。直连会向对方暴露网络地址。</p></details>
+      <details id="sidebar-requests-panel" open><summary>邀请与确认 <span id="request-count">0</span></summary><div id="requests"></div></details>
+      <dialog id="editor"><form id="editor-form"><h2 id="editor-title"></h2><div id="editor-fields"></div><div class="actions"><button id="editor-cancel" type="button" class="secondary">取消</button><button type="submit">确定</button></div></form></dialog>
+    </div>
     <section class="conversation card" aria-label="聊天内容">
       <header class="conversation-header"><div class="conversation-heading"><input id="conversation-title" type="text" value="公共群聊" maxlength="80" aria-label="会话备注" title="直接修改会话备注，回车或离开输入框保存" autocomplete="off"><div id="conversation-detail" class="muted"><span id="left-group-status" hidden>已退出群聊 · 可查看历史记录</span><div id="conversation-members" class="conversation-members"></div><button id="conversation-members-toggle" class="secondary" type="button" hidden>展开成员</button></div></div><div class="actions conversation-header-actions"><button id="invite-group" class="secondary" hidden>邀请成员</button><button id="leave-group" class="secondary" hidden>退出群聊</button><button id="block-peer" class="secondary" hidden>拉黑</button><button id="delete-friend" class="secondary" hidden>删除好友</button><button id="clear-history" class="secondary" type="button">清空记录</button><label class="conversation-mute"><input id="mute-conversation" type="checkbox">免打扰</label></div></header>
       <div id="history-sync-panel" class="history-sync-panel" hidden></div>
