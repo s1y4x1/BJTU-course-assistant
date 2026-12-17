@@ -872,7 +872,8 @@
     } catch { return false; }
   }
   // Sign only group content, never forward a peer's profile, delivery map or file handle.
-  const archiveId = m => m.senderId === publicIdentity.id && !m.media ? m.senderId + ':' + m.id : m.id;
+  const archiveId = m => m.senderId === publicIdentity.id && !m.media &&
+    !(typeof m.id === 'string' && m.id.startsWith(m.senderId + ':')) ? m.senderId + ':' + m.id : m.id;
   function archiveBytes(m, audience) {
     return encoder.encode(canonical(['group-history-v1', m.senderId, archiveId(m), m.conversationId,
       m.createdAt, m.text, m.file || null, audience]));
@@ -900,6 +901,14 @@
       [publicIdentity.id,target,m.senderId].every(member => group.members.includes(member)) &&
       m.proof.audience.includes(m.senderId);
   }
+  // Records created before the signed archive format have no proof. They can
+  // still be exchanged within the current conversation membership.
+  function canSyncLegacy(m, target) {
+    if (m.proof || m.system || m.conversationId.startsWith('peer:')) return false;
+    if (m.conversationId === 'public') return true;
+    const group = data.rooms.find(r => r.id === m.conversationId);
+    return !!group && [publicIdentity.id,target,m.senderId].every(member => group.members.includes(member));
+  }
   function invitationArchive(m, roomId, inviter) {
     const r = data.rooms.find(item => item.id === roomId);
     return m.conversationId === roomId && !m.system && Array.isArray(m.proof?.audience) &&
@@ -907,13 +916,35 @@
   }
   async function validArchive(m, from, invitedRoom, { sync = false } = {}) {
     try {
-      if (m.senderId === publicIdentity.id || !notBlocked(m.senderId)) return false;
+      if ((!sync && m.senderId === publicIdentity.id) || !notBlocked(m.senderId)) return false;
       if (invitedRoom ? !invitationArchive(m,invitedRoom,from)
           : !(sync ? canSyncShare(m,from) : canShare(m,from))) return false;
       const {signature,x,y,audience} = m.proof;
       const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
       return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),archiveBytes(m,audience));
     } catch { return false; }
+  }
+  async function validSyncArchive(m, from) {
+    if (m.proof) return validArchive(m, from, null, {sync:true});
+    try {
+      if (m.senderId === publicIdentity.id && from === publicIdentity.id) return false;
+      if (!notBlocked(m.senderId)) return false;
+      if (m.conversationId === 'public') return true;
+      const group = data.rooms.find(r => r.id === m.conversationId);
+      return !!group && [publicIdentity.id,from,m.senderId].every(member => group.members.includes(member));
+    } catch { return false; }
+  }
+  // Sign our own pre-archive records so they can be verified and relayed. Never
+  // certify copies received from another peer.
+  async function certifyLocalLegacy(conversationId) {
+    if (conversationId.startsWith('peer:')) return;
+    if (conversationId !== 'public' &&
+        !data.rooms.some(r => r.id === conversationId && r.members.includes(publicIdentity.id))) return;
+    for (const m of data.messages) {
+      if (m.senderId !== publicIdentity.id || m.proof || m.system || m.synced || m.legacy ||
+          m.conversationId !== conversationId) continue;
+      try { m.proof = await certify(m); } catch {}
+    }
   }
   function finishPull(peerId) {
     clearTimeout(pulls.get(peerId)?.timer);
@@ -1004,10 +1035,9 @@
     const items = [];
     for (const m of data.messages) {
       if (m.conversationId !== session.conversationId || m.createdAt < session.since) continue;
-      if (m.senderId === receiverId) continue;
       if (!notBlocked(m.senderId)) continue;
       if (['withdrawn','rejected'].includes(m.delivery?.[receiverId]?.status)) continue;
-      if (!canSyncShare(m, receiverId)) continue;
+      if (!canSyncShare(m, receiverId) && !canSyncLegacy(m, receiverId)) continue;
       items.push({id:archiveId(m), senderId:m.senderId, conversationId:m.conversationId,
         text:m.text, createdAt:m.createdAt, proof:m.proof, ...(m.file ? {file:m.file} : {})});
     }
@@ -1257,16 +1287,17 @@
           item.conversationId !== session.conversationId || !Number.isSafeInteger(item.createdAt) ||
           item.createdAt < session.since || item.createdAt > Date.now() + 60000) continue;
       if (!item.id.startsWith(item.senderId + ':') || item.id.length > 165 ||
-          data.messages.some(m => m.id === item.id)) continue;
+          data.messages.some(m => m.id === item.id || archiveId(m) === item.id)) continue;
       const m = {id:item.id, senderId:item.senderId, conversationId:session.conversationId,
         text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, synced:true};
       if (item.file) {
         if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
         m.media = true; m.file = {name:str(item.file.name,180), size:item.file.size};
       }
-      if (!await validArchive(m, from, null, {sync:true})) continue;
+      if (!await validSyncArchive(m, from)) continue;
+      if (!m.proof) m.legacy = true;
       if (session.status !== 'syncing') return;
-      if (data.messages.some(existing => existing.id === m.id)) continue;
+      if (data.messages.some(existing => existing.id === m.id || archiveId(existing) === m.id)) continue;
       history(m);
     }
     entry.seen.push(page);
@@ -1664,6 +1695,7 @@
           seenInvited.add(member);
           invited.push(member);
         }
+        await certifyLocalLegacy(conversationId);
         pruneSyncSessions();
         const syncId = crypto.randomUUID();
         syncSessions.set(syncId, {
@@ -1681,6 +1713,7 @@
         if (args.accept) {
           if (typeof args.send !== 'boolean' || typeof args.receive !== 'boolean' || (!args.send && !args.receive))
             fail('请至少勾选「发送」或「接收」。');
+          if (args.send) await certifyLocalLegacy(session.conversationId);
           session.choices = {send:args.send, receive:args.receive};
           session.status = 'waiting'; session.respondedAt = Date.now();
           enqueue(effects, session.inviter, 'history-sync-response', {

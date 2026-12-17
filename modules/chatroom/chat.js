@@ -160,7 +160,21 @@
   $('messages').addEventListener('scroll', () => {
     const list = $('messages');
     pinToBottom = list.scrollHeight - list.clientHeight - list.scrollTop < 24;
+    syncReadFollowJump();
   }, {passive:true});
+  $('messages').addEventListener('scroll', syncReadFollowJump, {passive:true, capture:true});
+  $('messages').addEventListener('wheel', interruptReadFollow, {passive:true});
+  $('messages').addEventListener('touchmove', interruptReadFollow, {passive:true});
+  $('messages').addEventListener('pointerdown', event => {
+    const target = event.target;
+    if (target === event.currentTarget
+      || (target instanceof Element && target.matches('.message-text.message-text-collapsed'))) interruptReadFollow();
+  }, {passive:true});
+  $('messages').addEventListener('keydown', event => {
+    if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) interruptReadFollow();
+  });
+  $('messages').addEventListener('click', handleReadPositionClick);
+  window.addEventListener('resize', syncReadFollowJump, {passive:true, signal:uiAbort.signal});
 
   function node(tag, text, cls) {
     const el = document.createElement(tag);
@@ -1034,9 +1048,11 @@
     if (changed) applyReadRateChange();
   }
   const reader = {
-    token: 0, active: false, conversationId: '', messageIds: [], index: 0, messageId: null,
-    segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
+    token: 0, active: false, followPaused: false, conversationId: '', messageIds: [], index: 0, messageId: null,
+    startOffset: 0, ranges: [], segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
   };
+  let readFollowJumpBtn = null;
+  const readScrollFrames = new Map();
   function messageCardById(messageId) {
     const cached = messageNodes.get(messageId)?.el;
     if (cached?.isConnected && cached.dataset.messageId === messageId) return cached;
@@ -1044,6 +1060,154 @@
   }
   function clearReadHighlight() {
     if (readHighlightSupported) CSS.highlights.delete(READ_HIGHLIGHT_NAME);
+  }
+  function cancelReadScroll() {
+    for (const frame of readScrollFrames.values()) cancelAnimationFrame(frame);
+    readScrollFrames.clear();
+  }
+  function readRangeRect(ranges) {
+    for (const range of ranges || []) {
+      try {
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && rect.height > 0) return rect;
+        }
+        const rect = range.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return rect;
+      } catch {}
+    }
+    return null;
+  }
+  function readCollapsedContainer(ranges) {
+    const card = reader.messageId ? messageCardById(reader.messageId) : null;
+    const collapsed = card?.querySelector('.message-text.bjtu-markdown.message-text-collapsed');
+    if (!(collapsed instanceof HTMLElement)) return null;
+    if (Array.isArray(ranges) && ranges.length && !ranges.some(range => {
+      try { return collapsed.contains(range.startContainer) || collapsed.contains(range.endContainer); } catch { return false; }
+    })) return null;
+    return collapsed;
+  }
+  function readRangeIsBelow(outer, collapsed, rect) {
+    if (!rect || !(outer instanceof HTMLElement)) return false;
+    const view = outer.getBoundingClientRect();
+    if (collapsed) {
+      const box = collapsed.getBoundingClientRect();
+      if (box.top >= view.bottom - 1) return true;
+      if (box.bottom <= view.top + 1) return false;
+      const top = Math.max(view.top, box.top), bottom = Math.min(view.bottom, box.bottom);
+      return rect.top >= bottom - 1 && rect.bottom > top + 1;
+    }
+    return rect.top >= view.bottom - 1;
+  }
+  function ensureReadFollowJumpButton() {
+    if (readFollowJumpBtn?.isConnected) return readFollowJumpBtn;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bjtu-read-follow-jump';
+    btn.hidden = true;
+    btn.textContent = '正在朗读\n点击跳转';
+    btn.title = '跳转到当前朗读位置并继续自动跟随';
+    btn.setAttribute('aria-label', '正在朗读，点击跳转到当前朗读位置');
+    btn.addEventListener('click', resumeReadFollow);
+    document.body.append(btn);
+    readFollowJumpBtn = btn;
+    return btn;
+  }
+  function syncReadFollowJump() {
+    if (!reader.active || !reader.followPaused) {
+      if (readFollowJumpBtn) readFollowJumpBtn.hidden = true;
+      return;
+    }
+    const outer = $('messages');
+    if (!(outer instanceof HTMLElement)) return;
+    const btn = ensureReadFollowJumpButton();
+    btn.hidden = false;
+    const view = outer.getBoundingClientRect();
+    const gap = 10;
+    const vw = globalThis.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = globalThis.innerHeight || document.documentElement.clientHeight || 0;
+    btn.style.right = `${Math.max(8, vw - view.right + gap)}px`;
+    btn.style.left = 'auto';
+    if (readRangeIsBelow(outer, readCollapsedContainer(reader.ranges), readRangeRect(reader.ranges))) {
+      btn.style.top = 'auto';
+      btn.style.bottom = `${Math.max(8, vh - view.bottom + gap)}px`;
+      btn.dataset.placement = 'bottom';
+    } else {
+      btn.style.bottom = 'auto';
+      btn.style.top = `${Math.max(8, view.top + gap)}px`;
+      btn.dataset.placement = 'top';
+    }
+  }
+  function resumeReadFollow() {
+    if (!reader.active) return;
+    reader.followPaused = false;
+    syncReadFollowJump();
+    if (reader.ranges?.length) followReadRange(reader.ranges);
+  }
+  function interruptReadFollow() {
+    if (!reader.active) return;
+    reader.followPaused = true;
+    cancelReadScroll();
+    syncReadFollowJump();
+  }
+  function scrollReadTo(container, top) {
+    const max = Math.max(0, container.scrollHeight - container.clientHeight);
+    const target = Math.max(0, Math.min(max, top));
+    const start = container.scrollTop;
+    const previous = readScrollFrames.get(container);
+    if (previous) { cancelAnimationFrame(previous); readScrollFrames.delete(container); }
+    if (Math.abs(target - start) < 1) return;
+    if (typeof requestAnimationFrame !== 'function') { container.scrollTop = target; return; }
+    const token = reader.token, started = performance.now(), duration = 180;
+    const step = now => {
+      if (token !== reader.token || !reader.active || reader.followPaused) { readScrollFrames.delete(container); return; }
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      container.scrollTop = start + (target - start) * eased;
+      if (progress < 1) readScrollFrames.set(container, requestAnimationFrame(step));
+      else { readScrollFrames.delete(container); container.scrollTop = target; }
+    };
+    readScrollFrames.set(container, requestAnimationFrame(step));
+  }
+  function followReadRect(container, rect) {
+    if (!(container instanceof HTMLElement) || !rect) return;
+    const view = container.getBoundingClientRect();
+    if (view.height <= 0) return;
+    const topMargin = Math.max(16, Math.min(64, view.height * 0.16));
+    const bottomMargin = Math.max(28, Math.min(88, view.height * 0.24));
+    let delta = 0;
+    if (rect.bottom > view.bottom - bottomMargin) delta = rect.bottom - (view.top + view.height * 0.62);
+    else if (rect.top < view.top + topMargin) delta = rect.top - (view.top + view.height * 0.36);
+    else return;
+    scrollReadTo(container, container.scrollTop + delta);
+  }
+  function followReadBox(container, box) {
+    if (!(container instanceof HTMLElement) || !box) return;
+    const view = container.getBoundingClientRect();
+    if (view.height <= 0 || box.height <= 0) return;
+    const margin = Math.min(12, Math.max(4, view.height * 0.06));
+    let delta = 0;
+    if (box.height <= view.height - margin * 2) {
+      if (box.top < view.top + margin) delta = box.top - (view.top + margin);
+      else if (box.bottom > view.bottom - margin) delta = box.bottom - (view.bottom - margin);
+    } else if (box.top < view.top + margin || box.top > view.top + view.height * 0.4) {
+      delta = box.top - (view.top + margin);
+    }
+    if (delta) scrollReadTo(container, container.scrollTop + delta);
+  }
+  function followReadRange(ranges) {
+    if (!reader.active) return;
+    if (reader.followPaused) { syncReadFollowJump(); return; }
+    const container = $('messages');
+    if (!container) return;
+    const rect = readRangeRect(ranges);
+    if (!rect) return;
+    const collapsed = readCollapsedContainer(ranges);
+    if (collapsed) {
+      followReadBox(container, collapsed.getBoundingClientRect());
+      followReadRect(collapsed, rect);
+      return;
+    }
+    followReadRect(container, rect);
   }
   function syncReadButtons() {
     if (readRateUi.anchor && !readRateUi.anchor.isConnected) closeReadRatePopover();
@@ -1099,7 +1263,78 @@
       if (block) addBreak();
     };
     walk(root);
-    return { text, segments };
+    return { root, text, segments };
+  }
+  function readOffsetFromPoint(root, content, x, y) {
+    if (!(root instanceof HTMLElement) || !content?.text) return null;
+    let point = null;
+    try {
+      if (typeof document.caretPositionFromPoint === 'function') {
+        const position = document.caretPositionFromPoint(x, y);
+        if (position?.offsetNode) point = { node: position.offsetNode, offset: position.offset };
+      }
+      if (!point && typeof document.caretRangeFromPoint === 'function') {
+        const range = document.caretRangeFromPoint(x, y);
+        if (range) point = { node: range.startContainer, offset: range.startOffset };
+      }
+    } catch {}
+    if (!point?.node || !root.contains(point.node)) return null;
+    if (point.node.nodeType === 3) {
+      for (const segment of content.segments || []) {
+        if (segment.node !== point.node) continue;
+        const from = segment.startOffset || 0;
+        const to = segment.endOffset ?? point.node.data.length;
+        const local = Math.max(from, Math.min(to, Number(point.offset) || 0));
+        return segment.start + local - from;
+      }
+    }
+    for (const segment of content.segments || []) {
+      if (!segment.el?.isConnected || !segment.el.contains(point.node)) continue;
+      return segment.start;
+    }
+    return null;
+  }
+  function readStartPosition(chunks, text, offset) {
+    if (!chunks.length) return { chunkIndex: 0, resumeOffset: 0 };
+    const length = String(text || '').length;
+    let index = Number(offset);
+    if (!Number.isFinite(index) || length <= 0) index = 0;
+    else index = Math.max(0, Math.min(length - 1, Math.floor(index)));
+    while (index < length && /\s/.test(text[index])) index++;
+    if (index >= length) {
+      index = Math.max(0, length - 1);
+      while (index > 0 && /\s/.test(text[index])) index--;
+    }
+    let chunkIndex = chunks.findIndex(chunk => chunk.end > index);
+    if (chunkIndex < 0) chunkIndex = chunks.length - 1;
+    const chunk = chunks[chunkIndex];
+    const resumeOffset = Math.max(0, Math.min(chunk.text.length, index - chunk.start));
+    return { chunkIndex, resumeOffset };
+  }
+  function isReadTextInteractive(target, root) {
+    const found = target.closest('button, a, input, textarea, select, option, summary, label, audio, video, iframe, object, embed, img, svg, canvas, [role="button"], [role="link"], [contenteditable="true"], .bjtu-md-codeblock-toolbar, .message-expand, .bjtu-message-copy-btn, .bjtu-message-read-btn');
+    return !!(found && root.contains(found));
+  }
+  function handleReadPositionClick(event) {
+    if (!reader.active || event.button !== 0 || event.defaultPrevented
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const root = target.closest('.message-text');
+    const card = root?.closest('article.message[data-message-id]');
+    if (!(root instanceof HTMLElement) || !(card instanceof HTMLElement)) return;
+    const messageId = card.dataset.messageId;
+    const message = state.messages.find(m => m.id === messageId);
+    if (!message || message.conversationId !== selected || message.system || message.draft
+      || message.media || message.file || message.senderId === state.self.id) return;
+    if (isReadTextInteractive(target, root)) return;
+    const selection = globalThis.getSelection?.();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    const content = extractReadContent(card);
+    if (!content?.text.trim()) return;
+    const offset = readOffsetFromPoint(content.root, content, event.clientX, event.clientY);
+    if (offset == null) return;
+    startReading(messageId, offset);
   }
   function splitReadChunks(text) {
     const chunks = [], max = 180;
@@ -1133,7 +1368,6 @@
     return 'en-US';
   }
   function setReadHighlight(start, end) {
-    if (!readHighlightSupported) return;
     const ranges = [];
     for (const segment of reader.segments || []) {
       if (segment.end <= start || segment.start >= end) continue;
@@ -1149,30 +1383,28 @@
         }
       } catch {}
     }
-    if (ranges.length) CSS.highlights.set(READ_HIGHLIGHT_NAME, new Highlight(...ranges));
-    else CSS.highlights.delete(READ_HIGHLIGHT_NAME);
-  }
-  function scrollReadCard(card) {
-    const container = $('messages');
-    if (!card?.isConnected || !container) return;
-    const top = Math.max(0, card.offsetTop - container.offsetTop - 12);
-    if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: 'smooth' });
-    else container.scrollTop = top;
+    if (readHighlightSupported) {
+      if (ranges.length) CSS.highlights.set(READ_HIGHLIGHT_NAME, new Highlight(...ranges));
+      else CSS.highlights.delete(READ_HIGHLIGHT_NAME);
+    }
+    return ranges;
   }
   function finishReading() {
-    reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
+    reader.active = false; reader.followPaused = false; reader.messageId = null; reader.startOffset = 0; reader.ranges = []; reader.segments = []; reader.chunks = [];
     reader.chunkIndex = 0; reader.utterance = null; reader.utteranceVoiceKey = ''; reader.messageIds = []; reader.index = 0;
     reader.token++;
     if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
-    clearReadHighlight(); syncReadButtons();
+    cancelReadScroll();
+    clearReadHighlight(); syncReadButtons(); syncReadFollowJump();
   }
   function stopReading() {
     if (reader.speakTimer) { clearTimeout(reader.speakTimer); reader.speakTimer = null; }
     reader.token++;
-    reader.active = false; reader.messageId = null; reader.segments = []; reader.chunks = [];
+    reader.active = false; reader.followPaused = false; reader.messageId = null; reader.startOffset = 0; reader.ranges = []; reader.segments = []; reader.chunks = [];
     reader.chunkIndex = 0; reader.utterance = null; reader.utteranceVoiceKey = ''; reader.messageIds = []; reader.index = 0;
+    cancelReadScroll();
     try { globalThis.speechSynthesis?.cancel?.(); } catch {}
-    clearReadHighlight(); syncReadButtons();
+    clearReadHighlight(); syncReadButtons(); syncReadFollowJump();
   }
   function applyReadRateChange() {
     if (!reader.active || !reader.utterance) return;
@@ -1196,8 +1428,15 @@
       if (!content?.text.trim()) continue;
       const chunks = splitReadChunks(content.text);
       if (!chunks.length) continue;
-      reader.messageId = messageId; reader.segments = content.segments; reader.chunks = chunks; reader.chunkIndex = 0;
-      scrollReadCard(card); syncReadButtons(); speakReadChunk(token);
+      let chunkIndex = 0;
+      if (reader.startOffset > 0) {
+        const position = readStartPosition(chunks, content.text, reader.startOffset);
+        chunkIndex = position.chunkIndex;
+        chunks[chunkIndex].resumeOffset = position.resumeOffset;
+      }
+      reader.startOffset = 0;
+      reader.messageId = messageId; reader.segments = content.segments; reader.chunks = chunks; reader.chunkIndex = chunkIndex;
+      syncReadButtons(); speakReadChunk(token);
       return;
     }
     stopReading();
@@ -1228,7 +1467,9 @@
     utterance.rate = readRate;
     reader.utterance = utterance;
     reader.utteranceVoiceKey = voiceKey;
-    setReadHighlight(chunk.start + base, chunk.end);
+    const initialRanges = setReadHighlight(chunk.start + base, chunk.end);
+    reader.ranges = initialRanges;
+    followReadRange(initialRanges);
     utterance.onboundary = event => {
       if (token !== reader.token || reader.utterance !== utterance) return;
       const index = Number(event?.charIndex);
@@ -1246,7 +1487,9 @@
           length = match ? match[0].length : 1;
         }
       }
-      setReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+      const ranges = setReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+      reader.ranges = ranges;
+      followReadRange(ranges);
     };
     utterance.onend = () => {
       if (token !== reader.token || reader.utterance !== utterance) return;
@@ -1263,7 +1506,7 @@
     try { synth.speak(utterance); }
     catch (error) { toast('无法开始朗读：' + (error?.message || '浏览器语音服务不可用')); stopReading(); }
   }
-  function startReading(messageId) {
+  function startReading(messageId, startOffset = 0) {
     const synth = globalThis.speechSynthesis;
     if (!synth || typeof globalThis.SpeechSynthesisUtterance !== 'function') { toast('当前浏览器不支持语音朗读。'); return; }
     const conversationId = selected;
@@ -1274,9 +1517,12 @@
     if (startIndex < 0) { toast('消息内容已更新，请重试。'); return; }
     stopReading();
     const token = reader.token;
-    reader.active = true; reader.conversationId = conversationId;
+    const offset = Number(startOffset);
+    reader.active = true; reader.followPaused = false; reader.conversationId = conversationId;
     reader.messageIds = list.slice(startIndex).map(m => m.id);
-    reader.index = 0; reader.messageId = null;
+    reader.index = 0; reader.messageId = null; reader.ranges = [];
+    reader.startOffset = Number.isFinite(offset) && offset > 0 ? offset : 0;
+    syncReadFollowJump();
     // Chrome drops a speak() issued in the same turn as cancel().
     reader.speakTimer = setTimeout(() => { reader.speakTimer = null; speakNextReadMessage(token); }, 30);
     syncReadButtons();
@@ -2357,12 +2603,25 @@
       const text = await file.text();
       if (!previewCurrent(s, preview)) return;
       if (ext === 'html' || ext === 'htm') {
-        const frame = node('iframe', undefined, 'file-html-preview');
-        frame.title = s.name;
-        frame.setAttribute('sandbox', '');
-        frame.setAttribute('referrerpolicy', 'no-referrer');
-        frame.srcdoc = text;
-        preview.append(frame);
+        const makeFrame = allowScripts => {
+          const frame = node('iframe', undefined, 'file-html-preview');
+          frame.title = s.name;
+          frame.setAttribute('sandbox', allowScripts ? 'allow-scripts' : '');
+          frame.setAttribute('referrerpolicy', 'no-referrer');
+          frame.srcdoc = text;
+          return frame;
+        };
+        preview.append(makeFrame(false));
+        s.scriptButton = button('启用脚本', () => {
+          if (!previewCurrent(s, preview)) return;
+          const current = preview.querySelector('iframe.file-html-preview');
+          if (!current) return;
+          current.replaceWith(makeFrame(true));
+          s.scriptButton.disabled = true;
+          s.scriptButton.textContent = '脚本已启用';
+        }, 'secondary file-script');
+        s.scriptButton.title = '在隔离沙箱中允许运行此 HTML 的脚本';
+        preview.append(s.scriptButton);
       } else appendTextFilePreview(preview, text, ext, file.size);
       s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
       s.openButton = button('打开', () => {
@@ -2400,6 +2659,7 @@
   function releasePreview(s) {
     s.openButton?.remove(); s.openButton = null;
     s.deleteButton?.remove(); s.deleteButton = null;
+    s.scriptButton?.remove(); s.scriptButton = null;
     if (s.previewURL) { URL.revokeObjectURL(s.previewURL); s.previewURL = null; }
     if (s.message?.preview === s.preview) s.message.preview = null;
     s.preview?.remove(); s.preview = null;

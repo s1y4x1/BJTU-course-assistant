@@ -117,6 +117,37 @@ html[data-color-scheme="dark"] .bjtu-read-rate-value { color:#a5b4fc; }
 html[data-color-scheme="dark"] .message.is-reading { box-shadow:0 0 0 2px rgba(96,165,250,.22); }
 ::highlight(chatroom-read-aloud) { background-color:#fde68a; color:#111827; }
 html[data-color-scheme="dark"] ::highlight(chatroom-read-aloud) { background-color:#a16207; color:#fff; }
+button.bjtu-read-follow-jump {
+  position: fixed;
+  z-index: 2147483645;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 0;
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid rgba(97, 92, 237, .45);
+  border-radius: 8px;
+  background: #fff;
+  color: #4f46e5;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, .18);
+  font: 12px/1.35 system-ui, sans-serif;
+  white-space: pre-line;
+  text-align: center;
+  cursor: pointer;
+}
+button.bjtu-read-follow-jump:hover { background: #f5f3ff; }
+button.bjtu-read-follow-jump[hidden] { display: none !important; }
+button.bjtu-read-follow-jump:focus-visible { outline: 2px solid #615ced; outline-offset: 2px; }
+html[data-color-scheme="dark"] button.bjtu-read-follow-jump {
+  background: #1e293b;
+  color: #c7d2fe;
+  border-color: rgba(165, 180, 252, .45);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
+}
+html[data-color-scheme="dark"] button.bjtu-read-follow-jump:hover { background: #334155; }
 .message.mine.has-delivery-actions { position:relative; max-width:calc(100% - 66px); }
 .message-delivery-actions { position:absolute; right:calc(100% + 6px); bottom:0; display:flex; flex-direction:column; gap:4px; }
 .chatroom-page .message-delivery-actions button { min-height:0; padding:2px 5px; white-space:nowrap; font-size:var(--bjtu-font-size-body,13px); }
@@ -181,7 +212,7 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
 .file-preview iframe.file-html-preview { background:#fff; }
 .file-preview audio { max-width:100%; }
 .file-preview pre:not(.bjtu-md-codeblock) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
-.file-preview > :is(.file-open, .file-delete) { display:inline-flex; width:max-content; margin-top:8px; margin-right:8px; }
+.file-preview > :is(.file-open, .file-delete, .file-script) { display:inline-flex; width:max-content; margin-top:8px; margin-right:8px; }
 .file-preview > .file-delete { border-color:#b91c1c; background:#b91c1c; color:#fff; }
 .transfer progress { width:100%; margin:8px 0; accent-color:var(--chat-accent); }
 .transfer-total-progress { display:block; width:100%; margin:8px 0; accent-color:var(--chat-accent); }

@@ -30,9 +30,11 @@
   const llmReadButtons = new WeakMap();
   const llmReadRateUi = { popover: null, slider: null, value: null, anchor: null, voiceSelect: null };
   const llmReader = {
-    token: 0, active: false, bubble: null, bubbles: [], index: 0,
-    segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
+    token: 0, active: false, followPaused: false, bubble: null, bubbles: [], index: 0,
+    startOffset: 0, ranges: [], segments: [], chunks: [], chunkIndex: 0, utterance: null, utteranceVoiceKey: '', speakTimer: null
   };
+  let llmFollowJumpBtn = null;
+  const llmReadScrollFrames = new Map();
   let chatroomNames={user:'我',assistant:'AI 助手'};
   let composerHiddenContext=[];
   if(CHATROOM_VIEW){
@@ -509,7 +511,76 @@
       if (block) addBreak();
     };
     walk(root);
-    return { text, segments };
+    return { root, text, segments };
+  }
+  function llmReadOffsetFromPoint(root, content, x, y) {
+    if (!(root instanceof HTMLElement) || !content?.text) return null;
+    let point = null;
+    try {
+      if (typeof document.caretPositionFromPoint === 'function') {
+        const position = document.caretPositionFromPoint(x, y);
+        if (position?.offsetNode) point = { node: position.offsetNode, offset: position.offset };
+      }
+      if (!point && typeof document.caretRangeFromPoint === 'function') {
+        const range = document.caretRangeFromPoint(x, y);
+        if (range) point = { node: range.startContainer, offset: range.startOffset };
+      }
+    } catch {}
+    if (!point?.node || !root.contains(point.node)) return null;
+    if (point.node.nodeType === 3) {
+      for (const segment of content.segments || []) {
+        if (segment.node !== point.node) continue;
+        const from = segment.startOffset || 0;
+        const to = segment.endOffset ?? point.node.data.length;
+        const local = Math.max(from, Math.min(to, Number(point.offset) || 0));
+        return segment.start + local - from;
+      }
+    }
+    for (const segment of content.segments || []) {
+      if (!segment.el?.isConnected || !segment.el.contains(point.node)) continue;
+      return segment.start;
+    }
+    return null;
+  }
+  function llmReadStartPosition(chunks, text, offset) {
+    if (!chunks.length) return { chunkIndex: 0, resumeOffset: 0 };
+    const length = String(text || '').length;
+    let index = Number(offset);
+    if (!Number.isFinite(index) || length <= 0) index = 0;
+    else index = Math.max(0, Math.min(length - 1, Math.floor(index)));
+    while (index < length && /\s/.test(text[index])) index++;
+    if (index >= length) {
+      index = Math.max(0, length - 1);
+      while (index > 0 && /\s/.test(text[index])) index--;
+    }
+    let chunkIndex = chunks.findIndex(chunk => chunk.end > index);
+    if (chunkIndex < 0) chunkIndex = chunks.length - 1;
+    const chunk = chunks[chunkIndex];
+    const resumeOffset = Math.max(0, Math.min(chunk.text.length, index - chunk.start));
+    return { chunkIndex, resumeOffset };
+  }
+  function isLlmReadTextInteractive(target, root) {
+    const found = target.closest('button, a, input, textarea, select, option, summary, label, audio, video, iframe, object, embed, img, svg, canvas, [role="button"], [role="link"], [contenteditable="true"], .bjtu-md-codeblock-toolbar, .message-expand, .bjtu-message-copy-btn, .bjtu-message-read-btn, .llm-chat-suggestion-btn, .llm-chat-execute-btn, .llm-chat-cursor');
+    return !!(found && root.contains(found));
+  }
+  function handleLlmReadPositionClick(event) {
+    if (!llmReader.active || event.button !== 0 || event.defaultPrevented
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    const root = target.closest('.llm-chat-md, .message-text');
+    const bubble = root?.closest('.llm-chat-msg.assistant');
+    if (!(root instanceof HTMLElement) || !(bubble instanceof HTMLElement)) return;
+    if (!bubble.matches('.llm-chat-msg-row.assistant > .llm-chat-msg.assistant')
+      || bubble.closest('.llm-chat-operation-history:not([open])')) return;
+    if (isLlmReadTextInteractive(target, root)) return;
+    const selection = globalThis.getSelection?.();
+    if (selection && !selection.isCollapsed && selection.toString().trim()) return;
+    const content = extractLlmReadContent(bubble);
+    if (!content?.text.trim()) return;
+    const offset = llmReadOffsetFromPoint(content.root, content, event.clientX, event.clientY);
+    if (offset == null) return;
+    startLlmReading(bubble, offset);
   }
   function splitLlmReadChunks(text) {
     const chunks = [], max = 180;
@@ -543,7 +614,6 @@
     return 'en-US';
   }
   function setLlmReadHighlight(start, end) {
-    if (!llmReadHighlightSupported) return;
     const ranges = [];
     for (const segment of llmReader.segments || []) {
       if (segment.end <= start || segment.start >= end) continue;
@@ -559,15 +629,164 @@
         }
       } catch {}
     }
-    if (ranges.length) CSS.highlights.set(LLM_READ_HIGHLIGHT_NAME, new Highlight(...ranges));
-    else CSS.highlights.delete(LLM_READ_HIGHLIGHT_NAME);
+    if (llmReadHighlightSupported) {
+      if (ranges.length) CSS.highlights.set(LLM_READ_HIGHLIGHT_NAME, new Highlight(...ranges));
+      else CSS.highlights.delete(LLM_READ_HIGHLIGHT_NAME);
+    }
+    return ranges;
   }
-  function scrollLlmReadBubble(bubble) {
+  function cancelLlmReadScroll() {
+    for (const frame of llmReadScrollFrames.values()) cancelAnimationFrame(frame);
+    llmReadScrollFrames.clear();
+  }
+  function llmReadRangeRect(ranges) {
+    for (const range of ranges || []) {
+      try {
+        for (const rect of range.getClientRects()) {
+          if (rect.width > 0 && rect.height > 0) return rect;
+        }
+        const rect = range.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return rect;
+      } catch {}
+    }
+    return null;
+  }
+  function llmReadCollapsedContainer(ranges) {
+    const bubble = llmReader.bubble;
+    const collapsed = bubble?.querySelector('.message-text.bjtu-markdown.message-text-collapsed');
+    if (!(collapsed instanceof HTMLElement)) return null;
+    if (Array.isArray(ranges) && ranges.length && !ranges.some(range => {
+      try { return collapsed.contains(range.startContainer) || collapsed.contains(range.endContainer); } catch { return false; }
+    })) return null;
+    return collapsed;
+  }
+  function llmReadRangeIsBelow(outer, collapsed, rect) {
+    if (!rect || !(outer instanceof HTMLElement)) return false;
+    const view = outer.getBoundingClientRect();
+    if (collapsed) {
+      const box = collapsed.getBoundingClientRect();
+      if (box.top >= view.bottom - 1) return true;
+      if (box.bottom <= view.top + 1) return false;
+      const top = Math.max(view.top, box.top), bottom = Math.min(view.bottom, box.bottom);
+      return rect.top >= bottom - 1 && rect.bottom > top + 1;
+    }
+    return rect.top >= view.bottom - 1;
+  }
+  function ensureLlmFollowJumpButton() {
+    if (llmFollowJumpBtn?.isConnected) return llmFollowJumpBtn;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'bjtu-read-follow-jump';
+    btn.hidden = true;
+    btn.textContent = '正在朗读\n点击跳转';
+    btn.title = '跳转到当前朗读位置并继续自动跟随';
+    btn.setAttribute('aria-label', '正在朗读，点击跳转到当前朗读位置');
+    btn.addEventListener('click', resumeLlmReadFollow);
+    document.body.append(btn);
+    llmFollowJumpBtn = btn;
+    return btn;
+  }
+  function syncLlmReadFollowJump() {
+    if (!llmReader.active || !llmReader.followPaused) {
+      if (llmFollowJumpBtn) llmFollowJumpBtn.hidden = true;
+      return;
+    }
+    const outer = el(MESSAGES_SCROLL_ID);
+    if (!(outer instanceof HTMLElement)) return;
+    const btn = ensureLlmFollowJumpButton();
+    btn.hidden = false;
+    const view = outer.getBoundingClientRect();
+    const gap = 10;
+    const vw = global.innerWidth || document.documentElement.clientWidth || 0;
+    const vh = global.innerHeight || document.documentElement.clientHeight || 0;
+    btn.style.right = `${Math.max(8, vw - view.right + gap)}px`;
+    btn.style.left = 'auto';
+    if (llmReadRangeIsBelow(outer, llmReadCollapsedContainer(llmReader.ranges), llmReadRangeRect(llmReader.ranges))) {
+      const scrollBottom = el(SCROLL_BOTTOM_ID);
+      const reserve = scrollBottom instanceof HTMLElement && !scrollBottom.hidden ? 42 : 0;
+      btn.style.top = 'auto';
+      btn.style.bottom = `${Math.max(8, vh - view.bottom + gap + reserve)}px`;
+      btn.dataset.placement = 'bottom';
+    } else {
+      btn.style.bottom = 'auto';
+      btn.style.top = `${Math.max(8, view.top + gap)}px`;
+      btn.dataset.placement = 'top';
+    }
+  }
+  function resumeLlmReadFollow() {
+    if (!llmReader.active) return;
+    llmReader.followPaused = false;
+    syncLlmReadFollowJump();
+    if (llmReader.ranges?.length) followLlmReadRange(llmReader.ranges);
+  }
+  function interruptLlmReadFollow() {
+    if (!llmReader.active) return;
+    llmReader.followPaused = true;
+    cancelLlmReadScroll();
+    syncLlmReadFollowJump();
+  }
+  function scrollLlmReadTo(container, top) {
+    if (!(container instanceof HTMLElement) || !llmReader.active) return;
+    const max = Math.max(0, container.scrollHeight - container.clientHeight);
+    const target = Math.max(0, Math.min(max, top));
+    const start = container.scrollTop;
+    const previous = llmReadScrollFrames.get(container);
+    if (previous) { cancelAnimationFrame(previous); llmReadScrollFrames.delete(container); }
+    if (Math.abs(target - start) < 1) return;
+    autoScrollEnabled = false;
+    updateScrollBottomButton(el(MESSAGES_SCROLL_ID));
+    if (typeof requestAnimationFrame !== 'function') { container.scrollTop = target; return; }
+    const token = llmReader.token, started = performance.now(), duration = 180;
+    const step = now => {
+      if (token !== llmReader.token || !llmReader.active || llmReader.followPaused) { llmReadScrollFrames.delete(container); return; }
+      const progress = Math.min(1, (now - started) / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      container.scrollTop = start + (target - start) * eased;
+      if (progress < 1) llmReadScrollFrames.set(container, requestAnimationFrame(step));
+      else { llmReadScrollFrames.delete(container); container.scrollTop = target; }
+    };
+    llmReadScrollFrames.set(container, requestAnimationFrame(step));
+  }
+  function followLlmReadRect(container, rect) {
+    if (!(container instanceof HTMLElement) || !rect) return;
+    const view = container.getBoundingClientRect();
+    if (view.height <= 0) return;
+    const topMargin = Math.max(16, Math.min(64, view.height * 0.16));
+    const bottomMargin = Math.max(28, Math.min(88, view.height * 0.24));
+    let delta = 0;
+    if (rect.bottom > view.bottom - bottomMargin) delta = rect.bottom - (view.top + view.height * 0.62);
+    else if (rect.top < view.top + topMargin) delta = rect.top - (view.top + view.height * 0.36);
+    else return;
+    scrollLlmReadTo(container, container.scrollTop + delta);
+  }
+  function followLlmReadBox(container, box) {
+    if (!(container instanceof HTMLElement) || !box) return;
+    const view = container.getBoundingClientRect();
+    if (view.height <= 0 || box.height <= 0) return;
+    const margin = Math.min(12, Math.max(4, view.height * 0.06));
+    let delta = 0;
+    if (box.height <= view.height - margin * 2) {
+      if (box.top < view.top + margin) delta = box.top - (view.top + margin);
+      else if (box.bottom > view.bottom - margin) delta = box.bottom - (view.bottom - margin);
+    } else if (box.top < view.top + margin || box.top > view.top + view.height * 0.4) {
+      delta = box.top - (view.top + margin);
+    }
+    if (delta) scrollLlmReadTo(container, container.scrollTop + delta);
+  }
+  function followLlmReadRange(ranges) {
+    if (!llmReader.active) return;
+    if (llmReader.followPaused) { syncLlmReadFollowJump(); return; }
     const container = el(MESSAGES_SCROLL_ID);
-    if (!(container instanceof HTMLElement) || !bubble?.isConnected) return;
-    const top = Math.max(0, container.scrollTop + bubble.getBoundingClientRect().top - container.getBoundingClientRect().top - 12);
-    if (typeof container.scrollTo === 'function') container.scrollTo({ top, behavior: 'smooth' });
-    else container.scrollTop = top;
+    if (!(container instanceof HTMLElement)) return;
+    const rect = llmReadRangeRect(ranges);
+    if (!rect) return;
+    const collapsed = llmReadCollapsedContainer(ranges);
+    if (collapsed) {
+      followLlmReadBox(container, collapsed.getBoundingClientRect());
+      followLlmReadRect(collapsed, rect);
+      return;
+    }
+    followLlmReadRect(container, rect);
   }
   function llmReadBubblesFrom(startBubble) {
     const root = el(MESSAGES_ID);
@@ -580,10 +799,11 @@
   function stopLlmReading() {
     if (llmReader.speakTimer) { clearTimeout(llmReader.speakTimer); llmReader.speakTimer = null; }
     llmReader.token++;
-    llmReader.active = false; llmReader.bubble = null; llmReader.bubbles = []; llmReader.index = 0;
-    llmReader.segments = []; llmReader.chunks = []; llmReader.chunkIndex = 0; llmReader.utterance = null; llmReader.utteranceVoiceKey = '';
+    llmReader.active = false; llmReader.followPaused = false; llmReader.bubble = null; llmReader.bubbles = []; llmReader.index = 0;
+    llmReader.startOffset = 0; llmReader.ranges = []; llmReader.segments = []; llmReader.chunks = []; llmReader.chunkIndex = 0; llmReader.utterance = null; llmReader.utteranceVoiceKey = '';
+    cancelLlmReadScroll();
     try { global.speechSynthesis?.cancel?.(); } catch {}
-    clearLlmReadHighlight(); syncLlmReadButtons();
+    clearLlmReadHighlight(); syncLlmReadButtons(); syncLlmReadFollowJump();
   }
   function applyLlmReadRateChange() {
     if (!llmReader.active || !llmReader.utterance) return;
@@ -606,8 +826,15 @@
       if (!content?.text.trim()) continue;
       const chunks = splitLlmReadChunks(content.text);
       if (!chunks.length) continue;
-      llmReader.bubble = bubble; llmReader.segments = content.segments; llmReader.chunks = chunks; llmReader.chunkIndex = 0;
-      scrollLlmReadBubble(bubble); syncLlmReadButtons(); speakLlmReadChunk(token);
+      let chunkIndex = 0;
+      if (llmReader.startOffset > 0) {
+        const position = llmReadStartPosition(chunks, content.text, llmReader.startOffset);
+        chunkIndex = position.chunkIndex;
+        chunks[chunkIndex].resumeOffset = position.resumeOffset;
+      }
+      llmReader.startOffset = 0;
+      llmReader.bubble = bubble; llmReader.segments = content.segments; llmReader.chunks = chunks; llmReader.chunkIndex = chunkIndex;
+      syncLlmReadButtons(); speakLlmReadChunk(token);
       return;
     }
     stopLlmReading();
@@ -638,7 +865,9 @@
     utterance.rate = llmReadRate;
     llmReader.utterance = utterance;
     llmReader.utteranceVoiceKey = voiceKey;
-    setLlmReadHighlight(chunk.start + base, chunk.end);
+    const initialRanges = setLlmReadHighlight(chunk.start + base, chunk.end);
+    llmReader.ranges = initialRanges;
+    followLlmReadRange(initialRanges);
     utterance.onboundary = event => {
       if (token !== llmReader.token || llmReader.utterance !== utterance) return;
       const index = Number(event?.charIndex);
@@ -656,7 +885,9 @@
           length = match ? match[0].length : 1;
         }
       }
-      setLlmReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+      const ranges = setLlmReadHighlight(chunk.start + base + index, chunk.start + base + index + Math.max(1, length));
+      llmReader.ranges = ranges;
+      followLlmReadRange(ranges);
     };
     utterance.onend = () => {
       if (token !== llmReader.token || llmReader.utterance !== utterance) return;
@@ -673,14 +904,17 @@
     try { synth.speak(utterance); }
     catch (error) { reportLlmReadError('无法开始朗读：' + (error?.message || '浏览器语音服务不可用')); stopLlmReading(); }
   }
-  function startLlmReading(bubble) {
+  function startLlmReading(bubble, startOffset = 0) {
     const synth = global.speechSynthesis;
     if (!synth || typeof global.SpeechSynthesisUtterance !== 'function') { reportLlmReadError('当前浏览器不支持语音朗读。'); return; }
     const bubbles = llmReadBubblesFrom(bubble);
     if (!bubbles.length) return;
     stopLlmReading();
     const token = llmReader.token;
-    llmReader.active = true; llmReader.bubbles = bubbles; llmReader.index = 0; llmReader.bubble = null;
+    const offset = Number(startOffset);
+    llmReader.active = true; llmReader.followPaused = false; llmReader.bubbles = bubbles; llmReader.index = 0; llmReader.bubble = null; llmReader.ranges = [];
+    llmReader.startOffset = Number.isFinite(offset) && offset > 0 ? offset : 0;
+    syncLlmReadFollowJump();
     // Chrome drops a speak() issued in the same turn as cancel().
     llmReader.speakTimer = setTimeout(() => { llmReader.speakTimer = null; speakNextLlmReadBubble(token); }, 30);
     syncLlmReadButtons();
@@ -1166,6 +1400,7 @@
     container = getMessagesScrollContainer(container);
     const button = el(SCROLL_BOTTOM_ID);
     if (button instanceof HTMLButtonElement) button.hidden = autoScrollEnabled || isMessagesAtBottom(container);
+    syncLlmReadFollowJump();
   }
 
   function scrollMessagesToBottom(container, { force = false, settle = true } = {}) {
@@ -2829,7 +3064,10 @@
     }, true);
     document.addEventListener('keydown', event => { if (event.key === 'Escape') closeLlmReadRatePopover(); });
     global.addEventListener('scroll', () => { if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden) positionLlmReadRatePopover(); }, true);
-    global.addEventListener('resize', () => { if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden) positionLlmReadRatePopover(); });
+    global.addEventListener('resize', () => {
+      if (llmReadRateUi.popover && !llmReadRateUi.popover.hidden) positionLlmReadRatePopover();
+      syncLlmReadFollowJump();
+    });
     document.addEventListener('visibilitychange', () => {
       reportLlmViewState();
       if (document.visibilityState !== 'visible') stopLlmReading();
@@ -2969,10 +3207,17 @@
       };
       messagesScroller.addEventListener('pointerdown', noteScrollbarDrag, { passive:true });
       messagesScroller.addEventListener('pointermove', event => { if(event.buttons)noteScrollbarDrag(event); }, { passive:true });
-      messagesScroller.addEventListener('touchmove', noteUserScroll, { passive:true });
+      messagesScroller.addEventListener('pointerdown', event => {
+        const target = event.target;
+        if (target === messagesScroller
+          || (target instanceof Element && target.matches('.message-text.message-text-collapsed'))) interruptLlmReadFollow();
+      }, { passive:true });
+      messagesScroller.addEventListener('wheel', interruptLlmReadFollow, { passive:true });
+      messagesScroller.addEventListener('touchmove', event => { noteUserScroll(); interruptLlmReadFollow(); }, { passive:true });
       messagesScroller.addEventListener('keydown', event => {
-        if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key))noteUserScroll();
+        if(['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)){noteUserScroll();interruptLlmReadFollow();}
       });
+      messagesScroller.addEventListener('click', handleLlmReadPositionClick);
       messagesScroller.addEventListener('wheel', (event) => {
         noteUserScroll();
         if (event.deltaY < 0) {
@@ -2987,7 +3232,9 @@
         else if (current < lastMessagesScrollTop - 1 && performance.now() < userScrollUntil) autoScrollEnabled = false;
         lastMessagesScrollTop = current;
         updateScrollBottomButton(messagesScroller);
+        syncLlmReadFollowJump();
       }, { passive: true });
+      messagesScroller.addEventListener('scroll', syncLlmReadFollowJump, { passive: true, capture: true });
       // Markdown、图片及输入区可在初次渲染很久后改变高度。
       // 保持正在跟随的视图贴底，但不打断用户向上翻阅历史。
       if (typeof ResizeObserver === 'function' && messages instanceof HTMLElement) {
