@@ -138,6 +138,51 @@
     };
   }
 
+  const ACADEMIC_WEEKDAY_LABELS = ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'];
+
+  function compactAcademicScheduleCourse(course) {
+    const source = course && typeof course === 'object' ? course : {};
+    return {
+      courseCode: String(source.courseCode || ''),
+      name: String(source.name || ''),
+      weekText: String(source.weekText || ''),
+      weeks: Array.isArray(source.weeks) ? source.weeks.map(Number).filter(Number.isFinite) : [],
+      teacher: String(source.teacher || ''),
+      location: String(source.location || ''),
+      ...(source.selectionStatus ? { selectionStatus: String(source.selectionStatus) } : {})
+    };
+  }
+
+  // 课表按星期列优先输出：每天一列，列内只保留有课的节次。
+  function compactAcademicSchedule(result, cached = false) {
+    const rows = Array.isArray(result?.rows) ? result.rows : [];
+    const columns = ACADEMIC_WEEKDAY_LABELS.map((weekday, index) => {
+      const periods = [];
+      for (const row of rows) {
+        const courses = (Array.isArray(row?.days?.[index]) ? row.days[index] : [])
+          .map(compactAcademicScheduleCourse);
+        if (!courses.length) continue;
+        periods.push({
+          period: String(row?.period || ''),
+          time: String(row?.time || ''),
+          courses
+        });
+      }
+      return { day: index + 1, weekday, periods };
+    });
+    return {
+      semester: String(result?.label || ''),
+      xnxq: String(result?.xnxq || ''),
+      source: result?.type === 'selection' ? 'selection' : 'semester',
+      columns,
+      weeks: Array.isArray(result?.weeks) ? result.weeks.map(Number).filter(Number.isFinite) : [],
+      currentWeek: Number(result?.currentWeek || 0),
+      weekLabels: result?.weekLabels && typeof result.weekLabels === 'object' ? result.weekLabels : {},
+      termName: String(result?.termName || ''),
+      ...(cached || result?.cached === true ? { cached: true } : {})
+    };
+  }
+
   function yktTypeLabel(value) {
     return ({ 14: '课堂', 15: '线上学习', 5: '考试', 9: '公告' })[Number(value)] || '';
   }
@@ -1783,7 +1828,7 @@ name: 've.teachers_of_',
       doc: {
         title: '教务学期列表',
         blocks: [
-          '读取教务系统页面实际提供的学期列表，而不是使用固定学期。currentXnxq 来自无参数的本学期课表页，可用于 academic.schedule；currentZxjxjhh 是当前可查询成绩与考试的学期，新学期尚无成绩时可能仍是上一学期。需要教务系统已登录。',
+          '读取教务系统页面实际提供的学期列表，而不是使用固定学期。currentXnxq 来自无参数的本学期课表页，可用于 academic.schedule；currentZxjxjhh 是当前可查询成绩与考试的学期，新学期尚无成绩时可能仍是上一学期。联网读取失败时使用当前账号的对应学期缓存。',
           ['example', '`academic.semesters()`'],
           ['returnExample', '`{"currentXnxq":"2026-2027-1-2","currentZxjxjhh":"2025-2026-2-2","semesters":[{"label":"2026-2027-1","zxjxjhh":"2026-2027-1-2"},{"label":"2025-2026-2","zxjxjhh":"2025-2026-2-2"}]}`。academic.schedule 默认使用 currentXnxq；academic.scores 和 academic.exams 默认使用 currentZxjxjhh。']
         ]
@@ -1807,7 +1852,7 @@ name: 've.teachers_of_',
       doc: {
         title: '平均学分绩点',
         blocks: [
-          '按学分加权计算一个或多个学期的平均学分绩点。需要教务系统已登录。不传参数时计算当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。百分制和五级制成绩按北京交通大学现行换算规则计算，二级制成绩不参与。',
+          '按学分加权计算一个或多个学期的平均学分绩点。联网读取失败时使用当前账号的对应学期缓存。不传参数时计算当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。百分制和五级制成绩按北京交通大学现行换算规则计算，二级制成绩不参与。',
           ['parameters', '`{"semesters":["2025-2026-2-2","2024-2025-2-2"]}`；`semesters` 可选，省略时使用当前学期。'],
           ['example', '`academic.GPA()`；`academic.GPA({"semesters":["2024-2025-2-2","2023-2024-1-2"]})`'],
           ['returns', '单学期仍返回数值；传入多个学期时返回各学期结果和全部所选课程合并计算的 overallGPA。'],
@@ -1834,7 +1879,7 @@ name: 've.teachers_of_',
       doc: {
         title: '成绩查询',
         blocks: [
-          '按学期查询教务系统成绩。需要教务系统已登录。不传参数时获取当前学期成绩；传入多学期前可先调用 academic.semesters 获取页面当前实际提供的 zxjxjhh。',
+          '按学期查询教务系统成绩。联网读取失败时使用当前账号的对应学期缓存。不传参数时获取当前学期成绩；传入多学期前可先调用 academic.semesters 获取页面当前实际提供的 zxjxjhh。',
           ['parameters', '`{"semesters":["2025-2026-2-2","2024-2025-2-2"]}`。semesters 也接受 academic.semesters 返回的 label，但不接受虚拟的当前学期字符串。列表中包含 currentZxjxjhh 时先获取当前学期成绩；包含其他学期时只获取一次完整历年成绩表，再按表格“学年”列筛选。某学期没有成绩时会正常返回空结果。 `semesters` 可选，省略时查询当前学期。'],
           ['example', '`academic.scores()`；`academic.scores({"semesters":["2024-2025-2-2","2023-2024-1-2"]})`；`academic.semesters().then(({semesters}) => academic.scores({"semesters": semesters.map(item => item.zxjxjhh)}))`'],
           ['returnExample', '`[{"academicYear":"2024-2025-2","courseCode":"MATH1001","courseName":"高等数学","credit":"4","score":"95","bonusScore":"","teacher":"张老师","details":""}]`']
@@ -1852,7 +1897,7 @@ name: 've.teachers_of_',
       doc: {
         title: '加权平均成绩',
         blocks: [
-          '按学分加权计算一个或多个学期的平均成绩。需要教务系统已登录。不传参数时计算当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。五级制成绩按北京交通大学现行规则换算为百分制，二级制成绩不参与。',
+          '按学分加权计算一个或多个学期的平均成绩。联网读取失败时使用当前账号的对应学期缓存。不传参数时计算当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。五级制成绩按北京交通大学现行规则换算为百分制，二级制成绩不参与。',
           ['parameters', '`{"semesters":["2025-2026-2-2","2024-2025-2-2"]}`；`semesters` 可选，省略时使用当前学期。'],
           ['example', '`academic.weightedAverageScore()`；`academic.weightedAverageScore({"semesters":["2024-2025-2-2","2023-2024-1-2"]})`'],
           ['returns', '单学期仍返回数值；传入多个学期时返回各学期结果和全部所选课程合并计算的 overallWeightedAverageScore。'],
@@ -1879,7 +1924,7 @@ name: 've.teachers_of_',
       doc: {
         title: '考试查询',
         blocks: [
-          '按学期查询教务系统考试安排。需要教务系统已登录。不传参数时查询当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。',
+          '按学期查询教务系统考试安排。联网读取失败时使用当前账号的对应学期缓存。不传参数时查询当前学期；可传入 academic.semesters 返回的多个 zxjxjhh。',
           ['parameters', '`{"semesters":["2025-2026-2-2","2024-2025-2-2"]}`；`semesters` 可选，省略时使用当前学期。'],
           ['example', '`academic.exams()`；`academic.exams({"semesters":["2024-2025-2-2"]})`'],
           ['returnExample', '`[{"exam":"期末考试","course":"MATH1001 高等数学","courseCode":"MATH1001","startAt":1768006800000,"timeLocation":"2026-01-10 09:00 教室","method":"闭卷","remarks":"","registration":"已报名","status":"正常"}]`']
@@ -1904,10 +1949,11 @@ name: 've.teachers_of_',
       doc: {
         title: '课表查询',
         blocks: [
-          '按学期查询教务系统课表，需要教务系统已登录。不传 semesters 时查询无参数课表页声明的本学期；显式传入 academic.semesters 返回的多个 zxjxjhh 后，只返回指定学期。',
+          '按学期查询教务系统课表，需要教务系统已登录。不传 semesters 时查询无参数课表页声明的本学期；显式传入 academic.semesters 返回的多个 zxjxjhh 后，只返回指定学期。联网读取失败时，如有已保存的课表缓存则返回缓存结果（带 `cached: true`）。',
+          '结果按星期列优先组织：`columns` 固定为星期一至星期日 7 列，每列包含 `day`（1~7）、`weekday` 和 `periods`；`periods` 仅保留该天有课的节次，每节包含 `period`、`time` 与 `courses`（`courseCode`、`name`、`weekText`、`weeks`、`teacher`、`location`，选课课表还可能包含 `selectionStatus`）。',
           ['parameters', '`{"semesters":["2025-2026-2-2"]}`。`semesters` 可选，省略时查询本学期。'],
           ['example', '`academic.schedule()`；`academic.schedule({"semesters": ["2024-2025-2-2"]})`'],
-          ['returnExample', '`[{"semester":"2025-2026-2","xnxq":"2025-2026-2-2","rows":[],"weeks":[1,2],"currentWeek":1,"weekLabels":{},"termName":"2025-2026-2"}]`']
+          ['returnExample', '`[{"semester":"2025-2026-2","xnxq":"2025-2026-2-2","source":"semester","columns":[{"day":1,"weekday":"星期一","periods":[{"period":"第1节","time":"08:00-08:45","courses":[{"courseCode":"MATH1001","name":"高等数学","weekText":"1-16周","weeks":[1,2],"teacher":"张老师","location":"思源楼101"}]}]},{"day":2,"weekday":"星期二","periods":[]},{"day":3,"weekday":"星期三","periods":[]},{"day":4,"weekday":"星期四","periods":[]},{"day":5,"weekday":"星期五","periods":[]},{"day":6,"weekday":"星期六","periods":[]},{"day":7,"weekday":"星期日","periods":[]}],"weeks":[1,2],"currentWeek":1,"weekLabels":{},"termName":"2025-2026-2"}]`']
         ]
       },
       async run(args) {
@@ -1916,16 +1962,8 @@ name: 've.teachers_of_',
         const value = throwOperationFailure(await academicInvoke('schedule', {
           ...(semesters === undefined ? {} : { semesters })
         }, 120000), '课表获取失败');
-        return (Array.isArray(value?.results) ? value.results : []).map((result) => ({
-          semester: String(result?.label || ''),
-          xnxq: String(result?.xnxq || ''),
-          source: result?.type === 'selection' ? 'selection' : 'semester',
-          rows: Array.isArray(result?.rows) ? result.rows : [],
-          weeks: Array.isArray(result?.weeks) ? result.weeks : [],
-          currentWeek: Number(result?.currentWeek || 0),
-          weekLabels: result?.weekLabels && typeof result.weekLabels === 'object' ? result.weekLabels : {},
-          termName: String(result?.termName || '')
-        }));
+        return (Array.isArray(value?.results) ? value.results : [])
+          .map((result) => compactAcademicSchedule(result, value?.cached === true));
       }
     },
     {

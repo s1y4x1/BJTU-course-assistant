@@ -50,28 +50,32 @@
   }
 
   async function fetchAcademicWith503Retry(url, options = {}) {
-    const { on503, onRetry = on503, loginRequest = false, ...fetchOptions } = options;
+    const { on503, onRetry = on503, loginRequest = false, maxRetries = 2, ...fetchOptions } = options;
+    let retries = 0;
     while (true) {
       while (!loginRequest && academicLoginBarrier) await academicLoginBarrier;
       let response;
       try {
         response = await fetch(url, fetchOptions);
       } catch (error) {
-        if (error?.name === 'AbortError' || !/Failed to fetch/i.test(String(error?.message || error))) {
+        if (error?.name === 'AbortError' || !/Failed to fetch/i.test(String(error?.message || error)) || retries >= maxRetries) {
           throw error;
         }
+        retries += 1;
         if (typeof onRetry === 'function') await onRetry(error);
-        await wait(1000);
+        await wait(500);
         continue;
       }
       if (response.status !== 503) return response;
+      if (retries >= maxRetries) return response;
       try {
         await response.body?.cancel?.();
       } catch {
         // A locked or already-consumed response body must not stop the retry loop.
       }
+      retries += 1;
       if (typeof on503 === 'function') await on503();
-      await wait(1000);
+      await wait(500);
     }
   }
   const pendingCredentialsByTab = new Map();
@@ -2212,12 +2216,26 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
         semesters: cached.academicSemesterOptions
       };
     }
-    const source = await loadAcademicScoreSource({ fresh });
-    return {
-      ok: true,
-      currentZxjxjhh: source.currentZxjxjhh,
-      semesters: source.availableSemesters
-    };
+    try {
+      const source = await loadAcademicScoreSource({ fresh });
+      return {
+        ok: true,
+        currentZxjxjhh: source.currentZxjxjhh,
+        semesters: source.availableSemesters
+      };
+    } catch (error) {
+      if (isAcademicInputError(error)) throw error;
+      const fallback = await readFallbackAcademicCache();
+      if (fallback?.academicSemesterOptions?.length) {
+        return {
+          ok: true,
+          currentZxjxjhh: String(fallback.scoreCurrentZxjxjhh || ''),
+          semesters: fallback.academicSemesterOptions,
+          cached: true
+        };
+      }
+      throw error;
+    }
   }
 
   async function loadAcademicSemesters({ fresh = false } = {}) {
@@ -2239,42 +2257,51 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
         }
       }
 
-      const currentSchedule = await fetchSchedulePage('semester');
-      const currentLabel = String(currentSchedule?.termLabel || '').trim();
-      const currentXnxq = String(currentSchedule?.currentXnxq || '').trim();
-      if (!currentLabel || !currentXnxq) throw new Error('本学期课表页面未返回当前学期及 xnxq');
-      const scoreContext = await loadAcademicScoreSemesters({ fresh });
+      try {
+        const currentSchedule = await fetchSchedulePage('semester');
+        const currentLabel = String(currentSchedule?.termLabel || '').trim();
+        const currentXnxq = String(currentSchedule?.currentXnxq || '').trim();
+        if (!currentLabel || !currentXnxq) throw new Error('本学期课表页面未返回当前学期及 xnxq');
+        const scoreContext = await loadAcademicScoreSemesters({ fresh });
 
-      const byValue = new Map([[currentXnxq,{label:currentLabel,zxjxjhh:currentXnxq}]]);
-      for (const item of [
-        ...(Array.isArray(currentSchedule?.semesterOptions) ? currentSchedule.semesterOptions.map((semester) => ({
-          label: String(semester?.label || '').trim(),
-          zxjxjhh: String(semester?.xnxq || '').trim()
-        })) : []),
-        ...(Array.isArray(scoreContext?.semesters) ? scoreContext.semesters : [])
-      ]) {
-        const value = String(item?.zxjxjhh || '').trim();
-        const label = String(item?.label || '').trim();
-        if (value && label && !byValue.has(value)) byValue.set(value, { label, zxjxjhh: value });
-      }
-      const context = {
-        ok: true,
-        currentZxjxjhh: String(scoreContext.currentZxjxjhh || currentXnxq),
-        currentXnxq,
-        semesters: [...byValue.values()],
-        currentSchedule
-      };
-      await chrome.storage.session.set({
-        [ACADEMIC_SEMESTER_CONTEXT_CACHE_KEY]: {
-          studentId: String(currentSchedule?.account?.studentId || expectedStudentId),
-          context
+        const byValue = new Map([[currentXnxq,{label:currentLabel,zxjxjhh:currentXnxq}]]);
+        for (const item of [
+          ...(Array.isArray(currentSchedule?.semesterOptions) ? currentSchedule.semesterOptions.map((semester) => ({
+            label: String(semester?.label || '').trim(),
+            zxjxjhh: String(semester?.xnxq || '').trim()
+          })) : []),
+          ...(Array.isArray(scoreContext?.semesters) ? scoreContext.semesters : [])
+        ]) {
+          const value = String(item?.zxjxjhh || '').trim();
+          const label = String(item?.label || '').trim();
+          if (value && label && !byValue.has(value)) byValue.set(value, { label, zxjxjhh: value });
         }
-      });
-      return context;
+        const context = {
+          ok: true,
+          currentZxjxjhh: String(scoreContext.currentZxjxjhh || currentXnxq),
+          currentXnxq,
+          semesters: [...byValue.values()],
+          currentSchedule
+        };
+        if (scoreContext.cached) return { ...context, cached: true };
+        await chrome.storage.session.set({
+          [ACADEMIC_SEMESTER_CONTEXT_CACHE_KEY]: {
+            studentId: String(currentSchedule?.account?.studentId || expectedStudentId),
+            context
+          }
+        });
+        return context;
+      } catch (error) {
+        if (isAcademicInputError(error)) throw error;
+        const fallback = cachedAcademicSemesterContext(await readFallbackAcademicCache());
+        if (fallback) return fallback;
+        throw error;
+      }
     })();
     try {
-      academicSemesterContextCache = await academicSemesterContextPromise;
-      return academicSemesterContextCache;
+      const context = await academicSemesterContextPromise;
+      if (!context.cached) academicSemesterContextCache = context;
+      return context;
     } finally {
       academicSemesterContextPromise = null;
     }
@@ -2332,6 +2359,132 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     return global.BjtuAcademicCacheStore.get(studentId);
   }
 
+  async function readFallbackAcademicCache() {
+    try { return await readAcademicDataCache(); } catch { return null; }
+  }
+
+  function isAcademicInputError(error) {
+    const message = String(error?.message || '');
+    // fetch 在断网时也抛 TypeError，不能按异常类型排除。
+    return message.startsWith('不可用的')
+      || message.includes('不能为空') || message.includes('必须是');
+  }
+
+  function cachedAcademicSemesterContext(cache) {
+    if (!cache) return null;
+    const scheduleCache = cache.scheduleCache;
+    const currentXnxq = String(cache.scheduleCurrentXnxq || scheduleCache?.currentXnxq || '').trim();
+    const currentSchedule = currentScheduleFromCache(cache);
+    const byValue = new Map();
+    const add = (value, label) => {
+      const term = String(value || '').trim();
+      const name = String(label || '').trim();
+      if (term && name && !byValue.has(term)) byValue.set(term, { label: name, zxjxjhh: term });
+    };
+    if (currentXnxq) add(currentXnxq, currentSchedule?.label || currentXnxq);
+    for (const item of (Array.isArray(scheduleCache?.results) ? scheduleCache.results : [])) {
+      add(item?.xnxq, item?.label);
+    }
+    for (const item of (Array.isArray(cache.academicSemesterOptions) ? cache.academicSemesterOptions : [])) {
+      add(item?.zxjxjhh, item?.label);
+    }
+    for (const item of (Array.isArray(cache.examsCache?.results) ? cache.examsCache.results : [])) {
+      add(item?.zxjxjhh, item?.label);
+    }
+    if (!byValue.size) return null;
+    return {
+      ok: true,
+      currentZxjxjhh: String(cache.scoreCurrentZxjxjhh || currentXnxq || ''),
+      currentXnxq,
+      semesters: [...byValue.values()],
+      currentSchedule,
+      cached: true
+    };
+  }
+
+  function cachedScheduleSnapshot(cache, args, currentXnxqOverride = '') {
+    if (!cache) return null;
+    const scheduleCache = cache.scheduleCache;
+    const results = Array.isArray(scheduleCache?.results) ? scheduleCache.results : [];
+    if (!results.length) return null;
+    const currentXnxq = String(currentXnxqOverride || cache.scheduleCurrentXnxq || scheduleCache?.currentXnxq || '').trim();
+    const provided = args?.xnxq !== undefined ? args.xnxq : args?.semesters;
+    const requested = Array.isArray(provided)
+      ? provided.map((value) => String(value || '').trim()).filter(Boolean)
+      : (currentXnxq ? [currentXnxq] : []);
+    const requestedSet = new Set(requested);
+    const includeSelection = args?.includeSelection === true;
+    const matched = results.filter((item) => (
+      requestedSet.has(String(item?.xnxq || '')) || (includeSelection && item?.type === 'selection')
+    ));
+    if (!matched.length || requested.some(term => !matched.some(item => item.xnxq === term))) return null;
+    return {
+      ok: true,
+      currentXnxq,
+      selectionSemester: scheduleCache?.selectionSemester || null,
+      selectionProbed: scheduleCache?.selectionProbed === true,
+      results: matched,
+      checkedAt: Number(scheduleCache?.checkedAt || cache.updatedAt || Date.now()),
+      cached: true
+    };
+  }
+
+  function cachedScoresSnapshot(cache, args = {}) {
+    if (!cache?.scoresCache || !Array.isArray(cache.scoresCache.rows)) return null;
+    const available = Array.isArray(cache.academicSemesterOptions) ? cache.academicSemesterOptions : [];
+    const byValue = new Map(available.map((item) => [String(item?.zxjxjhh || ''), item]));
+    const byLabel = new Map(available.map((item) => [String(item?.label || ''), item]));
+    const current = String(cache.scoreCurrentZxjxjhh || '').trim();
+    const provided = args?.semesters;
+    const requested = Array.isArray(provided)
+      ? [...new Set(provided.map((value) => String(value || '').trim()).filter(Boolean))]
+      : (current ? [current] : []);
+    const selected = requested.map((value) => byValue.get(value) || byLabel.get(value)).filter(Boolean);
+    if (!selected.length || selected.length !== requested.length) return null;
+    const labels = new Set(selected.map((item) => String(item.label || '').trim()).filter(Boolean));
+    const rows = cache.scoresCache.rows.filter((row) => labels.has(String(row?.academicYear || '').trim()));
+    const loaded = new Set(Array.isArray(cache.loadedSharedTerms) ? cache.loadedSharedTerms : []);
+    const populated = new Set(rows.map(row => String(row.academicYear || '').trim()));
+    if (!selected.every(item => loaded.has(item.zxjxjhh) || populated.has(item.label))) return null;
+    return {
+      ok: true,
+      rows,
+      count: rows.length,
+      studentId: String(cache.studentId || ''),
+      checkedAt: Number(cache.scoresCache.checkedAt || cache.updatedAt || Date.now()),
+      currentZxjxjhh: current,
+      selectedSemesters: selected.map(({ label, zxjxjhh }) => ({ label, zxjxjhh })),
+      availableSemesters: available,
+      cached: true
+    };
+  }
+
+  function cachedExamsSnapshot(cache, args = {}) {
+    if (!cache?.examsCache || !Array.isArray(cache.examsCache.results)) return null;
+    const available = Array.isArray(cache.academicSemesterOptions) ? cache.academicSemesterOptions : [];
+    const byValue = new Map(available.map((item) => [String(item?.zxjxjhh || ''), item]));
+    const byLabel = new Map(available.map((item) => [String(item?.label || ''), item]));
+    const current = String(cache.scoreCurrentZxjxjhh || cache.examsCache.currentZxjxjhh || '').trim();
+    const provided = args?.zxjxjhh !== undefined ? args.zxjxjhh : args?.semesters;
+    const requested = Array.isArray(provided)
+      ? [...new Set(provided.map((value) => String(value || '').trim()).filter(Boolean))]
+      : (current ? [current] : []);
+    const targetSet = new Set();
+    for (const value of requested) {
+      const mapped = byValue.get(value) || byLabel.get(value);
+      targetSet.add(String(mapped?.zxjxjhh || value));
+    }
+    const results = cache.examsCache.results.filter((item) => targetSet.has(String(item?.zxjxjhh || '')));
+    if (!results.length || results.length !== targetSet.size) return null;
+    return {
+      ok: true,
+      currentZxjxjhh: current || String(cache.examsCache.currentZxjxjhh || ''),
+      results,
+      checkedAt: Number(cache.examsCache.checkedAt || cache.updatedAt || Date.now()),
+      cached: true
+    };
+  }
+
   function cachedRequestedTerms(cache, args, parameter) {
     const requested = requestedAcademicTerms(args, parameter);
     const current = String(cache?.scoreCurrentZxjxjhh || '');
@@ -2353,10 +2506,10 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
   }
 
   async function resolveAcademicTerms(args, parameter) {
-    const context = parameter === 'xnxq'
-      ? await loadAcademicSemesters()
-      : await loadAcademicScoreSemesters();
     const requested = requestedAcademicTerms(args, parameter);
+    const context = parameter === 'xnxq'
+      ? await loadAcademicSemesters({ fresh: args?.fresh === true })
+      : await loadAcademicScoreSemesters({ fresh: args?.fresh === true });
     const currentValue = parameter === 'xnxq'
       ? String(context.currentXnxq || '')
       : String(context.currentZxjxjhh || '');
@@ -2383,62 +2536,87 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
 
   async function loadAcademicExams(args = {}) {
     const fresh = args?.fresh === true;
-    const cached = fresh ? null : await readAcademicDataCache();
-    if (cached) {
-      const terms = cachedRequestedTerms(cached, args, 'zxjxjhh');
-      const loaded = new Set(Array.isArray(cached.loadedSharedTerms) ? cached.loadedSharedTerms : []);
-      const results = (cached.examsCache?.results || []).filter((item) => terms.includes(item.zxjxjhh));
-      if (terms.length && terms.every((term) => loaded.has(term)) && results.length === terms.length) {
-        return {
-          ok: true,
-          currentZxjxjhh: String(cached.scoreCurrentZxjxjhh || ''),
-          results,
-          checkedAt: Number(cached.examsCache?.checkedAt || cached.updatedAt || Date.now())
-        };
+    try {
+      const cached = fresh ? null : await readAcademicDataCache();
+      if (cached) {
+        const terms = cachedRequestedTerms(cached, args, 'zxjxjhh');
+        const loaded = new Set(Array.isArray(cached.loadedSharedTerms) ? cached.loadedSharedTerms : []);
+        const results = (cached.examsCache?.results || []).filter((item) => terms.includes(item.zxjxjhh));
+        if (terms.length && terms.every((term) => loaded.has(term)) && results.length === terms.length) {
+          return {
+            ok: true,
+            currentZxjxjhh: String(cached.scoreCurrentZxjxjhh || ''),
+            results,
+            checkedAt: Number(cached.examsCache?.checkedAt || cached.updatedAt || Date.now())
+          };
+        }
       }
+      const context = await resolveAcademicTerms(args, 'zxjxjhh');
+      const results = await mapAcademicTerms(context.selected, async (semester) => {
+        const isCurrent = semester.zxjxjhh === context.currentZxjxjhh;
+        const parsed = isCurrent
+          ? await loadCurrentExamSource({ fresh })
+          : parseExamPage((await fetchExamPage(semester.zxjxjhh)).html);
+        return {
+          label: String(semester.label || ''),
+          zxjxjhh: String(semester.zxjxjhh || ''),
+          rows: isCurrent || parsed.hasExamTable ? parsed.rows : []
+        };
+      });
+      return { ok: true, currentZxjxjhh: context.currentZxjxjhh, results, checkedAt: Date.now() };
+    } catch (error) {
+      if (isAcademicInputError(error)) throw error;
+      const fallback = cachedExamsSnapshot(await readFallbackAcademicCache(), args);
+      if (fallback) return fallback;
+      throw error;
     }
-    const context = await resolveAcademicTerms(args, 'zxjxjhh');
-    const results = await mapAcademicTerms(context.selected, async (semester) => {
-      const isCurrent = semester.zxjxjhh === context.currentZxjxjhh;
-      const parsed = isCurrent
-        ? await loadCurrentExamSource({ fresh })
-        : parseExamPage((await fetchExamPage(semester.zxjxjhh)).html);
-      return {
-        label: String(semester.label || ''),
-        zxjxjhh: String(semester.zxjxjhh || ''),
-        rows: isCurrent || parsed.hasExamTable ? parsed.rows : []
-      };
-    });
-    return { ok: true, currentZxjxjhh: context.currentZxjxjhh, results, checkedAt: Date.now() };
   }
 
   async function loadAcademicSelectionSchedule(contextOverride = null) {
-    const context = contextOverride || await loadAcademicSemesters();
-    const selection = await fetchSchedulePage('selection');
-    const selectionLabel = String(selection?.termLabel || '').trim();
-    if (!selectionLabel) throw new Error('选课课表页面未返回所属学期');
-    const selectionSemester = context.semesters.find((item) => String(item?.label || '') === selectionLabel)
-      || { label: selectionLabel, zxjxjhh: `${selectionLabel}-2` };
-    const isCurrent = selectionSemester.zxjxjhh === context.currentXnxq;
-    return {
-      ok: true,
-      currentXnxq: context.currentXnxq,
-      selectionSemester: { label: selectionSemester.label, xnxq: selectionSemester.zxjxjhh },
-      selectionProbed: true,
-      results: isCurrent ? [] : [{
-        label: selectionLabel,
-        xnxq: String(selectionSemester.zxjxjhh || ''),
-        type: 'selection',
-        rows: selection.rows,
-        weeks: selection.weeks,
-        currentWeek: 0,
-        weekLabels: {},
-        termName: selectionLabel,
-        weekSource: 'selection',
-        weekWarning: ''
-      }],
-      checkedAt: Date.now()
-    };
+    try {
+      const context = contextOverride || await loadAcademicSemesters();
+      const selection = await fetchSchedulePage('selection');
+      const selectionLabel = String(selection?.termLabel || '').trim();
+      if (!selectionLabel) throw new Error('选课课表页面未返回所属学期');
+      const selectionSemester = context.semesters.find((item) => String(item?.label || '') === selectionLabel)
+        || { label: selectionLabel, zxjxjhh: `${selectionLabel}-2` };
+      const isCurrent = selectionSemester.zxjxjhh === context.currentXnxq;
+      return {
+        ok: true,
+        currentXnxq: context.currentXnxq,
+        selectionSemester: { label: selectionSemester.label, xnxq: selectionSemester.zxjxjhh },
+        selectionProbed: true,
+        results: isCurrent ? [] : [{
+          label: selectionLabel,
+          xnxq: String(selectionSemester.zxjxjhh || ''),
+          type: 'selection',
+          rows: selection.rows,
+          weeks: selection.weeks,
+          currentWeek: 0,
+          weekLabels: {},
+          termName: selectionLabel,
+          weekSource: 'selection',
+          weekWarning: ''
+        }],
+        checkedAt: Date.now()
+      };
+    } catch (error) {
+      const cache = await readFallbackAcademicCache();
+      const scheduleCache = cache?.scheduleCache;
+      const selection = (Array.isArray(scheduleCache?.results) ? scheduleCache.results : [])
+        .find((item) => item?.type === 'selection');
+      if (!selection) throw error;
+      const currentXnxq = String(cache?.scheduleCurrentXnxq || scheduleCache?.currentXnxq || '');
+      return {
+        ok: true,
+        currentXnxq,
+        selectionSemester: scheduleCache?.selectionSemester || { label: selection.label, xnxq: selection.xnxq },
+        selectionProbed: true,
+        results: String(selection.xnxq || '') === currentXnxq ? [] : [selection],
+        checkedAt: Number(scheduleCache?.checkedAt || cache.updatedAt || Date.now()),
+        cached: true
+      };
+    }
   }
 
   function academicScheduleHasCourses(result) {
@@ -2459,88 +2637,106 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
       ? args
       : { ...args, xnxq: providedSemesters };
     const fresh = args?.fresh === true;
-    const context = await resolveAcademicTerms(effectiveArgs, 'xnxq');
-    const cached = fresh || providedSemesters === undefined ? null : await readAcademicDataCache();
-    if (cached) {
-      const terms = context.selected.map((semester) => String(semester?.zxjxjhh || '')).filter(Boolean);
-      const loaded = new Set(Array.isArray(cached.loadedScheduleTerms) ? cached.loadedScheduleTerms : []);
-      const includeSelection = effectiveArgs?.includeSelection === true;
-      const selectionReady = !includeSelection || (
-        cached.scheduleCache?.selectionProbed === true
-        && cached.scheduleCache?.selectionSemester?.xnxq
-      );
-      const currentTerm = String(context.currentXnxq || '');
-      const cachedByTerm = new Map(
-        (cached.scheduleCache?.results || []).map((item) => [String(item?.xnxq || ''), item])
-      );
-      const termsReady = terms.every((term) => (
-        loaded.has(term)
-        && (term !== currentTerm || cachedByTerm.get(term)?.type === 'semester')
-      ));
-      if (terms.length && termsReady && selectionReady) {
-        const requested = new Set(terms);
-        const results = (cached.scheduleCache?.results || []).filter((item) => (
-          requested.has(item.xnxq) || (includeSelection && item.type === 'selection')
+    try {
+      const context = await resolveAcademicTerms(effectiveArgs, 'xnxq');
+      if (context?.cached === true && !context.currentSchedule?.currentXnxq) {
+        const snapshot = cachedScheduleSnapshot(
+          await readFallbackAcademicCache(),
+          effectiveArgs,
+          context.currentXnxq
+        );
+        if (snapshot) return snapshot;
+      }
+      const cached = fresh || providedSemesters === undefined ? null : await readAcademicDataCache();
+      if (cached) {
+        const terms = context.selected.map((semester) => String(semester?.zxjxjhh || '')).filter(Boolean);
+        const loaded = new Set(Array.isArray(cached.loadedScheduleTerms) ? cached.loadedScheduleTerms : []);
+        const includeSelection = effectiveArgs?.includeSelection === true;
+        const selectionReady = !includeSelection || (
+          cached.scheduleCache?.selectionProbed === true
+          && cached.scheduleCache?.selectionSemester?.xnxq
+        );
+        const currentTerm = String(context.currentXnxq || '');
+        const cachedByTerm = new Map(
+          (cached.scheduleCache?.results || []).map((item) => [String(item?.xnxq || ''), item])
+        );
+        const termsReady = terms.every((term) => (
+          loaded.has(term) && cachedByTerm.has(term)
+          && (term !== currentTerm || cachedByTerm.get(term)?.type === 'semester')
         ));
-        return {
-          ok: true,
-          currentXnxq: String(context.currentXnxq || ''),
-          selectionSemester: cached.scheduleCache?.selectionSemester || null,
-          selectionProbed: cached.scheduleCache?.selectionProbed === true,
-          results,
-          checkedAt: Number(cached.scheduleCache?.checkedAt || cached.updatedAt || Date.now())
-        };
-      }
-    }
-    const results = await mapAcademicTerms(context.selected, async (semester) => {
-      const isCurrent = semester.zxjxjhh === context.currentXnxq;
-      const schedule = isCurrent && context.currentSchedule
-        ? context.currentSchedule
-        : await fetchSchedulePage('semester', semester.zxjxjhh);
-      const weekContext = isCurrent
-        ? await fetchCurrentWeekContext(schedule.weeks, semester.zxjxjhh)
-        : {
-            week: 0,
-            weeks: schedule.weeks,
-            weekLabels: {},
-            termName: String(semester.label || ''),
-            source: 'semester',
-            warning: ''
+        if (terms.length && termsReady && selectionReady) {
+          const requested = new Set(terms);
+          const results = (cached.scheduleCache?.results || []).filter((item) => (
+            requested.has(item.xnxq) || (includeSelection && item.type === 'selection')
+          ));
+          return {
+            ok: true,
+            currentXnxq: String(context.currentXnxq || ''),
+            selectionSemester: cached.scheduleCache?.selectionSemester || null,
+            selectionProbed: cached.scheduleCache?.selectionProbed === true,
+            results,
+            checkedAt: Number(cached.scheduleCache?.checkedAt || cached.updatedAt || Date.now())
           };
-      const weekCheckedAt = Date.now();
-      return {
-        label: String(semester.label || ''),
-        xnxq: String(semester.zxjxjhh || ''),
-        type: schedule.type,
-        rows: schedule.rows,
-        weeks: weekContext.weeks,
-        currentWeek: weekContext.week,
-        weekCheckedAt,
-        weekLabels: weekContext.weekLabels,
-        termName: weekContext.termName || String(semester.label || ''),
-        weekSource: weekContext.source,
-        weekWarning: weekContext.warning
-      };
-    });
-    const shouldProbeSelection = effectiveArgs?.includeSelection === true;
-    const selectionResult = shouldProbeSelection
-      ? await loadAcademicSelectionSchedule(context)
-      : null;
-    for (const selection of (selectionResult?.results || [])) {
-      const existingIndex = results.findIndex((item) => item.xnxq === selection.xnxq);
-      if (existingIndex < 0) results.push(selection);
-      else if (results[existingIndex]?.type !== 'semester' || !academicScheduleHasCourses(results[existingIndex])) {
-        results[existingIndex] = selection;
+        }
       }
+      const results = await mapAcademicTerms(context.selected, async (semester) => {
+        const isCurrent = semester.zxjxjhh === context.currentXnxq;
+        const schedule = isCurrent && context.currentSchedule
+          ? context.currentSchedule
+          : await fetchSchedulePage('semester', semester.zxjxjhh);
+        const weekContext = isCurrent
+          ? await fetchCurrentWeekContext(schedule.weeks, semester.zxjxjhh)
+          : {
+              week: 0,
+              weeks: schedule.weeks,
+              weekLabels: {},
+              termName: String(semester.label || ''),
+              source: 'semester',
+              warning: ''
+            };
+        const weekCheckedAt = Date.now();
+        return {
+          label: String(semester.label || ''),
+          xnxq: String(semester.zxjxjhh || ''),
+          type: schedule.type,
+          rows: schedule.rows,
+          weeks: weekContext.weeks,
+          currentWeek: weekContext.week,
+          weekCheckedAt,
+          weekLabels: weekContext.weekLabels,
+          termName: weekContext.termName || String(semester.label || ''),
+          weekSource: weekContext.source,
+          weekWarning: weekContext.warning
+        };
+      });
+      const shouldProbeSelection = effectiveArgs?.includeSelection === true;
+      const selectionResult = shouldProbeSelection
+        ? await loadAcademicSelectionSchedule(context)
+        : null;
+      for (const selection of (selectionResult?.results || [])) {
+        const existingIndex = results.findIndex((item) => item.xnxq === selection.xnxq);
+        if (existingIndex < 0) results.push(selection);
+        else if (results[existingIndex]?.type !== 'semester' || !academicScheduleHasCourses(results[existingIndex])) {
+          results[existingIndex] = selection;
+        }
+      }
+      return {
+        ok: true,
+        currentXnxq: context.currentXnxq,
+        selectionSemester: selectionResult?.selectionSemester || null,
+        selectionProbed: shouldProbeSelection,
+        results,
+        checkedAt: Date.now()
+      };
+    } catch (error) {
+      if (isAcademicInputError(error)) throw error;
+      const fallback = cachedScheduleSnapshot(
+        await readFallbackAcademicCache(),
+        effectiveArgs
+      );
+      if (fallback) return fallback;
+      throw error;
     }
-    return {
-      ok: true,
-      currentXnxq: context.currentXnxq,
-      selectionSemester: selectionResult?.selectionSemester || null,
-      selectionProbed: shouldProbeSelection,
-      results,
-      checkedAt: Date.now()
-    };
   }
 
   function requestedScoreSemesters(args) {
@@ -2562,65 +2758,52 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
   async function loadAcademicScores(args = {}) {
     const requested = requestedScoreSemesters(args);
     const fresh = args?.fresh === true;
-    const cached = fresh ? null : await readAcademicDataCache();
-    if (cached) {
-      const semesters = Array.isArray(cached.academicSemesterOptions) ? cached.academicSemesterOptions : [];
-      const byValue = new Map(semesters.map((item) => [String(item?.zxjxjhh || ''), item]));
-      const byLabel = new Map(semesters.map((item) => [String(item?.label || ''), item]));
+    try {
+      const cached = fresh ? null : await readAcademicDataCache();
+      const snapshot = cachedScoresSnapshot(cached, args);
+      if (snapshot && snapshot.selectedSemesters.every(item =>
+        cached.loadedSharedTerms?.includes(item.zxjxjhh)
+      )) return snapshot;
+      const source = await loadAcademicScoreSource({ fresh });
+      const availableSemesters = [...new Map([
+        ...(cached?.academicSemesterOptions || []),
+        ...source.availableSemesters
+      ].map(item => [item.zxjxjhh,item])).values()];
+      const currentZxjxjhh = source.currentZxjxjhh;
       const selectedValues = requested === null
-        ? [String(cached.scoreCurrentZxjxjhh || '')].filter(Boolean)
+        ? (currentZxjxjhh ? [currentZxjxjhh] : [])
         : requested;
-      const selected = selectedValues.map((item) => byValue.get(item) || byLabel.get(item)).filter(Boolean);
-      const loaded = new Set(Array.isArray(cached.loadedSharedTerms) ? cached.loadedSharedTerms : []);
-      if (selected.length === selectedValues.length && selected.every((item) => loaded.has(item.zxjxjhh))) {
-        const labels = new Set(selected.map((item) => String(item.label || '')));
-        const rows = (cached.scoresCache?.rows || []).filter((row) => labels.has(String(row?.academicYear || '')));
-        return {
-          ok: true,
-          rows,
-          count: rows.length,
-          studentId: String(cached.studentId || ''),
-          checkedAt: Number(cached.scoresCache?.checkedAt || cached.updatedAt || Date.now()),
-          currentZxjxjhh: String(cached.scoreCurrentZxjxjhh || ''),
-          selectedSemesters: selected,
-          availableSemesters: semesters
-        };
+      const byZxjxjhh = new Map(availableSemesters.map((item) => [item.zxjxjhh, item]));
+      const byLabel = new Map(availableSemesters.map((item) => [item.label, item]));
+      const selected = selectedValues.map((item) => byZxjxjhh.get(item) || byLabel.get(item)).filter(Boolean);
+      if (requested !== null && selected.length !== selectedValues.length) {
+        const unknown = selectedValues.filter((item) => !byZxjxjhh.has(item) && !byLabel.has(item));
+        throw new Error(`不可用的成绩学期：${unknown.join('、')}`);
       }
-    }
-    const source = await loadAcademicScoreSource();
-    const availableSemesters = [...new Map([
-      ...(cached?.academicSemesterOptions || []),
-      ...source.availableSemesters
-    ].map(item => [item.zxjxjhh,item])).values()];
-    const currentZxjxjhh = source.currentZxjxjhh;
-    const selectedValues = requested === null
-      ? (currentZxjxjhh ? [currentZxjxjhh] : [])
-      : requested;
-    const byZxjxjhh = new Map(availableSemesters.map((item) => [item.zxjxjhh, item]));
-    const byLabel = new Map(availableSemesters.map((item) => [item.label, item]));
-    const selected = selectedValues.map((item) => byZxjxjhh.get(item) || byLabel.get(item)).filter(Boolean);
-    if (requested !== null && selected.length !== selectedValues.length) {
-      const unknown = selectedValues.filter((item) => !byZxjxjhh.has(item) && !byLabel.has(item));
-      throw new Error(`不可用的成绩学期：${unknown.join('、')}`);
-    }
-    const wantsCurrent = requested === null || (!!currentZxjxjhh && selected.some((item) => item.zxjxjhh === currentZxjxjhh));
-    const historical = selected.filter((item) => item.zxjxjhh !== currentZxjxjhh);
-    const academicYears = new Set(historical.map((item) => item.label));
-    const rows = [
-      ...(wantsCurrent ? source.currentRows : []),
-      ...source.historyRows.filter((row) => academicYears.has(String(row?.academicYear || '').trim()))
-    ];
+      const wantsCurrent = requested === null || (!!currentZxjxjhh && selected.some((item) => item.zxjxjhh === currentZxjxjhh));
+      const historical = selected.filter((item) => item.zxjxjhh !== currentZxjxjhh);
+      const academicYears = new Set(historical.map((item) => item.label));
+      const rows = [
+        ...(wantsCurrent ? source.currentRows : []),
+        ...source.historyRows.filter((row) => academicYears.has(String(row?.academicYear || '').trim()))
+      ];
 
-    return {
-      ok: true,
-      rows,
-      count: rows.length,
-      studentId: source.studentId,
-      checkedAt: source.checkedAt,
-      currentZxjxjhh,
-      selectedSemesters: selected.map(({ label, zxjxjhh }) => ({ label, zxjxjhh })),
-      availableSemesters
-    };
+      return {
+        ok: true,
+        rows,
+        count: rows.length,
+        studentId: source.studentId,
+        checkedAt: source.checkedAt,
+        currentZxjxjhh,
+        selectedSemesters: selected.map(({ label, zxjxjhh }) => ({ label, zxjxjhh })),
+        availableSemesters
+      };
+    } catch (error) {
+      if (isAcademicInputError(error)) throw error;
+      const fallback = cachedScoresSnapshot(await readFallbackAcademicCache(), args);
+      if (fallback) return fallback;
+      throw error;
+    }
   }
 
   if (typeof chrome === 'object' && chrome?.runtime?.onMessage) {
