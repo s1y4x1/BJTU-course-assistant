@@ -175,8 +175,11 @@
   }
 
   function archiveCacheKey(url, version) {
+    // 尝鲜分支包和历史提交包均从 codeload 下载，不占用正式修复包缓存。
+    const archive = new URL(url);
+    if (!version || archive.hostname === 'codeload.github.com') return null;
     const key = new URL('https://bjtuca.invalid/update-archive.zip');
-    key.searchParams.set('url', new URL(url).href);
+    key.searchParams.set('url', archive.href);
     key.searchParams.set('version', String(version || '').replace(/^v/i, ''));
     return key.href;
   }
@@ -284,25 +287,19 @@
   }
 
   async function readArchive(url, version) {
-    const cache = await caches.open('bjtu-ca-update-archive');
     const key = archiveCacheKey(url, version);
+    if (!key) return null;
+    const cache = await caches.open('bjtu-ca-update-archive');
     const response = await cache.match(key);
-    // 分支压缩包 URL 和版本号可能保持不变；开发包最多复用 5 分钟。
-    if (response && /\/zip\/refs\/heads\//.test(url)) {
-      const savedAt = Number(response.headers.get('X-BJTUCA-Cached-At'));
-      if (!savedAt || Date.now() - savedAt >= 5 * 60 * 1000) {
-        await cache.delete(key);
-        return null;
-      }
-    }
     return response ? new Uint8Array(await response.arrayBuffer()) : null;
   }
 
   async function storeArchive(url, version, bytes) {
-    const cache = await caches.open('bjtu-ca-update-archive');
     const key = archiveCacheKey(url, version);
+    if (!key) return;
+    const cache = await caches.open('bjtu-ca-update-archive');
     await cache.put(key, new Response(bytes, { headers: {
-      'Content-Type': 'application/zip', 'X-BJTUCA-Cached-At': String(Date.now())
+      'Content-Type': 'application/zip'
     } }));
     for (const request of await cache.keys()) {
       if (request.url !== key) await cache.delete(request);
