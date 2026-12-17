@@ -621,6 +621,7 @@
   async function connectPush() {
     if (pushClient || retryTimer) return;
     let ws, heartbeat, pongTimeout, deadline;
+    const controller = new AbortController();
     const client = pushClient = {
       close(retry = true) {
         if (client !== pushClient) return;
@@ -628,9 +629,10 @@
         clearInterval(heartbeat);
         clearTimeout(pongTimeout);
         clearTimeout(deadline);
+        controller.abort();
         ws?.close();
         if (!retry) return;
-        showPushState('未连接，自动重试中…');
+        showPushState((client.ready ? '连接断开' : pushState.replace(/正在|…/g, '') + '失败') + '，自动重试中…');
         retryTimer = setTimeout(() => {
           retryTimer = null;
           void ensureAlarm();
@@ -638,22 +640,58 @@
         retryDelay = Math.min(60000, retryDelay * 2);
       }
     };
-    showPushState('正在连接…');
+    showPushState('正在获取邮箱会话…');
+    deadline = setTimeout(() => client.close(), 30000);
     try {
       const sid = await getMailSid();
-      const { email: username } = await fetchMailUser(sid);
+      if (client !== pushClient) return;
+      showPushState('正在读取邮箱地址…');
+      const { email: username } = await fetchMailUser(sid).catch(error => {
+        if (client === pushClient && sid === cachedSid) cachedSid = '';
+        throw error;
+      });
       if (client !== pushClient) return;
       if (!username || sid !== cachedSid) return client.close();
-      // Engine.IO v3 直接使用 WebSocket，不复用轮询连接的 transport sid。
-      ws = new WebSocket('wss://mail.bjtu.edu.cn/socket.io/?EIO=3&transport=websocket');
-      const emit = (name, body) => ws.send('42' + JSON.stringify([name, body]));
+      // Engine.IO 的连接 sid 仅用于升级，邮箱 sid 仅用于 auth。
+      showPushState('正在建立推送会话…');
+      clearTimeout(deadline);
       deadline = setTimeout(() => client.close(), 20000);
+      const poll = async (transportSid = '') => {
+        const url = new URL('https://mail.bjtu.edu.cn/socket.io/?EIO=3&transport=polling&b64=1');
+        if (transportSid) url.searchParams.set('sid', transportSid);
+        const response = await fetch(url, {
+          credentials: 'include', cache: 'no-store', signal: controller.signal
+        });
+        if (!response.ok) throw new Error('推送握手失败');
+        const frames = [];
+        let body = await response.text();
+        while (body) {
+          const prefix = /^([0-9]+):/.exec(body);
+          if (!prefix) throw new Error('无效推送帧');
+          const start = prefix[0].length, end = start + Number(prefix[1]);
+          if (end > body.length) throw new Error('推送帧不完整');
+          frames.push(body.slice(start, end));
+          body = body.slice(end);
+        }
+        return frames;
+      };
+      const frames = await poll();
+      const hello = JSON.parse(frames[0].slice(1));
+      if (!hello.sid || !hello.upgrades?.includes('websocket')) return client.close();
+      if (!frames.includes('40') && !(await poll(hello.sid)).includes('40')) return client.close();
+      if (client !== pushClient) return;
+      showPushState('正在升级 WebSocket…');
+      ws = new WebSocket('wss://mail.bjtu.edu.cn/socket.io/?EIO=3&transport=websocket&sid=' + encodeURIComponent(hello.sid));
+      ws.onopen = () => { if (client === pushClient) ws.send('2probe'); };
+      const emit = (name, body) => ws.send('42' + JSON.stringify([name, body]));
       ws.onclose = ws.onerror = () => client.close();
       ws.onmessage = ({ data }) => {
         if (client !== pushClient || typeof data !== 'string') return;
         try {
-          if (data.startsWith('0') && !heartbeat) {
-            const hello = JSON.parse(data.slice(1));
+          if (data === '3probe' && !heartbeat) {
+            ws.send('5');
+            showPushState('正在验证邮箱会话…');
+            emit('auth', { clientId: 'webmail:' + sid, sid, username });
             heartbeat = setInterval(() => {
               if (ws.readyState !== WebSocket.OPEN) return client.close();
               ws.send('2');
@@ -662,8 +700,6 @@
           } else if (data === '3') {
             clearTimeout(pongTimeout);
             pongTimeout = null;
-          } else if (data === '40') {
-            emit('auth', { clientId: 'webmail:' + sid, sid, username });
           } else if (data.startsWith('42')) {
             const [event] = JSON.parse(data.slice(2));
             if (event === 'ready') {
@@ -680,7 +716,6 @@
       };
     } catch {
       if (client === pushClient) {
-        cachedSid = '';
         client.close();
       }
     }
