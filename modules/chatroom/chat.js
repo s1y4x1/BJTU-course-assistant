@@ -1972,32 +1972,29 @@
       }
     }
   }
-  function finishSearch(job) {
-    fileSearches.delete(job.sid);
-    for (const row of job.rows.values()) if (!row.replied) row.status.textContent = '未回应';
-    job.summary.textContent = '寻求详情 · ' + (job.received ? '已找到文件' : '未找到可用文件');
-  }
-  function chooseProvider(job) {
-    if (!fileSearches.has(job.sid) || job.current) return;
-    const peerId = job.available.shift();
-    if (!peerId) {
-      if ([...job.rows.values()].every(r => r.replied)) finishSearch(job);
-      return;
+  function finishSearch(job, provider) {
+    if (!fileSearches.delete(job.sid)) return;
+    clearTimeout(job.timer);
+    for (const [peerId,row] of job.rows) {
+      if (peerId === provider || row.done) continue;
+      row.status.textContent = provider ? '已取消' : '未回应';
+      signal({peerId,id:job.sid},'file-seek-cancel',{id:job.id}).catch(() => {});
     }
-    job.current = peerId;
-    job.rows.get(peerId).status.textContent = '等待对方同意';
-    signal({peerId,id:job.sid},'file-request',{id:job.id})
-      .catch(() => searchReply(job,peerId,'请求发送失败'));
+    job.summary.textContent = '寻求详情 · ' + (provider ? '已找到文件' : '未找到可用文件');
   }
   function searchReply(job, peerId, status, available = false) {
     const row = job.rows.get(peerId);
-    if (!row || !fileSearches.has(job.sid) || (row.replied && (available || job.current !== peerId))) return;
-    row.replied = true;
+    if (!row || !fileSearches.has(job.sid) || row.done || (available && row.requested)) return;
     row.status.textContent = status;
-    if (available) job.available.push(peerId);
-    if (job.current === peerId) job.current = null;
-    job.summary.textContent = '寻求详情 · ' + [...job.rows.values()].filter(r=>r.replied).length + '/' + job.rows.size + ' 已回应';
-    chooseProvider(job);
+    if (available) {
+      row.requested = true;
+      row.status.textContent = '等待对方同意';
+      signal({peerId,id:job.sid},'file-request',{id:job.id})
+        .catch(() => searchReply(job,peerId,'请求发送失败'));
+    } else row.done = true;
+    const rows = [...job.rows.values()];
+    job.summary.textContent = '寻求详情 · ' + rows.filter(r=>r.done || r.requested).length + '/' + rows.length + ' 已回应';
+    if (rows.every(r=>r.done)) finishSearch(job);
   }
   function seekFile(message, card) {
     const targets = recipients();
@@ -2006,7 +2003,8 @@
     if ([...fileSearches.values()].some(job => job.id === message.id)) return toast('正在寻求此文件');
     const details = node('details',undefined,'transfer-details');
     const job = {sid:uuid(),id:message.id,conversationId:message.conversationId,file:message.file,fileHandleRef:message.fileHandleRef,
-      summary:node('summary','寻求详情 · 等待回应'),rows:new Map(),available:[],current:null};
+      summary:node('summary','寻求详情 · 等待回应'),rows:new Map()};
+    job.timer = setTimeout(() => finishSearch(job),120000);
     searchDetails.get(message.id)?.remove();
     searchDetails.set(message.id,details);
     details.append(job.summary); card.append(details);
@@ -2025,7 +2023,7 @@
     }
   }
   const pendingOffers = new Map();
-  function confirmFileOffer(peerId, file, conversationId) {
+  function confirmFileOffer(peerId, file, conversationId, offer) {
     return new Promise(resolve => {
       const card = node('article',undefined,'request file-offer');
       const controls = node('div',undefined,'actions');
@@ -2042,11 +2040,13 @@
         else card.remove();
         resolve(answer ? card : null);
       };
+      offer.cancel = () => { finish(false); card.remove(); };
       if (background) {
         pendingOffers.set(sid,{peerId,finish});
         void backgroundMode.notifyInvitation({peerId,sid,conversationId,media:'file',pending:true,
           offer:true,name:file.name,size:file.size}).then(result => {
-          if (!result?.shown) finish(false);
+          if (settled && result?.shown) void backgroundMode.closeInvitation(peerId,sid);
+          else if (!result?.shown) finish(false);
         }).catch(() => finish(false));
         return;
       }
@@ -2059,11 +2059,20 @@
     const {sid,kind,id} = payload;
     if (typeof id !== 'string' || id.length > 201) return;
     const reply = (kind,reason) => signal({peerId,id:sid},kind,{id,reason});
+    const key = peerId + ':' + sid;
+    if (kind === 'file-seek-cancel') {
+      const offer = fileOffers.get(key);
+      if (offer?.id === id) {
+        fileOffers.delete(key);
+        clearTimeout(offer.timer);
+        offer.cancel?.();
+      }
+      return;
+    }
     if (kind !== 'file-seek' && kind !== 'file-request') {
       const job = fileSearches.get(sid);
       if (!job || job.id !== id) return;
       if (kind === 'file-available') searchReply(job,peerId,'可提供',true);
-      else if (kind === 'file-provided' && job.current === peerId) finishSearch(Object.assign(job,{received:true}));
       else if (kind === 'file-declined') {
         const reasons = {missing:'未保存此文件',busy:'暂时忙碌',
           expired:'请求已过期',read:'无法读取或文件已变更',denied:'对方拒绝或未确认',failed:'发送失败'};
@@ -2071,7 +2080,6 @@
       }
       return;
     }
-    const key = peerId + ':' + sid;
     const m = state.messages.find(item => item.id === id && item.file && item.proof);
     if (!m || m.conversationId.startsWith('peer:')) return reply('file-declined','missing');
     if (m.conversationId !== 'public') {
@@ -2088,13 +2096,19 @@
     if (kind === 'file-seek') {
       if (!m.fileHandleRef && !source) return reply('file-declined','missing');
       if (fileOffers.size >= 32 || fileOffers.has(key)) return reply('file-declined','busy');
-      fileOffers.set(key,id);
+      const offer = {id};
+      fileOffers.set(key,offer);
+      offer.timer = setTimeout(() => {
+        fileOffers.delete(key);
+        offer.cancel?.();
+      }, 125000);
       return reply('file-available');
     }
-    if (fileOffers.get(key) !== id) return reply('file-declined','expired');
-    fileOffers.delete(key);
+    const offer = fileOffers.get(key);
+    if (offer?.id !== id || offer.cancel) return reply('file-declined','expired');
     // Do not hold the peer's ordered ICE/control queue while waiting for user input.
-    void confirmFileOffer(peerId,m.file,m.conversationId).then(async card => {
+    void confirmFileOffer(peerId,m.file,m.conversationId,offer).then(async card => {
+      if (fileOffers.get(key) !== offer) return;
       const decline = reason => { card?.remove(); return reply('file-declined',reason); };
       if (!card || !permitted(peerId) || !state.messages.some(item => item.id === id) ||
           (m.conversationId !== 'public' && !state.rooms.some(r=>r.id===m.conversationId && r.members.includes(peerId))))
@@ -2104,11 +2118,15 @@
         file = source || await BjtuChatroomSettings.loadReceivedFile(m.fileHandleRef,!background);
         if (file.size !== m.file.size) return decline('read');
       } catch { return decline('read'); }
+      if (fileOffers.get(key) !== offer) return;
       try {
         const named = file.name === m.file.name ? file : new File([file],safeName(m.file.name),{type:file.type});
         await offerFiles([named],m.conversationId,[peerId],sid,card);
       }
       catch { await decline('failed'); }
+    }).finally(() => {
+      clearTimeout(offer.timer);
+      if (fileOffers.get(key) === offer) fileOffers.delete(key);
     }).catch(report);
   }
   function createPC(s) {
@@ -2228,8 +2246,8 @@
   async function handleSignal(peerId, payload) {
     if (stopped || !permitted(peerId) || !payload || payload.protocol !== PROTOCOL || typeof payload.sid !== 'string' || payload.sid.length > 80) return;
     const { sid, kind } = payload;
-    if (['file-seek','file-available','file-request','file-declined','file-provided'].includes(kind)) {
-      if (background && backgroundMode?.foregroundAttached) return;
+    if (['file-seek','file-available','file-request','file-declined','file-seek-cancel'].includes(kind)) {
+      if (background && backgroundMode?.foregroundAttached && kind !== 'file-seek-cancel') return;
       return fileSearchSignal(peerId,payload);
     }
     let s = sessions.get(sid);
@@ -2252,7 +2270,8 @@
       const search = payload.media === 'file' && payload.searchId ? fileSearches.get(payload.searchId) : null;
       const originalFile = search && state.messages.find(m => m.id === search.id && m.conversationId === conversationId && m.file && m.fileHandleRef === search.fileHandleRef);
       const previousTransfer = search && mediaMessages.get(search.id);
-      if (payload.searchId && (!originalFile || (previousTransfer && !previousTransfer.archived) || search.current !== peerId || search.conversationId !== conversationId ||
+      const provider = search?.rows.get(peerId);
+      if (payload.searchId && (!originalFile || (previousTransfer && !previousTransfer.archived) || !provider?.requested || provider.done || search.conversationId !== conversationId ||
           search.file.size !== payload.size || search.file.name !== safeName(payload.name))) return signal({peerId,id:sid},'reject');
       s = makeSession(sid, peerId, payload.media, false, { messageId: payload.messageId, name: safeName(payload.name), size: payload.size || 0, conversationId });
       if (search) {
@@ -2260,8 +2279,7 @@
         const oldPreview = savedPreviews.get(search.id);
         if (oldPreview) { releaseResources(oldPreview); savedPreviews.delete(search.id); }
         s.originalFile = originalFile;
-        search.received = true;
-        finishSearch(search);
+        finishSearch(search,peerId);
         const row = search.rows.get(peerId);
         row.status.textContent = '等待接收';
         row.summary = search.summary;
