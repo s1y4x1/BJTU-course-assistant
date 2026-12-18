@@ -1790,9 +1790,6 @@ body.homework-submission-open .upload-select-caption { display:inline; }
     justify-content: flex-start;
     gap: 8px;
 }
-.hw-card-item .submit-panel .actions .cancel-submit-btn {
-    flex: 0 0 auto;
-}
 .hw-card-item .submit-panel .actions .confirm-submit-btn {
     flex: 1 1 auto;
     width: 100%;
@@ -2166,6 +2163,11 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee::
 #course-list .hw-card-item .confirm-submit-btn {
     background:var(--homework-card-action) !important;
     border:1px solid var(--homework-card-action) !important;
+    color:#fff !important;
+}
+#course-list .hw-card-item .homework-card-actions .btn.submit-toggle-btn.is-cancel {
+    background:#64748b !important;
+    border-color:#64748b !important;
     color:#fff !important;
 }
 #course-list .hw-card-item :is(.homework-card-title,.mooc-task-title,.xuetangx-task-title,.deadline-countdown-prefix) {

@@ -121,6 +121,14 @@ function collapseRestoredCoursePanelsForPopup(root) {
   root.querySelectorAll('.submit-panel').forEach((panel) => {
     if (panel instanceof HTMLElement) panel.style.display = 'none';
   });
+  root.querySelectorAll('.submit-toggle-btn').forEach((btn) => {
+    if (!(btn instanceof HTMLElement)) return;
+    btn.dataset.action = 'open-submit';
+    btn.textContent = btn.dataset.submitLabel || '提交';
+    btn.classList.remove('is-cancel', 'cancel-submit-btn');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.removeAttribute('title');
+  });
   root.querySelectorAll('button[data-action="courseware"]').forEach((btn) => {
     resetCachedPanelButton(btn, '资源下载', 'courseware-link-progress', '--courseware-progress');
   });

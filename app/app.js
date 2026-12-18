@@ -2377,6 +2377,18 @@ function refreshUploadedFileActions() {
   refreshSubmissionAttachments();
 }
 
+function setSubmitToggleButtonState(button, open) {
+  if (!(button instanceof HTMLElement)) return;
+  if (!button.dataset.submitLabel) button.dataset.submitLabel = button.textContent || '提交';
+  button.textContent = open ? '取消' : button.dataset.submitLabel;
+  button.dataset.action = open ? 'cancel-submit' : 'open-submit';
+  button.classList.toggle('is-cancel', open);
+  button.classList.toggle('cancel-submit-btn', open);
+  button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) button.title = '取消提交';
+  else button.removeAttribute('title');
+}
+
 function refreshSubmissionAttachments() {
   const panels = [...document.querySelectorAll('.submit-panel[data-submit-panel="1"]')];
   const activePanel = panels.find(panel => panel.style.display !== 'none' && panel.getClientRects().length);
@@ -6589,7 +6601,7 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
         </div>`
       : `<div style="display:flex; align-items:center; gap:6px;">
           ${scoreViewUrl ? `<a class="btn" href="${scoreViewUrl}" target="_blank" rel="noopener noreferrer" style="background:${viewBtnColor}; padding: 2px 8px; font-size: 12px; text-decoration:none; color:#fff;">${viewActionText}</a>` : ''}
-          <button class="btn" data-action="open-submit" data-course-id="${escapeHtml(String(courseId))}" data-hw-index="${idx}" style="background:${detailBtnColor}; padding: 2px 8px; font-size: 12px;">${submitActionText}</button>
+          <button type="button" class="btn submit-toggle-btn" data-action="open-submit" data-submit-label="${escapeHtml(submitActionText)}" aria-expanded="false" data-course-id="${escapeHtml(String(courseId))}" data-hw-index="${idx}" style="background:${detailBtnColor}; padding: 2px 8px; font-size: 12px;">${submitActionText}</button>
         </div>`;
 
     // 提交面板（仅非教师账号显示）
@@ -6609,7 +6621,6 @@ function renderHomeworkList(courseId, { groupOnly, exportArea } = {}) {
               </span>
             </label>` : ''}
             <button class="btn confirm-submit-btn" style="background:#2563eb; padding:4px 10px; font-size:12px;" data-action="confirm-submit" data-course-id="${escapeHtml(String(courseId))}" data-hw-index="${idx}">确定</button>
-            <button class="btn cancel-submit-btn" style="background:#64748b; padding:4px 10px; font-size:12px;" data-action="cancel-submit">取消</button>
           </div>
         </div>`;
 
@@ -7269,14 +7280,18 @@ courseListDiv.addEventListener('click', async (e) => {
   }
 
   if (action === 'open-submit') {
-    courseListDiv.querySelectorAll('.submit-panel[data-submit-panel="1"]').forEach((p) => {
-      if (p instanceof HTMLElement) p.style.display = 'none';
-    });
     const block = actionEl.closest('.hw-card-item');
     if (!block) return;
     const panel = block.querySelector('.submit-panel[data-submit-panel="1"]');
-    if (!panel) return;
+    if (!(panel instanceof HTMLElement)) return;
+    courseListDiv.querySelectorAll('.submit-panel[data-submit-panel="1"]').forEach((p) => {
+      if (!(p instanceof HTMLElement) || p === panel) return;
+      p.style.display = 'none';
+      const toggle = p.closest('.hw-card-item')?.querySelector('.submit-toggle-btn');
+      if (toggle instanceof HTMLElement) setSubmitToggleButtonState(toggle, false);
+    });
     panel.style.display = 'block';
+    if (actionEl.classList.contains('submit-toggle-btn')) setSubmitToggleButtonState(actionEl, true);
     refreshUploadSelectVisibility();
     const textarea = panel.querySelector('textarea[data-submit-content="1"]');
     if (textarea instanceof HTMLTextAreaElement) textarea.focus();
@@ -7285,9 +7300,13 @@ courseListDiv.addEventListener('click', async (e) => {
   }
 
   if (action === 'cancel-submit') {
-    const panel = actionEl.closest('.submit-panel[data-submit-panel="1"]');
-    if (!panel) return;
+    const block = actionEl.closest('.hw-card-item');
+    const panel = block?.querySelector('.submit-panel[data-submit-panel="1"]')
+      || actionEl.closest('.submit-panel[data-submit-panel="1"]');
+    if (!(panel instanceof HTMLElement)) return;
     panel.style.display = 'none';
+    const toggle = block?.querySelector('.submit-toggle-btn');
+    if (toggle instanceof HTMLElement) setSubmitToggleButtonState(toggle, false);
     refreshUploadSelectVisibility();
     return;
   }
