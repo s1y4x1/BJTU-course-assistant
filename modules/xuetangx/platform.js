@@ -848,8 +848,23 @@
     return result.data;
   }
 
-  async function waitForQrLogin(serial) {
+  async function waitForLogin(serial) {
     qrLoginCancelled = false;
+    if (chrome.scripting?.executeScript && global.BjtuPopupWindow?.openLoginPair) {
+      const url = BASE + '/';
+      await global.BjtuPopupWindow.openLoginPair('xuetangx', url, url, win => {
+        if (!win && serial === loadSerial) cancelQrLogin();
+      });
+      while (serial === loadSerial && !qrLoginCancelled) {
+        await sleep(2500);
+        const response = await requestJson(COURSE_LIST_URL, serial).catch(() => null);
+        if (serial === loadSerial && response?.success && Array.isArray(response.data?.product_list)) {
+          global.BjtuPopupWindow.closeLoginPair('xuetangx');
+          return true;
+        }
+      }
+      throw Object.assign(new Error('已取消学堂在线登录'), { code: 'cancelled' });
+    }
     showQrLoginModal();
     while (serial === loadSerial && !qrLoginCancelled) {
       showQrLoginModal();
@@ -1429,13 +1444,13 @@
         }
         env?.setState?.('checking');
         try {
-          await waitForQrLogin(serial);
+          await waitForLogin(serial);
           if (serial === loadSerial && !qrLoginCancelled) return load();
         } catch (loginError) {
           if (loginError?.code !== 'cancelled' && serial === loadSerial) {
             hideQrLoginModal();
             await stopQrLoginSocket();
-            env?.toast?.(`学堂在线扫码登录失败：${loginError?.message || loginError}`, 'error');
+            env?.toast?.(`学堂在线登录失败：${loginError?.message || loginError}`, 'error');
             env?.setState?.('offline');
           }
         }
@@ -1494,6 +1509,7 @@
     load,
     render,
     clear() {
+      global.BjtuPopupWindow?.closeLoginPair?.('xuetangx');
       loadSerial += 1;
       qrLoginCancelled = true;
       courses = [];

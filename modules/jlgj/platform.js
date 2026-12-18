@@ -111,14 +111,8 @@ function openJlgjLoginAssistPopup(force = false) {
   }
 
   const openPopup = async () => {
-    const screenW = Number(globalThis.screen?.availWidth || globalThis.screen?.width || 0);
-    const screenH = Number(globalThis.screen?.availHeight || globalThis.screen?.height || 0);
-    const popupWidth = Math.max(980, Math.min(1320, Math.round(screenW * 0.9) || 980));
-    const popupHeight = Math.max(640, Math.min(860, Math.round(screenH * 0.82) || 760));
     const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
-      url: JLGJ_LOGIN_ASSIST_URL,
-      width: popupWidth,
-      height: popupHeight
+      url: JLGJ_LOGIN_ASSIST_URL, width: 404, height: 540, panel: 'jlgj'
     });
     jlgjLoginAssistPopupWindowId = Number(created?.id || 0) || null;
     const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;

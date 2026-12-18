@@ -868,45 +868,21 @@ function stopMoocLoginAssistWatcher() {
 }
 
 function closeMoocLoginAssistPopup(cancelPending = false) {
-  if (moocLoginAssistPopupWindowId) {
-    chrome.windows.remove(Number(moocLoginAssistPopupWindowId)).catch(() => {});
-  }
   moocLoginAssistPopupWindowId = null;
   moocLoginAssistPopupTabId = null;
   stopMoocLoginAssistWatcher();
   if (cancelPending) window.platformInteractiveLoginPending.mooc = false;
+  globalThis.BjtuPopupWindow.closeLoginPair('mooc');
 }
 
-function failMoocLoginAssistAfterUserClose({ windowId = null, tabId = null } = {}) {
-  const matchesWindow = windowId != null && Number(windowId) === Number(moocLoginAssistPopupWindowId);
-  const matchesTab = tabId != null && Number(tabId) === Number(moocLoginAssistPopupTabId);
-  if (!matchesWindow && !matchesTab) return;
-  moocLoginAssistPopupWindowId = null;
-  moocLoginAssistPopupTabId = null;
-  stopMoocLoginAssistWatcher();
-  if (!window.platformInteractiveLoginPending?.mooc) return;
-  window.platformInteractiveLoginPending.mooc = false;
-  setPlatformLoginState('mooc', 'offline');
-}
-
-chrome.windows.onRemoved.addListener((windowId) => failMoocLoginAssistAfterUserClose({ windowId }));
-chrome.tabs.onRemoved.addListener((tabId) => failMoocLoginAssistAfterUserClose({ tabId }));
 
 async function checkMoocLoginAssistStatus() {
   if (moocLoginAssistChecking || !window.platformInteractiveLoginPending?.mooc) return false;
   moocLoginAssistChecking = true;
   try {
-    if (moocLoginAssistPopupTabId) {
-      const tab = await chrome.tabs.get(Number(moocLoginAssistPopupTabId)).catch(() => null);
-      if (!tab) {
-        failMoocLoginAssistAfterUserClose({ tabId: moocLoginAssistPopupTabId });
-        return false;
-      }
-      if (!String(tab?.url || '').startsWith('https://www.icourse163.org/')) return false;
-    }
     const response = await chrome.runtime.sendMessage({ type: 'MOOC_LOGIN_STATUS' });
-    if (!response?.ok || !response.loggedIn) return false;
-    stopMoocLoginAssistWatcher();
+    if (!response?.ok || !response.loggedIn || !window.platformInteractiveLoginPending?.mooc) return false;
+    closeMoocLoginAssistPopup();
     completeExternalLoginAssist('mooc', true);
     return true;
   } catch {
@@ -931,19 +907,16 @@ function openMoocLoginAssistPopup(force = false) {
     return;
   }
   if (moocLoginAssistOpening) return moocLoginAssistOpening;
-  const openPopup = async () => {
-    const popupWidth = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.width;
-    const popupHeight = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.height;
-    const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
-      url: MOOC_LOGIN_ASSIST_URL,
-      width: popupWidth,
-      height: popupHeight
+  const openPopup = () => globalThis.BjtuPopupWindow.openLoginPair(
+    'mooc', MOOC_LOGIN_ASSIST_URL, 'https://www.icourse163.org/', win => {
+      moocLoginAssistPopupWindowId = win?.id || null;
+      moocLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;
+      if (win) return startMoocLoginAssistWatcher();
+      stopMoocLoginAssistWatcher();
+      if (!window.platformInteractiveLoginPending?.mooc) return;
+      window.platformInteractiveLoginPending.mooc = false;
+      setPlatformLoginState('mooc', 'offline');
     });
-    moocLoginAssistPopupWindowId = Number(created?.id || 0) || null;
-    const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;
-    moocLoginAssistPopupTabId = Number(tab?.id || 0) || null;
-    startMoocLoginAssistWatcher();
-  };
   const opening = openPopup().catch(() => {
     window.platformInteractiveLoginPending.mooc = false;
     setPlatformLoginState('mooc', 'offline');

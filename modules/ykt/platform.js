@@ -56,31 +56,6 @@ function isYktLoginSuccessUrl(url) {
   }
 }
 
-function failYktLoginAssistAfterUserClose({ windowId = null, tabId = null } = {}) {
-  const matchesWindow = windowId != null
-    && Number(windowId) === Number(yktLoginAssistPopupWindowId);
-  const matchesTab = tabId != null
-    && Number(tabId) === Number(yktLoginAssistPopupTabId);
-  if ((!matchesWindow && !matchesTab) || yktLoginAssistCompleting) return;
-  yktLoginAssistPopupWindowId = null;
-  yktLoginAssistPopupTabId = null;
-  stopYktLoginAssistWatcher();
-  if (!window.platformInteractiveLoginPending?.ykt) return;
-  window.platformInteractiveLoginPending.ykt = false;
-  setPlatformLoginState('ykt', 'offline');
-}
-
-if (chrome?.windows?.onRemoved) {
-  chrome.windows.onRemoved.addListener((windowId) => {
-    failYktLoginAssistAfterUserClose({ windowId });
-  });
-}
-
-if (chrome?.tabs?.onRemoved) {
-  chrome.tabs.onRemoved.addListener((tabId) => {
-    failYktLoginAssistAfterUserClose({ tabId });
-  });
-}
 
 function isYktSiteUrl(url) {
   try {
@@ -188,25 +163,12 @@ function startYktLoginAssistWatcher() {
   void checkYktLoginAssistPopupUrl();
 }
 
-async function closeYktLoginAssistPopup(cancelPending = false) {
-  const knownWindowId = Number(yktLoginAssistPopupWindowId || 0);
-  const knownTabId = Number(yktLoginAssistPopupTabId || 0);
+function closeYktLoginAssistPopup(cancelPending = false) {
   yktLoginAssistPopupWindowId = null;
   yktLoginAssistPopupTabId = null;
   stopYktLoginAssistWatcher();
-  if (cancelPending) {
-    window.platformInteractiveLoginPending.ykt = false;
-  }
-  let windowId = knownWindowId;
-  if (!windowId && knownTabId) {
-    const tab = await chrome.tabs.get(knownTabId).catch(() => null);
-    windowId = Number(tab?.windowId || 0);
-  }
-  if (windowId) {
-    const removed = await chrome.windows.remove(windowId).then(() => true).catch(() => false);
-    if (removed) return;
-  }
-  if (knownTabId) await chrome.tabs.remove(knownTabId).catch(() => {});
+  if (cancelPending) window.platformInteractiveLoginPending.ykt = false;
+  globalThis.BjtuPopupWindow.closeLoginPair('ykt');
 }
 
 function openYktLoginAssistPopup(force = false) {
@@ -218,19 +180,16 @@ function openYktLoginAssistPopup(force = false) {
     startYktLoginAssistWatcher();
     return;
   }
-  const openPopup = async () => {
-    const popupWidth = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.width;
-    const popupHeight = PLATFORM_LOGIN_ASSIST_POPUP_SIZE.height;
-    const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
-      url: YKT_WECHAT_QR_LOGIN_URL,
-      width: popupWidth,
-      height: popupHeight
+  const openPopup = () => globalThis.BjtuPopupWindow.openLoginPair(
+    'ykt', YKT_WECHAT_QR_LOGIN_URL, 'https://www.yuketang.cn/web', win => {
+      yktLoginAssistPopupWindowId = win?.id || null;
+      yktLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;
+      if (win) return startYktLoginAssistWatcher();
+      stopYktLoginAssistWatcher();
+      if (!window.platformInteractiveLoginPending?.ykt) return;
+      window.platformInteractiveLoginPending.ykt = false;
+      setPlatformLoginState('ykt', 'offline');
     });
-    yktLoginAssistPopupWindowId = Number(created?.id || 0) || null;
-    const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;
-    yktLoginAssistPopupTabId = Number(tab?.id || 0) || null;
-    startYktLoginAssistWatcher();
-  };
   openPopup().catch(() => {
     showToast('打开雨课堂登录弹窗失败，请检查浏览器弹窗权限', 'error', 2200);
   });
