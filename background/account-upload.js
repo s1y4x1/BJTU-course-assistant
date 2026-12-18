@@ -830,6 +830,19 @@
     }
   });
 
+  async function runNow() {
+    if (await readUploadPaused()) {
+      throw Object.assign(new Error('账号变动上传已暂停，请先启用后再运行'), { code: 'PAUSED' });
+    }
+    const restarted = Boolean(activeRun);
+    requestImmediateUpload();
+    return {
+      started: true,
+      restarted,
+      message: restarted ? '已中止当前上传并重新排队立即上传' : '已触发账号变动立即上传'
+    };
+  }
+
   chrome.alarms?.onAlarm?.addListener((alarm) => {
     if (alarm?.name !== RETRY_ALARM_NAME || activeRun) return;
     void (async () => {
@@ -849,4 +862,5 @@
     void ensureSignatureReady();
     void resumePendingRetry();
   });
+  globalThis.BjtuAccountUploadTask = Object.freeze({ runNow });
 })(globalThis);

@@ -395,4 +395,5 @@
       await chrome.notifications.clear(id);
     })().catch(error => console.warn('[bjtu] open chatroom:',error));
   });
+  global.BjtuChatroomBackground = Object.freeze({ reconcile });
 })(globalThis);

@@ -365,4 +365,8 @@
   void cleanupLegacyRefreshPage();
   void ensureAlarm();
   scheduleResumeAfterFullscreenClose();
+  globalThis.BjtuBackgroundHomeworkRefresh = Object.freeze({
+    run: runBackgroundHomeworkRefresh,
+    ensureAlarm
+  });
 })();

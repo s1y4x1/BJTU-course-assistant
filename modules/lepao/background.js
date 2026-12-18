@@ -184,5 +184,5 @@
   chrome.runtime.onStartup.addListener(()=>void enqueue(tick));
   chrome.runtime.onInstalled.addListener(()=>void enqueue(tick));
   void enqueue(tick);
-  global.BjtuLepaoHosting={tick,syncAlarms,configure,execute};
+  global.BjtuLepaoHosting={tick,syncAlarms,configure,execute,run:()=>enqueue(tick)};
 })(globalThis);

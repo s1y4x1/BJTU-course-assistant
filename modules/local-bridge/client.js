@@ -687,7 +687,8 @@
 
   global.BJTUCALocalBridge = Object.freeze({
     status: () => statusPayload(),
-    connect
+    connect,
+    setEnabled: async (enabled) => updateSettings({ enabled: enabled === true })
   });
 
   void chrome.storage.local.remove([

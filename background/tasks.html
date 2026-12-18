@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>后台任务 · BJTU 课程助手</title>
+  <script src="../core/update-state.js"></script>
+  <script src="../UI/theme.js"></script>
+  <link rel="stylesheet" href="../options/options.css">
+  <link rel="stylesheet" href="../UI/theme.css">
+  <link rel="stylesheet" href="tasks.css">
+</head>
+<body class="tasks-page">
+  <header class="tasks-header">
+    <div class="tasks-heading">
+      <h1>后台任务管理</h1>
+      <p>以 <code>chrome.alarms</code> 与持久化状态为准，展示后台任务的运行状态、最近检查时间、错误信息与周期；Service Worker 被挂起时由本页面消息唤醒。</p>
+    </div>
+    <div class="tasks-header-actions">
+      <span id="tasksUpdatedAt" class="tasks-updated" aria-live="polite">尚未读取</span>
+      <button id="refreshTasks" class="task-btn task-btn--ghost" type="button">刷新</button>
+    </div>
+  </header>
+
+  <p id="tasksMessage" class="tasks-message" role="status" aria-live="polite" hidden></p>
+
+  <section id="tasksSummary" class="tasks-summary" aria-label="任务状态汇总"></section>
+
+  <section class="tasks-section" aria-labelledby="taskListTitle">
+    <h2 id="taskListTitle">后台任务</h2>
+    <p class="tasks-section-hint">每个任务占一行，按状态排序：运行中、失败、需关注、已停用、正常、未计划。</p>
+    <div id="taskList" class="task-grid">
+      <div class="tasks-empty">正在读取后台任务…</div>
+    </div>
+  </section>
+
+  <section class="tasks-section" aria-labelledby="otherAlarmsTitle">
+    <h2 id="otherAlarmsTitle">其他闹钟 <span class="tasks-section-tag">只读</span></h2>
+    <p class="tasks-section-hint">未识别的系统闹钟统一归入此区域，仅展示，不提供启停或手动触发。</p>
+    <div id="otherAlarms" class="other-alarms">
+      <div class="tasks-empty">正在读取闹钟…</div>
+    </div>
+  </section>
+
+  <footer class="tasks-footer">
+    启停操作写入各模块现有开关，由模块自身的存储监听重新注册或清理闹钟；页面不会直接删除模块闹钟。运行中的任务存在并发保护，重复触发会被拒绝。
+  </footer>
+
+  <script src="tasks.js" defer></script>
+</body>
+</html>

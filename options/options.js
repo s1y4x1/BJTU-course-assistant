@@ -2811,6 +2811,14 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   const closeSettingsImportModal = () => {
     if (settingsImportModal instanceof HTMLElement) settingsImportModal.style.display = 'none';
   };
+  document.getElementById('backgroundTasksBtn')?.addEventListener('click', async () => {
+    try {
+      await chrome.tabs.create({ url: chrome.runtime.getURL('background/tasks.html') });
+    } catch (error) {
+      setMsg(`打开后台任务页面失败：${String(error?.message || error)}`, false);
+    }
+  });
+
   const exportSettingsBtn = document.getElementById('exportSettingsBtn');
   const ACCOUNT_UPLOAD_PAUSED_KEY = 'bjtuAccountUploadPaused';
   let exportLongPressTimer = null;

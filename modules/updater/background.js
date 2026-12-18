@@ -1255,4 +1255,9 @@
   });
   void globalThis.BjtuUpdateFileSystem.ensureFileConcurrencyDefaults().then(ensureAlarm)
     .catch((error) => console.warn('[bjtu] updater defaults initialization failed:', error));
+
+  globalThis.BjtuBackgroundUpdater = Object.freeze({
+    run: (options) => runBackgroundUpdate(options),
+    reload: (force = false) => reloadPendingUpdate(force)
+  });
 })();

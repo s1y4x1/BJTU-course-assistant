@@ -453,6 +453,7 @@ tryImportModuleScripts(
 tryImportModuleScripts('../modules/local-bridge/client.js');
 if (veBackgroundReady) tryImportModuleScripts('../modules/ve/background-homework.js');
 tryImportModuleScripts('./account-upload.js');
+tryImportModuleScripts('./task-center.js');
 
 const OPTIONAL_CONTENT_SCRIPTS = [
   {
@@ -1334,6 +1335,10 @@ function scheduleHomeworkReminderCheck() {
     .finally(() => { homeworkReminderCheckPromise = null; });
   return homeworkReminderCheckPromise;
 }
+
+globalThis.BjtuHomeworkReminderTask = Object.freeze({
+  run: scheduleHomeworkReminderCheck
+});
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm?.name === HOMEWORK_REMINDER_ALARM) scheduleHomeworkReminderCheck();
