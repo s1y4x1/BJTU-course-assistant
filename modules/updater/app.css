@@ -108,16 +108,6 @@
     flex-direction: column;
     overflow: hidden;
 }
-.version-download-modal.version-download-floating {
-    inset: auto 12px 12px auto;
-    width: min(410px, calc(100% - 24px));
-    background: none;
-}
-.version-download-floating .version-modal-card {
-    box-sizing: border-box;
-    width: 100%;
-    max-height: min(70dvh, 570px);
-}
 .version-download-floating .version-download-status { justify-content: flex-start; }
 .version-download-floating .version-download-status:empty { display: none; }
 .version-download-floating {

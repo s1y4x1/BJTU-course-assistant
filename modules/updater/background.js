@@ -135,14 +135,53 @@
     });
     chrome.alarms.create('bjtu-update-pending-reload',{periodInMinutes:1});
     if (await reloadPendingUpdate()) return;
-    if (!await hasActivePage()) {
-      await createSystemNotification(`${COMPLETE_NOTIFICATION_PREFIX}${normalizeVersion(record.ver)}`, {
-        type:'basic',iconUrl:'icons/128.png',title:'BJTU 课程助手已后台更新',
-        message:`已更新到 ${record.name || record.ver}，重新加载后生效。是否现在重新加载？`,
-        buttons:[{title:'重新加载'}],priority:1
-      },'background-update-complete',true).catch(() => {});
-    }
+    await createSystemNotification(`${COMPLETE_NOTIFICATION_PREFIX}${normalizeVersion(record.ver)}`, {
+      type:'basic',iconUrl:'icons/128.png',title:'BJTU 课程助手已后台更新',
+      message:`已更新到 ${record.name || record.ver}，重新加载后生效。是否现在重新加载？`,
+      buttons:[{title:'重新加载'}],priority:1
+    },'background-update-complete',true).catch(() => {});
   }
+
+  const progressId = 'bjtu-updater-progress';
+  let progressQueue = Promise.resolve();
+  let lastProgress = '';
+  async function showProgress(value) {
+    const download = value?.status === 'downloading';
+    if (!download && value?.status !== 'installing') {
+      lastProgress = '';
+      await chrome.notifications.clear(progressId);
+      if (value?.automatic && value.status === 'error') {
+        await createSystemNotification('bjtu-updater-failed', {
+          type:'basic', iconUrl:'icons/128.png', title:'后台更新失败',
+          message:String(value.error || '请检查更新设置后重试')
+        }, 'background-update-error');
+      }
+      return;
+    }
+    const bytes = !download && value.totalBytes > 0;
+    const total = bytes ? value.totalBytes : value.total;
+    const done = download ? value.loaded : bytes ? value.completedBytes : value.completed;
+    const progress = total > 0 ? Math.max(0, Math.min(100, Math.floor(100 * done / total) || 0)) : 0;
+    const stage = download ? '正在下载更新包' : value.preparing ? '正在解压更新包'
+      : value.clearing ? '正在清理安装目录' : '正在写入更新文件';
+    const message = total > 0 ? stage + ' · ' + progress + '%' : stage + '…';
+    if (message === lastProgress) return;
+    const options = {type:'progress', iconUrl:'icons/128.png', title:'BJTU 课程助手更新',
+      message, progress, silent:true, requireInteraction:true};
+    if (!await chrome.notifications.update(progressId, options)) {
+      await createSystemNotification(progressId, options, 'background-update-progress');
+    }
+    lastProgress = message;
+  }
+
+  function queueProgress(value) {
+    progressQueue = progressQueue.then(() => showProgress(value)).catch(error =>
+      console.warn('[bjtu] update notification:', error));
+  }
+  queueProgress(null);
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[STATUS_KEY]) queueProgress(changes[STATUS_KEY].newValue);
+  });
 
   async function setStatus(status, extra = {}) {
     await BjtuUpdateState.storage.set({

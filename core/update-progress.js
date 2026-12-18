@@ -6,7 +6,7 @@
   if (own.protocol!==page.protocol || own.host!==page.host || /\/(?:offscreen|background|sandbox)(?:[/.]|$)/i.test(page.pathname)) return;
   global.__bjtuAutomaticUpdateObserver=true;
   const key='updateTask.progress';
-  let status=null,cardPromise=null,revision=0,dismissed='',disposed=false;
+  let status=null,cardPromise=null,revision=0,opened=false,disposed=false;
   const active=()=>document.visibilityState==='visible' && document.hasFocus();
   const port=chrome.runtime.connect({name:'bjtu-update-page'});
   port.onDisconnect.addListener(()=>{void chrome.runtime.lastError;});
@@ -39,7 +39,7 @@
       for(const name of ['minimize','retry','open-extensions','refresh'])part(name).style.display='none';
       modal.querySelector('.version-download-details')?.remove();
       part('close').style.display='';
-      part('close').addEventListener('click',()=>{dismissed=status?.ownerId || '';modal.style.display='none';});
+      part('close').addEventListener('click',()=>{opened=false;modal.style.display='none';});
       part('refresh').textContent='重新加载';
       part('refresh').addEventListener('click',async()=>{
         part('refresh').disabled=true;
@@ -54,14 +54,15 @@
   }
   async function render() {
     const current=++revision,value=status;
-    if(!value?.automatic || !['downloading','installing','awaiting-reload','error'].includes(value.status)) {
+    if(!opened || !value?.automatic || !['downloading','installing','awaiting-reload','error'].includes(value.status)) {
+      opened=false;
       if(cardPromise)(await cardPromise)?.modal.style.setProperty('display','none');
       return;
     }
     const view=await card();
-    if(disposed || current!==revision || !view)return;
+    if(disposed || !opened || current!==revision || !view)return;
     const {modal,part}=view;
-    modal.style.display=dismissed===value.ownerId?'none':'flex';
+    modal.style.display='flex';
     part('refresh').style.display=value.status==='awaiting-reload'?'':'none';
     part('actions').style.display=value.status==='awaiting-reload'?'flex':'none';
     if(value.status==='error') {
@@ -100,7 +101,7 @@
   void BjtuUpdateState.storage.get(key).then(stored=>{if(revision===initialRevision)observe(stored[key]);});
   global.BjtuAutomaticUpdateProgress={show(){
     if(!status?.automatic || !['downloading','installing','awaiting-reload'].includes(status.status))return false;
-    dismissed='';void render();return true;
+    opened=true;void render();return true;
   }};
   global.addEventListener('pagehide',()=>{
     disposed=true;port.disconnect();BjtuUpdateState.onChanged.removeListener(changed);chrome.runtime.onMessage.removeListener(respondActive);

@@ -1270,7 +1270,7 @@ function renderObservedBackgroundInstall(status) {
   const active = ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(status.status);
   if (observedBackgroundInstall?.ownerId !== status.ownerId) {
     if (!active && status.status !== 'awaiting-reload') return;
-    observedBackgroundInstall = { ownerId: status.ownerId, dismissed: false };
+    observedBackgroundInstall = { ownerId: status.ownerId, dismissed: true };
     versionDownloadMinimized = false;
     setVersionDownloadReleaseNotes('');
     resetVersionUpdateFileTree();
