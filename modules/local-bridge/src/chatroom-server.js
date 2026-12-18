@@ -15,6 +15,23 @@ export const CHATROOM_LIMITS = Object.freeze({
   sessionTtlMs: 300000, heartbeatMs: 30000
 });
 
+function displayClientIP(remoteAddress) {
+  const ip = String(remoteAddress || '').replace(/^::ffff:/, '').replace(/^::1$/, '127.0.0.1');
+  if (!ip.startsWith('127.')) return ip;
+
+  // Prefer a physical LAN over host-only networks when several adapters coexist.
+  let fallback = ip;
+  for (const [name, entries] of Object.entries(networkInterfaces())) {
+    if (/virtual|vmware|vethernet|vbox|docker|wsl|vpn|tun|tap|mihomo|tailscale|zerotier/i.test(name)) continue;
+    for (const {family, internal, address} of entries || []) {
+      if (family !== 'IPv4' || internal) continue;
+      if (address.startsWith('192.168.')) return address;
+      if (fallback === ip && /^(?:10\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address)) fallback = address;
+    }
+  }
+  return fallback;
+}
+
 function publicInfo(info) {
   if (!info || typeof info !== 'object' || Array.isArray(info)) throw new Error('Invalid device info');
   const result = {};
@@ -199,7 +216,7 @@ export async function startChatroomServer({ port = DEFAULT_CHATROOM_PORT, host =
     } catch { reject(socket, '400 Bad Request'); return; }
     wss.handleUpgrade(req, socket, head, ws => {
       socket.setTimeout(0);
-      const clientIP = String(socket.remoteAddress || '').replace(/^::ffff:/, '').replace(/^::1$/, '127.0.0.1');
+      const clientIP = displayClientIP(socket.remoteAddress);
       const peer = { id: `${serverId}:${randomUUID()}`, info, ws, ip: clientIP, alive: true, count: 0, windowStart: now };
       const existing = [...peers.values(), ...remotePeers.values()].map(describe);
       peers.set(peer.id, peer);
