@@ -28,6 +28,11 @@
         cleanup();
         void chrome.scripting.executeScript({
           target: { tabId }, func: prepareLoginPanel, args: [panel, origin, qrUrl]
+        }).then(() => {
+          if (!qrUrl) return;
+          return chrome.scripting.executeScript({
+            target: { tabId, allFrames: true }, func: showStandaloneWechatLayout
+          });
         }).catch(error => console.warn('[bjtu] 登录面板加载失败', panel, error.message));
       };
       const timer = setTimeout(cleanup, 45000);
@@ -35,6 +40,16 @@
       chrome.tabs.get(tabId).then(tab => updated(tabId, tab, tab)).catch(cleanup);
     }
     return win;
+  }
+
+  // WeChat ships both layouts in the same document. Keep the live OAuth session.
+  function showStandaloneWechatLayout() {
+    if (location.origin !== 'https://open.weixin.qq.com' || parent !== top || window === top) return;
+    const page = document.querySelector('#tpl_for_page');
+    const embedded = document.querySelector('#tpl_for_iframe');
+    if (!page || !embedded) return;
+    page.style.display = '';
+    embedded.style.display = 'none';
   }
 
   // Runs only in the popup created above. Keep the site's original form and events.
@@ -91,6 +106,9 @@
     const width = panel === 'mooc' ? 560 : 416;
     const qr = document.createElement(qrUrl ? 'iframe' : 'section');
     qr.id = 'bjtu-login-qr';
+    const loaded = qrUrl && new Promise(resolve => {
+      qr.onload = () => resolve(true);
+    });
     if (qrUrl) {
       qr.title = '微信扫码登录';
       qr.src = qrUrl;
@@ -103,7 +121,7 @@
     // Keep both halves in the same stacking context as the native dialog.
     box.before(qr);
     const fit = () => {
-      const scale = Math.min(1, innerWidth / (width + 300));
+      const scale = Math.min(1, (innerWidth - Math.min(340, innerWidth * 0.43)) / width);
       box.style.zoom = String(scale);
       box.style.setProperty('--login-width', width + 'px');
       box.style.setProperty('height', innerHeight / scale + 'px', 'important');
@@ -111,6 +129,7 @@
     };
     fit();
     window.addEventListener('resize', fit);
+    if (loaded) await loaded;
   }
 
   const logins = new Map();
