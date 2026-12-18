@@ -1485,6 +1485,34 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     });
   }
 
+  async function notifyUpdatedExams(rows, studentId = '') {
+    const items = Array.isArray(rows) ? rows : [];
+    const eventHash = shortHash(`${studentId}|updated-exams|${items.map((row) => `${row.key}:${examFingerprint(row)}`).join('|')}`);
+    const notificationId = `${EXAM_NOTIFICATION_PREFIX}${eventHash}:${crypto.randomUUID()}`;
+    const options = {
+      type: 'basic',
+      iconUrl: 'icons/128.png',
+      title: `更新 ${items.length} 个考试信息`,
+      message: items.map((row) => {
+        const timeLocation = String(row.timeLocation || '-').replace(/\s+/g, ' ');
+        const status = String(row.status || '').replace(/\s+/g, ' ').trim();
+        return `${row.course || '-'}：${timeLocation}${status ? `（${status}）` : ''}`;
+      }).join('\n'),
+      priority: 2
+    };
+    if (global.BjtuSystemNotifications?.create) {
+      await global.BjtuSystemNotifications.create(notificationId, options, 'academic-exam');
+      return;
+    }
+    await new Promise((resolve, reject) => {
+      chrome.notifications.create(notificationId, options, () => {
+        const error = chrome.runtime.lastError;
+        if (error) reject(new Error(error.message || '创建考试通知失败'));
+        else resolve(notificationId);
+      });
+    });
+  }
+
   function accountCacheFromCollection(value, studentId) {
     const id = String(studentId || '').trim();
     if (!id || !value || typeof value !== 'object') return null;
@@ -1795,15 +1823,13 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
     }
     const notificationTasks = [];
     const newByStudent = new Map();
+    const updatedByStudent = new Map();
     for (const entry of active) {
-      const [key, item] = entry;
-      if (item.kind !== 'new') {
-        notificationTasks.push({ entries: [entry], notify: () => notifyExamChange(item.row, item.kind, item.studentId) });
-        continue;
-      }
-      const group = newByStudent.get(item.studentId) || [];
-      group.push([key, item]);
-      newByStudent.set(item.studentId, group);
+      const [, item] = entry;
+      const targetMap = item.kind === 'new' ? newByStudent : updatedByStudent;
+      const group = targetMap.get(item.studentId) || [];
+      group.push(entry);
+      targetMap.set(item.studentId, group);
     }
     for (const entries of newByStudent.values()) {
       const first = entries[0]?.[1];
@@ -1811,6 +1837,15 @@ async function fetchCurrentWeekContext(scheduleWeeks = [], currentXnxq = '') {
         entries,
         notify: entries.length > 1
           ? () => notifyNewExams(entries.map(([, item]) => item.row), first?.studentId)
+          : () => notifyExamChange(first.row, first.kind, first.studentId)
+      });
+    }
+    for (const entries of updatedByStudent.values()) {
+      const first = entries[0]?.[1];
+      notificationTasks.push({
+        entries,
+        notify: entries.length > 1
+          ? () => notifyUpdatedExams(entries.map(([, item]) => item.row), first?.studentId)
           : () => notifyExamChange(first.row, first.kind, first.studentId)
       });
     }
