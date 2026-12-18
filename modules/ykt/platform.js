@@ -168,7 +168,7 @@ function closeYktLoginAssistPopup(cancelPending = false) {
   yktLoginAssistPopupTabId = null;
   stopYktLoginAssistWatcher();
   if (cancelPending) window.platformInteractiveLoginPending.ykt = false;
-  globalThis.BjtuPopupWindow.closeLoginPair('ykt');
+  globalThis.BjtuPopupWindow.closeLogin('ykt');
 }
 
 function openYktLoginAssistPopup(force = false) {
@@ -180,7 +180,7 @@ function openYktLoginAssistPopup(force = false) {
     startYktLoginAssistWatcher();
     return;
   }
-  const openPopup = () => globalThis.BjtuPopupWindow.openLoginPair(
+  const openPopup = () => globalThis.BjtuPopupWindow.openLogin(
     'ykt', YKT_WECHAT_QR_LOGIN_URL, 'https://www.yuketang.cn/web', win => {
       yktLoginAssistPopupWindowId = win?.id || null;
       yktLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;

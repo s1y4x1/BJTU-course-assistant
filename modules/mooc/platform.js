@@ -872,7 +872,7 @@ function closeMoocLoginAssistPopup(cancelPending = false) {
   moocLoginAssistPopupTabId = null;
   stopMoocLoginAssistWatcher();
   if (cancelPending) window.platformInteractiveLoginPending.mooc = false;
-  globalThis.BjtuPopupWindow.closeLoginPair('mooc');
+  globalThis.BjtuPopupWindow.closeLogin('mooc');
 }
 
 
@@ -907,7 +907,7 @@ function openMoocLoginAssistPopup(force = false) {
     return;
   }
   if (moocLoginAssistOpening) return moocLoginAssistOpening;
-  const openPopup = () => globalThis.BjtuPopupWindow.openLoginPair(
+  const openPopup = () => globalThis.BjtuPopupWindow.openLogin(
     'mooc', MOOC_LOGIN_ASSIST_URL, 'https://www.icourse163.org/', win => {
       moocLoginAssistPopupWindowId = win?.id || null;
       moocLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;

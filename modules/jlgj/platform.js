@@ -112,7 +112,7 @@ function openJlgjLoginAssistPopup(force = false) {
 
   const openPopup = async () => {
     const created = await globalThis.BjtuPopupWindow.openCenteredPopup({
-      url: JLGJ_LOGIN_ASSIST_URL, width: 404, height: 540, panel: 'jlgj'
+      url: JLGJ_LOGIN_ASSIST_URL, width: 382, height: 510, panel: 'jlgj'
     });
     jlgjLoginAssistPopupWindowId = Number(created?.id || 0) || null;
     const tab = Array.isArray(created?.tabs) && created.tabs.length ? created.tabs[0] : null;
@@ -269,13 +269,6 @@ async function loadJlgjCoursesAndHomework(courses, task) {
 
   const matchMap = new Map();
 
-  const pickArr = (payload) => {
-    const data = extractJlgjData(payload);
-    if (Array.isArray(data)) return data;
-    if (data && Array.isArray(data.Data)) return data.Data;
-    return [];
-  };
-
   const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal });
   if (isStale() || !isPlatformEnabled('jlgj')) return;
 
@@ -285,11 +278,10 @@ async function loadJlgjCoursesAndHomework(courses, task) {
     return;
   }
 
-  const listData = extractJlgjData(listResp?.data);
-  if (!listResp?.ok || (!Array.isArray(listData) && !Array.isArray(listData?.Data))) {
+  const groups = extractJlgjList(listResp?.data);
+  if (!listResp?.ok || !groups) {
     throw new Error(listResp?.message || '接龙管家课程列表获取失败');
   }
-  const groups = pickArr(listResp.data);
 
     const placeholderGroups = groups.map((group) => {
       const groupId = String(group?.Id || '').trim();
@@ -384,9 +376,9 @@ async function loadJlgjCoursesAndHomework(courses, task) {
         return;
       }
       if (threadsResp?.ok) {
-        threads = pickArr(threadsResp.data);
-        const data = extractJlgjData(threadsResp.data);
-        if (!Array.isArray(data) && !Array.isArray(data?.Data)) cacheComplete = false;
+        const data = extractJlgjList(threadsResp.data);
+        if (!data) cacheComplete = false;
+        threads = data || [];
       } else cacheComplete = false;
       if (!threads.length) {
         courseGroup.loadingMeta = false;
@@ -493,6 +485,8 @@ async function loadJlgjCoursesAndHomework(courses, task) {
     ));
     const detailResults = await Promise.allSettled(detailTasks);
     if (isStale() || detailUnauthorized) return;
+    const warning = detailResults.find(result => result.reason?.code === 'JLGJ_WARNING');
+    if (warning) throw warning.reason;
     task.setProgress(totalDetailLoads, totalDetailLoads);
     if (cacheComplete && detailResults.every(result => result.status === 'fulfilled')) task.markComplete();
 }

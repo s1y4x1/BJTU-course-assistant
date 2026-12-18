@@ -20,18 +20,30 @@ async function getJlgjAuthHeaders() {
 }
 
 function extractJlgjData(payload) {
+  if (Array.isArray(payload)) return payload;
   if (payload && payload.Data !== undefined) return payload.Data;
   if (payload && payload.data !== undefined) return payload.data;
   return null;
 }
 
+function extractJlgjList(payload) {
+  const data = extractJlgjData(extractJlgjData(payload));
+  return Array.isArray(data) ? data : null;
+}
+
 function isJlgjUnauthorizedPayload(payload) {
   const type = String(payload?.Type ?? payload?.type ?? '').trim();
   const dataText = String(payload?.Data ?? payload?.data ?? '').trim();
-  return type === '100000' || /请先授权登录小程序/i.test(dataText);
+  return type === '100000' || type === '100001' || /请先授权登录小程序/i.test(dataText);
 }
 
+function jlgjWarningError() {
+  return Object.assign(new Error('平台提示账号存在异常浏览行为，已暂停本次浏览器会话中的自动读取。请前往接龙管家官网确认账号状态。'), { code: 'JLGJ_WARNING' });
+}
+
+let jlgjPaused = false;
 async function fetchJlgjJson(url, { signal } = {}) {
+  if (jlgjPaused || (await chrome.storage.session?.get('jlgjPaused'))?.jlgjPaused) throw jlgjWarningError();
   const headers = { Accept: 'application/json, text/plain, */*' };
   const auth = await getJlgjAuthHeaders();
   if (!auth.authorization) {
@@ -57,11 +69,23 @@ async function fetchJlgjJson(url, { signal } = {}) {
     };
   }
   const text = await res.text();
+  let data;
   try {
-    const data = JSON.parse(String(text || '{}'));
-    const unauthorized = Number(res.status || 0) === 401 || Number(res.status || 0) === 403 || isJlgjUnauthorizedPayload(data);
-    return { ok: res.ok, status: Number(res.status || 0), data, unauthorized };
+    data = JSON.parse(text);
   } catch {
-    return { ok: false, status: Number(res.status || 0), data: null, raw: text, unauthorized: Number(res.status || 0) === 401 || Number(res.status || 0) === 403 };
+    return { ok: false, status: res.status, data: null, unauthorized: [401,403].includes(res.status),
+      message: `接龙管家返回的不是有效 JSON（HTTP ${res.status}）` };
   }
+  if ([data?.Description, data?.description, data?.Message, data?.message, data?.Data, data?.data, data]
+    .some(value => typeof value === 'string' && /账号异常提醒|检测到异常浏览行为/.test(value))) {
+    jlgjPaused = true;
+    await chrome.storage.session?.set({ jlgjPaused: true });
+    throw jlgjWarningError();
+  }
+    const unauthorized = Number(res.status || 0) === 401 || Number(res.status || 0) === 403 || isJlgjUnauthorizedPayload(data);
+    const type = String(data?.Type ?? data?.type ?? '');
+    const reason = data?.Description || data?.description || data?.Message || data?.message
+      || (typeof data?.Data === 'string' && data.Data.length < 180 ? data.Data : '');
+    const message = `接龙管家请求失败（HTTP ${res.status}${type ? '，' + type : ''}）：${reason || '响应缺少列表数据'}`;
+    return { ok: res.ok, status: res.status, data, unauthorized, message };
 }

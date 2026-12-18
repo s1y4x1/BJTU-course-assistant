@@ -94,14 +94,12 @@
   async function jlgj() {
     const response = await fetchJlgjJson(JLGJ_GROUP_LIST_API);
     if (!response.ok || response.unauthorized) throw new Error(response.message || '接龙管家登录已失效');
-    const groups = extractJlgjData(response.data);
-    const list = Array.isArray(groups) ? groups : groups?.Data;
+    const list = extractJlgjList(response.data);
     if (!Array.isArray(list)) throw new Error('接龙管家班级列表无效');
     return (await Promise.all(list.map(async (group) => {
       const threads = await fetchJlgjJson(`${JLGJ_API_BASE}/api/Thread/GroupThreads?pageIndex=1&pageSize=20&groupId=${encodeURIComponent(group.Id)}&groupListType=0`);
       if (!threads.ok || threads.unauthorized) throw new Error(threads.message || '接龙管家作业列表获取失败');
-      const data = extractJlgjData(threads.data);
-      const works = Array.isArray(data) ? data : data?.Data;
+      const works = extractJlgjList(threads.data);
       if (!Array.isArray(works)) throw new Error('接龙管家作业列表无效');
       return (await Promise.all(works.map(async (work) => {
         const id = String(work.ThreadStrId || '');
