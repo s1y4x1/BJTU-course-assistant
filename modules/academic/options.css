@@ -106,6 +106,7 @@ html[data-color-scheme="dark"] .academic-score-table-wrap { border-color:#475569
 html[data-color-scheme="dark"] .academic-score-table th { background:#1e293b; }
 html[data-color-scheme="dark"] .academic-score-table th,
 html[data-color-scheme="dark"] .academic-score-table td { border-color:#334155; }
+html[data-color-scheme="dark"] .academic-exam-countdown .deadline-countdown-normal { color:#f8fafc; }
 html[data-color-scheme="dark"] .academic-schedule-course + .academic-schedule-course { border-top-color:#475569; }
 html[data-color-scheme="dark"] .academic-schedule-course-code { color:#60a5fa; }
 html[data-color-scheme="dark"] .academic-course-hover-card { border-color:rgba(100,116,139,.75); background:rgba(15,23,42,.75); color:#f8fafc; }

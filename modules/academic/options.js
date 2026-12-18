@@ -44,6 +44,7 @@
     [ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY]: 'graduation',
     academicScoreMonitorEnabled: true,
     academicExamMonitorEnabled: true,
+    academicExamCountdownEnabled: true,
     academicClassReminderEnabled: false,
     academicClassReminderLeadMinutes: DEFAULT_CLASS_REMINDER_LEAD_MINUTES,
     academicScoreMonitorIntervalMinutes: DEFAULT_MONITOR_INTERVAL_MINUTES,
@@ -79,6 +80,7 @@
   let renderedAcademicCacheStudentId = '';
   let sharedAllLoading = false;
   let sharedLoadingTerm = '';
+  let examCountdownEnabled = true;
   let academicRequestBusyDepth = 0;
   let academicRequestIdleTimer = 0;
   let academicRequestPort = null;
@@ -1852,7 +1854,7 @@
       const timeText = document.createElement('span');
       BjtuDateTime.set(timeText, lines[0] || '-');
       timeLine.appendChild(timeText);
-      if (Number(row.startAt || 0) > Date.now()) {
+      if (examCountdownEnabled && Number(row.startAt || 0) > Date.now()) {
         const countdown = document.createElement('span');
         countdown.className = 'deadline-countdown academic-exam-countdown';
         countdown.dataset.deadline = String(row.startAt);
@@ -2806,6 +2808,7 @@
       ['academicAssessmentAllEnabled', 'academicAssessmentAllEnabled', '已开启一键评教按钮', '已关闭一键评教按钮'],
       ['academicAssessmentMonitorEnabled', 'academicAssessmentMonitorEnabled', '已开启待评教课程监测', '已关闭待评教课程监测'],
       ['academicExamMonitorEnabled', 'academicExamMonitorEnabled', '已启用考试信息监测', '已关闭考试信息监测'],
+      ['academicExamCountdownEnabled', 'academicExamCountdownEnabled', '已开启考试信息倒计时', '已关闭考试信息倒计时'],
       ['academicClassReminderEnabled', 'academicClassReminderEnabled', '已启用上课前通知', '已关闭上课前通知']
     ]) {
       element(id)?.addEventListener('change', async (event) => {
@@ -2980,6 +2983,14 @@
       for (const key of ['academicScoreMonitorEnabled', 'academicExamMonitorEnabled', 'academicAssessmentMonitorEnabled', 'academicClassReminderEnabled']) {
         if (changes[key] && element(key)) element(key).checked = changes[key].newValue === true;
       }
+      if (changes.academicExamCountdownEnabled) {
+        examCountdownEnabled = changes.academicExamCountdownEnabled.newValue !== false;
+        const countdownOption = element('academicExamCountdownEnabled');
+        if (countdownOption) countdownOption.checked = examCountdownEnabled;
+        if (functionalPage && examsCache) {
+          renderExams(filterCachedExamRows(element('academicScoreSemester')?.value || '__all__'));
+        }
+      }
       if (changes.academicScoreMonitorIntervalMinutes) {
         setIntervalEditor('academicScoreMonitorInterval', changes.academicScoreMonitorIntervalMinutes.newValue,
           DEFAULT_MONITOR_INTERVAL_MINUTES);
@@ -3070,7 +3081,9 @@
     setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
     await chrome.storage.local.remove(['academicScheduleType', 'academicExamSemester']);
     const stored = await chrome.storage.local.get([...Object.keys(DEFAULTS), ACADEMIC_STUDENT_ID_KEY]);
+    examCountdownEnabled = stored.academicExamCountdownEnabled !== false;
     if (!functionalPage) {
+      element('academicExamCountdownEnabled').checked = stored.academicExamCountdownEnabled !== false;
       element(ACADEMIC_FULLSCREEN_BUTTON_KEY).checked = stored[ACADEMIC_FULLSCREEN_BUTTON_KEY] !== false;
       element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY).value = stored[ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY] === 'system'
         ? 'system'
@@ -3124,7 +3137,9 @@
   async function reset() {
     await chrome.storage.local.set(DEFAULTS);
     void queueExternalScripts({ synchronize: true });
+    examCountdownEnabled = true;
     if (!initialized || functionalPage) return;
+    element('academicExamCountdownEnabled').checked = true;
     element('academicScoreMonitorEnabled').checked = true;
     element(ACADEMIC_FULLSCREEN_BUTTON_KEY).checked = true;
     element(ACADEMIC_FULLSCREEN_BUTTON_ICON_KEY).value = 'graduation';
