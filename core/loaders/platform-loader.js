@@ -6,7 +6,8 @@
     jlgj: ['modules/jlgj/network.js', 'modules/jlgj/platform.js'],
     mooc: ['modules/mooc/platform.js'],
     xuetangx: ['modules/xuetangx/platform.js'],
-    citel: ['UI/markdown.js', 'modules/citel/participants.js', 'modules/citel/platform.js']
+    citel: ['UI/markdown.js', 'modules/citel/participants.js', 'modules/citel/platform.js'],
+    phyvlab: ['modules/phyvlab/platform.js']
   };
   global.__bjtuPlatformModulesReady = (async () => {
     const autoUpdateParam = new URLSearchParams(global.location?.search || '').get('autoUpdate');

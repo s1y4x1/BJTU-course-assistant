@@ -8,7 +8,8 @@
     jlgj: '接龙管家',
     mooc: '中国大学MOOC',
     xuetangx: '学堂在线',
-    citel: 'CITEL'
+    citel: 'CITEL',
+    phyvlab: '物理在线'
   });
   const ACTION_NAMES = Object.freeze({
     view: '查看',

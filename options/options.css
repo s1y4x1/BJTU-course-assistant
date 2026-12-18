@@ -306,11 +306,17 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 #moocPlatformDetail { --platform-theme:var(--bjtu-color-platformMooc,#00cc7e); --platform-bg:#ecfdf5; }
 #xuetangxPlatformDetail { --platform-theme:var(--bjtu-color-platformXuetangx,#1769fe); --platform-bg:#eff6ff; }
 #citelPlatformDetail { --platform-theme:var(--bjtu-color-platformCitel,#f98012); --platform-bg:#fff4e8; }
+#phyvlabPlatformDetail { --platform-theme:var(--bjtu-color-platformPhyvlab,#00796B); --platform-bg:#e0f2f1; }
+.phyvlab-auto-login-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0; }
+.phyvlab-auto-login-row > label { display:flex; align-items:center; gap:8px; margin:0; }
+.phyvlab-auto-login-row > #phyvlabUsername { flex:1 1 180px; width:auto; max-width:100%; min-width:140px; box-sizing:border-box; }
+.phyvlab-auto-login-row > .tip { flex:2 1 260px; min-width:0; margin:0; }
 .citel-auto-login-row { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0; }
 .citel-auto-login-row > label { display:flex; align-items:center; gap:8px; margin:0; }
 .citel-auto-login-row > #citelUsername { flex:1 1 180px; width:auto; max-width:100%; min-width:140px; box-sizing:border-box; }
 .citel-auto-login-row > .tip { flex:2 1 260px; min-width:0; margin:0; }
 [data-module="citel"].platform-option input[type="checkbox"] { accent-color:var(--bjtu-color-platformCitel,#f98012); }
+[data-module="phyvlab"].platform-option input[type="checkbox"] { accent-color:var(--bjtu-color-platformPhyvlab,#00796B); }
 .platform-option-subtitle { display:flex; align-items:center; gap:4px; margin:7px 0 3px; color:var(--platform-theme); font-size:14px; font-weight:700; }
 .platform-option-detail label { display:flex; align-items:center; gap:8px; margin:4px 0; font-weight:400; }
 .mrjzy-auto-login-row { display:flex; flex-wrap:wrap; align-items:center; gap:7px; min-width:0; margin:4px 0; }

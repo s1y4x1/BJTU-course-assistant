@@ -426,6 +426,15 @@
           <label><input type="checkbox" class="citel-activity-type" value="forum" style="width:auto;" />讨论区</label>
         </div>
       </div>
+      <div class="platform-option" data-module="phyvlab" hidden><label><input type="checkbox" id="showPhyvlab" style="width:auto;" checked />物理在线</label></div>
+      <div id="phyvlabPlatformDetail" class="platform-option-detail" data-module="phyvlab" hidden>
+        <label><input type="checkbox" id="enablePhyvlab" style="width:auto;" />启用</label>
+        <div class="phyvlab-auto-login-row">
+          <label><input type="checkbox" id="phyvlabAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+          <input type="text" id="phyvlabUsername" autocomplete="username" placeholder="用户名，留空为上次登录的账号" />
+          <div class="tip">默认密码为 用户名@Bjtu。启用平台时可在登录窗口输入自定义密码；密码不保存。也可前往物理在线网页登录。</div>
+        </div>
+      </div>
       <div class="tip" data-tip-target="#platform-options-title">上层复选框控制平台按钮是否显示；仅显示按钮时，才能修改该平台是否启用。启用的平台会异步加载课程和作业。</div>
     </div>
 

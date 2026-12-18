@@ -24,6 +24,7 @@
     mooc: { label: '中国大学MOOC', styles: ['platform.css'], files: ['platform.js', 'background.js', 'inject.js'] },
     xuetangx: { label: '学堂在线', styles: ['platform.css'], files: ['platform.js'] },
     citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js'] },
+    phyvlab: { label: '物理在线', styles: ['platform.css'], files: ['platform.js'] },
     lepao: {
       label: '步道乐跑',
       files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','reminders.js','hosting-client.js','background.js','README.md','LICENSE-autolepao.txt'],

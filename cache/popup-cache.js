@@ -273,6 +273,9 @@ async function renderPopupCachedCoursesProgressively({
     isPlatformEnabled('citel') && window.platformLoadedOnce?.citel
       ? () => window.BjtuCitelPlatform?.render()
       : null,
+    isPlatformEnabled('phyvlab') && window.platformLoadedOnce?.phyvlab
+      ? () => window.BjtuPhyvlabPlatform?.render()
+      : null,
     isPlatformEnabled('mooc')
       ? () => window.BjtuMoocPlatform?.render()
       : null
@@ -303,7 +306,7 @@ const cacheCourseFields = {
   ykt: ['yktCourseGroupsSnapshot', 'yktStandaloneCourses', 'yktMatchedHomeworkByCourseId', 'yktMatchedCourseLinkByCourseId'],
   mrjzy: ['mrjzyCourseGroupsSnapshot', 'mrjzyStandaloneCourses', 'mrjzyMatchedHomeworkByCourseId'],
   jlgj: ['jlgjCourseGroupsSnapshot', 'jlgjStandaloneCourses', 'jlgjMatchedHomeworkByCourseId'],
-  mooc: ['moocCourses'], xuetangx: ['xuetangxCourses'], citel: ['citelCourses']
+  mooc: ['moocCourses'], xuetangx: ['xuetangxCourses'], citel: ['citelCourses'], phyvlab: ['phyvlabCourses']
 };
 const veCacheFields = ['currentVeCourseList', 'courseHomeworkData', 'courseCardStateById',
   'videoReplayCacheByCourseId', 'coursewareCacheByCourseId', 'homeworkScoreCacheByKey',
@@ -315,7 +318,7 @@ const cacheCourseKeys = {
   mrjzy: (item) => item.classNum || item.divClass,
   jlgj: (item) => item.groupId || item.name,
   mooc: (item) => item.tid || item.id,
-  xuetangx: (item) => item.id, citel: (item) => item.id
+  xuetangx: (item) => item.id, citel: (item) => item.id, phyvlab: (item) => item.id
 };
 const cacheTaskKeys = {
   ve: (item) => item.id ?? item.noteId ?? item.courseNoteId ?? item.upId ?? item.UPID
@@ -484,6 +487,7 @@ function collectFullscreenCourseCache() {
     moocCourses: safeStorageClone(window.BjtuMoocPlatform?.getCourses?.(), []),
     xuetangxCourses: safeStorageClone(window.BjtuXuetangxPlatform?.getCourses?.(), []),
     citelCourses: safeStorageClone(window.BjtuCitelPlatform?.getCourses?.(), []),
+    phyvlabCourses: safeStorageClone(window.BjtuPhyvlabPlatform?.getCourses?.(), []),
     courseCardStateById: safeStorageClone(window.courseCardStateById, {}),
     videoReplayCacheByCourseId: safeStorageClone(window.videoReplayCacheByCourseId, {}),
     coursewareCacheByCourseId: safeStorageClone(window.coursewareCacheByCourseId, {}),
@@ -538,6 +542,7 @@ async function writeFullscreenCourseCache({ force = false } = {}) {
 function detectReminderPlatform(item, courseCard) {
   if (item.classList.contains('xuetangx-task') || String(courseCard?.id || '').startsWith('course-xuetangx-')) return '学堂在线';
   if (item.classList.contains('citel-task') || String(courseCard?.id || '').startsWith('course-citel-')) return 'CITEL';
+  if (String(courseCard?.id || '').startsWith('course-phyvlab-')) return '物理在线';
   if (item.classList.contains('mooc-task') || String(courseCard?.id || '').startsWith('course-mooc-')) return '中国大学MOOC';
   const hrefs = Array.from(item.querySelectorAll('a[href]')).map((link) => String(link.href || '')).join(' ');
   if (/yuketang\.cn|examination\.xuetangx\.com/i.test(hrefs)) return '雨课堂';
@@ -770,7 +775,8 @@ async function restorePopupFullscreenCacheIfNeeded() {
     cache?.jlgjStandaloneCourses,
     cache?.moocCourses,
     cache?.xuetangxCourses,
-    cache?.citelCourses
+    cache?.citelCourses,
+    cache?.phyvlabCourses
   ].some((list) => Array.isArray(list) && list.length > 0);
   const canRenderStructuredVeCache = veModuleAvailable
     && hasStructuredVeData
@@ -819,6 +825,7 @@ async function restorePopupFullscreenCacheIfNeeded() {
   window.BjtuMoocPlatform?.restore(cache.moocCourses || []);
   window.BjtuXuetangxPlatform?.restore(cache.xuetangxCourses || []);
   window.BjtuCitelPlatform?.restore(cache.citelCourses || []);
+  window.BjtuPhyvlabPlatform?.restore(cache.phyvlabCourses || []);
   window.courseCardStateById = cache.courseCardStateById || {};
   window.videoReplayCacheByCourseId = cache.videoReplayCacheByCourseId || {};
   window.coursewareCacheByCourseId = cache.coursewareCacheByCourseId || {};

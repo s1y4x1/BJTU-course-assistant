@@ -78,6 +78,7 @@ const jlgjStatusBtn = document.getElementById('jlgj-status-btn');
 const moocStatusBtn = document.getElementById('mooc-status-btn');
 const xuetangxStatusBtn = document.getElementById('xuetangx-status-btn');
 const citelStatusBtn = document.getElementById('citel-status-btn');
+const phyvlabStatusBtn = document.getElementById('phyvlab-status-btn');
 const popupOpenFullscreenBtn = document.getElementById('popup-open-fullscreen');
 
 // Login modal
@@ -1275,14 +1276,14 @@ window.courseCardStateById = {}; // {courseId: {allHomeworkCount,pendingHomework
 window.videoReplayCacheByCourseId = {}; // {courseId: {html: string, loaded: boolean}}
 window.veReplayScheduleByCourseId = {}; // {courseId: {list,promise,loaded,error}}
 window.coursewareCacheByCourseId = {}; // {courseId: {items, loaded, typeProgress}}
-const PLATFORM_IDS = Object.freeze(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel']);
+const PLATFORM_IDS = Object.freeze(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab']);
 window.platformOrder = [...PLATFORM_IDS];
 window.platformNeedLogin = Object.fromEntries(PLATFORM_IDS.map((id) => [id, false]));
 window.platformLoginState = Object.fromEntries(PLATFORM_IDS.map((id) => [id, 'unselected'])); // unselected|checking|offline|online
 window.platformLoginChecked = Object.fromEntries(PLATFORM_IDS.map((id) => [id, false]));
-window.platformInteractiveLoginPending = { ve: false, ykt: false, mrjzy: false, jlgj: false, mooc: false, xuetangx: false };
-const DEFAULT_PLATFORM_ENABLED = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false };
-const DEFAULT_PLATFORM_VISIBLE = { jlgj: true, mooc: true, mrjzy: true, ve: true, ykt: true, xuetangx: true, citel: true };
+window.platformInteractiveLoginPending = { ve: false, ykt: false, mrjzy: false, jlgj: false, mooc: false, xuetangx: false, phyvlab: false };
+const DEFAULT_PLATFORM_ENABLED = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false, phyvlab: false };
+const DEFAULT_PLATFORM_VISIBLE = { jlgj: true, mooc: true, mrjzy: true, ve: true, ykt: true, xuetangx: true, citel: true, phyvlab: true };
 const PLATFORM_AUTO_LOGIN_STORAGE_KEYS = Object.freeze({
   ve: 'veAutoLoginOnExpiry',
   ykt: 'yktAutoLoginOnExpiry',
@@ -1421,7 +1422,8 @@ function sanitizePlatformEnabled(raw, fallback = DEFAULT_PLATFORM_ENABLED) {
     ve: typeof src?.ve === 'boolean' ? src.ve : !!fallback.ve,
     ykt: typeof src?.ykt === 'boolean' ? src.ykt : !!fallback.ykt,
     xuetangx: typeof src?.xuetangx === 'boolean' ? src.xuetangx : !!fallback.xuetangx,
-    citel: typeof src?.citel === 'boolean' ? src.citel : !!fallback.citel
+    citel: typeof src?.citel === 'boolean' ? src.citel : !!fallback.citel,
+    phyvlab: typeof src?.phyvlab === 'boolean' ? src.phyvlab : !!fallback.phyvlab
   };
   PLATFORM_IDS.forEach((id) => {
     if (globalThis.BjtuModuleRegistry && !globalThis.BjtuModuleRegistry.has(id)) result[id] = false;
@@ -1461,7 +1463,7 @@ async function loadPlatformOrderFromStorage() {
 }
 
 function applyPlatformVisibility() {
-  const buttons = { ve: veStatusBtn, ykt: yktStatusBtn, mrjzy: mrjzyStatusBtn, jlgj: jlgjStatusBtn, mooc: moocStatusBtn, xuetangx: xuetangxStatusBtn, citel: citelStatusBtn };
+  const buttons = { ve: veStatusBtn, ykt: yktStatusBtn, mrjzy: mrjzyStatusBtn, jlgj: jlgjStatusBtn, mooc: moocStatusBtn, xuetangx: xuetangxStatusBtn, citel: citelStatusBtn, phyvlab: phyvlabStatusBtn };
   Object.entries(buttons).forEach(([key, button]) => {
     if (!button) return;
     const moduleMissing = globalThis.BjtuModuleRegistry && !globalThis.BjtuModuleRegistry.has(key);
@@ -1666,6 +1668,8 @@ function clearPlatformData(platform) {
     window.BjtuXuetangxPlatform?.clear();
   } else if (platform === 'citel') {
     window.BjtuCitelPlatform?.clear();
+  } else if (platform === 'phyvlab') {
+    window.BjtuPhyvlabPlatform?.clear();
   }
 }
 
@@ -1715,7 +1719,7 @@ if (popupOpenFullscreenBtn) {
 
 function triggerExternalPlatformLoad(platform, forceReload = false) {
   platform = normalizePlatformId(platform);
-  if (!['ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].includes(platform)) return Promise.resolve();
+  if (!['ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].includes(platform)) return Promise.resolve();
   if (!isPlatformEnabled(platform)) return Promise.resolve();
   if (!forceReload && window.platformLoadedOnce?.[platform]) return window.platformLoadPromises?.[platform] || Promise.resolve();
 
@@ -1747,6 +1751,9 @@ function triggerExternalPlatformLoad(platform, forceReload = false) {
   } else if (platform === 'citel') {
     setPlatformLoginState('citel', 'checking');
     loadPromise = window.BjtuCitelPlatform?.load();
+  } else if (platform === 'phyvlab') {
+    setPlatformLoginState('phyvlab', 'checking');
+    loadPromise = window.BjtuPhyvlabPlatform?.load();
   } else {
     setPlatformLoginState('xuetangx', 'checking');
     loadPromise = window.BjtuXuetangxPlatform?.load().catch(() => { });
@@ -1772,6 +1779,7 @@ async function triggerInitialPlatformLoads() {
   if (isPlatformEnabled('jlgj')) triggerExternalPlatformLoad('jlgj', false);
   if (isPlatformEnabled('xuetangx')) triggerExternalPlatformLoad('xuetangx', false);
   if (isPlatformEnabled('citel')) triggerExternalPlatformLoad('citel', false);
+  if (isPlatformEnabled('phyvlab')) triggerExternalPlatformLoad('phyvlab', false);
   let veStartupResult = null;
   if (isPlatformEnabled('ve')) {
     veStartupResult = await reloadVePlatformFromSession({ reloadCourses: true, reloadResourceSpace: true });
@@ -1957,6 +1965,7 @@ function renderEnabledExternalStandaloneCoursesNow() {
   if (isPlatformEnabled('mooc') && window.platformLoadedOnce?.mooc) window.BjtuMoocPlatform?.render();
   if (isPlatformEnabled('xuetangx') && window.platformLoadedOnce?.xuetangx) window.BjtuXuetangxPlatform?.render();
   if (isPlatformEnabled('citel') && window.platformLoadedOnce?.citel) window.BjtuCitelPlatform?.render();
+  if (isPlatformEnabled('phyvlab') && window.platformLoadedOnce?.phyvlab) window.BjtuPhyvlabPlatform?.render();
 }
 globalThis.renderEnabledExternalStandaloneCourses = renderEnabledExternalStandaloneCourses;
 
@@ -2095,7 +2104,7 @@ function togglePlatformSelection(platform, options = {}) {
     return;
   }
 
-  if (platform === 'ykt' || platform === 'mrjzy' || platform === 'jlgj' || platform === 'mooc' || platform === 'xuetangx' || platform === 'citel') {
+  if (platform === 'ykt' || platform === 'mrjzy' || platform === 'jlgj' || platform === 'mooc' || platform === 'xuetangx' || platform === 'citel' || platform === 'phyvlab') {
     window.platformInteractiveLoginPending[platform] = !!interactive;
   }
 
@@ -2142,6 +2151,11 @@ function setupOptionsStorageLiveSync() {
       clearPlatformData('citel');
       window.platformLoadedOnce.citel = false;
       triggerExternalPlatformLoad('citel', true);
+    }
+    if ((changes.phyvlabAutoLoginOnExpiry || changes.phyvlabLoginUsername) && isPlatformEnabled('phyvlab')) {
+      clearPlatformData('phyvlab');
+      window.platformLoadedOnce.phyvlab = false;
+      triggerExternalPlatformLoad('phyvlab', true);
     }
     if ((changes.xuetangxCourseStatuses || changes.xuetangxActivityTypes) && isPlatformEnabled('xuetangx')) {
       clearPlatformData('xuetangx');
@@ -2469,7 +2483,8 @@ const COURSE_PLATFORM_COLUMNS = Object.freeze([
   { id: 'jlgj', label: '接龙管家' },
   { id: 'mooc', label: '中国大学MOOC' },
   { id: 'xuetangx', label: '学堂在线' },
-  { id: 'citel', label: 'CITEL' }
+  { id: 'citel', label: 'CITEL' },
+  { id: 'phyvlab', label: '物理在线' }
 ]);
 function getOrderedCoursePlatformColumns() {
   const byId = new Map(COURSE_PLATFORM_COLUMNS.map((item) => [item.id, item]));
@@ -2592,6 +2607,7 @@ function getCourseCardPlatform(card) {
   if (courseId.startsWith('mooc-') || card.classList.contains('mooc-standalone-card')) return 'mooc';
   if (courseId.startsWith('xuetangx-') || card.classList.contains('xuetangx-standalone-card')) return 'xuetangx';
   if (courseId.startsWith('citel-') || card.classList.contains('citel-standalone-card')) return 'citel';
+  if (courseId.startsWith('phyvlab-') || card.classList.contains('phyvlab-standalone-card')) return 'phyvlab';
   return 've';
 }
 
@@ -3489,9 +3505,9 @@ function dismissToastAfterCopy(toast) {
 
 function showToast(message, type = 'success', duration = 3000, allowHtml = false, options = {}) {
   if (!allowHtml) {
-    const match = String(message || '').match(/^(智慧课程平台|CITEL|每日交作业)([\s\S]*)$/);
+    const match = String(message || '').match(/^(智慧课程平台|CITEL|每日交作业|物理在线)([\s\S]*)$/);
     if (match) {
-      const platform = { '智慧课程平台':'ve', CITEL:'citel', '每日交作业':'mrjzy' }[match[1]];
+      const platform = { '智慧课程平台':'ve', CITEL:'citel', '每日交作业':'mrjzy', '物理在线':'phyvlab' }[match[1]];
       message = globalThis.BjtuPlatformLoginUi.loginLinkHtml(platform) + ' ' + escapeHtml(match[2].trim());
       allowHtml = true;
     }
@@ -5040,13 +5056,14 @@ function isDeadlinePassed(v) {
 document.addEventListener('bjtu-homework-expired', (event) => {
   const courseIds = event.detail.courseIds;
   for (const courseId of courseIds) {
-    if (courseId.startsWith('mooc-') || courseId.startsWith('xuetangx-') || courseId.startsWith('citel-')) continue;
+    if (courseId.startsWith('mooc-') || courseId.startsWith('xuetangx-') || courseId.startsWith('citel-') || courseId.startsWith('phyvlab-')) continue;
     renderHomeworkList(courseId);
     updateCourseCardRank(courseId);
   }
   if (courseIds.some((id) => id.startsWith('mooc-'))) window.BjtuMoocPlatform.render();
   if (courseIds.some((id) => id.startsWith('xuetangx-'))) window.BjtuXuetangxPlatform.render();
   if (courseIds.some((id) => id.startsWith('citel-'))) window.BjtuCitelPlatform?.render();
+  if (courseIds.some((id) => id.startsWith('phyvlab-'))) window.BjtuPhyvlabPlatform?.render();
 });
 
 function sortHomeworkItemsByDeadline(items, pickDeadline) {
@@ -5212,6 +5229,7 @@ function isAnyExternalPlatformChecking() {
     || isPlatformEnabled('mooc') && window.platformLoginState?.mooc === 'checking'
     || isPlatformEnabled('xuetangx') && window.platformLoginState?.xuetangx === 'checking'
     || isPlatformEnabled('citel') && window.platformLoginState?.citel === 'checking'
+    || isPlatformEnabled('phyvlab') && window.platformLoginState?.phyvlab === 'checking'
   );
 }
 
@@ -5270,6 +5288,7 @@ function setPlatformLoginState(platform, state) {
     window.platformInteractiveLoginPending.xuetangx = false;
   }
   if (p === 'citel' && s === 'online') window.platformInteractiveLoginPending.citel = false;
+  if (p === 'phyvlab' && s === 'online') window.platformInteractiveLoginPending.phyvlab = false;
   if (s === 'online' || s === 'offline') {
     window.platformLoginChecked[p] = true;
   }
@@ -5449,7 +5468,7 @@ window.setPlatformContentLoadProgress = setPlatformContentLoadProgress;
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   if (message?.type !== 'API_PLATFORM_STATUS') return false;
   const platform = normalizePlatformId(message.platform);
-  if (!['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].includes(platform)) return false;
+  if (!['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].includes(platform)) return false;
   const state = window.platformLoginState?.[platform];
   const progress = window.platformContentLoadProgress?.[platform];
   const loadingProgress = Number(progress?.total) > 0
@@ -5503,6 +5522,7 @@ function refreshPlatformLoginTip({ scheduleLayout = true } = {}) {
   apply(moocStatusBtn, window.platformLoginState?.mooc || 'checking', '中国大学MOOC');
   apply(xuetangxStatusBtn, window.platformLoginState?.xuetangx || 'checking', '学堂在线');
   apply(citelStatusBtn, window.platformLoginState?.citel || 'checking', 'CITEL');
+  apply(phyvlabStatusBtn, window.platformLoginState?.phyvlab || 'checking', '物理在线');
   applyPlatformVisibility();
   if (scheduleLayout && shouldUseCoursePlatformColumns()) scheduleCourseCardsByPlatform();
 
@@ -7783,6 +7803,18 @@ const appInitializationPromise = (async function init() {
     updateCountdowns: updateAllCountdowns,
     sortCourseCards: () => sortCourseCardsWithGuard()
   });
+  window.BjtuPhyvlabPlatform?.init({
+    courseList: courseListDiv,
+    escape: escapeHtml,
+    toast: showToast,
+    setState: (state) => setPlatformLoginState('phyvlab', state),
+    setLoaded: (loaded) => { window.platformLoadedOnce.phyvlab = !!loaded; },
+    setProgress: (completed, total) => setPlatformContentLoadProgress('phyvlab', completed, total),
+    updateEmpty: updateCourseListEmptyPlaceholder,
+    scheduleCache: () => scheduleFullscreenCourseCacheSave(200),
+    updateCountdowns: updateAllCountdowns,
+    sortCourseCards: () => sortCourseCardsWithGuard()
+  });
   await loadCourseHelperLayoutSettings();
   await loadPopupCacheEnabledSetting();
   const showAutoLoadResourcesDisabledNotice = await migrateAutoLoadCourseResourcesDefaultOff();
@@ -7899,6 +7931,7 @@ globalThis.__bjtuLlmPageSnapshot=()=>{
   platforms:PLATFORM_IDS.map(id=>({id,enabled:isPlatformEnabled(id),state:window.platformLoginState?.[id],loaded:window.platformLoadedOnce?.[id]})),
   currentVeAccount:currentVeAccountInfo && Object.fromEntries(['loginName','userName','userId','roleName','roleCode'].map(key=>[key,currentVeAccountInfo[key]])),
   citelAccount:window.BjtuCitelPlatform?.currentAccount?.(),
+  phyvlabAccount:window.BjtuPhyvlabPlatform?.currentAccount?.(),
   ecardAccount:window.BjtuEcardOptions?.currentIdentity?.(),
   courses,
   assignments:Object.fromEntries(PLATFORM_IDS.map(id=>[id,pending

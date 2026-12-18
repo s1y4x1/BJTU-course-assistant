@@ -2,8 +2,8 @@ function setMsg(text, ok = true, options = {}) {
   globalThis.BjtuOptionsMessage.show(text, ok, options);
 }
 
-const DEFAULT_PLATFORM_ENABLED = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false };
-const DEFAULT_PLATFORM_VISIBLE = { jlgj: true, mooc: true, mrjzy: true, ve: true, ykt: true, xuetangx: true, citel: true };
+const DEFAULT_PLATFORM_ENABLED = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false, phyvlab: false };
+const DEFAULT_PLATFORM_VISIBLE = { jlgj: true, mooc: true, mrjzy: true, ve: true, ykt: true, xuetangx: true, citel: true, phyvlab: true };
 const PLATFORM_AUTO_LOGIN_OPTION_IDS = Object.freeze({
   ve: 'veAutoLoginOnExpiry',
   ykt: 'yktAutoLoginOnExpiry',
@@ -128,9 +128,10 @@ function normalizePlatformEnabled(raw) {
     ve: typeof src.ve === 'boolean' ? src.ve : DEFAULT_PLATFORM_ENABLED.ve,
     ykt: typeof src.ykt === 'boolean' ? src.ykt : DEFAULT_PLATFORM_ENABLED.ykt,
     xuetangx: typeof src.xuetangx === 'boolean' ? src.xuetangx : DEFAULT_PLATFORM_ENABLED.xuetangx,
-    citel: typeof src.citel === 'boolean' ? src.citel : DEFAULT_PLATFORM_ENABLED.citel
+    citel: typeof src.citel === 'boolean' ? src.citel : DEFAULT_PLATFORM_ENABLED.citel,
+    phyvlab: typeof src.phyvlab === 'boolean' ? src.phyvlab : DEFAULT_PLATFORM_ENABLED.phyvlab
   };
-  ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].forEach((id) => {
+  ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].forEach((id) => {
     if (globalThis.BjtuModuleRegistry && !globalThis.BjtuModuleRegistry.has(id)) result[id] = false;
   });
   return result;
@@ -186,7 +187,7 @@ function updateMoocPeerReviewState() {
 }
 
 const FALLBACK_OPTIONS_SECTION_ORDER = ['updater', 'appearance', 'popup', 'platforms', 'reminders', 'module:sso', 'module:ecard', 'module:campusnet', 'module:captcha', 'module:mail', 'module:academic', 'module:api', 'module:local-bridge', 'module:llm', 'module:chatroom', 'module:lepao'];
-const FALLBACK_PLATFORM_ORDER = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'];
+const FALLBACK_PLATFORM_ORDER = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'];
 const PLATFORM_ORDER_LABELS = {
   ve: '智慧课程平台',
   ykt: '雨课堂',
@@ -194,7 +195,8 @@ const PLATFORM_ORDER_LABELS = {
   jlgj: '接龙管家',
   mooc: '中国大学MOOC',
   xuetangx: '学堂在线',
-  citel: 'CITEL'
+  citel: 'CITEL',
+  phyvlab: '物理在线'
 };
 let currentOptionsSectionOrder = [...FALLBACK_OPTIONS_SECTION_ORDER];
 let currentPlatformOrder = [...FALLBACK_PLATFORM_ORDER];
@@ -478,7 +480,7 @@ window.addEventListener('bjtu-theme-change', () => {
   }
 });
 
-const INSTALLABLE_PLATFORM_MODULE_IDS = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'];
+const INSTALLABLE_PLATFORM_MODULE_IDS = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'];
 
 // 已安装模块列表遵循「排序」编辑器的顺序：六个平台在「平台显示与加载」所在位置展开，
 // 更新组件在「更新」所在位置，其余模块在各自模块选项所在位置。
@@ -838,6 +840,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('citelAutoLoginOnExpiry').checked = citelSettings.citelAutoLoginOnExpiry !== false;
   const citelTypes = new Set(Array.isArray(citelSettings.citelActivityTypes) ? citelSettings.citelActivityTypes : ['workshop', 'programming']);
   document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = citelTypes.has(input.value); });
+  document.getElementById('enablePhyvlab').checked = !!effectiveEnabled.phyvlab;
+  const phyvlabSettings = await chrome.storage.local.get(['phyvlabUsername', 'phyvlabLoginUsername', 'phyvlabAutoLoginOnExpiry']);
+  document.getElementById('phyvlabUsername').value = String(phyvlabSettings.phyvlabLoginUsername || '');
+  document.getElementById('phyvlabAutoLoginOnExpiry').checked = phyvlabSettings.phyvlabAutoLoginOnExpiry !== false;
   document.getElementById('xuetangxSecondCsrfToken').value = String(xuetangxSecondCsrfToken || '');
   document.getElementById('xuetangxSecondSessionId').value = String(xuetangxSecondSessionId || '');
   const platformAutoLoginValues = { veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry };
@@ -1377,7 +1383,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       jlgj: !!document.getElementById('showJlgj').checked && !!document.getElementById('enableJlgj').checked,
       mooc: !!document.getElementById('showMooc').checked && !!document.getElementById('enableMooc').checked,
       xuetangx: !!document.getElementById('showXuetangx').checked && !!document.getElementById('enableXuetangx').checked,
-      citel: !!document.getElementById('showCitel').checked && !!document.getElementById('enableCitel').checked
+      citel: !!document.getElementById('showCitel').checked && !!document.getElementById('enableCitel').checked,
+      phyvlab: !!document.getElementById('showPhyvlab').checked && !!document.getElementById('enablePhyvlab').checked
     };
     await chrome.storage.local.set({ platformEnabled: pe });
     await chrome.storage.sync.remove(['platformEnabled']).catch(() => {});
@@ -1465,7 +1472,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 
   const updatePlatformDetailDisabled = () => {
     const visibleState = {};
-    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].forEach((key) => {
+    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].forEach((key) => {
       const cap = key.charAt(0).toUpperCase() + key.slice(1);
       const shown = !!document.getElementById(`show${cap}`).checked;
       visibleState[key] = shown;
@@ -1486,6 +1493,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     });
     updateMrjzyAutoLoginDisabled();
     document.querySelectorAll('#citelPlatformDetail input:not(#enableCitel)').forEach((input) => { input.disabled = !visibleState.citel; });
+    document.querySelectorAll('#phyvlabPlatformDetail input:not(#enablePhyvlab)').forEach((input) => { input.disabled = !visibleState.phyvlab; });
     document.querySelectorAll('.ykt-activity-type').forEach((input) => {
       input.disabled = !visibleState.ykt;
       input.closest('label')?.classList.toggle('is-disabled', !visibleState.ykt);
@@ -1517,7 +1525,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   const applyPlatformVisible = async () => {
     const value = {};
     const enabledValue = {};
-    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'].forEach((key) => {
+    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].forEach((key) => {
       const cap = key.charAt(0).toUpperCase() + key.slice(1);
       const shown = !!document.getElementById(`show${cap}`).checked;
       const enableInput = document.getElementById(`enable${cap}`);
@@ -1582,6 +1590,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     setChecked('enableMooc', enabled.mooc);
     setChecked('enableXuetangx', enabled.xuetangx);
     setChecked('enableCitel', enabled.citel);
+    setChecked('enablePhyvlab', enabled.phyvlab);
   }
 
   function applyPlatformVisibleUi(raw) {
@@ -1914,6 +1923,17 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('enableMooc').addEventListener('change', applyPlatform);
   document.getElementById('enableXuetangx').addEventListener('change', applyPlatform);
   document.getElementById('enableCitel').addEventListener('change', applyPlatform);
+  document.getElementById('enablePhyvlab').addEventListener('change', applyPlatform);
+  document.getElementById('phyvlabUsername').addEventListener('change', async (event) => {
+    const value = event.target.value.trim();
+    event.target.value = value;
+    if (value) await chrome.storage.local.set({ phyvlabLoginUsername: value });
+    else await chrome.storage.local.remove('phyvlabLoginUsername');
+    setMsg('已应用更改');
+  });
+  document.getElementById('phyvlabAutoLoginOnExpiry').addEventListener('change', async (event) => {
+    await chrome.storage.local.set({ phyvlabAutoLoginOnExpiry: event.target.checked }); setMsg('已应用更改');
+  });
   document.getElementById('citelUsername').addEventListener('change', async (event) => {
     const value = event.target.value.trim();
     if (value) await chrome.storage.local.set({ citelLoginUsername: value });
@@ -1981,7 +2001,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         : `已关闭${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`);
     });
   });
-  ['showVe', 'showYkt', 'showMrjzy', 'showJlgj', 'showMooc', 'showXuetangx', 'showCitel'].forEach((id) => {
+  ['showVe', 'showYkt', 'showMrjzy', 'showJlgj', 'showMooc', 'showXuetangx', 'showCitel', 'showPhyvlab'].forEach((id) => {
     document.getElementById(id).addEventListener('change', applyPlatformVisible);
   });
   document.getElementById('injectMoocHelperEnabled').addEventListener('change', async () => {
@@ -2643,6 +2663,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         'ssoAccounts', 'ssoLoginName', 'casAccounts', 'casLoginName',
           'academicSystemAccounts', 'academicSystemStudentId', 'campusNetworkServiceAccounts',
         'mrjzyAccounts', 'citelUsername', 'citelLoginUsername',
+        'phyvlabUsername', 'phyvlabLoginUsername',
         'xuetangxSecondCsrfToken', 'xuetangxSecondSessionId'
       ]);
       await storage.set({ accountListInitializationSkipped: true, accountListRevision: Date.now() });
@@ -2682,6 +2703,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       xuetangxCourseStatuses: [1],
       citelActivityTypes: ['workshop', 'programming'],
       citelAutoLoginOnExpiry: true,
+      phyvlabAutoLoginOnExpiry: true,
       xuetangxActivityTypes: [...DEFAULT_XUETANGX_ACTIVITY_TYPES],
       collapseHomeworkDetailsDownward: true,
       veDecimalAddressEnabled: false,

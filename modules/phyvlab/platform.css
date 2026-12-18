@@ -1,0 +1,24 @@
+.phyvlab-course-head { display:flex; gap:10px; align-items:flex-start; justify-content:space-between; }
+.phyvlab-course-identity { flex:1; min-width:0; }
+.phyvlab-standalone-card a { text-decoration:none; overflow-wrap:anywhere; }
+.phyvlab-standalone-card .course-card-title a { color:#00796B; }
+.phyvlab-course-meta { margin-top:2px; font-size:var(--bjtu-font-size-auxiliary, 11px); color:var(--text-secondary, #64748b); line-height:1.5; }
+.phyvlab-standalone-card .phyvlab-homework-area:empty { display:none; }
+.phyvlab-login-dialog { width:min(420px,calc(100vw - 32px)); max-height:calc(100vh - 32px); box-sizing:border-box; padding:16px; }
+.phyvlab-login-dialog::backdrop { background:rgba(15,23,42,.45); }
+.phyvlab-login-title { color:var(--bjtu-color-platformPhyvlab,#00796B); font-size:var(--bjtu-font-size-primaryTitle, 20px); font-weight:700; }
+.phyvlab-login-body { display:flex; flex-direction:column; gap:10px; padding-top:8px; overflow:auto; }
+.phyvlab-login-form { display:flex; flex-direction:column; gap:10px; }
+.phyvlab-login-form label { display:flex; flex-direction:column; gap:6px; color:#334155; font-size:13px; }
+.phyvlab-login-form input { height:34px; padding:6px 8px; box-sizing:border-box; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#111827; font:inherit; }
+.phyvlab-login-form input:focus { border-color:#00796B; outline:2px solid #00796B; outline-offset:1px; }
+.phyvlab-login-tip { margin:0; color:#64748b; font-size:11px; line-height:1.45; }
+.phyvlab-login-actions { display:flex; gap:8px; }
+.phyvlab-login-actions > button { display:flex; align-items:center; justify-content:center; box-sizing:border-box; flex:1; min-width:0; height:34px; padding:0 16px; line-height:normal; }
+.phyvlab-login-actions > .phyvlab-login-cancel { background:#64748b; color:#fff; }
+.phyvlab-login-submit { height:34px; padding:6px 16px; background:var(--bjtu-color-platformPhyvlab,#00796B); color:#fff; }
+.phyvlab-login-submit:hover { background:color-mix(in srgb,var(--bjtu-color-platformPhyvlab,#00796B),black 15%); }
+html[data-color-scheme="dark"] .phyvlab-login-form label { color:#cbd5e1; }
+html[data-color-scheme="dark"] .phyvlab-login-form input { border-color:#475569; background:#0f172a; color:#f8fafc; }
+html[data-color-scheme="dark"] .phyvlab-login-form input::placeholder { color:#94a3b8; }
+html[data-color-scheme="dark"] .phyvlab-login-tip { color:#94a3b8; }

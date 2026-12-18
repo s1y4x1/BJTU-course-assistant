@@ -19,7 +19,7 @@
     'module:chatroom',
     'module:lepao'
   ]);
-  const DEFAULT_PLATFORM_ORDER = Object.freeze(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel']);
+  const DEFAULT_PLATFORM_ORDER = Object.freeze(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab']);
 
   function getOptionsSectionIds() {
     const discoveredModules = Object.entries(global.BjtuModuleRegistry?.definitions || {})

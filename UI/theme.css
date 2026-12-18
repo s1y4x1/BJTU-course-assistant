@@ -695,6 +695,7 @@ html[data-color-scheme="dark"] .platform-option-detail {
 #moocPlatformDetail { --platform-theme:var(--bjtu-color-platformMooc,#00cc7e); }
 #xuetangxPlatformDetail { --platform-theme:var(--bjtu-color-platformXuetangx,#1769fe); }
 #citelPlatformDetail { --platform-theme:var(--bjtu-color-platformCitel,#f98012); }
+#phyvlabPlatformDetail { --platform-theme:var(--bjtu-color-platformPhyvlab,#00796B); }
 #account-recovery-submit { background:var(--bjtu-color-platformVe,#1565c0); color:#fff; }
 #account-recovery-submit:hover { background:color-mix(in srgb,var(--bjtu-color-platformVe,#1565c0),black 15%); }
 .platform-status-btn .platform-link[href*="/ve/"] { color:var(--bjtu-color-platformVe,#1565c0); }
@@ -704,6 +705,7 @@ html[data-color-scheme="dark"] .platform-option-detail {
 .platform-status-btn .platform-link[href*="icourse163"] { color:var(--bjtu-color-platformMooc,#00cc7e); }
 .platform-status-btn .platform-link[href*="www.xuetangx"] { color:var(--bjtu-color-platformXuetangx,#1769fe); }
 .platform-status-btn .platform-link[href*="citel"] { color:var(--bjtu-color-platformCitel,#f98012); }
+.platform-status-btn .platform-link[href*="phyvlab"] { color:var(--bjtu-color-platformPhyvlab,#00796B); }
 
 html[data-color-scheme="dark"] .option-status { color:#b6c2d1; }
 
