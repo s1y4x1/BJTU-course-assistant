@@ -1,4 +1,3 @@
-const YKT_WECHAT_QR_LOGIN_URL = 'https://open.weixin.qq.com/connect/qrconnect?appid=wxda8c70bb118d342b&scope=snsapi_login&redirect_uri=https://www.yuketang.cn/api/v3/user/login/wechat-web-callback';
 const YKT_WECHAT_LOGIN_SUCCESS_URL_PREFIX = 'https://www.yuketang.cn/authorize/wx-qrlogin?success=1';
 let yktLoginAssistPollTimer = null;
 let yktLoginAssistPopupWindowId = null;
@@ -181,7 +180,7 @@ function openYktLoginAssistPopup(force = false) {
     return;
   }
   const openPopup = () => globalThis.BjtuPopupWindow.openLogin(
-    'ykt', YKT_WECHAT_QR_LOGIN_URL, 'https://www.yuketang.cn/web', win => {
+    'ykt', 'https://www.yuketang.cn/web', win => {
       yktLoginAssistPopupWindowId = win?.id || null;
       yktLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;
       if (win) return startYktLoginAssistWatcher();

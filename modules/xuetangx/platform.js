@@ -852,7 +852,7 @@
     qrLoginCancelled = false;
     const popup = chrome.scripting?.executeScript && global.BjtuPopupWindow?.openLogin;
     if (popup) {
-      await popup('xuetangx', '', BASE + '/', win => {
+      await popup('xuetangx', BASE + '/', win => {
         if (!win && serial === loadSerial) cancelQrLogin();
       });
     }

@@ -1,7 +1,7 @@
 (function initBjtuPopupWindow(global) {
   'use strict';
 
-  async function openCenteredPopup({ url, width, height, focused = true, panel, qrUrl = '' }) {
+  async function openCenteredPopup({ url, width, height, focused = true, panel }) {
     let left;
     let top;
     try {
@@ -27,12 +27,7 @@
         if (id !== tabId || change.status !== 'complete' || !tab.url?.startsWith(origin + '/')) return;
         cleanup();
         void chrome.scripting.executeScript({
-          target: { tabId }, func: prepareLoginPanel, args: [panel, origin, qrUrl]
-        }).then(() => {
-          if (!qrUrl) return;
-          return chrome.scripting.executeScript({
-            target: { tabId, allFrames: true }, func: showStandaloneWechatLayout
-          });
+          target: { tabId }, func: prepareLoginPanel, args: [panel, origin]
         }).catch(error => console.warn('[bjtu] 登录面板加载失败', panel, error.message));
       };
       const timer = setTimeout(cleanup, 45000);
@@ -42,18 +37,8 @@
     return win;
   }
 
-  // WeChat ships both layouts in the same document. Keep the live OAuth session.
-  function showStandaloneWechatLayout() {
-    if (location.origin !== 'https://open.weixin.qq.com' || parent !== top || window === top) return;
-    const page = document.querySelector('#tpl_for_page');
-    const embedded = document.querySelector('#tpl_for_iframe');
-    if (!page || !embedded) return;
-    page.style.display = '';
-    embedded.style.display = 'none';
-  }
-
   // Runs only in the popup created above. Keep the site's original form and events.
-  async function prepareLoginPanel(panel, origin, qrUrl) {
+  async function prepareLoginPanel(panel, origin) {
     if (location.origin !== origin) return;
     const wait = async selector => {
       for (let i = 0; i < 100; i++) {
@@ -93,7 +78,6 @@
         transform:none!important; margin:0!important; border:0!important; border-radius:0!important;
         width:var(--login-width)!important; height:100vh!important; box-sizing:border-box!important;
         overflow:auto; background:white!important; box-shadow:none!important }
-      [data-bjtu-login="ykt"] .changeImg, [data-bjtu-login="ykt"] .way-tips { display:none!important }
       [data-bjtu-login="jlgj"] { --login-width:100vw }
       [data-bjtu-login="jlgj"] .agreement { max-width:calc(100vw - 40px) }
       #bjtu-login-qr { position:fixed; left:0; top:0; height:100vh; border:0;
@@ -104,32 +88,25 @@
     document.head.append(style);
     if (panel === 'jlgj') return;
     const width = panel === 'mooc' ? 560 : 416;
-    const qr = document.createElement(qrUrl ? 'iframe' : 'section');
-    qr.id = 'bjtu-login-qr';
-    const loaded = qrUrl && new Promise(resolve => {
-      qr.onload = () => resolve(true);
-    });
-    if (qrUrl) {
-      qr.title = '微信扫码登录';
-      qr.src = qrUrl;
-    } else {
+    let qr;
+    if (panel === 'xuetangx') {
+      qr = document.createElement('section');
+      qr.id = 'bjtu-login-qr';
       qr.textContent = '请使用微信扫码登录学堂在线';
       const image = document.createElement('img');
       image.alt = '正在获取登录二维码…';
       qr.append(image);
+      box.before(qr);
     }
-    // Keep both halves in the same stacking context as the native dialog.
-    box.before(qr);
     const fit = () => {
-      const scale = Math.min(1, (innerWidth - Math.min(340, innerWidth * 0.43)) / width);
+      const scale = Math.min(1, (qr ? innerWidth - Math.min(340, innerWidth * 0.43) : innerWidth) / width);
       box.style.zoom = String(scale);
-      box.style.setProperty('--login-width', width + 'px');
+      box.style.setProperty('--login-width', (qr ? width : innerWidth / scale) + 'px');
       box.style.setProperty('height', innerHeight / scale + 'px', 'important');
-      qr.style.setProperty('--login-width', width * scale + 'px');
+      qr?.style.setProperty('--login-width', width * scale + 'px');
     };
     fit();
     window.addEventListener('resize', fit);
-    if (loaded) await loaded;
   }
 
   const logins = new Map();
@@ -141,7 +118,7 @@
     if (entry.win) void chrome.windows.remove(entry.win.id).catch(() => {});
   }
 
-  function openLogin(id, qrUrl, accountUrl, onChange) {
+  function openLogin(id, accountUrl, onChange) {
     if (logins.has(id)) return logins.get(id).opening;
     const entry = {};
     logins.set(id,entry);
@@ -152,9 +129,9 @@
       onChange(null);
     };
     chrome.windows.onRemoved?.addListener(entry.removed);
-    const width = Math.min(global.screen?.availWidth || 1024, id === 'mooc' ? 944 : 800);
+    const width = Math.min(global.screen?.availWidth || 1024, id === 'mooc' ? 576 : id === 'ykt' ? 432 : 800);
     entry.opening = openCenteredPopup({
-      url:accountUrl, width, height:id === 'mooc' ? 596 : 540, panel:id, qrUrl
+      url:accountUrl, width, height:id === 'mooc' ? 596 : 540, panel:id
     }).then(win => {
       if (logins.get(id) !== entry) return chrome.windows.remove(win.id).catch(() => {});
       entry.win = win;

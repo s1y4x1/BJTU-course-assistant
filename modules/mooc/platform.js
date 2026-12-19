@@ -1,4 +1,3 @@
-const MOOC_LOGIN_ASSIST_URL = 'https://www.icourse163.org/passport/sns/doOAuth.htm?snsType=6&oauthType=login';
 let moocLoginAssistPollTimer = null;
 let moocLoginAssistChecking = false;
 let moocLoginAssistPopupWindowId = null;
@@ -908,7 +907,7 @@ function openMoocLoginAssistPopup(force = false) {
   }
   if (moocLoginAssistOpening) return moocLoginAssistOpening;
   const openPopup = () => globalThis.BjtuPopupWindow.openLogin(
-    'mooc', MOOC_LOGIN_ASSIST_URL, 'https://www.icourse163.org/', win => {
+    'mooc', 'https://www.icourse163.org/', win => {
       moocLoginAssistPopupWindowId = win?.id || null;
       moocLoginAssistPopupTabId = win?.tabs?.[0]?.id || null;
       if (win) return startMoocLoginAssistWatcher();
