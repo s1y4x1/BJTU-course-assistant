@@ -72,10 +72,6 @@
         <span>交换左右两栏</span>
       </label>
       <div class="tip">横向双栏布局时，将课程助手放在左侧，文件上传与资源空间放在右侧；竖屏上下布局保持不变。</div>
-      <label style="display:flex; align-items:center; gap:8px; margin-top:10px;">
-        <input type="checkbox" id="limitExpandedHeight" style="width:auto;" checked />
-        展开内容超过可用屏幕高度时，在区域内滚动
-      </label>
       <label style="display:flex; align-items:center; gap:8px; margin:10px 0 0;">
         <input type="checkbox" id="courseHelperExpandedByDefault" style="width:auto;" />
         <span>默认展开「课程助手」栏</span>
@@ -123,6 +119,10 @@
         <span>滚动收起列表</span>
       </label>
       <div class="tip">开启时作业、资源、回放和归档列表项从上到下渐隐并向上滚动；收起途中再次展开会反向播放。</div>
+      <label style="display:flex; align-items:center; gap:8px; margin:4px 0;">
+        <input type="checkbox" id="limitExpandedHeight" style="width:auto;" checked />
+        <span>展开内容超过可用屏幕高度时，在区域内滚动</span>
+      </label>
       <div class="option-divider" role="separator"></div>
       <label>日期分隔符 <select id="dateSeparator" class="bjtu-content-sized-select"><option value="/">/</option><option value="-">-</option><option value=".">.</option><option value="custom">自定义</option></select><input id="dateSeparatorCustom" type="text" maxlength="8" class="bjtu-content-sized-input" aria-label="自定义日期分隔符" hidden></label>
       <label>日期顺序 <select id="dateOrder" class="bjtu-content-sized-select"><option value="ymd">年 月 日</option><option value="ydm">年 日 月</option><option value="myd">月 年 日</option><option value="mdy">月 日 年</option><option value="dym">日 年 月</option><option value="dmy">日 月 年</option></select></label>
