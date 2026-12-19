@@ -4,13 +4,14 @@
 
   const cacheFields = {
     mrjzy: 'mrjzyCourseGroupsSnapshot', jlgj: 'jlgjCourseGroupsSnapshot',
-    mooc: 'moocCourses', xuetangx: 'xuetangxCourses', ykt: 'yktCourseGroupsSnapshot', citel: 'citelCourses'
+    mooc: 'moocCourses', xuetangx: 'xuetangxCourses', ykt: 'yktCourseGroupsSnapshot', citel: 'citelCourses', phyvlab: 'phyvlabCourses'
   };
   const cachedMethods = {
     mrjzy: ['courseList', 'homework_of_'], jlgj: ['courseList', 'homework_of_'],
     xuetangx: ['courseList', 'homework_of_'],
     mooc: ['courseList', 'assignments', 'assignments_of_', 'teachers_of_'],
-    ykt: ['courseHomework', 'assignmentSnapshot'], citel: ['courseList', 'homework_of_']
+    ykt: ['courseHomework', 'assignmentSnapshot'], citel: ['courseList', 'homework_of_'],
+    phyvlab: ['courseList', 'homework_of_', 'grades_of_']
   };
   const directMethods = { ve: ['students', 'resourceSpaceList', 'assignmentSnapshot', 'coursewareItems', 'archiveItems'], ykt: ['courseList'], mooc: ['status'] };
   const list = value => Array.isArray(value) ? value : [];
@@ -119,6 +120,30 @@
           : task.deadline && task.deadline <= Date.now() ? 'overdue' : 'pending';
         return { ...task, status, overdue: status === 'overdue', actionUrl: task.url };
       }) };
+    }
+    if (module === 'phyvlab') {
+      const taskStatus = task => task.statusKnown === false ? 'unknown' : task.done ? 'submitted'
+        : task.deadline && task.deadline <= Date.now() ? 'overdue' : 'pending';
+      if (fn === 'courseList') return courses.map(c => ({
+        courseId: c.id, name: c.name, url: c.url, courseCategory: c.courseCategory,
+        hasProgress: !!c.hasProgress, progress: Number(c.progress || 0),
+        taskCount: list(c.tasks).length, gradeTotal: c.gradeTotal || null,
+        quizError: text(c.quizError), gradeError: text(c.gradeError), loadError: text(c.loadError)
+      }));
+      const course = findCourse(courses, args.courseId, c => [c.id]);
+      if (fn === 'grades_of_') return {
+        courseId: course.id, name: course.name, loadError: text(course.loadError),
+        gradeError: text(course.gradeError), categories: list(course.gradeCategories),
+        total: course.gradeTotal || null, items: list(course.grades)
+      };
+      return {
+        courseId: course.id, name: course.name, url: course.url, loadError: text(course.loadError),
+        quizError: text(course.quizError), gradeError: text(course.gradeError), gradeTotal: course.gradeTotal || null,
+        homework: list(course.tasks).map(task => {
+          const status = taskStatus(task);
+          return { ...task, status, overdue: status === 'overdue', actionUrl: task.url };
+        })
+      };
     }
     if (module === 'ykt') {
       if (typeof isYktHomeworkDone !== 'function') throw failure('雨课堂模块未就绪', 'MODULE_UNAVAILABLE');

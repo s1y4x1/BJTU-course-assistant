@@ -1286,7 +1286,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     const selected = new Set(stored.homeworkBackgroundRefreshPlatforms || []);
     const cached = stored.popupFullscreenCourseCache || {};
     const enabled = normalizePlatformEnabled(stored.platformEnabled);
-    const labels = { ve:'智慧课程平台', ykt:'雨课堂', mooc:'中国大学MOOC', xuetangx:'学堂在线', mrjzy:'每日交作业', jlgj:'接龙管家', citel:'CITEL' };
+    const labels = { ve:'智慧课程平台', ykt:'雨课堂', mooc:'中国大学MOOC', xuetangx:'学堂在线', mrjzy:'每日交作业', jlgj:'接龙管家', citel:'CITEL', phyvlab:'物理在线' };
     const container = document.getElementById('homeworkBackgroundRefreshPlatforms');
     container.replaceChildren();
     for (const [id, name] of Object.entries(labels)) {

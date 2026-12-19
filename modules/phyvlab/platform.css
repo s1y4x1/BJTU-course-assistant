@@ -4,6 +4,20 @@
 .phyvlab-standalone-card .course-card-title a { color:#00796B; }
 .phyvlab-course-meta { margin-top:2px; font-size:var(--bjtu-font-size-auxiliary, 11px); color:var(--text-secondary, #64748b); line-height:1.5; }
 .phyvlab-standalone-card .phyvlab-homework-area:empty { display:none; }
+.phyvlab-task-main { flex:1; min-width:0; }
+.phyvlab-task { padding:8px; margin-top:8px; border:1px solid; border-radius:6px; }
+.phyvlab-task-actions { display:flex; flex:0 0 auto; }
+.phyvlab-task-meta { font-size:var(--bjtu-font-size-auxiliary, 11px); color:var(--text-secondary, #64748b); line-height:1.5; margin-top:4px; }
+.phyvlab-task .phyvlab-task-meta { color:#475569; }
+.phyvlab-task-detail { overflow-wrap:anywhere; font-size:var(--bjtu-font-size-body, 13px); margin-top:6px; }
+.phyvlab-task-detail a { color:#00796B; }
+.phyvlab-task-topic, .phyvlab-task-grade-meta, .phyvlab-task-feedback { line-height:1.6; }
+.phyvlab-task-grade-meta, .phyvlab-task-feedback { color:var(--text-secondary, #64748b); font-size:var(--bjtu-font-size-auxiliary, 11px); }
+.phyvlab-error { color:#b45309; font-size:var(--bjtu-font-size-body, 13px); margin-top:6px; }
+.phyvlab-course-total { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-top:6px; padding:6px 8px; border-radius:6px; background:color-mix(in srgb,var(--bjtu-color-platformPhyvlab,#00796B) 8%,transparent); color:#334155; font-size:var(--bjtu-font-size-body, 13px); }
+.phyvlab-course-total-label { font-weight:600; color:#00796B; }
+.phyvlab-course-total-meta { color:var(--text-secondary, #64748b); font-size:var(--bjtu-font-size-auxiliary, 11px); }
+.phyvlab-course-total-empty { color:var(--text-secondary, #64748b); font-size:var(--bjtu-font-size-auxiliary, 11px); }
 .phyvlab-login-dialog { width:min(420px,calc(100vw - 32px)); max-height:calc(100vh - 32px); box-sizing:border-box; padding:16px; }
 .phyvlab-login-dialog::backdrop { background:rgba(15,23,42,.45); }
 .phyvlab-login-title { color:var(--bjtu-color-platformPhyvlab,#00796B); font-size:var(--bjtu-font-size-primaryTitle, 20px); font-weight:700; }

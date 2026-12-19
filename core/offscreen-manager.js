@@ -2,7 +2,7 @@
   'use strict';
   if (global.BjtuOffscreenManager) return;
   const path = 'core/offscreen.html', url = chrome.runtime.getURL(path);
-  const modules = new Set(['captcha', 'citel', 'chatroom', 'academic']);
+  const modules = new Set(['captcha', 'citel', 'phyvlab', 'chatroom', 'academic']);
   let creating;
   async function ensureDocument() {
     if (!chrome.offscreen || !chrome.runtime.getContexts) throw new Error('当前浏览器不支持共享离屏任务。');
@@ -14,7 +14,7 @@
         throw new Error('旧版离屏任务仍在运行，将等待其结束后重试。');
       if (!contexts.length) await chrome.offscreen.createDocument({
         url:path, reasons:['IFRAME_SCRIPTING','WEB_RTC','BLOBS','DOM_PARSER','WORKERS'],
-        justification:'共享聊天室后台 WebRTC、验证码识别和 CITEL 页面解析；不采集屏幕或申请媒体权限'
+        justification:'共享聊天室后台 WebRTC、验证码识别和 CITEL/物理在线页面解析；不采集屏幕或申请媒体权限'
       });
     })().finally(() => { creating = null; });
     return creating;

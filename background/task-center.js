@@ -223,7 +223,7 @@
   function platformLabels(list) {
     const labels = {
       ve: '智慧课程平台', ykt: '雨课堂', mrjzy: '每日交作业', jlgj: '接龙管家',
-      mooc: '中国大学MOOC', xuetangx: '学堂在线', citel: 'CITEL'
+      mooc: '中国大学MOOC', xuetangx: '学堂在线', citel: 'CITEL', phyvlab: '物理在线'
     };
     return (Array.isArray(list) ? list : [])
       .map((item) => labels[item] || String(item || '').trim())

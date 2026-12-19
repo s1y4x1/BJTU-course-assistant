@@ -951,9 +951,15 @@
     "type": '可选，all|workshop|programming|resource|url|forum 或对应的中文类型名，默认 all'
   };
   const CITEL_ASSIGNMENT_DOC = '只读已加载的活动缓存，不自动登录；请先调用 `citel.login()` 或在 CITEL 网页登录后启用平台。互评、编程练习默认显示；文件、网页地址、讨论区默认隐藏，按扩展选项加载。互评须本人提交区有明确证据，编程按页面结果导航链接判断；无法确认时为 `unknown`。无提交状态的资源为 `resource`。时间戳单位为毫秒：`startTime` 为开始时间，`deadline` 为截止时间（编程采用关闭时间），`assessmentEnd` 为评分结束时间，`discountTime` 为折扣时间；未提供的时间为 0。';
+  const PHYVLAB_COURSE_PARAMETER = '必填，课程 ID；先调用 phyvlab.courseList 获取';
+  const PHYVLAB_ASSIGNMENT_PARAMETERS = {
+    "status": '可选，all|pending|submitted|overdue|unknown，默认 all',
+    "type": '可选，all|quiz|exam|测验|考试，默认 all'
+  };
+  const PHYVLAB_ASSIGNMENT_DOC = '只读已加载的测验与成绩缓存，不自动登录；请先调用 `phyvlab.login()` 或在物理在线网页登录后启用平台。测验状态由成绩报告中的得分推断：有得分视为已交，无得分且已过关闭时间为逾期，否则待完成；成绩报告加载失败时为 `unknown`。`deadline` 为测验关闭时间，没有关闭日期时为 0；得分来自成绩报告，`userScore`/`totalScore` 未提供时为 null。';
   const docJson = (value) => '`' + JSON.stringify(value) + '`';
 
-  const COURSE_LOGIN_PLATFORMS=new Set(['ve','ykt','mrjzy','jlgj','mooc','xuetangx','citel']);
+  const COURSE_LOGIN_PLATFORMS=new Set(['ve','ykt','mrjzy','jlgj','mooc','xuetangx','citel','phyvlab']);
   const ASSIGNMENT_LINK_DOCS = {
     ve: '智慧课程平台：`http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml?method=toCoursePlatform&courseToPage=<10460~10465>&courseId=<courseNum>&cId=<courseId>&xkhId=<xkhId>&xqCode=<xqCode>&homeworkId=<id>`。作业/课程报告/实验分别为 10460/10461/10462，其余作业类型依次为 10463~10465；courseNum、xkhId、xqCode 在 detail:true 时返回，单课程查询的 courseId 使用调用参数。',
     ykt: '雨课堂：课堂为 `https://www.yuketang.cn/v2/web/student-lesson-report/<courseId>/<coursewareId>/<id>`；考试为 `https://www.yuketang.cn/v2/web/exam/<examCourseId或courseId>/<coursewareId>`；其他活动为 `https://www.yuketang.cn/v2/web/studentCards/<courseId>/<coursewareId>/<id>`。线上学习可打开课程入口 `https://www.yuketang.cn/v2/web/studentLog/<courseId>`。coursewareId、examCourseId 在 detail:true 时返回；单课程查询的 courseId 即传入的 classroomId。',
@@ -961,7 +967,8 @@
     jlgj: '接龙管家：`https://i.jielong.com/h/<id>`。',
     mooc: '中国大学MOOC：以 mooc.courseList 返回的课程 url 为前缀，单元作业拼接 `#/learn/hw?id=<id>`，单元测试拼接 `#/learn/quiz?id=<id>`，考试拼接 `#/learn/examObject?id=<id>`；视频/文档/讨论拼接 `#/learn/content?type=<contentType>&id=<id>`，有 contentId 时再加 `&cid=<contentId>`。contentType、contentId 在 detail:true 时返回。',
     xuetangx: '学堂在线：`https://www.xuetangx.com/learn/space/<courseSign>/<sign>/<courseId>/<path>/<id>`。courseSign、sign 来自 xuetangx.courseList；path 对应视频 video、图文 article、直播 liveunit、讨论 discussion、作业 exercise、考试 exam。单课程查询的 courseId 即传入的 classroomId。',
-    citel: 'CITEL：`https://citel.bjtu.edu.cn/mlsv3/mod/<模块>/view.php?id=<id>`。互评/编程练习/文件/网页地址/讨论区的模块分别为 workshop/programming/resource/url/forum。'
+    citel: 'CITEL：`https://citel.bjtu.edu.cn/mlsv3/mod/<模块>/view.php?id=<id>`。互评/编程练习/文件/网页地址/讨论区的模块分别为 workshop/programming/resource/url/forum。',
+    phyvlab: '物理在线：`https://phyvlab.bjtu.edu.cn/mod/quiz/view.php?id=<id>`。'
   };
 
   function withoutActionUrls(value) {
@@ -2882,6 +2889,139 @@ name: 've.teachers_of_',
           return result;
         } }
     ].map((entry) => ({ ...entry, module: 'citel', name: `citel.${entry.name}` })),
+    ...['status', 'login', 'courseList', 'assignments_of_', 'assignments', 'grades_of_', 'grades'].map((kind) => {
+      const suffix = kind;
+      if (suffix === 'status') return {
+        module: 'phyvlab',
+        name: 'phyvlab.status',
+        summary: '获取物理在线登录状态',
+        doc: {
+          title: '物理在线登录状态',
+          blocks: [
+            '读取当前登录状态以及课程、测验与成绩是否已加载，不会自动启用或登录。',
+            ['example', '`phyvlab.status()`'],
+            ['returnExample', '`{"loginState":"online","loggedIn":true,"loaded":true}`']
+          ]
+        },
+        run: (args) => pageInvoke('phyvlab', 'status', args, 60000)
+      };
+      if (suffix === 'login') return {
+        module: 'phyvlab',
+        name: 'phyvlab.login',
+        summary: '登录物理在线并加载课程测验与成绩',
+        doc: {
+          title: '物理在线登录',
+          blocks: [
+            '登录并加载课程、测验和成绩。已登录且加载完毕时直接返回；未传用户名时打开登录窗口。密码仅用于本次登录，不保存。',
+            ['parameters', '`{"username":"可选，物理在线用户名","password":"可选，留空时使用 用户名@Bjtu"}`'],
+            ['example', '`phyvlab.login()`；`phyvlab.login({"username":"学号"})`'],
+            ['returnExample', '`{"ok":true}`']
+          ]
+        },
+        run: async (args) => compactLoginResult(await pageInvoke('phyvlab', 'login', args, Number.POSITIVE_INFINITY))
+      };
+      if (suffix === 'courseList') return {
+        module: 'phyvlab',
+        name: 'phyvlab.courseList',
+        summary: '读取物理在线已加载课程列表',
+        doc: {
+          title: '物理在线课程列表',
+          blocks: [
+            '读取已加载的课程、测验数量与课程总成绩，不自动登录。请先调用 `phyvlab.login()`，或在物理在线网页登录后启用平台。',
+            ['example', '`phyvlab.courseList()`'],
+            ['returnExample', '`[{"courseId":"4","name":"课程名","url":"https://…","taskCount":6,"gradeTotal":{"userScore":"20.00","totalScore":26}}]`']
+          ]
+        },
+        run: (args) => pageInvoke('phyvlab', 'courseList', args, 120000)
+      };
+      if (suffix === 'assignments_of_') return {
+        module: 'phyvlab',
+        name: 'phyvlab.assignments_of_',
+        summary: '读取物理在线指定课程的测验与成绩',
+        doc: {
+          title: '物理在线课程测验',
+          blocks: [
+            PHYVLAB_ASSIGNMENT_DOC,
+            ['parameters', docJson({ courseId: PHYVLAB_COURSE_PARAMETER, ...PHYVLAB_ASSIGNMENT_PARAMETERS })],
+            ['example', '`phyvlab.assignments_of_({"courseId":"4","status":"pending"})`'],
+            ['returns', '指定课程的测验数组，每项含 `courseId` 和 `courseName`；无外层包装。']
+          ]
+        },
+        async run(args) {
+          if (!args.courseId) throw new Error('缺少参数 courseId，请先调用 phyvlab.courseList');
+          const course = await pageInvoke('phyvlab', 'homework_of_', { courseId: args.courseId }, 120000);
+          if (course.loadError) throw new Error(course.loadError);
+          return filterPhyvlabAssignments(course.homework, args).map((task) => ({ ...task, courseId: course.courseId, courseName: course.name }));
+        }
+      };
+      if (suffix === 'assignments') return {
+        module: 'phyvlab',
+        name: 'phyvlab.assignments',
+        summary: '按状态与类型查询物理在线全部已加载测验',
+        doc: {
+          title: '物理在线全平台测验查询',
+          blocks: [
+            PHYVLAB_ASSIGNMENT_DOC,
+            ['parameters', docJson(PHYVLAB_ASSIGNMENT_PARAMETERS)],
+            ['example', '`phyvlab.assignments({"status":"pending","type":"测验"})`'],
+            ['returns', '所有已加载课程中符合筛选条件的测验数组，每项含 `courseId` 和 `courseName`；无外层包装。']
+          ]
+        },
+        async run(args) {
+          const courses = await pageInvoke('phyvlab', 'courseList', {}, 120000);
+          const result = [];
+          for (const course of courses) {
+            const data = await pageInvoke('phyvlab', 'homework_of_', { courseId: course.courseId }, 120000);
+            if (data.loadError) throw new Error(data.loadError);
+            result.push(...filterPhyvlabAssignments(data.homework, args).map((task) => ({ ...task, courseId: data.courseId, courseName: data.name })));
+          }
+          return result;
+        }
+      };
+      if (suffix === 'grades_of_') return {
+        module: 'phyvlab',
+        name: 'phyvlab.grades_of_',
+        summary: '获取物理在线指定课程的成绩报告与课程总成绩',
+        doc: {
+          title: '物理在线课程成绩',
+          blocks: [
+            '读取已加载课程的成绩报告缓存，不自动登录。返回成绩分类、课程总成绩与各成绩项（含计算权重、得分、范围、百分比、反馈和对课程总分的贡献）。',
+            ['parameters', docJson({ courseId: PHYVLAB_COURSE_PARAMETER })],
+            ['example', '`phyvlab.grades_of_({"courseId":"4"})`'],
+            ['returnExample', '`{"courseId":"4","name":"课程名","categories":["分类"],"total":{"userScore":"20.00","totalScore":26},"items":[{"quizId":"192","name":"准静态压缩实验","userScore":"10.00","totalScore":10}]}`']
+          ]
+        },
+        async run(args) {
+          if (!args.courseId) throw new Error('缺少参数 courseId，请先调用 phyvlab.courseList');
+          const value = await pageInvoke('phyvlab', 'grades_of_', { courseId: args.courseId }, 120000);
+          if (value?.loadError) throw new Error(value.loadError);
+          return value;
+        }
+      };
+      return {
+        module: 'phyvlab',
+        name: 'phyvlab.grades',
+        summary: '获取物理在线全部已加载课程的成绩',
+        doc: {
+          title: '物理在线全部课程成绩',
+          blocks: [
+            '读取所有已加载课程的成绩报告缓存，不自动登录。每个课程项包含课程总成绩和各成绩项详情。',
+            ['example', '`phyvlab.grades()`'],
+            ['returns', '课程成绩数组，每项含 `courseId`、`name`、`categories`、`total` 与 `items`。']
+          ]
+        },
+        async run(args) {
+          const courses = await pageInvoke('phyvlab', 'courseList', {}, 120000);
+          const result = [];
+          for (const course of courses) {
+            const value = await pageInvoke('phyvlab', 'grades_of_', { courseId: course.courseId }, 120000);
+            if (value?.loadError) throw new Error(value.loadError);
+            result.push(value);
+          }
+          return result;
+        }
+      };
+    }),
     {
       module: 'xuetangx',
       name: 'xuetangx.courseList',
@@ -3430,6 +3570,7 @@ name: 've.teachers_of_',
     { id: 'jlgj', label: '接龙管家', operations: OPERATIONS.filter((op) => op.module === 'jlgj') },
     { id: 'xuetangx', label: '学堂在线', operations: OPERATIONS.filter((op) => op.module === 'xuetangx') },
     { id: 'citel', label: 'CITEL', operations: OPERATIONS.filter((op) => op.module === 'citel') },
+    { id: 'phyvlab', label: '物理在线', operations: OPERATIONS.filter((op) => op.module === 'phyvlab') },
     { id: 'campusnet', label: '校园网重连', operations: OPERATIONS.filter((op) => op.module === 'campusnet') },
     { id: 'captcha', label: '本地验证码识别', operations: OPERATIONS.filter((op) => op.module === 'captcha') },
     { id: 'appearance', label: '外观', operations: OPERATIONS.filter((op) => op.module === 'appearance') },
@@ -3454,7 +3595,18 @@ name: 've.teachers_of_',
     return (items || []).filter((task) => (status === 'all' || task.status === status) && (type === 'all' || task.type === type || task.typeLabel === type));
   }
 
-  const LOGIN_GUARDED_PLATFORMS = new Set(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel']);
+  function filterPhyvlabAssignments(items, args) {
+    const status = String(args?.status || 'all').trim().toLowerCase();
+    const type = String(args?.type || 'all').trim().toLowerCase();
+    if (!['all', 'pending', 'submitted', 'overdue', 'unknown'].includes(status)) throw new Error('物理在线 status 参数无效');
+    if (!['all', 'quiz', 'exam', '测验', '考试'].includes(type)) throw new Error('物理在线 type 参数无效');
+    const typeMatches = (task) => type === 'all'
+      || (['quiz', '测验'].includes(type) && task?.typeLabel === '测验')
+      || (['exam', '考试'].includes(type) && task?.typeLabel === '考试');
+    return (items || []).filter((task) => (status === 'all' || task?.status === status) && typeMatches(task));
+  }
+
+  const LOGIN_GUARDED_PLATFORMS = new Set(['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab']);
   const PLATFORM_ENABLED_DEFAULTS = Object.freeze({
     ve: true,
     ykt: false,
@@ -3462,7 +3614,8 @@ name: 've.teachers_of_',
     jlgj: false,
     mooc: false,
     xuetangx: false,
-    citel: false
+    citel: false,
+    phyvlab: false
   });
   const PLATFORM_LABELS = Object.freeze({
     ve: '智慧课程平台',
@@ -3471,7 +3624,8 @@ name: 've.teachers_of_',
     jlgj: '接龙管家',
     mooc: '中国大学MOOC',
     xuetangx: '学堂在线',
-    citel: 'CITEL'
+    citel: 'CITEL',
+    phyvlab: '物理在线'
   });
 
   async function assertPlatformEnabledForOperation(op, args) {
@@ -3509,7 +3663,7 @@ name: 've.teachers_of_',
       || String(error?.message || '') === 'LOGIN_REQUIRED';
   }
 
-  const PLATFORM_GROUP_IDS = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel'];
+  const PLATFORM_GROUP_IDS = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'];
 
   // 非模块区块与操作分组的对应关系：「外观」即外观颜色模式，「作业截止提醒」即提醒设置。
   const SECTION_GROUP_IDS = {

@@ -3,6 +3,7 @@
   const paths = {
     academic:'modules/academic/assessment-parser.html',
     captcha:'modules/captcha/offscreen.html', citel:'modules/citel/background.html',
+    phyvlab:'modules/phyvlab/background.html',
     chatroom:'modules/chatroom/chat.html?background=1'
   };
   const frames = new Map(), loading = new Map();

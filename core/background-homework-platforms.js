@@ -160,5 +160,12 @@
       .map((task) => item('citel', course.name, task.title, task.deadline, task.done, task.description || '', task.url))).filter(Boolean);
   }
 
-  global.BjtuBackgroundHomeworkPlatforms = { ykt, mrjzy, jlgj, mooc, xuetangx, citel };
+  async function phyvlab(settings) {
+    const courses = await global.BjtuPhyvlabBackground.fetchCourses(settings);
+    return courses.flatMap((course) => (course.tasks || []).filter((task) => task.statusKnown === true && !task.done)
+      .map((task) => item('phyvlab', course.name, task.title, task.deadline, task.done,
+        [task.topic, task.feedback].filter(Boolean).join('\n'), task.url))).filter(Boolean);
+  }
+
+  global.BjtuBackgroundHomeworkPlatforms = { ykt, mrjzy, jlgj, mooc, xuetangx, citel, phyvlab };
 })(globalThis);

@@ -326,7 +326,8 @@ const cacheTaskKeys = {
   ykt: (item) => [item.__actype, item.courseware_id, item.id].join(':'),
   mrjzy: (item) => item.workId || item.link, jlgj: (item) => item.threadId || item.link,
   mooc: (item) => [item.type, item.id].join(':'), xuetangx: (item) => [item.typeId, item.id || item.chapterLeafId].join(':'),
-  citel: (item) => [item.type, item.id].join(':')
+  citel: (item) => [item.type, item.id].join(':'),
+  phyvlab: (item) => item.id || item.quizId
 };
 
 function invalidateFullscreenCourseCacheCompletion(platform) {
@@ -369,6 +370,9 @@ function mergeCachedTask(platform, old, task) {
     if (old.exerciseProblems) keep('exerciseProblems', 'exerciseDetailError', 'exerciseDetailLoading', 'done');
   } else if (platform === 'citel' && task.actionable && !task.statusKnown && old.statusKnown) {
     keep('done', 'statusKnown', 'description', 'descriptionHtml', 'loadError');
+  } else if (platform === 'phyvlab' && !task.gradeLoaded && old.gradeLoaded) {
+    keep('done', 'statusKnown', 'gradeLoaded', 'userScore', 'totalScore', 'percentage', 'weight',
+      'contribution', 'rangeText', 'feedback', 'grade');
   }
   return merged;
 }
@@ -542,7 +546,7 @@ async function writeFullscreenCourseCache({ force = false } = {}) {
 function detectReminderPlatform(item, courseCard) {
   if (item.classList.contains('xuetangx-task') || String(courseCard?.id || '').startsWith('course-xuetangx-')) return '学堂在线';
   if (item.classList.contains('citel-task') || String(courseCard?.id || '').startsWith('course-citel-')) return 'CITEL';
-  if (String(courseCard?.id || '').startsWith('course-phyvlab-')) return '物理在线';
+  if (item.classList.contains('phyvlab-task') || String(courseCard?.id || '').startsWith('course-phyvlab-')) return '物理在线';
   if (item.classList.contains('mooc-task') || String(courseCard?.id || '').startsWith('course-mooc-')) return '中国大学MOOC';
   const hrefs = Array.from(item.querySelectorAll('a[href]')).map((link) => String(link.href || '')).join(' ');
   if (/yuketang\.cn|examination\.xuetangx\.com/i.test(hrefs)) return '雨课堂';
@@ -558,7 +562,7 @@ function collectPendingHomeworkItems({ futureDeadlineOnly = false } = {}) {
   const seen = new Set();
   const items = [];
   courseListDiv.querySelectorAll('.hw-card-item').forEach((homework) => {
-    if (homework.matches('.citel-task[data-citel-status="unknown"], .citel-task[data-citel-status="resource"]')) return;
+    if (homework.matches('.citel-task[data-citel-status="unknown"], .citel-task[data-citel-status="resource"], .phyvlab-task[data-phyvlab-status="unknown"]')) return;
     const countdown = homework.querySelector('.deadline-countdown[data-deadline]');
     const deadline = countdown
       ? (typeof parseDeadlineToTs === 'function'
@@ -570,7 +574,7 @@ function collectPendingHomeworkItems({ futureDeadlineOnly = false } = {}) {
     if (!(homework instanceof HTMLElement) || !(courseCard instanceof HTMLElement)) return;
     if (homework.dataset.homeworkDone === '1') return;
     const courseName = String(courseCard.querySelector('.course-card-title')?.textContent || '未知课程').replace(/\s+/g, ' ').trim();
-    const titleElement = homework.querySelector('.homework-card-title, .mooc-task-title, .xuetangx-task-title')
+    const titleElement = homework.querySelector('.homework-card-title, .mooc-task-title, .xuetangx-task-title, .phyvlab-task-title')
       || Array.from(homework.querySelectorAll('div')).find((node) => node instanceof HTMLElement && node.style.fontWeight === 'bold');
     const title = String(titleElement?.dataset.homeworkTitle || titleElement?.textContent || '未交作业').replace(/\s+/g, ' ').trim();
     const platform = detectReminderPlatform(homework, courseCard);

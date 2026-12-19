@@ -7835,6 +7835,9 @@ const appInitializationPromise = (async function init() {
     setProgress: (completed, total) => setPlatformContentLoadProgress('phyvlab', completed, total),
     updateEmpty: updateCourseListEmptyPlaceholder,
     scheduleCache: () => scheduleFullscreenCourseCacheSave(200),
+    animateHomeworkGroupVisibility,
+    renderExpandable: renderExpandableHtml,
+    isDetailExpanded: isHomeworkDetailExpanded,
     updateCountdowns: updateAllCountdowns,
     sortCourseCards: () => sortCourseCardsWithGuard()
   });

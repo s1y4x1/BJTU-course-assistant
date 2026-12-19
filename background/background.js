@@ -435,6 +435,7 @@ tryImportModuleScripts('../modules/mrjzy/network.js');
 tryImportModuleScripts('../modules/jlgj/network.js');
 tryImportModuleScripts('../modules/xuetangx/platform.js');
 tryImportModuleScripts('../modules/citel/background.js');
+tryImportModuleScripts('../modules/phyvlab/background.js');
 tryImportModuleScripts('../core/background-homework-platforms.js');
 tryImportModuleScripts('../core/module-registry.js');
 tryImportModuleScripts('../core/format-result.js', '../modules/api/data-queries.js', '../modules/api/operations.js', '../modules/api/background.js');
