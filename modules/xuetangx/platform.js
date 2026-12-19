@@ -850,43 +850,38 @@
 
   async function waitForLogin(serial) {
     qrLoginCancelled = false;
-    const popup = chrome.scripting?.executeScript && global.BjtuPopupWindow?.openLogin;
-    if (popup) {
-      await popup('xuetangx', BASE + '/', win => {
-        if (!win && serial === loadSerial) cancelQrLogin();
-      });
-    }
-    let shownTicket = '', nextCheck = 0;
-    let checkingAccount = false, accountReady = false;
+    const wechat = await global.BjtuPopupWindow.usesWechat('xuetangx');
+    if (serial !== loadSerial || qrLoginCancelled) return;
+    if (wechat) return waitForQrLogin(serial);
+
+    await global.BjtuPopupWindow.openLogin('xuetangx', BASE + '/', win => {
+      if (!win && serial === loadSerial) cancelQrLogin();
+    });
     while (serial === loadSerial && !qrLoginCancelled) {
-      if (!popup) showQrLoginModal();
+      const response = await requestJson(COURSE_LIST_URL, serial).catch(() => null);
+      if (serial !== loadSerial || qrLoginCancelled) return;
+      if (response?.success && Array.isArray(response.data?.product_list)) {
+        global.BjtuPopupWindow.closeLogin('xuetangx');
+        return true;
+      }
+      await sleep(3000);
+    }
+  }
+
+  async function waitForQrLogin(serial) {
+    qrLoginCancelled = false;
+    showQrLoginModal();
+    while (serial === loadSerial && !qrLoginCancelled) {
+      showQrLoginModal();
       await startQrLoginSocket();
       while (serial === loadSerial && !qrLoginCancelled) {
         const state = readQrLoginState();
         if (!state) break;
-        if (state.ticket && !popup) showQrLoginModal(state.ticket);
-        if (popup && state.ticket && state.ticket !== shownTicket) {
-          if (await global.BjtuPopupWindow.showLoginQr('xuetangx', state.ticket).catch(() => false)) shownTicket = state.ticket;
-        }
-        if (popup && !checkingAccount && !accountReady && Date.now() >= nextCheck) {
-          checkingAccount = true;
-          nextCheck = Date.now() + 3000;
-          void requestJson(COURSE_LIST_URL, serial).then(response => {
-            if (serial === loadSerial && response?.success && Array.isArray(response.data?.product_list)) {
-              accountReady = true;
-            }
-          }).catch(() => {}).finally(() => { checkingAccount = false; });
-        }
-        if (accountReady) {
-          await stopQrLoginSocket();
-          global.BjtuPopupWindow.closeLogin('xuetangx');
-          return true;
-        }
+        if (state.ticket) showQrLoginModal(state.ticket);
         if (state.status === 'success') {
           const status = document.querySelector('#xuetangx-login-modal .xuetangx-login-status');
           if (status) status.innerHTML = '<span class="spinner xuetangx-inline-spinner"></span> 正在完成登录…';
           await completeWechatLogin(state.token);
-          global.BjtuPopupWindow?.closeLogin('xuetangx');
           hideQrLoginModal();
           await stopQrLoginSocket();
           env?.toast?.('学堂在线登录成功', 'success');

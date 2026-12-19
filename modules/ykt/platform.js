@@ -1,3 +1,4 @@
+const YKT_WECHAT_QR_LOGIN_URL = 'https://open.weixin.qq.com/connect/qrconnect?appid=wxda8c70bb118d342b&scope=snsapi_login&redirect_uri=https://www.yuketang.cn/api/v3/user/login/wechat-web-callback';
 const YKT_WECHAT_LOGIN_SUCCESS_URL_PREFIX = 'https://www.yuketang.cn/authorize/wx-qrlogin?success=1';
 let yktLoginAssistPollTimer = null;
 let yktLoginAssistPopupWindowId = null;
@@ -188,7 +189,7 @@ function openYktLoginAssistPopup(force = false) {
       if (!window.platformInteractiveLoginPending?.ykt) return;
       window.platformInteractiveLoginPending.ykt = false;
       setPlatformLoginState('ykt', 'offline');
-    });
+    }, YKT_WECHAT_QR_LOGIN_URL);
   openPopup().catch(() => {
     showToast('打开雨课堂登录弹窗失败，请检查浏览器弹窗权限', 'error', 2200);
   });

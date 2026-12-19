@@ -80,30 +80,15 @@
         overflow:auto; background:white!important; box-shadow:none!important }
       [data-bjtu-login="jlgj"] { --login-width:100vw }
       [data-bjtu-login="jlgj"] .agreement { max-width:calc(100vw - 40px) }
-      #bjtu-login-qr { position:fixed; left:0; top:0; height:100vh; border:0;
-        width:calc(100vw - var(--login-width)); background:white; display:grid; place-content:center;
-        text-align:center; color:#333; font:16px sans-serif; box-sizing:border-box; border-right:1px solid #ddd }
-      #bjtu-login-qr img { width:min(245px,34vw); margin:16px auto }
     `;
     document.head.append(style);
     if (panel === 'jlgj') return;
     const width = panel === 'mooc' ? 560 : 416;
-    let qr;
-    if (panel === 'xuetangx') {
-      qr = document.createElement('section');
-      qr.id = 'bjtu-login-qr';
-      qr.textContent = '请使用微信扫码登录学堂在线';
-      const image = document.createElement('img');
-      image.alt = '正在获取登录二维码…';
-      qr.append(image);
-      box.before(qr);
-    }
     const fit = () => {
-      const scale = Math.min(1, (qr ? innerWidth - Math.min(340, innerWidth * 0.43) : innerWidth) / width);
+      const scale = Math.min(1, innerWidth / width);
       box.style.zoom = String(scale);
-      box.style.setProperty('--login-width', (qr ? width : innerWidth / scale) + 'px');
+      box.style.setProperty('--login-width', innerWidth / scale + 'px');
       box.style.setProperty('height', innerHeight / scale + 'px', 'important');
-      qr?.style.setProperty('--login-width', width * scale + 'px');
     };
     fit();
     window.addEventListener('resize', fit);
@@ -118,7 +103,13 @@
     if (entry.win) void chrome.windows.remove(entry.win.id).catch(() => {});
   }
 
-  function openLogin(id, accountUrl, onChange) {
+  async function usesWechat(id) {
+    const key = id + 'LoginMode';
+    const settings = await chrome.storage.local.get(key);
+    return settings[key] === 'wechat';
+  }
+
+  function openLogin(id, accountUrl, onChange, wechatUrl) {
     if (logins.has(id)) return logins.get(id).opening;
     const entry = {};
     logins.set(id,entry);
@@ -129,10 +120,15 @@
       onChange(null);
     };
     chrome.windows.onRemoved?.addListener(entry.removed);
-    const width = Math.min(global.screen?.availWidth || 1024, id === 'mooc' ? 576 : id === 'ykt' ? 432 : 800);
-    entry.opening = openCenteredPopup({
-      url:accountUrl, width, height:id === 'mooc' ? 596 : 540, panel:id
-    }).then(win => {
+    entry.opening = (async () => {
+      if (wechatUrl && await usesWechat(id)) {
+        return openCenteredPopup({ url: wechatUrl, width: 420, height: 600 });
+      }
+      const width = Math.min(global.screen?.availWidth || 1024, id === 'mooc' ? 576 : 432);
+      return openCenteredPopup({
+        url: accountUrl, width, height: id === 'mooc' ? 596 : 540, panel: id
+      });
+    })().then(win => {
       if (logins.get(id) !== entry) return chrome.windows.remove(win.id).catch(() => {});
       entry.win = win;
       onChange(win);
@@ -143,19 +139,5 @@
     return entry.opening;
   }
 
-  async function showLoginQr(id, ticket) {
-    const tabId = logins.get(id)?.win?.tabs?.[0]?.id;
-    if (!tabId) return false;
-    const [frame] = await chrome.scripting.executeScript({
-      target:{tabId}, args:[ticket], func:src => {
-        if (location.origin !== 'https://www.xuetangx.com') return false;
-        const image = document.querySelector('#bjtu-login-qr img');
-        if (!image) return false;
-        image.src = src;
-        return true;
-      }
-    });
-    return frame?.result === true;
-  }
-  global.BjtuPopupWindow = Object.freeze({ openCenteredPopup, openLogin, closeLogin, showLoginQr });
+  global.BjtuPopupWindow = Object.freeze({ openCenteredPopup, openLogin, closeLogin, usesWechat });
 })(globalThis);

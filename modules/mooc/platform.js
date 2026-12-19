@@ -1,3 +1,4 @@
+const MOOC_LOGIN_ASSIST_URL = 'https://www.icourse163.org/passport/sns/doOAuth.htm?snsType=6&oauthType=login';
 let moocLoginAssistPollTimer = null;
 let moocLoginAssistChecking = false;
 let moocLoginAssistPopupWindowId = null;
@@ -915,7 +916,7 @@ function openMoocLoginAssistPopup(force = false) {
       if (!window.platformInteractiveLoginPending?.mooc) return;
       window.platformInteractiveLoginPending.mooc = false;
       setPlatformLoginState('mooc', 'offline');
-    });
+    }, MOOC_LOGIN_ASSIST_URL);
   const opening = openPopup().catch(() => {
     window.platformInteractiveLoginPending.mooc = false;
     setPlatformLoginState('mooc', 'offline');
