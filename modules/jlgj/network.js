@@ -37,13 +37,34 @@ function isJlgjUnauthorizedPayload(payload) {
   return type === '100000' || type === '100001' || /请先授权登录小程序/i.test(dataText);
 }
 
-function jlgjWarningError() {
-  return Object.assign(new Error('平台提示账号存在异常浏览行为，已暂停本次浏览器会话中的自动读取。请前往接龙管家官网确认账号状态。'), { code: 'JLGJ_WARNING' });
+function jlgjWarningError(previous = false) {
+  const reason = previous ? '上次收到账号异常提醒，自动读取已暂停' : '接龙管家提示账号存在异常浏览行为，已停止读取';
+  return Object.assign(new Error(reason + '。请在官网确认账号状态后，手动重新启用接龙管家。'), { code: 'JLGJ_WARNING' });
 }
 
-let jlgjPaused = false;
-async function fetchJlgjJson(url, { signal } = {}) {
-  if (jlgjPaused || (await chrome.storage.session?.get('jlgjPaused'))?.jlgjPaused) throw jlgjWarningError();
+// Serialize the app and background monitor together. Check the pause flag inside
+// the lock so queued detail requests stop after the first service warning.
+let jlgjQueue = Promise.resolve();
+function fetchJlgjJson(url, { signal, manual = false } = {}) {
+  const read = async () => {
+    signal?.throwIfAborted();
+    const paused = (await chrome.storage.session?.get('jlgjPaused'))?.jlgjPaused;
+    if (paused && !(manual && url === JLGJ_GROUP_LIST_API)) throw jlgjWarningError(true);
+    const result = await requestJlgjJson(url, signal);
+    if (paused && result.ok && !result.unauthorized && extractJlgjList(result.data)) {
+      await chrome.storage.session.remove('jlgjPaused');
+    }
+    return result;
+  };
+  if (globalThis.navigator?.locks) {
+    return navigator.locks.request('bjtu-jlgj-read', signal ? { signal } : {}, read);
+  }
+  const pending = jlgjQueue.then(read);
+  jlgjQueue = pending.catch(() => {});
+  return pending;
+}
+
+async function requestJlgjJson(url, signal) {
   const headers = { Accept: 'application/json, text/plain, */*' };
   const auth = await getJlgjAuthHeaders();
   if (!auth.authorization) {
@@ -78,7 +99,6 @@ async function fetchJlgjJson(url, { signal } = {}) {
   }
   if ([data?.Description, data?.description, data?.Message, data?.message, data?.Data, data?.data, data]
     .some(value => typeof value === 'string' && /账号异常提醒|检测到异常浏览行为/.test(value))) {
-    jlgjPaused = true;
     await chrome.storage.session?.set({ jlgjPaused: true });
     throw jlgjWarningError();
   }

@@ -4,6 +4,7 @@ let jlgjLoginAssistRetryTimer = null;
 let jlgjLoginAssistPollTimer = null;
 let jlgjLoginAssistPopupWindowId = null;
 let jlgjLoginAssistPopupTabId = null;
+let jlgjJustLoggedIn = false;
 
 // Platform-specific functions extracted from app.js. Shared helpers remain global.
 
@@ -15,6 +16,7 @@ function scheduleJlgjLoginAssistRecheck(delayMs = 500) {
   jlgjLoginAssistRetryTimer = setTimeout(() => {
     jlgjLoginAssistRetryTimer = null;
     if (!window.platformInteractiveLoginPending?.jlgj && !isPlatformEnabled('jlgj')) return;
+    jlgjJustLoggedIn = true;
     completeExternalLoginAssist('jlgj', true);
   }, Math.max(120, Number(delayMs) || 500));
 }
@@ -269,7 +271,13 @@ async function loadJlgjCoursesAndHomework(courses, task) {
 
   const matchMap = new Map();
 
-  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal });
+  const manual = jlgjJustLoggedIn || window.platformInteractiveLoginPending?.jlgj === true;
+  jlgjJustLoggedIn = false;
+  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal, manual })
+    .catch(error => {
+      if (!isStale() && error.code === 'JLGJ_WARNING') window.platformInteractiveLoginPending.jlgj = false;
+      throw error;
+    });
   if (isStale() || !isPlatformEnabled('jlgj')) return;
 
   if (listResp?.unauthorized) {
