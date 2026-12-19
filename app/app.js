@@ -67,6 +67,30 @@ const courseLoadingStatus = document.getElementById('course-loading-status');
 const layoutContainer = document.querySelector('.layout-container');
 const leftColumn = document.querySelector('.left-column');
 const rightColumn = document.getElementById('right-column');
+
+function limitListMotionHeight(element, height) {
+  const limit = parseFloat(getComputedStyle(element).maxHeight);
+  return Number.isFinite(limit) ? Math.min(height, limit) : height;
+}
+
+(() => {
+  const config = document.querySelector('.page-top-config');
+  const stage = document.querySelector('.course-list-stage');
+  const update = () => {
+    const sticky = config.parentElement === leftColumn && getComputedStyle(config).position === 'sticky';
+    const available = leftColumn.clientHeight - (sticky ? config.offsetHeight : 0);
+    leftColumn.style.setProperty('--expanded-height', Math.max(1, available) + 'px');
+    rightColumn.style.setProperty('--expanded-height',
+      (document.body.classList.contains('course-header-sticky') ? stage : rightColumn).clientHeight + 'px');
+  };
+  const observer = new ResizeObserver(update);
+  [leftColumn, rightColumn, stage, config].forEach(node => observer.observe(node));
+  const apply = value => document.body.classList.toggle('unlimited-expanded-height', value === false);
+  chrome.storage.local.get({ limitExpandedHeight: true }, prefs => apply(prefs.limitExpandedHeight));
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.limitExpandedHeight) apply(changes.limitExpandedHeight.newValue);
+  });
+})();
 const columnResizer = document.getElementById('column-resizer');
 const columnCollapseToggle = document.getElementById('column-collapse-toggle');
 const courseHelperEvenWidthsButton = document.getElementById('course-helper-even-widths');
@@ -5818,13 +5842,13 @@ function toggleResultAreaAnimated(resultArea, shouldOpen, { immediate = false } 
   resultArea.style.transition = 'none';
   resultArea.style.boxSizing = 'border-box';
   resultArea.style.display = 'block';
-  resultArea.style.maxHeight = 'none';
+  resultArea.style.maxHeight = '';
   resultArea.style.height = `${from}px`;
   resultArea.style.overflow = 'hidden';
   resultArea.style.willChange = 'height';
   resultArea.dataset.animOpen = shouldOpen ? '1' : '0';
   if (scrollMotionEnabled) {
-    const fullHeight = Math.max(resultArea.scrollHeight + resultArea.offsetHeight - resultArea.clientHeight, from, previousScrollMotion?.fullHeight || 0, 1);
+    const fullHeight = limitListMotionHeight(resultArea, Math.max(resultArea.scrollHeight + resultArea.offsetHeight - resultArea.clientHeight, from, previousScrollMotion?.fullHeight || 0, 1));
     const motion = previousScrollMotion || createListScrollMotion(resultArea, fullHeight);
     resultArea.__scrollListMotion = motion;
     resultArea.style.opacity = '1';
@@ -5845,7 +5869,7 @@ function toggleResultAreaAnimated(resultArea, shouldOpen, { immediate = false } 
     return;
   }
   if (shouldOpen) {
-    const to = Math.max(resultArea.scrollHeight + resultArea.offsetHeight - resultArea.clientHeight, 1);
+    const to = limitListMotionHeight(resultArea, Math.max(resultArea.scrollHeight + resultArea.offsetHeight - resultArea.clientHeight, 1));
     const fade = createTopDownListFade(resultArea.children, resultArea, to);
     resultArea.__topDownListFade = fade;
     resultArea.style.opacity = '1';
@@ -7145,11 +7169,11 @@ courseListDiv.addEventListener('click', async (e) => {
           + (parseFloat(getComputedStyle(actionEl).marginTop) || 0);
         actionEl.style.position = 'absolute';
         actionEl.style.marginTop = '0px';
-        body.style.maxHeight = 'none';
+        body.style.maxHeight = '';
         body.style.boxSizing = 'border-box';
         body.style.height = `${from}px`;
         body.style.overflow = 'hidden';
-        const to = Math.max(from + 1, body.scrollHeight);
+        const to = limitListMotionHeight(body, Math.max(from + 1, body.scrollHeight));
         const expandState = { paddingBottom: previousPaddingBottom, basePaddingBottom,
           position: previousPosition, marginTop: previousMarginTop };
         box.__detailExpandState = expandState;

@@ -325,7 +325,7 @@ function animateSavedUploadsItems(section, expanding, initialHeight) {
   }
 
   const from = initialHeight ?? list.getBoundingClientRect().height;
-  const fullHeight = Math.max(list.scrollHeight, from, previousScrollMotion?.fullHeight || 0, 1);
+  const fullHeight = limitListMotionHeight(list, Math.max(list.scrollHeight, from, previousScrollMotion?.fullHeight || 0, 1));
   list.style.boxSizing = 'border-box';
   list.style.height = `${from}px`;
   list.style.overflow = 'hidden';

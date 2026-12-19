@@ -2219,6 +2219,22 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.unselecte
 /* Saved uploads list (in 本地保存本次上传过的文件) — 与下方新上传列表保持一致 */
 #saved-uploads-section { margin-top: 8px; }
 .saved-uploads-list { display: flow-root; }
+body:not(.unlimited-expanded-height) :is(
+    .saved-uploads-list, .resource-space-list,
+    [data-result-view]:not([data-result-view=""]) > .result-area,
+    .result-area[data-closing-view]
+) {
+    box-sizing: border-box;
+    max-height: var(--expanded-height, 100dvh);
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+body:not(.unlimited-expanded-height) .expandable-box:is(.expanded, .no-toggle) > .expandable-body {
+    box-sizing: border-box;
+    max-height: var(--expanded-height, 100dvh);
+    overflow-y: auto !important;
+    scrollbar-width: thin;
+}
 .saved-uploads-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 5px; }
 [data-action="toggle-saved-uploads"] { margin-bottom:5px; }
 #file-list > .file-item { margin-bottom:5px; }
