@@ -72,6 +72,10 @@
         <span>交换左右两栏</span>
       </label>
       <div class="tip">横向双栏布局时，将课程助手放在左侧，文件上传与资源空间放在右侧；竖屏上下布局保持不变。</div>
+      <label style="display:flex; align-items:center; gap:8px; margin-top:10px;">
+        <input type="checkbox" id="limitExpandedHeight" style="width:auto;" checked />
+        展开内容超过可用屏幕高度时，在区域内滚动
+      </label>
       <label style="display:flex; align-items:center; gap:8px; margin:10px 0 0;">
         <input type="checkbox" id="courseHelperExpandedByDefault" style="width:auto;" />
         <span>默认展开「课程助手」栏</span>
@@ -310,6 +314,12 @@
       <div id="yktPlatformDetail" class="platform-option-detail" data-module="ykt" hidden>
         <label><input type="checkbox" id="enableYkt" style="width:auto;" />启用</label>
         <label><input type="checkbox" id="yktAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <label>默认登录窗口
+          <select id="yktLoginMode">
+            <option value="password">账号密码</option>
+            <option value="wechat">微信扫码</option>
+          </select>
+        </label>
         <div class="platform-option-divider" role="separator"></div>
         <div class="platform-option-subtitle">要显示的作业类型</div>
         <div class="platform-activity-type-options">
@@ -348,6 +358,12 @@
       <div id="moocPlatformDetail" class="platform-option-detail" data-module="mooc" hidden>
         <label><input type="checkbox" id="enableMooc" style="width:auto;" />启用</label>
         <label><input type="checkbox" id="moocAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <label>默认登录窗口
+          <select id="moocLoginMode">
+            <option value="password">账号密码</option>
+            <option value="wechat">微信扫码</option>
+          </select>
+        </label>
         <div class="option-divider" role="separator"></div>
         <label><input type="checkbox" id="injectMoocHelperEnabled" style="width:auto;" checked />注入用 GinsMooc 完成按钮</label>
         <label><input type="checkbox" id="injectMoocPeerReviewEnabled" style="width:auto;" />注入自动互评按钮</label>
@@ -372,6 +388,12 @@
       <div id="xuetangxPlatformDetail" class="platform-option-detail" data-module="xuetangx" hidden>
         <label><input type="checkbox" id="enableXuetangx" style="width:auto;" />启用</label>
         <label><input type="checkbox" id="xuetangxAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <label>默认登录窗口
+          <select id="xuetangxLoginMode">
+            <option value="password">账号密码</option>
+            <option value="wechat">微信扫码</option>
+          </select>
+        </label>
         <div class="platform-option-divider" role="separator"></div>
         <label for="xuetangxSecondCsrfToken">第二账号 csrftoken</label>
         <div class="xuetangx-secret-input-wrap">

@@ -4,6 +4,9 @@ function setMsg(text, ok = true, options = {}) {
 
 const DEFAULT_PLATFORM_ENABLED = { jlgj: false, mooc: false, mrjzy: false, ve: true, ykt: false, xuetangx: false, citel: false, phyvlab: false };
 const DEFAULT_PLATFORM_VISIBLE = { jlgj: true, mooc: true, mrjzy: true, ve: true, ykt: true, xuetangx: true, citel: true, phyvlab: true };
+const LOGIN_MODE_DEFAULTS = Object.freeze({
+  yktLoginMode: 'password', moocLoginMode: 'password', xuetangxLoginMode: 'password'
+});
 const PLATFORM_AUTO_LOGIN_OPTION_IDS = Object.freeze({
   ve: 'veAutoLoginOnExpiry',
   ykt: 'yktAutoLoginOnExpiry',
@@ -926,7 +929,12 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     MAX_POPUP_HEIGHT_PX
   ));
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
-  const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'appearanceSkin', 'mistThemeEnabled']);
+  const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
+  document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
+  const loginModes = await chrome.storage.local.get(LOGIN_MODE_DEFAULTS);
+  for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
+    document.getElementById(id).value = loginModes[id];
+  }
   const skinSelect = document.getElementById('appearanceSkin');
   skinSelect.value = appearance.appearanceSkin ?? (appearance.mistThemeEnabled ? 'mist' : 'classic');
   skinSelect.addEventListener('change', () => chrome.storage.local.set({appearanceSkin:skinSelect.value}));
@@ -1753,6 +1761,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         applyBooleanUi('courseHelperIndependentPlatformScroll', changes.courseHelperIndependentPlatformScroll.newValue, true);
       }
       if (changes.swapPageColumns) applyBooleanUi('swapPageColumns', changes.swapPageColumns.newValue, false);
+      if (changes.limitExpandedHeight) applyBooleanUi('limitExpandedHeight', changes.limitExpandedHeight.newValue, true);
+      for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
+        if (changes[id]) document.getElementById(id).value = changes[id].newValue ?? LOGIN_MODE_DEFAULTS[id];
+      }
       if (changes.appearanceSkin) skinSelect.value = changes.appearanceSkin.newValue || 'classic';
       if (changes.fullscreenTopBarFullWidth) {
         applyBooleanUi('fullscreenTopBarFullWidth', changes.fullscreenTopBarFullWidth.newValue, false);
@@ -2078,7 +2090,13 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await chrome.storage.local.set({ courseHelperExpandedByDefault: event.currentTarget.checked });
     setMsg('已应用更改');
   });
-  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns']) {
+  for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
+    document.getElementById(id).addEventListener('change', async event => {
+      await chrome.storage.local.set({ [id]: event.currentTarget.value });
+      setMsg('已应用更改');
+    });
+  }
+  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
       setMsg('已应用更改');
@@ -2703,6 +2721,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       xuetangxCourseStatuses: [1],
       citelActivityTypes: ['workshop', 'programming'],
       citelAutoLoginOnExpiry: true,
+      ...LOGIN_MODE_DEFAULTS,
       phyvlabAutoLoginOnExpiry: true,
       xuetangxActivityTypes: [...DEFAULT_XUETANGX_ACTIVITY_TYPES],
       collapseHomeworkDetailsDownward: true,
@@ -2741,6 +2760,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       courseHelperIndependentPlatformScroll: true,
       fullscreenTopBarFullWidth: false,
       swapPageColumns: false,
+      limitExpandedHeight: true,
       appearanceSkin: 'classic',
       stickyCourseHeader: true,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
