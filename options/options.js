@@ -258,6 +258,46 @@ function applyPlatformOrderToOptions(order = currentPlatformOrder) {
   });
 }
 
+function renderOptionsSectionNav() {
+  const nav = document.getElementById('optionsSectionNav');
+  if (!(nav instanceof HTMLElement)) return;
+  nav.replaceChildren();
+  const sectionsById = new Map(getPresentOptionsSections().map((entry) => [entry.id, entry]));
+  const platformContainer = document.getElementById('platform-options-title')?.parentElement;
+  const appendButton = (id, label, target, kind) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.dataset.optionsNavTarget = id;
+    button.className = kind === 'platform'
+      ? 'options-section-nav-btn options-section-nav-btn--platform'
+      : 'options-section-nav-btn';
+    button.addEventListener('click', () => {
+      const reduceMotion = typeof globalThis.matchMedia === 'function'
+        && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      target.scrollIntoView({
+        behavior: reduceMotion ? 'auto' : 'smooth',
+        block: 'start',
+        inline: 'nearest'
+      });
+    });
+    nav.append(button);
+  };
+  getVisibleOptionsOrderEntries().forEach((entry) => {
+    const target = sectionsById.get(entry.id)?.element;
+    if (!target) return;
+    appendButton(entry.id, entry.label, target, 'section');
+    if (entry.id !== 'platforms' || !platformContainer) return;
+    getVisiblePlatformOrderEntries().forEach((platform) => {
+      const platformTarget = platformContainer.querySelector(
+        `:scope > .platform-option[data-module="${platform.id}"]`
+      );
+      if (platformTarget) appendButton(`platform:${platform.id}`, platform.label, platformTarget, 'platform');
+    });
+  });
+  nav.hidden = !nav.childElementCount;
+}
+
 function renderUiOrderList(containerId, entries, group) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -334,6 +374,7 @@ async function saveUiOrder(group, visibleOrder) {
   }
   applyInstalledModuleListOrder();
   renderUiOrderEditor();
+  renderOptionsSectionNav();
   setMsg('已应用排序');
 }
 
@@ -343,6 +384,7 @@ function setupUiOrderEditor(rawSectionOrder, rawPlatformOrder) {
   applyOptionsSectionOrder();
   applyPlatformOrderToOptions();
   renderUiOrderEditor();
+  renderOptionsSectionNav();
   if (uiOrderEditorReady) return;
   uiOrderEditorReady = true;
 
@@ -1679,7 +1721,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         renderUiOrderEditor();
         uiOrderChanged = true;
       }
-      if (uiOrderChanged) applyInstalledModuleListOrder();
+      if (uiOrderChanged) {
+        applyInstalledModuleListOrder();
+        renderOptionsSectionNav();
+      }
       if (changes.xuetangxCourseStatuses) {
         const values = Array.isArray(changes.xuetangxCourseStatuses.newValue)
           ? new Set(changes.xuetangxCourseStatuses.newValue.map(Number))

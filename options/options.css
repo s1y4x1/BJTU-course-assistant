@@ -186,6 +186,57 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
 .homework-detail-lines-option { display:flex; align-items:center; gap:6px; margin:10px 0 0; }
 .homework-detail-lines-option input { padding:5px 8px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.options-section-nav {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:6px;
+  margin-top:12px;
+  padding:8px 10px;
+  border:1px solid #e5e7eb;
+  border-radius:8px;
+  background:#f9fafb;
+}
+.options-section-nav[hidden] { display:none; }
+.options-section-nav .options-section-nav-btn {
+  margin:0;
+  padding:4px 10px;
+  border:1px solid #cbd5e1;
+  border-radius:999px;
+  background:#fff;
+  color:#1e293b;
+  font-size:var(--bjtu-font-size-body, 13px);
+  line-height:1.4;
+  white-space:nowrap;
+}
+.options-section-nav .options-section-nav-btn:hover,
+.options-section-nav .options-section-nav-btn:focus-visible {
+  border-color:#1976d2;
+  background:#eff6ff;
+  color:#1976d2;
+}
+.options-section-nav .options-section-nav-btn--platform {
+  padding:3px 9px;
+  border-style:dashed;
+  background:transparent;
+  font-size:var(--bjtu-font-size-auxiliary, 12px);
+}
+html[data-color-scheme="dark"] .options-section-nav {
+  border-color:#334155;
+  background:#1e293b;
+}
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn {
+  border-color:#475569;
+  background:#0f172a;
+  color:#e2e8f0;
+}
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn--platform { background:#1e293b; }
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:hover,
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:focus-visible {
+  border-color:#60a5fa;
+  background:#172554;
+  color:#93c5fd;
+}
 .page-header h1 { min-width: 0; flex: 1 1 auto; }
 .page-header-actions { display:flex; align-items:center; justify-content:flex-end; gap:8px; flex:0 0 auto; }
 .page-header-actions button {
@@ -343,7 +394,8 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .options-page-spinner { width:22px; height:22px; box-sizing:border-box; border:3px solid #cbd5e1; border-top-color:#1976d2; border-radius:50%; animation:optionsSpin .75s linear infinite; }
 .options-page-spinner[hidden] { display:none !important; }
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
-html.options-loading #options-controlled-content { display:none; }
+html.options-loading #options-controlled-content,
+html.options-loading #optionsSectionNav { display:none; }
 html.options-loading #options-loading-placeholder { display:flex; }
 .reminder-editor { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; margin-top:8px; }
 .reminder-editor input { box-sizing:border-box; min-width:0; height:34px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; background:#fff; }
@@ -486,6 +538,7 @@ html[data-color-scheme="dark"] .extension-image-preview {
 .fullscreen-entry-options .fullscreen-entry-icon { flex-basis:100%; margin-left:22px; }
 .uninstall-settings-view { padding:0; margin:0; min-width:0; max-width:none; background:transparent; }
 .uninstall-settings-view > .page-header,
+.uninstall-settings-view > #optionsSectionNav,
 .uninstall-settings-view > #options-controlled-content,
 .uninstall-settings-view > #options-loading-placeholder { display:none !important; }
 #uninstall-alternatives { display:grid; gap:16px; padding:0 4px; }
