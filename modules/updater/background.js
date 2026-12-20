@@ -142,15 +142,23 @@
     },'background-update-complete',true).catch(() => {});
   }
 
-  const progressId = 'bjtu-updater-progress';
+  const progressNotifications = Object.freeze({
+    downloading: {id:'bjtu-updater-download-progress', title:'BJTU 课程助手正在下载更新'},
+    installing: {id:'bjtu-updater-extract-progress', title:'BJTU 课程助手正在解压更新'}
+  });
   let progressQueue = Promise.resolve();
-  let lastProgress = '';
+  let activeProgressKind = '';
+  const lastProgress = {downloading:'', installing:''};
+  async function clearProgress(kind) {
+    lastProgress[kind] = '';
+    await chrome.notifications.clear(progressNotifications[kind].id);
+  }
   async function showProgress(value) {
-    const download = value?.status === 'downloading';
-    if (!download && value?.status !== 'installing') {
-      lastProgress = '';
-      await chrome.notifications.clear(progressId);
-      if (value?.automatic && value.status === 'error') {
+    const status = value?.status;
+    if (status !== 'downloading' && status !== 'installing') {
+      activeProgressKind = '';
+      await Promise.all([clearProgress('downloading'), clearProgress('installing')]);
+      if (value?.automatic && status === 'error') {
         await createSystemNotification('bjtu-updater-failed', {
           type:'basic', iconUrl:'icons/128.png', title:'后台更新失败',
           message:String(value.error || '请检查更新设置后重试')
@@ -158,20 +166,24 @@
       }
       return;
     }
-    const bytes = !download && value.totalBytes > 0;
-    const total = bytes ? value.totalBytes : value.total;
-    const done = download ? value.loaded : bytes ? value.completedBytes : value.completed;
+    const kind = status;
+    if (activeProgressKind && activeProgressKind !== kind) await clearProgress(activeProgressKind);
+    activeProgressKind = kind;
+    const download = kind === 'downloading';
+    const total = download ? Number(value.total) || 0 : Number(value.totalBytes) || 0;
+    const done = download ? Number(value.loaded) || 0 : Number(value.completedBytes) || 0;
     const progress = total > 0 ? Math.max(0, Math.min(100, Math.floor(100 * done / total) || 0)) : 0;
     const stage = download ? '正在下载更新包' : value.preparing ? '正在解压更新包'
       : value.clearing ? '正在清理安装目录' : '正在写入更新文件';
     const message = total > 0 ? stage + ' · ' + progress + '%' : stage + '…';
-    if (message === lastProgress) return;
-    const options = {type:'progress', iconUrl:'icons/128.png', title:'BJTU 课程助手更新',
+    if (message === lastProgress[kind]) return;
+    const notification = progressNotifications[kind];
+    const options = {type:'progress', iconUrl:chrome.runtime.getURL('icons/128.png'), title:notification.title,
       message, progress, silent:true, requireInteraction:true};
-    if (!await chrome.notifications.update(progressId, options)) {
-      await createSystemNotification(progressId, options, 'background-update-progress');
+    if (!await chrome.notifications.update(notification.id, options)) {
+      await createSystemNotification(notification.id, options, `background-update-${kind}-progress`);
     }
-    lastProgress = message;
+    lastProgress[kind] = message;
   }
 
   function queueProgress(value) {

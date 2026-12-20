@@ -20,9 +20,16 @@
     }
   }
 
+  function toastHost(message) {
+    const dialog = message.ownerDocument?.querySelector?.('dialog[open]');
+    return dialog || message.ownerDocument?.body || message.parentElement;
+  }
+
   function show(text, ok = true, options = {}) {
     const message = document.getElementById('msg');
     if (!(message instanceof HTMLElement)) return;
+    const host = toastHost(message);
+    if (host && message.parentElement !== host) host.append(message);
     let state = states.get(message);
     if (!state) {
       state = { timer: null, hovered: false };

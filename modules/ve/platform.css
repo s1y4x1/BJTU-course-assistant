@@ -57,6 +57,30 @@
   display:none;
   color:#111827;
 }
+.ve-student-pop {
+  scrollbar-width:thin;
+  scrollbar-color:#94a3b8 transparent;
+}
+.ve-student-pop::-webkit-scrollbar {
+  width:6px;
+  height:6px;
+}
+.ve-student-pop::-webkit-scrollbar-track {
+  background:transparent;
+}
+.ve-student-pop::-webkit-scrollbar-thumb {
+  background:#94a3b8;
+  border-radius:999px;
+}
+.ve-student-pop::-webkit-scrollbar-thumb:hover {
+  background:#64748b;
+}
+html[data-color-scheme="dark"] .ve-student-pop {
+  scrollbar-color:#64748b transparent;
+}
+html[data-color-scheme="dark"] .ve-student-pop::-webkit-scrollbar-thumb {
+  background:#64748b;
+}
 .ve-notice-wrap:hover .ve-notice-pop,
 .ve-teacher-wrap:hover .ve-teacher-pop,
 .ve-student-wrap:hover .ve-student-pop,
