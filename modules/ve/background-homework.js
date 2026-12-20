@@ -152,10 +152,17 @@
     const core = globalThis.BjtuVeHomeworkCore;
     if (!core) throw new Error('智慧课程平台后台核心未加载');
     if (!maintainLogin) await core.initializePlatformSession(core.BASE_VE + 'back/core/main/index.shtml?method=index&type=qxkt');
-    const terms = await core.fetchTerms({ signal: controller.signal });
+    // All workers in this refresh share at most one recovery login.
+    let recovery;
+    const readOptions = { signal: controller.signal, recoverSession: maintainLogin ? () => {
+      controller.signal.throwIfAborted();
+      return recovery ??= loginService.login({loginName: account}).then(result =>
+        result?.ok === true && result.userInfo?.loginName === account);
+    } : null };
+    const terms = await core.fetchTerms(readOptions);
     const xqCode = core.chooseTermCode(terms, stored?.[XQ_CODE_KEY]);
     if (!xqCode) throw new Error('未获取到当前学期');
-    const courses = await core.fetchAccountCourses(xqCode, userInfo, { signal: controller.signal });
+    const courses = await core.fetchAccountCourses(xqCode, userInfo, readOptions);
     const latestCache = await chrome.storage.local.get(CACHE_KEY);
     const previousCache = latestCache[CACHE_KEY] || {};
     const previousHomework = previousCache.courseHomeworkData || {};
@@ -170,11 +177,11 @@
         if (!courseId) continue;
         const list = await core.fetchCourseHomework(courseId, {
           previousList: previousHomework?.[courseId]?.list || [],
-          signal: controller.signal,
+          ...readOptions,
           requireComplete: true
         });
         courseHomeworkData[courseId] = { list, showOverdue: false, showDone: false };
-        Object.assign(attachmentCache, await core.fetchHomeworkAttachments(course, list, { signal: controller.signal }));
+        Object.assign(attachmentCache, await core.fetchHomeworkAttachments(course, list, readOptions));
       }
     }));
 

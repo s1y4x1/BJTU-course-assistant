@@ -2385,6 +2385,9 @@ function setupOptionsStorageLiveSync() {
   optionsStorageLiveSyncReady = true;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
+    if (changes.jsessionid?.newValue && jsessionidInput?.readOnly) {
+      jsessionidInput.value = changes.jsessionid.newValue;
+    }
     if (changes.loginAccountHistory) {
       void loadLoginAccountHistory().then(() => renderLoginAccountHistorySelect(usernameInput?.value || ''));
     }
@@ -4723,6 +4726,7 @@ async function fetchText(url, options = {}) {
     omitSessionId = false,
     skipVeAuthRecovery = false,
     _veAuthRetried = false,
+    _veReadRetried = false,
     ...restOptions
   } = options || {};
   const controller = new AbortController();
@@ -4781,12 +4785,13 @@ async function fetchText(url, options = {}) {
     text = new TextDecoder('utf-8').decode(buf);
   }
 
-  if (!skipVeAuthRecovery
-    && !_veAuthRetried
-    && isVeRequestUrl(url)
-    && isVeSessionInvalidResponse(text, res?.url)) {
-    const recovered = await reauthenticateVeSessionOnly();
-    if (recovered) return fetchText(url, { ...options, _veAuthRetried: true });
+  if (!skipVeAuthRecovery && !_veAuthRetried && isVeRequestUrl(url)) {
+    externalSignal?.throwIfAborted();
+    if (isVeSessionInvalidResponse(text, res.url)) {
+      if (await reauthenticateVeSessionOnly()) return fetchText(url, { ...options, _veAuthRetried: true });
+    } else if (!_veReadRetried && res.status === 500 && globalThis.BjtuVeHomeworkCore?.retryableRead(url)) {
+      return fetchText(url, { ...options, _veReadRetried: true });
+    }
   }
 
   return { res, text };
@@ -4806,7 +4811,7 @@ function isSessionEndedHtml(html) {
 function isLikelyLoginPageHtml(html, resUrl = '') {
   const t = String(html || '');
   const u = String(resUrl || '');
-  if (u.includes('/ve/s.shtml') || u.includes('/ve/Login_2.jsp') || u.includes('/ve/Timeout.jsp') || isSessionEndedHtml(t)) return true;
+  if (/\/ve\/(?:s\.shtml|Login_2\.jsp|Timeout\.jsp)(?:[;?#]|$)/i.test(u) || isSessionEndedHtml(t)) return true;
   return false;
 }
 
@@ -4833,6 +4838,9 @@ let veLastRequestReauthenticationAt = 0;
 let veLastRequestReauthenticationResult = false;
 async function reauthenticateVeSessionOnly() {
   if (globalThis.shouldAutoLoginAfterExpiry?.('ve') !== true) return false;
+  // A full login can itself be awaiting course requests. Never await it from
+  // those same requests, or replay an old account's work after a switch.
+  if (activeLoginFlowPromise && !veRequestReauthenticationPromise) return false;
   if (veRequestReauthenticationPromise) return veRequestReauthenticationPromise;
   if (Date.now() - veLastRequestReauthenticationAt < 1500) return veLastRequestReauthenticationResult;
   veRequestReauthenticationPromise = (async () => {
@@ -4843,7 +4851,7 @@ async function reauthenticateVeSessionOnly() {
     }
     if (usernameInput instanceof HTMLInputElement) usernameInput.value = account;
     const result = await doLoginFlow({ reloadPlatform: false });
-    const ok = result?.ok === true;
+    const ok = result?.ok === true && result.account === account;
     veLastRequestReauthenticationResult = ok;
     return ok;
   })().finally(() => {
@@ -5208,7 +5216,6 @@ async function runLoginFlow({ reloadPlatform = true, skipOnlineCheck = false } =
           message: recoveryMessage
         };
       } else {
-        await enforceJsessionidBeforeLoginRequest();
         result = await globalThis.BjtuAccountLogin.login(username, {
           signal,
           password: submittedPassword,

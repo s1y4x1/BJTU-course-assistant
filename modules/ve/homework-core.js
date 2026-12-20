@@ -64,7 +64,28 @@
     return message === '没有数据' && emptyList && (noTotal ? !requireTotal : Number(data.total) === 0);
   }
 
+  function retryableRead(url) {
+    if (!String(url).startsWith(BASE_VE)) return false;
+    const method = new URL(url).searchParams.get('method') || '';
+    return /^(?:query|get(?!UserInfo$)|piGaiDiv$)/i.test(method);
+  }
+
   async function requestText(url, options = {}) {
+    const { recoverSession = global.reauthenticateVeSessionOnly, ...request } = options;
+    let result = await requestOnce(url, request);
+    if (request.omitSessionId || !retryableRead(url)) return result;
+    if (result.response.status === 500 && !isLoginResponse(result.text, result.response)) {
+      request.signal?.throwIfAborted();
+      result = await requestOnce(url, request);
+    }
+    if (isLoginResponse(result.text, result.response) && recoverSession) {
+      request.signal?.throwIfAborted();
+      if (await recoverSession()) return requestOnce(url, request);
+    }
+    return result;
+  }
+
+  async function requestOnce(url, options) {
     const controller = new AbortController();
     const externalSignal = options.signal;
     const abort = () => controller.abort(externalSignal?.reason);
@@ -382,7 +403,7 @@
     return `${BASE_VE}back/coursePlatform/coursePlatform.shtml?${query}`;
   }
 
-  async function fetchCourseHomework(courseId, { previousList = [], signal, onTypeLoaded, requireComplete = false } = {}) {
+  async function fetchCourseHomework(courseId, { previousList = [], signal, recoverSession, onTypeLoaded, requireComplete = false } = {}) {
     const cid = String(courseId || '').trim();
     const previousByKey = new Map((Array.isArray(previousList) ? previousList : [])
       .map((item) => [homeworkKey(item), item]).filter(([key]) => key));
@@ -392,7 +413,7 @@
       const fetchPage = async (pageSize) => {
         const url = `${BASE_VE}back/coursePlatform/homeWork.shtml?method=getHomeWorkList&cId=${encodeURIComponent(cid)}&subType=${subType}&page=1&pagesize=${pageSize}`;
         const { text, response } = await requestText(url, {
-          signal,
+          signal, recoverSession,
           headers: { Accept: 'application/json, text/javascript, */*; q=0.01' }
         });
         if (isLoginResponse(text, response)) throw loginError();
@@ -489,6 +510,7 @@
         try {
           const { text, response } = await requestText(url, {
             signal: options.signal,
+            recoverSession: options.recoverSession,
             headers: { Accept: 'application/json, text/javascript, */*; q=0.01' }
           });
           if (isLoginResponse(text, response)) throw loginError();
@@ -721,6 +743,7 @@
     updateSessionIdFromResponse,
     parseJson,
     isLoginResponse,
+    retryableRead,
     requestText,
     initializePlatformSession,
     fetchCurrentUserInfo,

@@ -971,7 +971,6 @@ const portalQuickUsernameFinalizing = new Map(); // tabId -> shared finalization
 const LOGIN_ACCOUNT_HISTORY_KEY = 'loginAccountHistory';
 const PORTAL_USERNAME_BIND_URL = 'http://123.121.147.7:88/oauth/api/user/thirdLogin';
 let portalUsernameBackgroundBindPromise = null;
-let latestResponseJsessionid = null;
 
 function notifyPortalUsernameBindStatus(status) {
   try {
@@ -1822,14 +1821,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
-  if (message?.type === 'GET_LATEST_RESPONSE_JSESSIONID') {
-    const maxAgeMs = Math.max(0, Number(message?.maxAgeMs || 15000));
-    const rec = latestResponseJsessionid;
-    const ok = !!(rec?.value && rec?.ts && (Date.now() - Number(rec.ts || 0)) <= maxAgeMs);
-    sendResponse({ ok, record: ok ? rec : null });
-    return false;
-  }
-
   if (message?.type === 'START_BIND_PORTAL_USERNAME') {
     const requestedLoginName = String(message?.payload?.loginName || '').trim();
     bindPortalUsernameInBackground(requestedLoginName).then(sendResponse);
@@ -2524,12 +2515,24 @@ chrome.action.onClicked.addListener(async (clickedTab) => {
   }
 });
 
-function extractJsessionidFromSetCookie(value) {
-  const raw = String(value || '');
-  if (!raw) return '';
-  const m = raw.match(/(?:^|[,\s])JSESSIONID=([^;,\s]+)/i);
-  return (m?.[1] || '').trim();
-}
+// Chromium applies Set-Cookie, including on redirects and HTTP errors. Older
+// builds wrote a more specific /ve/ cookie which shadows the server's /ve.
+let veCookieSync = Promise.resolve();
+chrome.cookies?.onChanged?.addListener(({removed, cookie}) => {
+  if (removed || cookie.name !== 'JSESSIONID' || !cookie.value || cookie.partitionKey
+    || cookie.domain !== '123.121.147.7' || !['/ve','/ve/'].includes(cookie.path)) return;
+  veCookieSync = veCookieSync.then(async () => {
+    const url = 'http://123.121.147.7:88/ve/';
+    const query = {url, name:cookie.name, storeId:cookie.storeId};
+    const current = await chrome.cookies.getAll(query);
+    if (!current.some(c => c.path === cookie.path && c.value === cookie.value)) return;
+    if (cookie.path === '/ve' && current.some(c => c.path === '/ve/' && !c.partitionKey && c.value !== cookie.value)) {
+      await chrome.cookies.remove(query);
+    }
+    const active = await chrome.cookies.get(query);
+    if (active?.value === cookie.value) await chrome.storage.local.set({jsessionid:active.value});
+  }).catch(error => console.warn('[bjtu] VE cookie sync:', error.message));
+});
 
 function isLoginResponse(details) {
   const url = String(details?.url || '');
@@ -2542,8 +2545,6 @@ function isLoginResponse(details) {
 chrome.webRequest.onHeadersReceived.addListener(
   async (details) => {
     try {
-      // Only track Set-Cookie from login response.
-      // Other endpoints may rotate JSESSIONID and pollute our login session selection.
       if (!isLoginResponse(details)) return;
 
       const tabId = Number(details?.tabId);
@@ -2559,31 +2560,9 @@ chrome.webRequest.onHeadersReceived.addListener(
         }
       }
 
-      const headers = details?.responseHeaders || [];
-      let found = '';
-      for (const h of headers) {
-        if (!h || !h.name) continue;
-        if (String(h.name).toLowerCase() !== 'set-cookie') continue;
-        const v = h.value || (h.binaryValue ? String.fromCharCode(...h.binaryValue) : '');
-        const jsid = extractJsessionidFromSetCookie(v);
-        if (jsid) {
-          found = jsid;
-          // Keep the first JSESSIONID from login response.
-          // Server may return multiple JSESSIONID values; the first one is the one
-          // sent with higher priority in subsequent Cookie header ordering.
-          break;
-        }
-      }
-      if (!found) return;
-      latestResponseJsessionid = {
-        value: found,
-        ts: Date.now(),
-        url: details?.url || ''
-      };
     } catch {
       // ignore
     }
   },
-  { urls: ['http://123.121.147.7:88/*'] },
-  ['responseHeaders', 'extraHeaders']
+  { urls: ['http://123.121.147.7:88/ve/s.shtml*'] }
 );
