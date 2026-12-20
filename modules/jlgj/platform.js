@@ -284,16 +284,7 @@ async function loadJlgjCoursesAndHomework(courses, task, fromWebsite) {
 
   const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal, openWebsite:!fromWebsite });
   if (isStale() || !isPlatformEnabled('jlgj')) return;
-  if (listResp.waiting || (fromWebsite && !listResp.ok)) {
-    const version = window.platformLoadVersion.jlgj;
-    setTimeout(() => {
-      if (version === window.platformLoadVersion.jlgj && isPlatformEnabled('jlgj') && window.platformLoginState.jlgj === 'checking') {
-        setPlatformLoginState('jlgj', 'offline');
-        showToast('尚未收到接龙管家班级列表，请在官网标签页检查登录状态并打开「我的班级」。', 'error', 5000);
-      }
-    }, 20000);
-    return;
-  }
+  if (fromWebsite && !listResp.ok) return;
 
   if (listResp?.unauthorized) {
     window.platformLoadedOnce.jlgj = true;

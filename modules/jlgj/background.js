@@ -40,8 +40,97 @@ async function receiveWebsiteResponse({url, data, status}) {
       : list.map(({ThreadStrId, Subject, GroupName, Author, IsAttend, CreateTime}) =>
         ({ThreadStrId, Subject, GroupName, Author, IsAttend, CreateTime}));
   }
-  await chrome.storage.session.set({[key]:{Data:value}});
+  await chrome.storage.session.set({[key]:{Data:value, updatedAt:Date.now()}});
 }
+
+// Own exactly one inactive tab. Never drive or close a tab the user opened
+// or activated. The site's own client performs its normal authenticated reads.
+let loading;
+async function loadWebsiteHomework() {
+  const read = async key => (await chrome.storage.session.get(key))[key];
+  const groupsKey = JLGJ_CACHE + 'groups';
+  const cached = await read(groupsKey);
+  if (cached && Date.now() - cached.updatedAt < 60000) {
+    const lists = await Promise.all(cached.Data.map(group => read(JLGJ_CACHE + 'threads:' + group.Id)));
+    if (lists.every(Boolean)) {
+      const details = lists.flatMap(list => list.Data.map(work => JLGJ_CACHE + 'detail:' + work.ThreadStrId));
+      const available = await chrome.storage.session.get(details);
+      if (details.every(key => available[key])) return;
+    }
+  }
+  const start = Date.now();
+  const tab = await chrome.tabs.create({url:JLGJ_WEB_BASE, active:false});
+  let owned = !tab.active;
+  const activated = info => { if (info.tabId === tab.id) owned = false; };
+  chrome.tabs.onActivated.addListener(activated);
+  async function check() {
+    const current = await chrome.tabs.get(tab.id);
+    if (!owned || current.active || !(current.pendingUrl || current.url)?.startsWith('https://i.jielong.com/')) {
+      owned = false;
+      throw new Error('已停止接龙管家临时页面读取');
+    }
+    if (!(await chrome.storage.local.get('platformEnabled')).platformEnabled?.jlgj) throw new Error('接龙管家已停用');
+  }
+  async function waitFor(key, timeout) {
+    const until = Date.now() + timeout;
+    do {
+      await new Promise(resolve => setTimeout(resolve, 250));
+      await check();
+      const record = await read(key);
+      if (record?.updatedAt >= start) return record;
+    } while (Date.now() < until);
+  }
+  try {
+    const groups = await waitFor(groupsKey, 15000);
+    if (!groups) throw new Error('官网未返回班级列表，请检查登录状态');
+    const missing = new Set();
+    for (const group of groups.Data) {
+      const key = JLGJ_CACHE + 'threads:' + group.Id;
+      let threads = await read(key);
+      if (!(threads?.updatedAt >= start)) {
+        await check();
+        const [click] = await chrome.scripting.executeScript({
+          target:{tabId:tab.id}, args:[String(group.Name)],
+          func:async name => {
+            if (!name) return false;
+            for (let attempt = 0; attempt < 10; attempt++) {
+              const nodes = [...document.querySelectorAll('a,li,span,div')].filter(el =>
+                el.childElementCount === 0 && el.textContent.trim() === name && el.getClientRects().length &&
+                el.closest('li,[role="tab"],[class*="group"],[class*="class-item"]') &&
+                !el.closest('form,button,[target="_blank"]'));
+              if (nodes.length === 1) { nodes[0].click(); return true; }
+              await new Promise(resolve => setTimeout(resolve, 150));
+            }
+            return false;
+          }
+        });
+        if (click?.result) threads = await waitFor(key, 5000) || threads;
+      }
+      for (const work of threads?.Data || []) {
+        const id = String(work.ThreadStrId || '');
+        if (/^[\w-]+$/.test(id) && !await read(JLGJ_CACHE + 'detail:' + id)) missing.add(id);
+      }
+    }
+    for (const id of missing) {
+      await check();
+      await chrome.tabs.update(tab.id, {url:'https://i.jielong.com/h/' + encodeURIComponent(id)});
+      if (!await waitFor(JLGJ_CACHE + 'detail:' + id, 10000)) break;
+    }
+  } finally {
+    chrome.tabs.onActivated.removeListener(activated);
+    const current = await chrome.tabs.get(tab.id).catch(() => null);
+    if (owned && current && !current.active && (current.pendingUrl || current.url)?.startsWith('https://i.jielong.com/')) {
+      await chrome.tabs.remove(tab.id).catch(() => {});
+    }
+  }
+}
+
+chrome.runtime.onMessage.addListener((message, sender, respond) => {
+  if (message?.type !== 'JLGJ_LOAD_WEBSITE' || !sender.url?.startsWith(chrome.runtime.getURL(''))) return;
+  loading ||= loadWebsiteHomework().finally(() => { loading = null; });
+  loading.then(() => respond({ok:true}), error => respond({ok:false, message:error.message}));
+  return true;
+});
 
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (message?.type !== 'JLGJ_RESPONSE' || sender.frameId !== 0 ||

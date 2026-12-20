@@ -48,14 +48,11 @@ async function fetchJlgjJson(url, {signal, openWebsite = false} = {}) {
   const read = async () => (await chrome.storage.session.get(key))[key];
   if (openWebsite) {
     if (!await hasJlgjSession()) return {unauthorized:true};
-    await navigator.locks.request('bjtu-jlgj-tab', {signal}, async () => {
-      signal?.throwIfAborted();
-      const tabs = await chrome.tabs.query({url:JLGJ_WEB_BASE + '*', windowType:'normal'});
-      if (!tabs.length) await chrome.tabs.create({url:JLGJ_WEB_BASE, active:false});
-      else if (!await read() && tabs[0].status === 'complete') await chrome.tabs.reload(tabs[0].id);
-    });
+    const result = await chrome.runtime.sendMessage({type:'JLGJ_LOAD_WEBSITE'});
+    signal?.throwIfAborted();
+    if (!result?.ok && !await read()) throw new Error(result?.message || '官网读取失败');
   }
   const data = await read();
   if (data) return {ok:true, data};
-  return {ok:false, waiting:openWebsite, message:'等待接龙管家官网加载数据'};
+  return {ok:false, message:'等待接龙管家官网加载数据'};
 }
