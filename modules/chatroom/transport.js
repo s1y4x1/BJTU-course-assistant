@@ -567,7 +567,10 @@
       const invitation = present ? readGroupInvitation(state.invitation) : null;
       return [member, {version, actor, present, ...(invitation ? {invitation} : {})}];
     }));
-    return {id:value.id, name:value.name, version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
+    // New room IDs bind the creator's identity to the room. UUID-only rooms
+    // have no authenticated owner; never elect one from a mutable member list.
+    const ownerId = /^group:([a-f0-9]{64})[a-f0-9]{16}$/.exec(value.id)?.[1] || null;
+    return {id:value.id, ownerId, name:value.name, version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
   }
   function readGroupInvitation(value) {
     if (!/^[a-f0-9]{64}$/.test(value?.inviter || '') || typeof value.requestId !== 'string' ||
@@ -1356,7 +1359,14 @@
       p.reconnectable = value.reconnectable === true;
       if(value.connection==='relay'||value.connection==='direct')p.connection=value.connection;
       if (!wasOnline && !p.blocked) for (const r of data.rooms) {
-        if (!r.members.includes(publicIdentity.id) || !r.members.includes(p.id)) continue;
+        const removed = r.ownerId === publicIdentity.id && r.memberStates[p.id]?.present === false;
+        if (!r.members.includes(publicIdentity.id) || (!removed && !r.members.includes(p.id))) continue;
+        if (removed) {
+          enqueue(effects, p.id, 'group-state', {room:{...r, members:[publicIdentity.id], memberStates:{
+            [publicIdentity.id]:r.memberStates[publicIdentity.id], [p.id]:r.memberStates[p.id]
+          }}});
+          continue;
+        }
         enqueue(effects, p.id, 'group-state', groupStatePayload(r));
       }
       for (const departed of data.departedRooms) if (departed.pending.includes(p.id)) {
@@ -1632,8 +1642,23 @@
       }
       case 'group-create': {
         if (data.rooms.length >= MAX.rooms) fail('群聊数量已达到上限。');
-        const r = validRoom({id:'group:' + crypto.randomUUID(), name:str(args.name, 60).trim(), version:1, members:[publicIdentity.id]});
+        const suffix = crypto.randomUUID().replaceAll('-', '').slice(-16);
+        const r = validRoom({id:'group:' + publicIdentity.id + suffix, name:str(args.name, 60).trim(), version:1, members:[publicIdentity.id]});
         data.rooms.push(r); await invite(effects, r, args.peerIds); return { roomId: r.id };
+      }
+      case 'group-rename':
+      case 'group-kick': {
+        const r = room(args.roomId);
+        if (r.ownerId !== publicIdentity.id) fail('仅群主可以管理群聊。');
+        if (name === 'group-rename') {
+          r.name = str(args.name.trim(), 60);
+          groupBroadcast(effects,r);
+        } else {
+          const target = id(args.peerId);
+          if (target === publicIdentity.id || !r.members.includes(target)) fail('无效群成员。');
+          removeMember(effects,r,target);
+        }
+        return {};
       }
       case 'group-invite': {
         const r = room(args.roomId);
@@ -1972,8 +1997,14 @@
           break;
         }
         let changed = false;
+        if (from === old.ownerId && old.name !== r.name) {
+          old.name = r.name;
+          changed = true;
+        }
         for (const [member, state] of Object.entries(r.memberStates)) {
           const previous = old.memberStates[member];
+          if (old.ownerId && !state.present && from !== member && from !== old.ownerId) continue;
+          if (old.ownerId && previous?.present === false && state.present && from !== old.ownerId && from !== member) continue;
           const previousRequest = previous?.invitation?.requestId;
           const wins = !previous || state.version > previous.version || (state.version === previous.version && state.actor > previous.actor);
           const sameJoin = previous?.present && state.present && previous.version === state.version;

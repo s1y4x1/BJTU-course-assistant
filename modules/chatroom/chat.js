@@ -844,7 +844,7 @@
     if (signature !== membersSignature) {
       membersSignature = signature;
       $('conversation-members').replaceChildren(...members.map(member => {
-        const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
+        const el = button(member.name + (room?.ownerId === member.id ? '（群主）' : ''), () => sidebar.editPerson(member.id), 'conversation-member');
         const dot = node('span', undefined, `conversation-online-dot${member.online ? ' online' + (member.background ? ' background' : '') : ''}`); dot.title = member.online ? member.background ? '后台在线' : '在线' : '离线'; el.prepend(dot);
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
@@ -852,6 +852,7 @@
       requestAnimationFrame(updateMembersToggle);
     }
     $('invite-group').hidden = $('leave-group').hidden = !room;
+    $('rename-group').hidden = !room || room.ownerId !== state.self.id;
     // Only the primary foreground window owns media connections; additional
     // windows render the same conversation without competing for invitations.
     const mediaAllowed = !engineClient || engineClient.mediaOwner;
@@ -3242,6 +3243,7 @@
     }
   });
   listen('invite-group', 'click', () => sidebar.groupEditor(true));
+  listen('rename-group', 'click', () => sidebar.renameGroup());
   listen('leave-group', 'click', () => sidebar.leaveGroup());
   listen('pick-file', 'click', () => {
     if (typeof window.showOpenFilePicker !== 'function') { $('file-picker').click(); return; }

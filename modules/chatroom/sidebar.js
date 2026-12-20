@@ -200,6 +200,11 @@
       selected = id;
       try { onSelect?.(id,{interactive:true,focusComposer,openConversation}); } finally { render(); }
     }
+    function renameGroup() {
+      const room = state.rooms.find(r => r.id === selected);
+      if (room?.ownerId !== state.self.id) return;
+      editText('修改群名','群名称',room.name,name => mutate('group-rename',{roomId:room.id,name}),60);
+    }
     function leaveGroup() {
       const roomId = selected;
       openEditor('退出群聊', fields => {
@@ -412,6 +417,14 @@
         await mutate('conversation-open', {peerId});
         $('editor').close(); chooseConversation(`peer:${peerId}`);
       }));
+      const room = state.rooms.find(r => r.id === selected);
+      if (room?.ownerId === state.self.id && room.members.includes(peerId)) {
+        actions.append(button('移出群聊', async () => {
+          if (!confirm('将「' + title + '」移出「' + room.name + '」？')) return;
+          await mutate('group-kick',{roomId:room.id,peerId});
+          $('editor').close();
+        }, 'danger'));
+      }
       if (actions.childElementCount) fields.append(actions);
       return value => mutate('remark', {peerId, remark: value.trim()});
     }, {autoSave:true});
@@ -600,7 +613,7 @@
     const confirmClear = submit => openEditor('清空记录', fields => {
       fields.append(node('p', '确定清空当前会话的本地记录并停止文件传输？')); return submit;
     });
-    const controller = {ready:Promise.resolve(),render,setReady,groupEditor,leaveGroup,editPerson,editAssistant,confirmClear,destroy};
+    const controller = {ready:Promise.resolve(),render,setReady,groupEditor,renameGroup,leaveGroup,editPerson,editAssistant,confirmClear,destroy};
     instances.set(root,controller);
     controller.ready = (async () => {
       settings = await global.BjtuChatroomSettings.mount(root, report);
