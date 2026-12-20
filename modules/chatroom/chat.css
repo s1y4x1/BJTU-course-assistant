@@ -19,6 +19,7 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .chatroom-page .secondary { background:var(--chat-soft); color:inherit; border:1px solid var(--chat-line); }
 .chatroom-page .danger { background:#b91c1c; color:#fff; }
 .chatroom-page .actions { display:flex; flex-wrap:wrap; gap:6px; }
+.chatroom-page .message .file-seek { display:block; width:fit-content; margin-top:6px; color:var(--chat-text,inherit); font-size:var(--bjtu-font-size-body,13px); }
 .request, .transfer { padding:10px; border:1px solid var(--chat-line); border-radius:8px; margin:8px 0; overflow-wrap:anywhere; }
 .chatroom-page details { border-top:1px solid var(--chat-line); padding:12px 0; margin-top:14px; }
 .chatroom-page summary { cursor:pointer; font-weight:600; }

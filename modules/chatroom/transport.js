@@ -871,15 +871,17 @@
       return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, key, signature, encoder.encode(canonical(packet)));
     } catch { return false; }
   }
-  // Sign only group content, never forward a peer's profile, delivery map or file handle.
+  // Never forward profiles, delivery maps or local file handles.
   const archiveId = m => m.senderId === publicIdentity.id && !m.media &&
     !(typeof m.id === 'string' && m.id.startsWith(m.senderId + ':')) ? m.senderId + ':' + m.id : m.id;
   function archiveBytes(m, audience) {
-    return encoder.encode(canonical(['group-history-v1', m.senderId, archiveId(m), m.conversationId,
+    const scope = m.conversationId.startsWith('peer:') ? 'private:' + audience.join(':') : m.conversationId;
+    return encoder.encode(canonical(['group-history-v1', m.senderId, archiveId(m), scope,
       m.createdAt, m.text, m.file || null, audience]));
   }
   async function certify(m) {
-    const audience = m.conversationId === 'public' ? null : room(m.conversationId).members.slice();
+    const audience = m.conversationId.startsWith('peer:') ? [publicIdentity.id, m.conversationId.slice(5)].sort()
+      : m.conversationId === 'public' ? null : room(m.conversationId).members.slice();
     const signature = b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},privateKey,archiveBytes(m,audience)));
     const {x,y} = publicIdentity.publicKey;
     return {signature,x,y,audience};
@@ -894,6 +896,12 @@
   // Manual sync fills gaps for current group members, including messages sent
   // before a member joined (their id is missing from the signed audience).
   function canSyncShare(m, target) {
+    if (m.conversationId.startsWith('peer:')) {
+      const pair = [publicIdentity.id, target].sort();
+      return !m.system && m.conversationId === 'peer:' + target && allowed(target) &&
+        pair.includes(m.senderId) && Array.isArray(m.proof?.audience) &&
+        m.proof.audience.length === 2 && pair.every((id,i) => m.proof.audience[i] === id);
+    }
     if (!m.proof || m.system || m.conversationId.startsWith('peer:')) return false;
     if (m.conversationId === 'public') return m.proof.audience === null;
     const group = data.rooms.find(r => r.id === m.conversationId);
@@ -918,7 +926,7 @@
     try {
       if ((!sync && m.senderId === publicIdentity.id) || !notBlocked(m.senderId)) return false;
       if (invitedRoom ? !invitationArchive(m,invitedRoom,from)
-          : !(sync ? canSyncShare(m,from) : canShare(m,from))) return false;
+          : !((sync || m.conversationId.startsWith('peer:')) ? canSyncShare(m,from) : canShare(m,from))) return false;
       const {signature,x,y,audience} = m.proof;
       const key = await importIdentity({id:m.senderId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
       return await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),archiveBytes(m,audience));
@@ -937,8 +945,8 @@
   // Sign our own pre-archive records so they can be verified and relayed. Never
   // certify copies received from another peer.
   async function certifyLocalLegacy(conversationId) {
-    if (conversationId.startsWith('peer:')) return;
-    if (conversationId !== 'public' &&
+    const direct = conversationId.startsWith('peer:');
+    if (!direct && conversationId !== 'public' &&
         !data.rooms.some(r => r.id === conversationId && r.members.includes(publicIdentity.id))) return;
     for (const m of data.messages) {
       if (m.senderId !== publicIdentity.id || m.proof || m.system || m.synced || m.legacy ||
@@ -1015,19 +1023,22 @@
   }
   function syncGroup(conversationId) {
     if (conversationId === 'public') return {id:'public', public:true};
-    if (typeof conversationId !== 'string' || !conversationId.startsWith('group:')) fail('仅支持群聊同步。');
+    if (conversationId.startsWith('peer:')) return requirePeer(conversationId.slice(5));
+    if (!conversationId.startsWith('group:')) fail('无效会话。');
     const r = data.rooms.find(r => r.id === conversationId);
     if (!r?.members.includes(publicIdentity.id)) fail('当前群聊已退出或不存在。');
     return r;
   }
   function syncMember(conversationId, peerId) {
     if (!notBlocked(peerId)) return false;
+    if (conversationId.startsWith('peer:')) return conversationId === 'peer:' + peerId && allowed(peerId);
     if (conversationId === 'public') return true;
     const r = data.rooms.find(r => r.id === conversationId);
     return !!r && r.members.includes(publicIdentity.id) && r.members.includes(peerId);
   }
   function syncOnlineMembers(conversationId) {
     const ids = conversationId === 'public' ? data.peers.map(p => p.id)
+      : conversationId.startsWith('peer:') ? [conversationId.slice(5)]
       : data.rooms.find(r => r.id === conversationId)?.members || [];
     return [...new Set(ids)].filter(peerId => peerId !== publicIdentity.id && peer(peerId)?.online && syncMember(conversationId, peerId));
   }
@@ -1483,7 +1494,7 @@
           id: messageId, senderId, conversationId, text: str(args.text, 240), createdAt: Date.now(), media: true,
           ...(args.suppressNotification === true ? {suppressNotification:true} : {})
         };
-        if (args.file && !conversationId.startsWith('peer:') && Number.isSafeInteger(args.file.size) && args.file.size >= 0) {
+        if (args.file && Number.isSafeInteger(args.file.size) && args.file.size >= 0) {
           m.file = {name:str(args.file.name,180),size:args.file.size};
           if (senderId === publicIdentity.id) m.proof = await certify(m);
           else if (args.proof && Number.isSafeInteger(args.createdAt) && args.createdAt <= Date.now()+60000) {
@@ -1513,7 +1524,7 @@
         const message = data.messages.find(m => m.id === str(args.id, 201));
         if (!message?.media) fail('接收文件记录已清除或无效。');
         // Keep signed group file metadata so the original message remains seekable.
-        if (!message.proof) delete message.file;
+        if (!message.proof && !message.conversationId.startsWith('peer:')) delete message.file;
         delete message.fileHandleRef;
         delete message.downloadPath;
         delete message.privateFile;
@@ -1652,7 +1663,7 @@
         else targets = room(conversationId).members.filter((p) => p !== publicIdentity.id && peer(p) && !peer(p).blockedByPeer);
         const message = { id: crypto.randomUUID(), senderId: publicIdentity.id, conversationId, text, createdAt: Date.now(), delivery: {} };
         for (const target of targets) message.delivery[target] = { status: 'queued', attempts: 0, errorCode: '', error: '', nextRetryAt: 0 };
-        if (!conversationId.startsWith('peer:')) message.proof = await certify(message);
+        message.proof = await certify(message);
         queueMessage(message, effects);
         history(message); return { messageId: message.id };
       }
@@ -1752,7 +1763,19 @@
     }
   }
   async function receive(packet, effects) {
-    const from = packet.from, payload = packet.payload;
+    const from = packet.from;
+    let payload = packet.payload;
+    // A private conversation is keyed by the other participant on each device.
+    if (packet.type.startsWith('history-sync-') && payload?.conversationId?.startsWith('peer:')) {
+      if (payload.conversationId !== 'peer:' + publicIdentity.id || !allowed(from)) return;
+      const conversationId = 'peer:' + from;
+      if (packet.type === 'history-sync-page') {
+        if (!Array.isArray(payload.items) || payload.items.length > 12 ||
+            payload.items.some(item => item?.conversationId !== payload.conversationId)) return;
+        payload = {...payload, items:payload.items.map(item => ({...item, conversationId}))};
+      }
+      payload = {...payload, conversationId};
+    }
     if (packet.type === 'message-result') {
       token(payload.messageId);
       if (!['accepted', 'rejected'].includes(payload.status)) fail('无效消息回执。');

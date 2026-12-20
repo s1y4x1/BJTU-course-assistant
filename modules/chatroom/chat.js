@@ -409,15 +409,16 @@
     if (!Number.isFinite(date.getTime())) return '未知时间';
     return `${date.getFullYear()}/${syncPad(date.getMonth()+1)}/${syncPad(date.getDate())} ${syncPad(date.getHours())}:${syncPad(date.getMinutes())}`;
   }
-  function syncGroupActive() { return selected === 'public' || !!currentRoom(); }
+  function syncGroupActive() { return selected === 'public' || selected.startsWith('peer:') || !!currentRoom(); }
   function syncTargets() {
+    if (selected.startsWith('peer:')) return recipients();
     if (selected === 'public') return state.peers.filter(p => p.id !== state.self.id && p.online && !p.blocked).map(p => p.id);
     const room = currentRoom();
     if (!room) return [];
     return room.members.filter(id => id !== state.self.id && state.peers.some(p => p.id === id && p.online && !p.blocked));
   }
   function openSyncDraft() {
-    if (background || !syncGroupActive()) { toast('仅当前群聊支持聊天记录同步。'); return; }
+    if (background || !syncGroupActive()) { toast('请选择要同步的会话。'); return; }
     if (!online) { toast('连接引擎尚未就绪，请稍后重试。'); return; }
     if (!syncUi.draft || syncUi.draft.conversationId !== selected) {
       const targets = syncTargets();
@@ -465,7 +466,7 @@
   function buildSyncDraftCard(draft) {
     const card = node('div', undefined, 'history-sync-card');
     card.dataset.conversationId = draft.conversationId;
-    card.append(node('div', `同步「${state.conversations?.[draft.conversationId]?.remark || (draft.conversationId === 'public' ? '公共群聊' : state.rooms.find(r => r.id === draft.conversationId)?.name || '群聊')}」的聊天记录`, 'history-sync-title'));
+    card.append(node('div', `同步「${state.conversations?.[draft.conversationId]?.remark || (draft.conversationId.startsWith('peer:') ? nameOf(draft.conversationId.slice(5)) : draft.conversationId === 'public' ? '公共群聊' : state.rooms.find(r => r.id === draft.conversationId)?.name || '群聊')}」的聊天记录`, 'history-sync-title'));
     const row = node('div', undefined, 'history-sync-row');
     const timeLabel = node('label', '同步起始时间');
     const timeInput = node('input'); timeInput.type = 'datetime-local'; timeInput.value = draft.since;
@@ -492,7 +493,7 @@
         updateStart();
       }));
     }
-    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的群消息，勾选「接收」会接收其他成员发来的消息。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
+    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的会话消息，勾选「接收」会接收其他成员发来的消息。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
     const actions = node('div', undefined, 'history-sync-actions');
     const start = button('发起同步', async () => {
       if (!draft.send && !draft.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
@@ -542,7 +543,7 @@
   }
   function buildSyncPendingCard(session) {
     const card = node('div', undefined, 'history-sync-card');
-    card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前群聊的聊天记录`, 'history-sync-title'));
+    card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前会话的聊天记录`, 'history-sync-title'));
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)}`, 'history-sync-row'));
     const choice = syncChoiceFor(session);
     const options = node('div', undefined, 'history-sync-row');
@@ -550,7 +551,7 @@
       syncCheckbox('发送', choice.send, checked => { choice.send = checked; }),
       syncCheckbox('接收', choice.receive, checked => { choice.receive = checked; })
     );
-    card.append(options, node('div', '同步开始后，勾选「发送」的成员会把起始时间之后的本地群消息发送给所有勾选「接收」的成员，接收端会按消息去重。', 'muted history-sync-hint'));
+    card.append(options, node('div', '同步开始后，勾选「发送」的成员会把起始时间之后的本地会话消息发送给所有勾选「接收」的成员，接收端会按消息去重。', 'muted history-sync-hint'));
     const actions = node('div', undefined, 'history-sync-actions');
     const accept = button('同步', async () => {
       if (!choice.send && !choice.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
@@ -800,7 +801,7 @@
     if(assistant) return;
     const room = currentRoom(), peerId = selected.startsWith('peer:') ? selected.slice(5) : null;
     const left = isLeftGroup();
-    const groupSync = selected === 'public' || !!room;
+    const groupSync = syncGroupActive();
     $('sync-history').hidden = !groupSync;
     $('sync-history').disabled = !online || !groupSync;
     $('sync-history').title = groupSync ? '同步聊天记录' : '';
@@ -1648,7 +1649,7 @@
     syncReadButtons();
   }
   function addFileSeek(card, message) {
-    if (!message?.file || !message.proof || message.conversationId.startsWith('peer:')) return;
+    if (!message?.file || (!message.proof && !message.conversationId.startsWith('peer:'))) return;
     card.append(button('寻求', () => seekFile(message, card), 'secondary file-seek'));
     if (searchDetails.has(message.id)) card.append(searchDetails.get(message.id));
   }
@@ -1659,6 +1660,7 @@
       task.card = card;
       if (task.preview) card.append(task.preview);
       if (task.status) card.append(task.status);
+      if (task.failed) addFileSeek(card, message);
       return;
     }
     task = {name:message.file.name, conversationId:message.conversationId, card,
@@ -1666,6 +1668,8 @@
       status:node('p','正在读取文件…','muted saved-file-status')};
     savedPreviews.set(message.id, task); card.append(task.status);
     const load = async (requestPermission = false) => {
+      task.failed = false;
+      task.card.querySelector('.file-seek')?.remove();
       task.status.replaceChildren(document.createTextNode('正在读取文件…'));
       try {
         const file = await globalThis.BjtuChatroomSettings.loadReceivedFile(message.fileHandleRef, requestPermission);
@@ -1680,7 +1684,8 @@
           authorize.addEventListener('click',event => { event.preventDefault(); void load(true); });
           task.status.append(document.createTextNode(' '),authorize);
         }
-        addFileSeek(task.status, message);
+        task.failed = true;
+        addFileSeek(task.card, message);
       }
     };
     void load();
@@ -2141,9 +2146,9 @@
       }
       return;
     }
-    const m = state.messages.find(item => item.id === id && item.file && item.proof);
-    if (!m || m.conversationId.startsWith('peer:')) return reply('file-declined','missing');
-    if (m.conversationId !== 'public') {
+    const m = state.messages.find(item => item.id === id && item.file);
+    if (!m || (m.conversationId !== 'peer:' + peerId && (!m.proof || m.conversationId.startsWith('peer:')))) return reply('file-declined','missing');
+    if (m.conversationId.startsWith('group:')) {
       const group = state.rooms.find(r => r.id === m.conversationId);
       const grant = m.fileInvitations?.[peerId];
       const invited = grant && group?.memberStates?.[peerId]?.invitation?.requestId === grant;
@@ -2172,7 +2177,7 @@
       if (fileOffers.get(key) !== offer) return;
       const decline = reason => { card?.remove(); return reply('file-declined',reason); };
       if (!card || !permitted(peerId) || !state.messages.some(item => item.id === id) ||
-          (m.conversationId !== 'public' && !state.rooms.some(r=>r.id===m.conversationId && r.members.includes(peerId))))
+          (m.conversationId.startsWith('group:') && !state.rooms.some(r=>r.id===m.conversationId && r.members.includes(peerId))))
         return decline('denied');
       let file;
       try {
