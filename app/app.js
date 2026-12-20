@@ -3205,6 +3205,103 @@ function refreshCourseHelperLayoutMode() {
   }, 0);
 }
 
+// Sort the original cards using flex order. Keeping their DOM ancestry preserves
+// platform event delegation, attachment controls, submission forms and previews.
+function setupHomeworkTimeline() {
+  const title = document.getElementById('course-view-toggle');
+  if (!title || !courseListDiv) return;
+  const expanded = new Set();
+  const controls = new Map();
+  let frame = 0;
+  function update() {
+    frame = 0;
+    if (!courseListDiv.classList.contains('timeline') || window.courseHelperPlatformSplitMode) return;
+    const deferred = {overdue:0, done:0};
+    for (const btn of courseListDiv.querySelectorAll('[data-homework-toggle-kind]')) {
+      const kind = btn.dataset.homeworkToggleKind;
+      if (!btn.closest('.homework-area')?.querySelector('.homework-group--' + kind)) {
+        if (expanded.has(kind)) renderHomeworkList(btn.dataset.courseId, {groupOnly:kind});
+        else deferred[kind] += Number(btn.dataset.count) || 0;
+      }
+    }
+    const buckets = {overdue:[], pending:[], done:[]};
+    for (const area of courseListDiv.querySelectorAll('.homework-area')) {
+      const course = area.closest('[data-course-rankable]');
+      if (!course) continue;
+      const name = course.querySelector('.course-card-title')?.textContent.trim() || '';
+      for (const card of area.querySelectorAll('.hw-card-item[data-homework-deadline]')) {
+        for (let parent = card.parentElement; parent && parent !== courseListDiv; parent = parent.parentElement) {
+          parent.classList.add('timeline-path');
+          if (parent.getAttribute('aria-hidden') === 'true') {
+            parent.removeAttribute('aria-hidden');
+            parent.dataset.timelineRestore = '1';
+          }
+        }
+        const kind = card.dataset.homeworkDone === '1' ? 'done'
+          : card.dataset.homeworkOverdue === '1' ? 'overdue' : 'pending';
+        card.dataset.timelineCourse = name;
+        card.toggleAttribute('data-timeline-hidden', kind !== 'pending' && !expanded.has(kind));
+        buckets[kind].push({card, time:parseDeadlineToTs(card.dataset.homeworkDeadline) || Infinity});
+      }
+    }
+    let order = 1;
+    for (const [kind, items] of Object.entries(buckets)) {
+      if (kind !== 'pending') {
+        let btn = controls.get(kind);
+        if (!btn) {
+          btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn homework-toggle-btn timeline-toggle';
+          btn.onclick = () => {
+            if (expanded.has(kind)) expanded.delete(kind); else expanded.add(kind);
+            update();
+          };
+          controls.set(kind, btn);
+        }
+        const count = items.length + deferred[kind];
+        if (!count) { btn.remove(); continue; }
+        if (!btn.isConnected) courseListDiv.append(btn);
+        const open = expanded.has(kind);
+        const label = (open ? '收起' : '查看') + (kind === 'done' ? '已交' : '逾期') + '作业 (' + count + ')';
+        if (btn.textContent !== label) btn.textContent = label;
+        btn.setAttribute('aria-expanded', String(open));
+        btn.style.order = order++;
+      }
+      items.sort((a,b) => a.time - b.time);
+      for (const {card} of items) card.style.setProperty('--timeline-order', order++);
+    }
+  }
+  const observer = new MutationObserver(records => {
+    if (!frame && records.some(record => [...record.addedNodes,...record.removedNodes].some(n =>
+      n.nodeType === 1 && (n.matches('.hw-card-item,.homework-toggle-row') || n.querySelector('.hw-card-item,.homework-toggle-row'))))) {
+      frame = requestAnimationFrame(update);
+    }
+  });
+  function toggle() {
+    if (window.courseHelperPlatformSplitMode) return;
+    const enabled = courseListDiv.classList.toggle('timeline');
+    title.setAttribute('aria-pressed', String(enabled));
+    title.title = enabled ? '恢复按课程显示' : '切换到作业时间线';
+    if (enabled) {
+      update();
+      observer.observe(courseListDiv, {childList:true,subtree:true});
+    } else {
+      observer.disconnect();
+      for (const el of courseListDiv.querySelectorAll('[data-timeline-restore]')) {
+        el.setAttribute('aria-hidden','true');
+        delete el.dataset.timelineRestore;
+      }
+      expanded.clear();
+      for (const btn of controls.values()) btn.remove();
+    }
+  }
+  title.addEventListener('click', toggle);
+  title.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
+  });
+}
+setupHomeworkTimeline();
+
 function setCourseHelperFocusMode(enabled, { immediate = false } = {}) {
   const next = !popupMode && enabled === true;
   if (window.courseHelperPlatformSplitMode === next) return;
