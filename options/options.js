@@ -916,6 +916,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   const { openMode, preferExistingFullscreenPage } = await chrome.storage.local.get(['openMode', 'preferExistingFullscreenPage']);
   const { autoLoadCourseResourcesEnabled } = await chrome.storage.local.get(['autoLoadCourseResourcesEnabled']);
   const radioOptions = {
+    courseHelperCollapsedView: value => value === 'timeline' ? 'timeline' : 'courses',
     platformButtonTextAction: (value) => value === 'open' ? 'open' : 'load',
     deadlineCountdownStyle: normalizeDeadlineCountdownStyle,
     veHomeworkTitleLink: (value) => value === 'course' ? 'course' : 'detail'
@@ -2898,6 +2899,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       groupExtensionTabsEnabled: DEFAULT_GROUP_EXTENSION_TABS_ENABLED,
       courseHelperExpandedByDefault: DEFAULT_COURSE_HELPER_EXPANDED,
       courseHelperIndependentPlatformScroll: true,
+      courseHelperCollapsedView: 'courses',
       fullscreenTopBarFullWidth: false,
       swapPageColumns: false,
       limitExpandedHeight: true,

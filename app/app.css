@@ -870,8 +870,7 @@ body:not(.course-helper-focus) #course-list.timeline .hw-card-item {
 body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
     content:attr(data-timeline-course);
     display:block;
-    font-size:var(--bjtu-font-size-body,13px);
-    opacity:.8;
+    font-weight:bold;
     margin-bottom:4px;
 }
 .course-header > span:first-child {
@@ -977,7 +976,8 @@ body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
     line-height: 1.25;
     word-break: break-all;
 }
-.course-card-title {
+.course-card-title,
+body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
     font-size: var(--bjtu-font-size-primaryTitle, 20px);
 }
 .course-card-title > strong {
@@ -2211,6 +2211,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     z-index:1;
     opacity:var(--homework-marquee-opacity,.28);
 }
+@keyframes homeworkBorderMarquee { from { transform: none; } to { transform: none; } }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > span {
     position:absolute;
     display:block;
@@ -2222,6 +2223,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
         color-mix(in srgb,var(--homework-card-glow),transparent 45%) 60%,
         var(--homework-card-glow) 82%,
         color-mix(in srgb,var(--homework-card-glow),white var(--homework-marquee-white,55%)) 100%);
+    animation-name:homeworkBorderMarquee;
     animation-duration:var(--homework-marquee-period,14s);
     animation-timing-function:linear;
     animation-iteration-count:infinite;
@@ -2233,7 +2235,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-length,150px);
     height:var(--homework-marquee-ring);
     --homework-marquee-direction:to right;
-    animation-name:var(--homework-marquee-anim-top);
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-right {
     right:0;
@@ -2241,7 +2242,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-ring);
     height:var(--homework-marquee-length,150px);
     --homework-marquee-direction:to bottom;
-    animation-name:var(--homework-marquee-anim-right);
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-bottom {
     left:0;
@@ -2249,7 +2249,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-length,150px);
     height:var(--homework-marquee-ring);
     --homework-marquee-direction:to left;
-    animation-name:var(--homework-marquee-anim-bottom);
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-left {
     left:0;
@@ -2257,7 +2256,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     width:var(--homework-marquee-ring);
     height:var(--homework-marquee-length,150px);
     --homework-marquee-direction:to top;
-    animation-name:var(--homework-marquee-anim-left);
 }
 html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     inset:calc(-2px - var(--homework-urgency,0) * 2px);

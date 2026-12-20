@@ -58,12 +58,9 @@
     if (homeworkAnimationPeriods[name]) return homeworkAnimationPeriods[name];
     return name && name.startsWith('homeworkBorderMarquee') ? homeworkAnimationPeriods.homeworkBorderMarquee : null;
   }
-  const marqueeBorderCards = new WeakSet();
   const marqueeBorderMarkup = '<span class="homework-marquee-top"></span><span class="homework-marquee-right"></span>'
     + '<span class="homework-marquee-bottom"></span><span class="homework-marquee-left"></span>';
-  const marqueeEdgeKeyframes = new Map();
-  let marqueeKeyframeSheet = null;
-  let marqueeKeyframeId = 0;
+  const marqueeResizeTimers = new WeakMap();
   // The comet spans 12% of the perimeter: 0.12 * 2 * (width + height).
   const marqueeLengthFactor = 0.24;
 
@@ -76,17 +73,9 @@
       card.append(border);
     }
     if (!border.querySelector(':scope > .homework-marquee-top')) border.innerHTML = marqueeBorderMarkup;
-    marqueeBorderCards.add(card);
   }
 
   function buildMarqueeKeyframes(width, height) {
-    if (!marqueeKeyframeSheet || !marqueeKeyframeSheet.ownerNode?.isConnected) {
-      const style = document.createElement('style');
-      style.id = 'homework-marquee-keyframes';
-      document.head.append(style);
-      marqueeKeyframeSheet = style.sheet;
-    }
-    const base = `homeworkBorderMarquee-${++marqueeKeyframeId}`;
     const W = width;
     const H = height;
     const L = marqueeLengthFactor * (W + H);
@@ -98,9 +87,8 @@
       { side: 'bottom', axis: 'translateX', start: W + H, edgeLength: W, map: (u) => W - L - u },
       { side: 'left', axis: 'translateY', start: 2 * W + H, edgeLength: H, map: (u) => H - L - u }
     ];
-    const names = {};
-    const percent = (value) => `${Math.round(value * 1e6) / 1e4}%`;
-    const frame = (offset, position, timing = '') => `${offset}{transform:${position}${timing ? `;animation-timing-function:${timing}` : ''}}`;
+    const paths = {};
+    const frame = (offset, transform, easing = 'linear') => ({offset, transform, easing});
     edges.forEach((edge) => {
       const end = edge.start + edge.edgeLength;
       const wrapped = end + L > P;
@@ -110,32 +98,26 @@
         const pStart = edge.start / P;
         const pEnd = (end + L) / P;
         if (pStart > 1e-6) {
-          frames.push(frame('0%', pos(-L)));
-          frames.push(frame(percent(pStart), pos(-L)));
+          frames.push(frame(0, pos(-L)));
+          frames.push(frame(pStart, pos(-L)));
         } else {
-          frames.push(frame('0%', pos(-L)));
+          frames.push(frame(0, pos(-L)));
         }
-        frames.push(frame(percent(pEnd), pos(edge.edgeLength)));
-        if (pEnd < 1 - 1e-6) frames.push(frame('100%', pos(edge.edgeLength)));
+        frames.push(frame(pEnd, pos(edge.edgeLength)));
+        if (pEnd < 1 - 1e-6) frames.push(frame(1, pos(edge.edgeLength)));
       } else {
         const rEnd = end + L - P;
         const u0 = edge.edgeLength - rEnd;
         const p1 = rEnd / P;
         const pA = edge.start / P;
-        frames.push(frame('0%', pos(u0)));
-        frames.push(frame(percent(p1), pos(edge.edgeLength), 'steps(1,end)'));
-        frames.push(frame(percent(pA), pos(-L)));
-        frames.push(frame('100%', pos(u0)));
+        frames.push(frame(0, pos(u0)));
+        frames.push(frame(p1, pos(edge.edgeLength), 'steps(1,end)'));
+        frames.push(frame(pA, pos(-L)));
+        frames.push(frame(1, pos(u0)));
       }
-      const name = `${base}-${edge.side}`;
-      names[edge.side] = name;
-      try {
-        marqueeKeyframeSheet.insertRule(`@keyframes ${name}{${frames.join('')}}`, marqueeKeyframeSheet.cssRules.length);
-      } catch (error) {
-        console.error('Failed to create marquee keyframes', edge.side, frames.join(''), error);
-      }
+      paths['homework-marquee-' + edge.side] = frames;
     });
-    return names;
+    return paths;
   }
 
   function updateMarqueeGeometry(card) {
@@ -144,22 +126,25 @@
     const width = border.offsetWidth;
     const height = border.offsetHeight;
     if (!(width > 0 && height > 0)) return;
-    const sizeKey = `${width}x${height}`;
-    let names = marqueeEdgeKeyframes.get(sizeKey);
-    if (!names) {
-      names = buildMarqueeKeyframes(width, height);
-      marqueeEdgeKeyframes.set(sizeKey, names);
+    // Update the path without replacing the animation or resetting its clock.
+    const paths = buildMarqueeKeyframes(width, height);
+    for (const animation of border.getAnimations({subtree:true})) {
+      if (animation.animationName !== 'homeworkBorderMarquee') continue;
+      const frames = paths[animation.effect.target.className];
+      if (frames) animation.effect.setKeyframes(frames);
     }
     setProperty(card, '--homework-marquee-length', `${(marqueeLengthFactor * (width + height)).toFixed(2)}px`);
-    setProperty(card, '--homework-marquee-anim-top', names.top);
-    setProperty(card, '--homework-marquee-anim-right', names.right);
-    setProperty(card, '--homework-marquee-anim-bottom', names.bottom);
-    setProperty(card, '--homework-marquee-anim-left', names.left);
   }
 
   const marqueeSizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
     for (const entry of entries) {
-      if (animatedCards.has(entry.target)) updateMarqueeGeometry(entry.target);
+      const card = entry.target;
+      if (!card.classList.contains('homework-marquee')) continue;
+      clearTimeout(marqueeResizeTimers.get(card));
+      marqueeResizeTimers.set(card, setTimeout(() => {
+        marqueeResizeTimers.delete(card);
+        if (card.isConnected && card.classList.contains('homework-marquee')) updateMarqueeGeometry(card);
+      }, 80));
     }
   }) : null;
 

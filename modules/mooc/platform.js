@@ -291,6 +291,7 @@ let moocLoginAssistOpening = null;
     const colors = [palette.background, palette.border, palette.foreground];
     const score = globalThis.BjtuHomeworkUi.scoreBadgeHtml({ userScore: task.userScore, totalScore: task.totalScore, escape: env.escape });
     const goActionText = isPaperTask(task) ? globalThis.BjtuHomeworkUi.actionLabel('mooc', actionKind(task.type), { lead: '前往' }) : `查看${typeText(task.type)}`;
+    const deadlineHtml = globalThis.BjtuHomeworkUi.deadlineMetaHtml({ deadline: task.deadline, formatted: formatTime(task.deadline), startTime: task.startTime, startFormatted: task.startTime ? formatTime(task.startTime) : '', extraTimes: task.scoreReleaseTime ? [{label:'公布', value:task.scoreReleaseTime, formatted:formatTime(task.scoreReleaseTime)}] : [], done: task.done, overdue: task.overdue, escape: env.escape });
     return globalThis.BjtuHomeworkUi.renderHomeworkCard({
       done: task.done,
       overdue: task.overdue,
@@ -302,10 +303,8 @@ let moocLoginAssistOpening = null;
       mainClass: 'mooc-task-main',
       actionsClass: 'mooc-task-actions',
       titleHtml: globalThis.BjtuHomeworkUi.titleHtml({ typeLabel: typeText(task.type), typeHref: taskUrl(course, task), title: task.title, color: palette.foreground, href: taskUrl(course, task), escape: env.escape, className: 'mooc-task-title' }),
-      metaHtml: `<div class="mooc-task-meta">${globalThis.BjtuHomeworkUi.deadlineMetaHtml({ deadline: task.deadline, formatted: formatTime(task.deadline), startTime: task.startTime, startFormatted: task.startTime ? formatTime(task.startTime) : '', extraTimes: task.scoreReleaseTime ? [{label:'公布', value:task.scoreReleaseTime, formatted:formatTime(task.scoreReleaseTime)}] : [], done: task.done, overdue: task.overdue, escape: env.escape })}${task.chapterName ? `<div>${env.escape(task.chapterName)}</div>` : ''}</div>`,
-      copyDescriptionHtml: task.type === 'hw' && task.detail?.tname
-        ? `<div class="mooc-task-meta">${env.escape(task.detail.tname)}</div>`
-        : task.type === 'quiz' && task.detail?.description ? `<div class="mooc-task-meta">${sanitizeDetailHtml(task.detail.description)}</div>` : '',
+      metaHtml: task.type === 'hw' ? deadlineHtml : `<div class="mooc-task-meta">${deadlineHtml}${task.chapterName ? `<div>${env.escape(task.chapterName)}</div>` : ''}</div>`,
+      copyDescriptionHtml: task.type === 'quiz' && task.detail?.description ? `<div class="mooc-task-meta">${sanitizeDetailHtml(task.detail.description)}</div>` : '',
       scoreHtml: score,
       actionsHtml: `<div class="mooc-task-button-row">
           <a class="btn mooc-go-btn" style="background:${colors[2]};" href="${env.escape(taskUrl(course, task))}" target="_blank" rel="noopener noreferrer">${env.escape(goActionText)}</a>

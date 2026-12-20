@@ -2439,6 +2439,10 @@ function setupOptionsStorageLiveSync() {
     if (!popupMode && changes[COURSE_HELPER_EXPANDED_DEFAULT_KEY]) {
       setCourseHelperFocusMode(changes[COURSE_HELPER_EXPANDED_DEFAULT_KEY].newValue === true);
     }
+    if (!popupMode && changes.courseHelperCollapsedView) {
+      defaultTimeline = changes.courseHelperCollapsedView.newValue === 'timeline';
+      if (!window.courseHelperPlatformSplitMode) setHomeworkTimeline(defaultTimeline);
+    }
     if (!popupMode && changes.courseHelperIndependentPlatformScroll) {
       document.body.classList.toggle('course-platform-independent-scroll', changes.courseHelperIndependentPlatformScroll.newValue !== false);
     }
@@ -3208,9 +3212,10 @@ function refreshCourseHelperLayoutMode() {
 
 // Sort the original cards using flex order. Keeping their DOM ancestry preserves
 // platform event delegation, attachment controls, submission forms and previews.
+let defaultTimeline = false;
 function setupHomeworkTimeline() {
   const title = document.getElementById('course-view-toggle');
-  if (!title || !courseListDiv) return;
+  if (!title || !courseListDiv) return () => {};
   const expanded = new Set();
   const controls = new Map();
   let frame = 0;
@@ -3300,15 +3305,21 @@ function setupHomeworkTimeline() {
   title.addEventListener('keydown', event => {
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
   });
+  return enabled => {
+    if (courseListDiv.classList.contains('timeline') !== enabled) toggle();
+  };
 }
-setupHomeworkTimeline();
+const setHomeworkTimeline = setupHomeworkTimeline();
 
 function setCourseHelperFocusMode(enabled, { immediate = false } = {}) {
   const next = !popupMode && enabled === true;
+  if (next) setHomeworkTimeline(false);
+  else if (!window.courseHelperPlatformSplitMode) setHomeworkTimeline(defaultTimeline);
   if (window.courseHelperPlatformSplitMode === next) return;
   if (immediate) {
     window.courseHelperPlatformSplitMode = next;
     document.body.classList.toggle('course-helper-focus', next);
+    if (!next) setHomeworkTimeline(defaultTimeline);
     syncCourseHelperCollapseTogglePresentation();
     syncCourseHelperEvenWidthsButton();
     window.applyRightColumnResponsiveWidth?.();
@@ -3337,6 +3348,7 @@ function setCourseHelperFocusMode(enabled, { immediate = false } = {}) {
       if (window.courseHelperPlatformSplitMode) return;
       window.applyRightColumnResponsiveWidth?.();
       document.body.classList.remove('course-helper-focus');
+      setHomeworkTimeline(defaultTimeline);
       window.trackRightColumnResizer?.();
       courseHelperLayoutTransitionTimer = setTimeout(() => {
         courseHelperLayoutTransitionTimer = 0;
@@ -3378,6 +3390,7 @@ async function loadCourseHelperLayoutSettings() {
     COURSE_HELPER_EXPANDED_DEFAULT_KEY,
     'swapPageColumns',
     'courseHelperIndependentPlatformScroll',
+    'courseHelperCollapsedView',
     FULLSCREEN_TOP_BAR_FULL_WIDTH_KEY,
     STICKY_COURSE_HEADER_KEY,
     COURSE_HELPER_PLATFORM_COLUMN_WEIGHTS_KEY,
@@ -3401,6 +3414,7 @@ async function loadCourseHelperLayoutSettings() {
     stored[FULLSCREEN_TOP_BAR_FULL_WIDTH_KEY] === true,
     stored[STICKY_COURSE_HEADER_KEY] !== false
   );
+  defaultTimeline = stored.courseHelperCollapsedView === 'timeline';
   setCourseHelperFocusMode(stored[COURSE_HELPER_EXPANDED_DEFAULT_KEY] === true, { immediate: true });
 }
 
