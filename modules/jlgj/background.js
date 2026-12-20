@@ -40,7 +40,9 @@ async function receiveWebsiteResponse({url, data, status}) {
       : list.map(({ThreadStrId, Subject, GroupName, Author, IsAttend, CreateTime}) =>
         ({ThreadStrId, Subject, GroupName, Author, IsAttend, CreateTime}));
   }
-  await chrome.storage.session.set({[key]:{Data:value, updatedAt:Date.now()}});
+  const record = {Data:value, updatedAt:Date.now()};
+  await chrome.storage.session.set({[key]:record});
+  return record;
 }
 
 // Own exactly one inactive tab. Never drive or close a tab the user opened
@@ -83,38 +85,40 @@ async function loadWebsiteHomework() {
   try {
     const groups = await waitFor(groupsKey, 15000);
     if (!groups) throw new Error('官网未返回班级列表，请检查登录状态');
+    // Keep the class page in place. Only request IDs in the user's own list.
+    async function readInPage(url) {
+      await check();
+      const [injected] = await chrome.scripting.executeScript({
+        target:{tabId:tab.id}, world:'MAIN', args:[url],
+        func:async endpoint => {
+          if (location.origin !== 'https://i.jielong.com' || location.pathname !== '/my-class') return null;
+          const response = await fetch(endpoint, {
+            credentials:'include', headers:{Accept:'application/json'}, signal:AbortSignal.timeout(15000),
+            bjtuWebsiteRead:true
+          });
+          return {status:response.status, data:await response.json()};
+        }
+      });
+      const response = injected?.result;
+      if (!response) throw new Error('接龙管家班级页不可用');
+      const saved = await receiveWebsiteResponse({url, ...response});
+      if (!saved) throw new Error('官网未授权读取或响应无效，已停止请求');
+      return saved;
+    }
     const missing = new Set();
     for (const group of groups.Data) {
-      const key = JLGJ_CACHE + 'threads:' + group.Id;
-      let threads = await read(key);
-      if (!(threads?.updatedAt >= start)) {
-        await check();
-        const [click] = await chrome.scripting.executeScript({
-          target:{tabId:tab.id}, args:[String(group.Name)],
-          func:async name => {
-            if (!name) return false;
-            for (let attempt = 0; attempt < 10; attempt++) {
-              const nodes = [...document.querySelectorAll('a,li,span,div')].filter(el =>
-                el.childElementCount === 0 && el.textContent.trim() === name && el.getClientRects().length &&
-                el.closest('li,[role="tab"],[class*="group"],[class*="class-item"]') &&
-                !el.closest('form,button,[target="_blank"]'));
-              if (nodes.length === 1) { nodes[0].click(); return true; }
-              await new Promise(resolve => setTimeout(resolve, 150));
-            }
-            return false;
-          }
-        });
-        if (click?.result) threads = await waitFor(key, 5000) || threads;
-      }
-      for (const work of threads?.Data || []) {
+      const groupId = String(group.Id || '');
+      if (!/^[\w-]+$/.test(groupId)) continue;
+      const current = await read(JLGJ_CACHE + 'threads:' + groupId);
+      const threads = current?.updatedAt >= start ? current : await readInPage(
+        JLGJ_API_BASE + '/api/Thread/GroupThreads?pageIndex=1&pageSize=20&groupId=' + groupId + '&groupListType=0');
+      for (const work of threads.Data) {
         const id = String(work.ThreadStrId || '');
         if (/^[\w-]+$/.test(id) && !await read(JLGJ_CACHE + 'detail:' + id)) missing.add(id);
       }
     }
     for (const id of missing) {
-      await check();
-      await chrome.tabs.update(tab.id, {url:'https://i.jielong.com/h/' + encodeURIComponent(id)});
-      if (!await waitFor(JLGJ_CACHE + 'detail:' + id, 10000)) break;
+      await readInPage(JLGJ_API_BASE + '/api/Homework/HomeworkDetail?threadId=' + id);
     }
   } finally {
     chrome.tabs.onActivated.removeListener(activated);

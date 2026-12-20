@@ -20,6 +20,7 @@
   const fetchPage = window.fetch;
   window.fetch = function (...args) {
     const result = fetchPage.apply(this, args);
+    if (args[1]?.bjtuWebsiteRead) return result;
     result.then(response => {
       if (relevant(response.url)) return response.clone().json().then(data =>
         publish(response.url, data, response.status));

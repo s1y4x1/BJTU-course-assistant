@@ -4,20 +4,24 @@ let jlgjLoginAssistRetryTimer = null;
 let jlgjLoginAssistPollTimer = null;
 let jlgjLoginAssistPopupWindowId = null;
 let jlgjLoginAssistPopupTabId = null;
-let jlgjSyncTimer;
+let jlgjSyncTimer, jlgjWebsiteTask;
 let jlgjSyncFromWebsite = false;
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.jlgjWarningAt) {
     showToast('接龙管家提示账号存在异常浏览行为，已停用。请在官网确认后手动启用。', 'error', 5000);
   }
   if (area !== 'session' || !Object.keys(changes).some(key => key.startsWith(JLGJ_CACHE) && changes[key].newValue)) return;
-  clearTimeout(jlgjSyncTimer);
+  scheduleWebsiteRender();
+});
+function scheduleWebsiteRender() {
+  if (jlgjSyncTimer) return;
   jlgjSyncTimer = setTimeout(() => {
+    jlgjSyncTimer = null;
     if (!isPlatformEnabled('jlgj')) return;
     jlgjSyncFromWebsite = true;
     triggerExternalPlatformLoad('jlgj', true);
-  }, 250);
-});
+  }, 0);
+}
 
 // Platform-specific functions extracted from app.js. Shared helpers remain global.
 
@@ -197,7 +201,7 @@ function renderJlgjHomeworkItems(items) {
     const detail = isLoadingMeta ? '' : normalizeHomeworkContent(String(it?.content || '').trim());
     const contentHtml = isLoadingMeta
       ? `正在加载详情…… <span class="spinner" style="display:inline-block; width:9px; height:9px; margin-left:4px; border-width:1px; border-color:#64748b; border-top-color:transparent;${globalThis.BjtuHomeworkUi.spinnerPhaseStyle()}"></span>`
-      : (detail || `<span style="color:#999;">${globalThis.BjtuHomeworkUi.text.detailEmpty}</span>`);
+      : it.detailUnavailable ? '未能获取作业详情' : (detail || `<span style="color:#999;">${globalThis.BjtuHomeworkUi.text.detailEmpty}</span>`);
     const expandableContentHtml = renderExpandableHtml(contentHtml, globalThis.BjtuHomeworkUi.detailOptions({
       baseBg: 'rgba(255,255,255,0.3)',
       flatDisplay: true
@@ -276,231 +280,70 @@ function renderJlgjStandaloneCoursesNow() {
 }
 
 async function loadJlgjCoursesAndHomework(courses, task, fromWebsite) {
-  const isStale = task.isStale;
-  if (isStale()) return;
-  task.setState('checking');
-
-  const matchMap = new Map();
-
-  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal, openWebsite:!fromWebsite });
-  if (isStale() || !isPlatformEnabled('jlgj')) return;
-  if (fromWebsite && !listResp.ok) return;
-
-  if (listResp?.unauthorized) {
-    window.platformLoadedOnce.jlgj = true;
-    renderJlgjNeedLoginMessage();
+  if (task.isStale()) return;
+  if (!fromWebsite && !await hasJlgjSession()) {
+    if (!task.isStale()) renderJlgjNeedLoginMessage();
     return;
   }
-
-  const groups = extractJlgjList(listResp?.data);
-  if (!listResp?.ok || !groups) {
-    throw new Error(listResp?.message || '接龙管家课程列表获取失败');
+  if (task.isStale()) return;
+  let loading = !!jlgjWebsiteTask;
+  if (!fromWebsite && !loading) {
+    task.setState('checking');
+    loading = true;
+    jlgjWebsiteTask = chrome.runtime.sendMessage({type:'JLGJ_LOAD_WEBSITE'})
+      .then(result => {
+        if (!result?.ok) throw new Error(result?.message || '官网读取失败');
+      }).catch(error => {
+        if (isPlatformEnabled('jlgj')) showToast('接龙管家：' + error.message,'error',4000);
+      }).finally(() => {
+        jlgjWebsiteTask = null;
+        scheduleWebsiteRender();
+      });
   }
-
-    const placeholderGroups = groups.map((group) => {
-      const groupId = String(group?.Id || '').trim();
-      const name = String(group?.Name || '接龙管家课程').trim();
+  const read = keys => chrome.storage.session.get(keys);
+  const key = JLGJ_CACHE + 'groups';
+  const groups = (await read(key))[key]?.Data;
+  if (task.isStale()) return;
+  if (!groups) {
+    if (!loading) task.setState('offline');
+    return;
+  }
+  const threadKey = group => JLGJ_CACHE + 'threads:' + group.Id;
+  const detailKey = work => JLGJ_CACHE + 'detail:' + work.ThreadStrId;
+  const lists = await read(groups.map(threadKey));
+  const works = group => lists[threadKey(group)]?.Data || [];
+  const details = await read(groups.flatMap(group => works(group).map(detailKey)));
+  if (task.isStale()) return;
+  let total = 0, completed = 0;
+  const snapshot = groups.map(group => {
+    const name = String(group.Name || '接龙管家课程').trim();
+    const teachers = new Set();
+    const homeworks = works(group).map(work => {
+      const detail = details[detailKey(work)]?.Data;
+      total++;
+      if (detail) completed++;
+      if (work.Author) teachers.add(String(work.Author));
+      const threadId = String(work.ThreadStrId || '');
       return {
-        token: normalizeCourseNameToken(name),
-        name,
-        groupId,
-        teacherName: '',
-        loadingMeta: true,
-        homeworks: []
+        threadId, title:String(work.Subject || work.GroupName || '接龙作业'),
+        link:'https://i.jielong.com/h/' + encodeURIComponent(threadId),
+        done:[true,1,'1','true'].includes(work.IsAttend),
+        start:detail?.Homework?.StartTime || detail?.Thread?.CreateTime || work.CreateTime || '',
+        end:detail?.Homework?.EndTime || '',
+        content:(detail?.Thread?.ThreadBody || []).map(part => part.Text?.Content || '').filter(Boolean).join('\n'),
+        loadingMeta:loading && !detail, detailUnavailable:!loading && !detail
       };
-    }).filter((group) => group.groupId || group.name);
-
-    const rebuildJlgjRender = () => {
-      if (isStale()) return;
-      window.jlgjMatchedHomeworkByCourseId = {};
-      window.jlgjStandaloneCourses = [];
-      for (const cg of (window.jlgjCourseGroupsSnapshot || [])) {
-        const matched = matchMap.get(String(cg?.token || ''));
-        if (matched?.courseId) {
-          const cid = String(matched.courseId);
-          if (!window.jlgjMatchedHomeworkByCourseId[cid]) window.jlgjMatchedHomeworkByCourseId[cid] = [];
-          window.jlgjMatchedHomeworkByCourseId[cid].push(...(Array.isArray(cg.homeworks) ? cg.homeworks : []));
-        } else {
-          window.jlgjStandaloneCourses.push({
-            name: cg.name,
-            groupId: cg.groupId,
-            teacherName: cg.teacherName,
-            loadingMeta: !!cg.loadingMeta,
-            homeworks: Array.isArray(cg.homeworks) ? cg.homeworks : []
-          });
-        }
-      }
-      task.render('homework', () => {
-        (courses || []).forEach((course) => {
-          const cid = String(course?.id || course?.cId || course?.courseId || course?.course_id || '').trim();
-          if (cid) renderHomeworkList(cid);
-        });
-        Object.keys(window.jlgjMatchedHomeworkByCourseId).forEach((courseId) => {
-          renderHomeworkList(courseId);
-        });
-      });
-      task.render('courses', renderJlgjStandaloneCourses);
-    };
-
-    if (placeholderGroups.length) {
-      window.jlgjMatchedHomeworkByCourseId = {};
-      window.jlgjStandaloneCourses = [];
-      window.jlgjCourseGroupsSnapshot = placeholderGroups;
-      task.setState('online');
-      window.platformLoadedOnce.jlgj = true;
-      rebuildJlgjRender();
-    }
-
-    if (!placeholderGroups.length) {
-      window.jlgjMatchedHomeworkByCourseId = {};
-      window.jlgjStandaloneCourses = [];
-      window.jlgjCourseGroupsSnapshot = [];
-      window.platformLoadedOnce.jlgj = true;
-      task.setState('online');
-    }
-
-    let cacheComplete = true;
-    const detailGroups = [];
-    for (const group of groups) {
-      if (isStale()) return;
-      const groupId = String(group?.Id || '').trim();
-      const name = String(group?.Name || '接龙管家课程').trim();
-      if (!groupId) continue;
-
-      let courseGroup = window.jlgjCourseGroupsSnapshot.find((item) => String(item?.groupId || '') === groupId);
-      if (!courseGroup) {
-        courseGroup = {
-          token: normalizeCourseNameToken(name),
-          name,
-          groupId,
-          teacherName: '',
-          loadingMeta: true,
-          homeworks: []
-        };
-        window.jlgjCourseGroupsSnapshot.push(courseGroup);
-        rebuildJlgjRender();
-      }
-
-      let threads = [];
-      const threadUrl = `${JLGJ_API_BASE}/api/Thread/GroupThreads?pageIndex=1&pageSize=20&groupId=${encodeURIComponent(groupId)}&groupListType=0`;
-      const threadsResp = await fetchJlgjJson(threadUrl, { signal: task.signal });
-      if (isStale()) return;
-      if (threadsResp?.unauthorized) {
-        renderJlgjNeedLoginMessage();
-        return;
-      }
-      if (threadsResp?.ok) {
-        const data = extractJlgjList(threadsResp.data);
-        if (!data) cacheComplete = false;
-        threads = data || [];
-      } else cacheComplete = false;
-      if (!threads.length) {
-        courseGroup.loadingMeta = false;
-        rebuildJlgjRender();
-        continue;
-      }
-
-      const teacherSet = new Set();
-      const homeworks = threads.map((t) => {
-        const threadId = String(t?.ThreadStrId || '').trim();
-        const teacherName0 = String(t?.Author || '').trim();
-        if (teacherName0) teacherSet.add(teacherName0);
-        const isAttend0 = t?.IsAttend;
-        const done0 = isAttend0 === true || isAttend0 === 1 || isAttend0 === '1' || String(isAttend0 || '').toLowerCase() === 'true';
-        return {
-          threadId,
-          title: String(t?.Subject || t?.GroupName || '接龙作业').trim(),
-          end: '',
-          content: '',
-          done: done0,
-          link: `https://i.jielong.com/h/${threadId}`,
-          loadingMeta: true
-        };
-      });
-
-      courseGroup.teacherName = Array.from(teacherSet).join(' / ');
-      courseGroup.loadingMeta = true;
-      courseGroup.homeworks = homeworks;
-      rebuildJlgjRender();
-
-      detailGroups.push({ courseGroup, threads, homeworks, teacherSet });
-    }
-
-    const totalDetailLoads = detailGroups.reduce((total, item) => total + item.threads.length, 0);
-    let completedDetailLoads = 0;
-    const updateDetailProgress = () => {
-      task.setProgress(completedDetailLoads, totalDetailLoads);
-    };
-    // GroupThreads 已全部完成：课程级“正在获取作业”到此结束，
-    // 后续只由每项作业自己的 loadingMeta 表示详情仍在加载。
-    detailGroups.forEach(({ courseGroup }) => { courseGroup.loadingMeta = false; });
-    rebuildJlgjRender();
-    updateDetailProgress();
-
-    let detailUnauthorized = false;
-    const detailTasks = detailGroups.flatMap(({ courseGroup, threads, homeworks, teacherSet }) => (
-      threads.map(async (t, i) => {
-        if (isStale()) return;
-        const threadId = String(t?.ThreadStrId || '').trim();
-        try {
-          if (!threadId) {
-            if (homeworks[i]) homeworks[i].loadingMeta = false;
-            return;
-          }
-
-          let detail = null;
-          const detailUrl = `${JLGJ_API_BASE}/api/Homework/HomeworkDetail?threadId=${encodeURIComponent(threadId)}`;
-          const detailResp = await fetchJlgjJson(detailUrl, { signal: task.signal });
-          if (isStale()) return;
-          if (detailResp?.unauthorized) {
-            detailUnauthorized = true;
-            renderJlgjNeedLoginMessage();
-            return;
-          }
-          if (detailResp?.ok) {
-            const detailPayload = detailResp.data;
-            detail = detailPayload?.Data?.Data || detailPayload?.Data || null;
-          }
-          if (!detail) {
-            cacheComplete = false;
-            if (homeworks[i]) Object.assign(homeworks[i], {loadingMeta:false, detailUnavailable:true});
-            return;
-          }
-
-          const homework = detail?.Homework || {};
-          const threadData = detail?.Thread || {};
-          const body = Array.isArray(threadData?.ThreadBody) ? threadData.ThreadBody : [];
-          const content = body
-            .map((item) => String(item?.Text?.Content || '').trim())
-            .filter(Boolean)
-            .join('\n');
-          const teacherName = String(t?.Author || '').trim();
-          if (teacherName) teacherSet.add(teacherName);
-          const isAttend = t?.IsAttend;
-          const done = isAttend === true || isAttend === 1 || isAttend === '1' || String(isAttend || '').toLowerCase() === 'true';
-
-          homeworks[i] = {
-            threadId,
-            title: String(t?.Subject || t?.GroupName || '接龙作业').trim(),
-            end: homework?.EndTime || '',
-            start: homework?.StartTime || threadData?.CreateTime || t?.CreateTime || '',
-            content,
-            done,
-            link: `https://i.jielong.com/h/${threadId}`,
-            loadingMeta: false
-          };
-          courseGroup.teacherName = Array.from(teacherSet).join(' / ');
-        } finally {
-          completedDetailLoads += 1;
-          updateDetailProgress();
-          rebuildJlgjRender();
-        }
-      })
-    ));
-    const detailResults = await Promise.allSettled(detailTasks);
-    if (isStale() || detailUnauthorized) return;
-    task.setProgress(totalDetailLoads, totalDetailLoads);
-    if (cacheComplete && detailResults.every(result => result.status === 'fulfilled')) task.markComplete();
+    });
+    return {name, groupId:String(group.Id), token:normalizeCourseNameToken(name),
+      teacherName:[...teachers].join(' / '), loadingMeta:loading && !lists[threadKey(group)], homeworks};
+  });
+  window.jlgjCourseGroupsSnapshot = snapshot;
+  window.jlgjStandaloneCourses = snapshot;
+  window.jlgjMatchedHomeworkByCourseId = {};
+  window.platformLoadedOnce.jlgj = true;
+  task.setState('online');
+  task.setProgress(completed, total);
+  if (!loading && completed === total && groups.every(group => lists[threadKey(group)])) task.markComplete();
 }
 
 function scheduleJlgjLoad(courses, loadVersion = 0) {

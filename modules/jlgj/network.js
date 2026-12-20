@@ -42,17 +42,9 @@ function jlgjResponseKey(url) {
   return '';
 }
 
-async function fetchJlgjJson(url, {signal, openWebsite = false} = {}) {
-  signal?.throwIfAborted();
+async function fetchJlgjJson(url) {
   const key = jlgjResponseKey(url);
-  const read = async () => (await chrome.storage.session.get(key))[key];
-  if (openWebsite) {
-    if (!await hasJlgjSession()) return {unauthorized:true};
-    const result = await chrome.runtime.sendMessage({type:'JLGJ_LOAD_WEBSITE'});
-    signal?.throwIfAborted();
-    if (!result?.ok && !await read()) throw new Error(result?.message || '官网读取失败');
-  }
-  const data = await read();
+  const data = (await chrome.storage.session.get(key))[key];
   if (data) return {ok:true, data};
   return {ok:false, message:'等待接龙管家官网加载数据'};
 }

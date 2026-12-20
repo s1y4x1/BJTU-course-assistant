@@ -2193,6 +2193,7 @@ function rematchExternalByVeCourses(platform = '') {
         window.jlgjMatchedHomeworkByCourseId[cid].push(...(group?.homeworks || []));
       } else {
         window.jlgjStandaloneCourses.push({
+          loadingMeta: !!group.loadingMeta,
           name: group?.name || '接龙管家课程',
           groupId: group?.groupId,
           teacherName: group?.teacherName || '',
