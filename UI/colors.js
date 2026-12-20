@@ -219,7 +219,7 @@
   function homeworkAnimationKey(card) {
     const title = card.querySelector('[data-homework-title]');
     return JSON.stringify([card.closest('[data-course-rankable="1"]')?.dataset.courseId,
-      title?.dataset.homeworkTitle, title?.querySelector('a')?.getAttribute('href'), card.dataset.homeworkDeadline]);
+      title?.dataset.homeworkTitle, title?.querySelector(':scope > a')?.getAttribute('href'), card.dataset.homeworkDeadline]);
   }
 
   function captureAnimations(root, selector = '.hw-card-item') {

@@ -3237,7 +3237,9 @@ function setupHomeworkTimeline() {
     for (const area of courseListDiv.querySelectorAll('.homework-area')) {
       const course = area.closest('[data-course-rankable]');
       if (!course) continue;
-      const name = course.querySelector('.course-card-title')?.textContent.trim() || '';
+      const source = course.querySelector('.course-card-title a[href]');
+      const platform = getCourseCardPlatform(course);
+      const key = 'platform' + platform[0].toUpperCase() + platform.slice(1);
       for (const card of area.querySelectorAll('.hw-card-item[data-homework-deadline]')) {
         for (let parent = card.parentElement; parent && parent !== courseListDiv; parent = parent.parentElement) {
           parent.classList.add('timeline-path');
@@ -3248,7 +3250,16 @@ function setupHomeworkTimeline() {
         }
         const kind = card.dataset.homeworkDone === '1' ? 'done'
           : card.dataset.homeworkOverdue === '1' ? 'overdue' : 'pending';
-        card.dataset.timelineCourse = name;
+        const heading = card.querySelector('[data-homework-title]');
+        if (source && heading && !heading.querySelector('.timeline-course')) {
+          const prefix = document.createElement('span');
+          prefix.className = 'timeline-course';
+          const link = source.cloneNode(false);
+          link.textContent = source.textContent.trim();
+          link.style.color = `var(--bjtu-color-${key},${globalThis.BjtuColors.defaults[key]})`;
+          prefix.append(link);
+          heading.prepend(prefix);
+        }
         card.toggleAttribute('data-timeline-hidden', kind !== 'pending' && !expanded.has(kind));
         buckets[kind].push({card, time:parseDeadlineToTs(card.dataset.homeworkDeadline) || Infinity});
       }
@@ -3261,6 +3272,7 @@ function setupHomeworkTimeline() {
           btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'btn homework-toggle-btn timeline-toggle';
+          btn.innerHTML = '<span class="homework-toggle-label"></span><span class="homework-toggle-arrow" aria-hidden="true"></span>';
           btn.onclick = () => {
             if (expanded.has(kind)) expanded.delete(kind); else expanded.add(kind);
             update();
@@ -3272,7 +3284,9 @@ function setupHomeworkTimeline() {
         if (!btn.isConnected) courseListDiv.append(btn);
         const open = expanded.has(kind);
         const label = (open ? '收起' : '查看') + (kind === 'done' ? '已交' : '逾期') + '作业 (' + count + ')';
-        if (btn.textContent !== label) btn.textContent = label;
+        if (btn.firstChild.textContent !== label) btn.firstChild.textContent = label;
+        btn.classList.toggle('homework-toggle-btn--up', open);
+        btn.classList.toggle('is-expanded', open);
         btn.setAttribute('aria-expanded', String(open));
         btn.style.order = order++;
       }
@@ -3296,6 +3310,7 @@ function setupHomeworkTimeline() {
       observer.observe(courseListDiv, {childList:true,subtree:true});
     } else {
       observer.disconnect();
+      for (const prefix of courseListDiv.querySelectorAll('.timeline-course')) prefix.remove();
       for (const el of courseListDiv.querySelectorAll('[data-timeline-restore]')) {
         el.setAttribute('aria-hidden','true');
         delete el.dataset.timelineRestore;

@@ -867,12 +867,10 @@ body:not(.course-helper-focus) #course-list.timeline .hw-card-item {
     margin-top:0 !important;
     pointer-events:auto;
 }
-body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
-    content:attr(data-timeline-course);
-    display:block;
-    font-weight:bold;
-    margin-bottom:4px;
-}
+.timeline-course { display:none; }
+body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:inline; margin-right:.5em; }
+.timeline-course a { font:inherit; text-decoration:none; }
+.timeline-course a:hover { text-decoration:underline; }
 .course-header > span:first-child {
     font-size: var(--bjtu-font-size-zeroTitle, 24px);
     line-height: 1.2;
@@ -976,8 +974,7 @@ body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
     line-height: 1.25;
     word-break: break-all;
 }
-.course-card-title,
-body:not(.course-helper-focus) #course-list.timeline .hw-card-item::before {
+.course-card-title {
     font-size: var(--bjtu-font-size-primaryTitle, 20px);
 }
 .course-card-title > strong {
