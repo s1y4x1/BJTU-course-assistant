@@ -258,21 +258,78 @@ function applyPlatformOrderToOptions(order = currentPlatformOrder) {
   });
 }
 
+let optionsSectionNavLoading = true;
+let optionsSectionNavObserver = null;
+
+function resolveOptionsSectionNavTarget(id) {
+  if (id.startsWith('platform:')) {
+    const platform = id.slice('platform:'.length);
+    return document.querySelector(`[data-options-section="platforms"] > .platform-option[data-module="${platform}"]`);
+  }
+  return getPresentOptionsSections().find((entry) => entry.id === id)?.element || null;
+}
+
 function renderOptionsSectionNav() {
   const nav = document.getElementById('optionsSectionNav');
   if (!(nav instanceof HTMLElement)) return;
-  nav.replaceChildren();
-  const sectionsById = new Map(getPresentOptionsSections().map((entry) => [entry.id, entry]));
+  const presentSections = getPresentOptionsSections();
+  const sectionsById = new Map(presentSections.map((entry) => [entry.id, entry]));
+  const orderedSections = [];
+  const seenSections = new Set();
+  currentOptionsSectionOrder.forEach((id) => {
+    const entry = sectionsById.get(id);
+    if (!entry || seenSections.has(id)) return;
+    seenSections.add(id);
+    orderedSections.push(entry);
+  });
+  presentSections.forEach((entry) => {
+    if (seenSections.has(entry.id)) return;
+    seenSections.add(entry.id);
+    orderedSections.push(entry);
+  });
   const platformContainer = document.getElementById('platform-options-title')?.parentElement;
-  const appendButton = (id, label, target, kind) => {
+  const platforms = platformContainer
+    ? [...platformContainer.querySelectorAll(':scope > .platform-option[data-module]')]
+      .filter((element) => !element.hidden)
+      .map((element) => {
+        const id = String(element.dataset.module || '');
+        return { id, label: PLATFORM_ORDER_LABELS[id] || id };
+      })
+      .filter((platform) => platform.id)
+    : [];
+  const entries = [];
+  orderedSections.forEach((section) => {
+    entries.push({ id: section.id, label: section.label, kind: 'section' });
+    if (section.id !== 'platforms') return;
+    platforms.forEach((platform) => entries.push({
+      id: `platform:${platform.id}`,
+      label: platform.label,
+      kind: 'platform'
+    }));
+  });
+  const signature = entries.map((entry) => `${entry.kind}:${entry.id}:${entry.label}`).join('|');
+  if (nav.dataset.optionsNavSignature === signature) return;
+  let loading = document.getElementById('optionsSectionNavLoading');
+  if (!(loading instanceof HTMLElement)) {
+    loading = document.createElement('span');
+    loading.id = 'optionsSectionNavLoading';
+    loading.className = 'options-section-nav-loading';
+    loading.setAttribute('role', 'status');
+    loading.setAttribute('aria-label', '正在加载选项');
+    loading.innerHTML = '<span class="options-section-nav-spinner" aria-hidden="true"></span>Loading…';
+  }
+  nav.querySelectorAll('.options-section-nav-btn').forEach((button) => button.remove());
+  entries.forEach((entry) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = label;
-    button.dataset.optionsNavTarget = id;
-    button.className = kind === 'platform'
+    button.textContent = entry.label;
+    button.dataset.optionsNavTarget = entry.id;
+    button.className = entry.kind === 'platform'
       ? 'options-section-nav-btn options-section-nav-btn--platform'
       : 'options-section-nav-btn';
     button.addEventListener('click', () => {
+      const target = resolveOptionsSectionNavTarget(entry.id);
+      if (!(target instanceof HTMLElement)) return;
       const reduceMotion = typeof globalThis.matchMedia === 'function'
         && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
       target.scrollIntoView({
@@ -282,20 +339,32 @@ function renderOptionsSectionNav() {
       });
     });
     nav.append(button);
-  };
-  getVisibleOptionsOrderEntries().forEach((entry) => {
-    const target = sectionsById.get(entry.id)?.element;
-    if (!target) return;
-    appendButton(entry.id, entry.label, target, 'section');
-    if (entry.id !== 'platforms' || !platformContainer) return;
-    getVisiblePlatformOrderEntries().forEach((platform) => {
-      const platformTarget = platformContainer.querySelector(
-        `:scope > .platform-option[data-module="${platform.id}"]`
-      );
-      if (platformTarget) appendButton(`platform:${platform.id}`, platform.label, platformTarget, 'platform');
-    });
   });
-  nav.hidden = !nav.childElementCount;
+  nav.append(loading);
+  loading.hidden = !optionsSectionNavLoading;
+  nav.dataset.optionsNavSignature = signature;
+  nav.hidden = false;
+}
+
+function setupOptionsSectionNav() {
+  const main = document.getElementById('options-controlled-content');
+  if (!main) return;
+  optionsSectionNavLoading = true;
+  renderOptionsSectionNav();
+  if (optionsSectionNavObserver) return;
+  optionsSectionNavObserver = new MutationObserver(() => renderOptionsSectionNav());
+  optionsSectionNavObserver.observe(main, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['hidden', 'data-options-label', 'data-options-section']
+  });
+}
+
+function finishOptionsSectionNavLoading() {
+  optionsSectionNavLoading = false;
+  const loading = document.getElementById('optionsSectionNavLoading');
+  if (loading instanceof HTMLElement) loading.hidden = true;
 }
 
 function renderUiOrderList(containerId, entries, group) {
@@ -810,8 +879,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 });
 
 (async function init() {
+  setupOptionsSectionNav();
   void renderExtensionRuntimeInfo();
   await globalThis.BjtuModuleRegistry?.ready;
+  renderOptionsSectionNav();
   await globalThis.__bjtuOptionsModulesReady;
   globalThis.BjtuOptionTips?.setup?.();
   await globalThis.__bjtuVeOptionsReady;
@@ -3029,6 +3100,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   console.error('[bjtu] options initialization failed:',error);
   setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
 }).finally(() => {
+  finishOptionsSectionNavLoading();
   document.documentElement.classList.remove('options-loading');
 });
 

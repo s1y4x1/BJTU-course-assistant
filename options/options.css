@@ -221,6 +221,32 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
   background:transparent;
   font-size:var(--bjtu-font-size-auxiliary, 12px);
 }
+.options-section-nav .options-section-nav-loading {
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  margin-left:2px;
+  color:#64748b;
+  font-size:var(--bjtu-font-size-auxiliary, 12px);
+  line-height:1.4;
+  white-space:nowrap;
+}
+.options-section-nav .options-section-nav-loading[hidden] { display:none; }
+.options-section-nav .options-section-nav-spinner {
+  box-sizing:border-box;
+  width:12px;
+  height:12px;
+  border:2px solid color-mix(in srgb,currentColor 30%,transparent);
+  border-top-color:currentColor;
+  border-radius:50%;
+  animation:optionsSectionNavSpin .8s linear infinite;
+}
+@keyframes optionsSectionNavSpin {
+  to { transform:rotate(360deg); }
+}
+@media (prefers-reduced-motion:reduce) {
+  .options-section-nav .options-section-nav-spinner { animation:none; }
+}
 html[data-color-scheme="dark"] .options-section-nav {
   border-color:#334155;
   background:#1e293b;
@@ -231,6 +257,7 @@ html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn {
   color:#e2e8f0;
 }
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn--platform { background:#1e293b; }
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-loading { color:#94a3b8; }
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:hover,
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:focus-visible {
   border-color:#60a5fa;
@@ -394,8 +421,7 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .options-page-spinner { width:22px; height:22px; box-sizing:border-box; border:3px solid #cbd5e1; border-top-color:#1976d2; border-radius:50%; animation:optionsSpin .75s linear infinite; }
 .options-page-spinner[hidden] { display:none !important; }
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
-html.options-loading #options-controlled-content,
-html.options-loading #optionsSectionNav { display:none; }
+html.options-loading #options-controlled-content { display:none; }
 html.options-loading #options-loading-placeholder { display:flex; }
 .reminder-editor { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; margin-top:8px; }
 .reminder-editor input { box-sizing:border-box; min-width:0; height:34px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; background:#fff; }
