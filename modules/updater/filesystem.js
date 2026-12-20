@@ -241,7 +241,7 @@
   // persisted status. Concurrent tabs must not close each other's notifications.
   async function withArchiveProgress(stage, total, run) {
     const api = global.chrome?.notifications;
-    if (!api?.create || !api.update || !api.clear) return run(() => {});
+    if (!api?.create || !api.clear) return run(() => {});
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
     const format = bytes => bytes < 1024 ? bytes + ' B'
@@ -261,34 +261,39 @@
     };
     const hide = () => { closed = true; void clear(); };
     global.addEventListener?.('pagehide', hide, {once:true});
-    // Keep only the newest sample while the OS is processing an update.
-    async function create() {
-      try {
-        await api.create(id, {
-          type: total ? 'progress' : 'basic', title, iconUrl: chrome.runtime.getURL('icons/128.png'),
-          ...payload(0, total), silent: true, requireInteraction: true
-        });
-      } catch (error) {
-        closed = true;
-        warn(error);
-      }
-    }
-    let writing = create();
+    const options = {
+      type: total ? 'progress' : 'basic', title, iconUrl: chrome.runtime.getURL('icons/128.png'),
+      silent: true, requireInteraction: true
+    };
+    // Windows may update the notification centre but leave the visible toast
+    // showing its first frame. Replace the same ID at a bounded rate there.
+    const replace = /Windows/.test(global.navigator?.userAgent || '');
+    let created = false;
+    let writing = (async () => {
+      await api.create(id, {...options, ...payload(0, total)});
+      created = true;
+    })().catch(warn);
     function flush() {
       timer = null;
       last = performance.now();
       writing = writing.then(async () => {
         if (closed || !pending) return;
-        const value = pending;
+        const value = {...options, ...pending};
         pending = null;
-        if (!await api.update(id, value)) closed = true;
+        if (created && !replace && api.update) {
+          try { if (await api.update(id, value)) return; } catch (error) { warn(error); }
+        }
+        if (!closed) {
+          await api.create(id, value);
+          created = true;
+        }
       }).catch(warn);
     }
     function report(done, size = total, label = '') {
       if (closed) return;
       pending = payload(done, size, label);
       if (timer) return;
-      const delay = 80 - (performance.now() - last);
+      const delay = (replace ? 300 : 80) - (performance.now() - last);
       if (delay > 0) timer = setTimeout(flush, delay);
       else flush();
     }
@@ -296,9 +301,8 @@
       return await run(report);
     } finally {
       clearTimeout(timer);
-      if (pending) flush();
-      await writing;
       closed = true;
+      await writing;
       global.removeEventListener?.('pagehide', hide);
       await clear();
     }
