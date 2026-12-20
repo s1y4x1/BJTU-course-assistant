@@ -244,9 +244,6 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
 @keyframes optionsSectionNavSpin {
   to { transform:rotate(360deg); }
 }
-@media (prefers-reduced-motion:reduce) {
-  .options-section-nav .options-section-nav-spinner { animation:none; }
-}
 html[data-color-scheme="dark"] .options-section-nav {
   border-color:#334155;
   background:#1e293b;
