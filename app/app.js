@@ -1485,6 +1485,239 @@ async function loadPlatformOrderFromStorage() {
   applyPlatformOrderInApp();
 }
 
+let platformContextMenu = null;
+let platformLongPressSuppressClick = false;
+let platformLongPressSuppressTimer = 0;
+let platformLongPressSuppressReleaseTimer = 0;
+let platformLongPressState = null;
+
+function platformLabel(platform) {
+  const button = document.getElementById(`${platform}-status-btn`);
+  const text = String(button?.querySelector('.platform-link')?.textContent || '').trim();
+  return text || { ve: '智慧课程平台', ykt: '雨课堂', mrjzy: '每日交作业', jlgj: '接龙管家', mooc: '中国大学MOOC', xuetangx: '学堂在线', citel: 'CITEL', phyvlab: '物理在线' }[platform] || platform;
+}
+
+function closePlatformContextMenu() {
+  if (!platformContextMenu) return;
+  platformContextMenu.element.remove();
+  platformContextMenu = null;
+  document.removeEventListener('keydown', onPlatformContextMenuKeydown, true);
+  window.removeEventListener('resize', closePlatformContextMenu);
+  window.removeEventListener('blur', closePlatformContextMenu);
+}
+
+function onPlatformContextMenuKeydown(event) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closePlatformContextMenu();
+  }
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (!platformContextMenu) return;
+  if (event.target instanceof Node && platformContextMenu.element.contains(event.target)) return;
+  closePlatformContextMenu();
+}, true);
+
+async function hidePlatformButton(platform) {
+  const previous = { ...(window.platformVisible || {}) };
+  const label = platformLabel(platform);
+  window.platformVisible = sanitizePlatformVisible({ ...previous, [platform]: false }, DEFAULT_PLATFORM_VISIBLE);
+  applyPlatformVisibility();
+  try {
+    await chrome.storage.local.set({ platformVisible: window.platformVisible });
+    showToast(`已隐藏${label}按钮，可在扩展选项中重新显示`, 'success', 2400);
+  } catch (error) {
+    window.platformVisible = previous;
+    applyPlatformVisibility();
+    throw error;
+  }
+}
+
+function openPlatformPage(platform) {
+  const button = document.getElementById(`${platform}-status-btn`);
+  const link = button?.querySelector('.platform-link');
+  const rawUrl = link?.dataset.platformHref || link?.getAttribute('href') || '';
+  const url = globalThis.BjtuVeAddress?.replace(rawUrl) || rawUrl;
+  if (!url) throw new Error('未找到平台页面地址');
+  return chrome.tabs.create({ url }).catch((error) => {
+    throw new Error(`打开平台页面失败：${String(error?.message || error)}`);
+  });
+}
+
+async function uninstallPlatformModule(platform) {
+  if (platform === 've') {
+    showToast('智慧课程平台为核心模块，无法卸载', 'warning', 2400);
+    return;
+  }
+  const label = platformLabel(platform);
+  if (!confirm(`确定卸载「${label}」模块吗？\n卸载后会删除该模块文件并重新加载扩展。`)) return;
+  const pendingToast = showToast(`正在卸载${label}模块…`, 'info', 0);
+  try {
+    const updaterReady = await globalThis.__bjtuUpdaterReady;
+    const manager = updaterReady && globalThis.BjtuUpdaterModuleManager;
+    if (!manager?.applyModuleSelection) throw new Error('updater 模块不可用，无法卸载模块');
+    const installedMap = await globalThis.BjtuModuleRegistry.installed;
+    const installed = Object.keys(installedMap).filter((id) => installedMap[id] === true);
+    const dependsOnPlatform = (id) => id !== platform
+      && (globalThis.BjtuModuleRegistry.withDependencies?.([id]) || new Set([id])).has(platform);
+    const selected = installed.filter((id) => id !== platform && !dependsOnPlatform(id));
+    const result = await manager.applyModuleSelection({ selected, installed });
+    pendingToast?.remove();
+    if (result.reload === false) {
+      await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES' }).catch(() => null);
+      showToast(`已卸载${label}模块`, 'success', 2400);
+      return;
+    }
+    await chrome.runtime.sendMessage({
+      type: 'PREPARE_APP_RESTORE_AFTER_RELOAD',
+      payload: {
+        source: 'platform-uninstall',
+        fileCount: Number(result.written || 0),
+        restoreOptionsPath: ''
+      }
+    }).catch(() => null);
+    showToast(`已卸载${label}模块，正在重新加载扩展…`, 'success', 2400);
+    setTimeout(() => chrome.runtime.reload(), 1000);
+  } catch (error) {
+    pendingToast?.remove();
+    throw error;
+  }
+}
+
+function openPlatformContextMenu(platform, button) {
+  closePlatformContextMenu();
+  const label = platformLabel(platform);
+  const enabled = isPlatformEnabled(platform);
+  const menu = document.createElement('div');
+  menu.className = 'platform-context-menu';
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', `${label}操作`);
+  const items = [
+    { action: 'hide', text: '隐藏' },
+    {
+      action: 'uninstall',
+      text: '卸载',
+      disabled: platform === 've',
+      title: platform === 've' ? '核心模块不可卸载' : ''
+    },
+    platformButtonTextAction === 'open'
+      ? { action: 'toggle', text: enabled ? '停用' : '启用' }
+      : { action: 'open', text: '打开' }
+  ];
+  for (const item of items) {
+    const entry = document.createElement('button');
+    entry.type = 'button';
+    entry.className = 'platform-context-menu-item';
+    entry.dataset.platformMenuAction = item.action;
+    entry.setAttribute('role', 'menuitem');
+    entry.textContent = item.text;
+    if (item.title) entry.title = item.title;
+    entry.disabled = !!item.disabled;
+    entry.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      closePlatformContextMenu();
+      if (item.action === 'hide') void hidePlatformButton(platform).catch((error) => showToast(String(error?.message || error), 'error'));
+      else if (item.action === 'uninstall') void uninstallPlatformModule(platform).catch((error) => showToast(`卸载失败：${String(error?.message || error)}`, 'error', 3200));
+      else if (item.action === 'toggle') togglePlatformSelection(platform);
+      else if (item.action === 'open') void openPlatformPage(platform).catch((error) => showToast(String(error?.message || error), 'error', 2800));
+    });
+    menu.appendChild(entry);
+  }
+  document.body.appendChild(menu);
+  const rect = button.getBoundingClientRect();
+  const menuRect = menu.getBoundingClientRect();
+  const margin = 8;
+  let left = rect.left + rect.width / 2 - menuRect.width / 2;
+  let top = rect.bottom + 6;
+  if (top + menuRect.height > window.innerHeight - margin) top = rect.top - menuRect.height - 6;
+  left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - menuRect.width - margin));
+  top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - menuRect.height - margin));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+  platformContextMenu = { element: menu, platform };
+  document.addEventListener('keydown', onPlatformContextMenuKeydown, true);
+  window.addEventListener('resize', closePlatformContextMenu);
+  window.addEventListener('blur', closePlatformContextMenu);
+}
+
+function suppressPlatformButtonClick() {
+  platformLongPressSuppressClick = true;
+  clearTimeout(platformLongPressSuppressTimer);
+  platformLongPressSuppressTimer = setTimeout(() => {
+    platformLongPressSuppressClick = false;
+  }, 10000);
+}
+
+document.addEventListener('click', (event) => {
+  if (!platformLongPressSuppressClick) return;
+  const button = event.target instanceof Element ? event.target.closest('.platform-status-btn') : null;
+  if (!button) return;
+  platformLongPressSuppressClick = false;
+  clearTimeout(platformLongPressSuppressTimer);
+  event.preventDefault();
+  event.stopImmediatePropagation();
+}, true);
+
+function cancelPlatformLongPress() {
+  const state = platformLongPressState;
+  if (!state) return;
+  clearTimeout(state.timer);
+  platformLongPressState = null;
+  if (state.opened) {
+    clearTimeout(platformLongPressSuppressReleaseTimer);
+    platformLongPressSuppressReleaseTimer = setTimeout(() => {
+      platformLongPressSuppressClick = false;
+      clearTimeout(platformLongPressSuppressTimer);
+    }, 400);
+  }
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 && event.pointerType === 'mouse') return;
+  const target = event.target instanceof Element ? event.target : null;
+  const button = target?.closest('.platform-status-btn');
+  if (!(button instanceof HTMLElement)) {
+    platformLongPressSuppressClick = false;
+    return;
+  }
+  const platform = String(button.dataset.module || '').trim();
+  if (!PLATFORM_IDS.includes(platform)) return;
+  cancelPlatformLongPress();
+  platformLongPressSuppressClick = false;
+  const state = {
+    pointerId: event.pointerId,
+    startX: event.clientX,
+    startY: event.clientY,
+    button,
+    platform,
+    opened: false,
+    timer: 0
+  };
+  state.timer = setTimeout(() => {
+    if (platformLongPressState !== state || !button.isConnected) return;
+    state.opened = true;
+    suppressPlatformButtonClick();
+    openPlatformContextMenu(platform, button);
+  }, 520);
+  platformLongPressState = state;
+});
+
+document.addEventListener('pointermove', (event) => {
+  const state = platformLongPressState;
+  if (!state || state.opened || event.pointerId !== state.pointerId) return;
+  if (Math.hypot(event.clientX - state.startX, event.clientY - state.startY) > 10) cancelPlatformLongPress();
+});
+
+document.addEventListener('pointerup', cancelPlatformLongPress);
+document.addEventListener('pointercancel', cancelPlatformLongPress);
+document.addEventListener('contextmenu', (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target?.closest('.platform-status-btn')) return;
+  if (platformLongPressState?.opened || platformLongPressState?.pointerId != null) event.preventDefault();
+});
+
 function applyPlatformVisibility() {
   const buttons = { ve: veStatusBtn, ykt: yktStatusBtn, mrjzy: mrjzyStatusBtn, jlgj: jlgjStatusBtn, mooc: moocStatusBtn, xuetangx: xuetangxStatusBtn, citel: citelStatusBtn, phyvlab: phyvlabStatusBtn };
   Object.entries(buttons).forEach(([key, button]) => {

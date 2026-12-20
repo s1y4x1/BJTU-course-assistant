@@ -9,6 +9,8 @@
 #mailMonitorModeEditor, #mailMonitorIntervalEditor { padding-left:20px; }
 #mailMonitorModeEditor { display:flex; flex-wrap:wrap; }
 #mailMonitorMode { flex:0 0 auto; }
+#mailPushState.connected { color:#16a34a; }
+html[data-color-scheme="dark"] #mailPushState.connected { color:#4ade80; }
 .mail-login-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0 2px; }
 #bindMailSystemBtn { background:#16a34a; }
 .mail-user-info { color:#64748b; font-size:12px; overflow-wrap:anywhere; }

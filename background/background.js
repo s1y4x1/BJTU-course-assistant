@@ -172,9 +172,36 @@ globalThis.BjtuTabs = Object.freeze({
   group: groupBjtuExtensionOpenedTab
 });
 
+function getExtensionDownloadHtmlViewerUrl(rawUrl) {
+  try {
+    const extensionBase = chrome.runtime.getURL('');
+    const parsed = new URL(String(rawUrl || ''));
+    if (!parsed.href.startsWith(extensionBase)) return '';
+    let path = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+    path = path.replace(/\\/g, '/');
+    const parts = path.split('/');
+    if (parts.length < 2 || parts[0] !== 'downloads') return '';
+    if (parts.some((part) => !part || part === '.' || part === '..' || part.includes('\0'))) return '';
+    if (!/\.(?:html?|xhtml)$/i.test(parts.at(-1))) return '';
+    const viewer = new URL(chrome.runtime.getURL('core/html-viewer.html'));
+    viewer.searchParams.set('file', parts.join('/'));
+    return viewer.href;
+  } catch {
+    return '';
+  }
+}
+
+function redirectExtensionDownloadHtmlTab(tabId, rawUrl) {
+  if (!Number.isInteger(tabId)) return;
+  const viewerUrl = getExtensionDownloadHtmlViewerUrl(rawUrl);
+  if (!viewerUrl) return;
+  chrome.tabs.update(tabId, { url: viewerUrl }).catch(() => {});
+}
+
 chrome.tabs.onCreated.addListener((tab) => {
   const createdUrl = String(tab?.pendingUrl || tab?.url || '');
   if (createdUrl.startsWith(chrome.runtime.getURL(''))) {
+    redirectExtensionDownloadHtmlTab(tab.id, createdUrl);
     void groupBjtuExtensionOpenedTab(tab.id);
     return;
   }
@@ -184,6 +211,11 @@ chrome.tabs.onCreated.addListener((tab) => {
       void groupBjtuExtensionOpenedTab(tab.id);
     }
   }).catch(() => {});
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+  const currentUrl = String(changeInfo?.url || tab?.pendingUrl || tab?.url || '');
+  redirectExtensionDownloadHtmlTab(tabId, currentUrl);
 });
 
 async function createBjtuSystemNotification(notificationId, options, source = 'background', replaceExisting = false) {

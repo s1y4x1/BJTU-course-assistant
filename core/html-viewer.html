@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HTML 查看器</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #fff; }
+    #html-viewer-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+    #html-viewer-frame[hidden] { display: none; }
+    #html-viewer-status {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      padding: 24px; box-sizing: border-box; background: #fff; color: #334155;
+      font: 14px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; text-align: center; white-space: pre-wrap;
+    }
+    #html-viewer-status[hidden] { display: none; }
+  </style>
+</head>
+<body>
+  <div id="html-viewer-status" role="status" hidden></div>
+  <script src="html-viewer.js"></script>
+</body>
+</html>

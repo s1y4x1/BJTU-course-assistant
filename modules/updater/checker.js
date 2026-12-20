@@ -2051,6 +2051,53 @@ function getArchiveModuleIds(files) {
   }).filter((id) => id && id !== 've'))];
 }
 
+async function getModuleDirectorySizeBytes(directoryHandle) {
+  let total = 0;
+  try {
+    for await (const [, handle] of directoryHandle.entries()) {
+      try {
+        if (handle?.kind === 'file') {
+          const file = await handle.getFile();
+          total += Math.max(0, Number(file?.size) || 0);
+        } else if (handle?.kind === 'directory') {
+          total += await getModuleDirectorySizeBytes(handle);
+        }
+      } catch {
+        // A single unreadable entry should not hide the rest of the module size.
+      }
+    }
+  } catch {
+    // Permission or handle errors degrade to the bytes collected so far.
+  }
+  return total;
+}
+
+async function getLocalModuleSizes(root = null, moduleIds = null) {
+  const directory = root || versionUpdateDirectoryHandle || await readVersionUpdateDirectoryHandle();
+  if (!directory) return {};
+  const wanted = Array.isArray(moduleIds)
+    ? new Set(moduleIds.map((id) => String(id || '').toLowerCase()).filter(Boolean))
+    : null;
+  if (wanted && !wanted.size) return {};
+  let modulesDirectory;
+  try {
+    modulesDirectory = await directory.getDirectoryHandle('modules');
+  } catch {
+    return {};
+  }
+  const sizes = {};
+  try {
+    for await (const [name, handle] of modulesDirectory.entries()) {
+      const id = String(name || '').toLowerCase();
+      if (!id || handle?.kind !== 'directory' || (wanted && !wanted.has(id))) continue;
+      sizes[id] = await getModuleDirectorySizeBytes(handle);
+    }
+  } catch {
+    // Missing directory read permission returns whatever was readable.
+  }
+  return sizes;
+}
+
 async function getLocalOptionalModuleIds(root = null, { strict = false } = {}) {
   const directory = root || versionUpdateDirectoryHandle || await readVersionUpdateDirectoryHandle();
   if (!directory) {
@@ -2536,6 +2583,13 @@ globalThis.BjtuUpdaterModuleManager = Object.freeze({
     } catch {
       return 0;
     }
+  },
+  managedModuleSizes: (moduleIds = null, root = null) => getLocalModuleSizes(root, moduleIds),
+  managedModuleSize: async (moduleId, root = null) => {
+    const id = String(moduleId || '').toLowerCase();
+    if (!id) return 0;
+    const sizes = await getLocalModuleSizes(root, [id]);
+    return Math.max(0, Number(sizes[id]) || 0);
   },
   writeManagedFile: (root, relativePath, bytes) => globalThis.BjtuUpdateFileSystem.writeFile(root, relativePath, bytes),
   readManagedFile: readDirectoryFile,

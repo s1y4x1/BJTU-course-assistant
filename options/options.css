@@ -252,6 +252,7 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
 .installed-module-list { display:flex; flex-wrap:wrap; gap:7px; margin:4px 0 9px; }
 .installed-module-item { display:inline-flex; align-items:center; gap:6px; margin:0; padding:6px 8px; border:1px solid #dbe2ea; border-radius:6px; background:#fff; font-size:13px; }
 .installed-module-item input { width:auto; margin:0; padding:0; }
+.installed-module-item .installed-module-size { display:inline-flex; align-items:center; line-height:1; }
 #applyInstalledModules { margin:0; }
 #applyInstalledModules:disabled {
   background:#9ca3af !important;

@@ -562,6 +562,14 @@ async function setupInstalledModuleOptions() {
   const installed = new Set(Object.keys(definitions).filter((id) => installedFiles[id] === true));
   list.innerHTML = '';
   const orderedIds = await getInstalledModuleOrderedIds(definitions);
+  let moduleSizes = {};
+  if (updaterReady && typeof globalThis.BjtuUpdaterModuleManager?.managedModuleSizes === 'function') {
+    try {
+      moduleSizes = await globalThis.BjtuUpdaterModuleManager.managedModuleSizes(orderedIds) || {};
+    } catch {
+      moduleSizes = {};
+    }
+  }
   orderedIds.forEach((id) => {
     const definition = definitions[id];
     if (!definition) return;
@@ -573,7 +581,11 @@ async function setupInstalledModuleOptions() {
     checkbox.value = id;
     checkbox.checked = installed.has(id);
     checkbox.disabled = installed.has(id) && (id === 've' || id === 'updater');
-    label.append(checkbox, document.createTextNode(definition.label || id));
+    const bytes = Math.max(0, Number(moduleSizes[String(id || '').toLowerCase()]) || 0);
+    const size = document.createElement('span');
+    size.className = 'installed-module-size';
+    size.innerHTML = renderInstalledModuleFileSize(bytes);
+    label.append(checkbox, document.createTextNode(definition.label || id), size);
     list.appendChild(label);
   });
 

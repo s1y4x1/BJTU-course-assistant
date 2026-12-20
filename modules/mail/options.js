@@ -54,6 +54,14 @@
     return normalizeMinutes(value * unit, DEFAULT_INTERVAL_MINUTES);
   }
 
+  function renderPushState(value) {
+    const target = element('mailPushState');
+    if (!target) return;
+    const text = String(value || '');
+    target.textContent = text;
+    target.classList.toggle('connected', text === '已连接');
+  }
+
   function updateDisabledState() {
     const fullscreenButtonEnabled = element(FULLSCREEN_BUTTON_KEY)?.checked === true;
     const fullscreenButtonIconOption = element('mailFullscreenButtonIconOption');
@@ -515,7 +523,7 @@
     if (!context?.ok) return null;
     if (element(ENABLED_KEY)) element(ENABLED_KEY).checked = context.enabled === true;
     if (element('mailMonitorMode')) element('mailMonitorMode').value = context.monitorMode;
-    if (element('mailPushState')) element('mailPushState').textContent = context.pushState || '';
+    if (element('mailPushState')) renderPushState(context.pushState);
     setIntervalEditor(context.intervalMinutes, DEFAULT_INTERVAL_MINUTES);
     const limitInput = element(LIST_LIMIT_INPUT_ID);
     if (limitInput instanceof HTMLInputElement && document.activeElement !== limitInput) {
@@ -646,7 +654,7 @@
         updateDisabledState();
       }
       if (changes.mailPushState && element('mailPushState')) {
-        element('mailPushState').textContent = changes.mailPushState.newValue || '';
+        renderPushState(changes.mailPushState.newValue);
       }
       if (changes[MARK_READ_KEY]) {
         markReadOnPreview = changes[MARK_READ_KEY].newValue !== false;

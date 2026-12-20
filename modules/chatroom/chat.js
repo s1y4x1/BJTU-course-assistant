@@ -60,16 +60,20 @@
   let capture = null, sharingPending = false;
   let broadcast = null;
   const sessions = new Map(), transferHistory = [], drafts = new Map(), scrollPositions = new Map();
+  const fileSendQueue = [];
+  let fileDrainScheduled = false, fileDraining = false;
   const mediaMessages = new Map();
   const fileSearches = new Map();
   const searchDetails = new Map();
   const fileOffers = new Map();
   const savedPreviews = new Map();
+  const htmlPreviewFrames = new Set();
+  let htmlPreviewMessagesObserver = null;
   const messageNodes = new Map();
   const pendingSignals = new Map(), closedSessions = new Map();
   let invitationHandoff;
   let pinToBottom = false;
-  globalThis.BjtuChatroomEngineLease?.setCanYield(() => !invitationHandoff && !sessions.size && !pendingSignals.size && !statePromise && !stateTimer);
+  globalThis.BjtuChatroomEngineLease?.setCanYield(() => !invitationHandoff && !sessions.size && !fileSendQueue.length && !pendingSignals.size && !statePromise && !stateTimer);
   const uiAbort = new AbortController();
   window.addEventListener('bjtu-chatroom-engine-rolechange',event => {
     if (!background || !event.detail?.draining || invitationHandoff) return;
@@ -267,7 +271,7 @@
     const retained = new Set(state.messages.map(m => m.id));
     for (const id of searchDetails.keys()) if (!retained.has(id)) searchDetails.delete(id);
     for (const message of previousMessages) if (!retained.has(message.id) && mediaMessages.has(message.id)) removeLocalMedia(mediaMessages.get(message.id));
-    for (const s of [...sessions.values()]) {
+    for (const s of [...sessions.values(), ...fileSendQueue.map(item => item.session)]) {
       if (isLeftGroup(s.conversationId) && !s.completed) endSession(s, '已退出群聊', true);
       else if (!permitted(s.peerId)) endSession(s, '对方已被屏蔽或不符合好友策略', true);
     }
@@ -324,7 +328,7 @@
     }
     if (next !== transport) {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-      for (const s of [...sessions.values()]) endSession(s, '连接引擎已切换');
+      endAllTransfers('连接引擎已切换');
       transport = next;
       await transport.ready;
       if (globalThis.BjtuChatroomLink && typeof transport.setLink === 'function') transport.setLink(globalThis.BjtuChatroomLink);
@@ -372,7 +376,7 @@
     } else if (event.type === 'disconnected') {
       connectionStatus(false);
       stopCapture();
-      for (const s of [...sessions.values()]) endSession(s, '连接已断开');
+      endAllTransfers('连接已断开');
     } else {
       if (event.state) mergeState(event.state);
       for (const s of [...sessions.values()]) {
@@ -828,12 +832,13 @@
     const ids = selected === 'public'
       ? [...(online ? [state.self.id] : []), ...state.peers.filter(p => p.online).map(p => p.id)]
       : peerId ? [] : room?.members || [];
+    const presenceRank = member => !member.online ? 2 : member.background ? 1 : 0;
     const members = [...new Set(ids)].filter(Boolean).map(id => {
       const peer = state.peers.find(p => p.id === id);
       const name = nameOf(id);
       return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
         ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background};
-    });
+    }).sort((a, b) => presenceRank(a) - presenceRank(b));
     const signature = JSON.stringify([selected, members]);
     if (signature !== membersSignature) {
       membersSignature = signature;
@@ -1719,12 +1724,53 @@
     clearTimeout(s.timer);
     s.timer = setTimeout(() => endSession(s, '等待超时，连接已释放', true), timeout);
   }
-  function makeSession(id, peerId, type, outgoing, meta = {}) {
+  function makeSession(id, peerId, type, outgoing, meta = {}, deferred = false) {
     if (sessions.has(id)) return sessions.get(id);
-    if (sessions.size >= LIMIT.sessions) throw new Error('同时最多 8 个文件 / 屏幕会话，请先结束部分会话。');
-    const s = { id, peerId, type, outgoing, status: 'invited', done: 0, candidates: [], chain: Promise.resolve(),
+    if (!deferred && sessions.size >= LIMIT.sessions) throw new Error('同时最多 8 个文件 / 屏幕会话，请先结束部分会话。');
+    const s = { id, peerId, type, outgoing, status: deferred ? '排队等待发送' : 'invited', done: 0, candidates: [], chain: Promise.resolve(),
       messageId: id, createdAt: Date.now(), conversationId: outgoing ? selected : `peer:${peerId}`, senderId: outgoing ? state.self.id : peerId, ...meta };
-    sessions.set(id, s); touch(s); return s;
+    if (deferred) s.queued = true;
+    else { sessions.set(id, s); touch(s); }
+    return s;
+  }
+  function endAllTransfers(reason) {
+    const transfers = new Set([...sessions.values(), ...fileSendQueue.map(item => item.session)]);
+    for (const s of transfers) endSession(s, reason);
+  }
+  function scheduleFileDrain() {
+    if (stopped || fileDrainScheduled) return;
+    fileDrainScheduled = true;
+    queueMicrotask(() => {
+      fileDrainScheduled = false;
+      if (!stopped) void drainFileQueue();
+    });
+  }
+  async function drainFileQueue() {
+    if (fileDraining || stopped) return;
+    fileDraining = true;
+    try {
+      while (fileSendQueue.length && sessions.size < LIMIT.sessions) {
+        const item = fileSendQueue[0];
+        if (!item.ready) break;
+        fileSendQueue.shift();
+        const s = item.session;
+        s.queueItem = null;
+        if (s.ended || !s.queued) continue;
+        s.queued = false; s.status = 'invited';
+        sessions.set(s.id, s); touch(s);
+        renderTransfer(s);
+        try { await signal(s, 'invite', item.invite); }
+        catch (error) {
+          endSession(s, '邀请发送失败');
+          if (item.searchId && item.searchMessageId) {
+            signal({peerId:s.peerId,id:item.searchId},'file-declined',{id:item.searchMessageId,reason:'failed'}).catch(report);
+          } else report(error);
+        }
+      }
+    } finally {
+      fileDraining = false;
+      if (!stopped && fileSendQueue.length && sessions.size < LIMIT.sessions && fileSendQueue[0].ready) scheduleFileDrain();
+    }
   }
   function createMediaMessage(s) {
     if (s.message) return;
@@ -1768,17 +1814,22 @@
     const items = [...message.sessions.values()];
     const total = items.reduce((n, s) => n + s.size, 0), done = items.reduce((n, s) => n + s.done, 0);
     const completed = items.filter(s => s.completed).length;
+    const queued = items.filter(s => s.queued && !s.ended).length;
+    const active = items.filter(s => !s.completed && !s.ended && !s.queued);
     const settled = items.every(s => s.completed || s.ended);
+    const statusText = settled ? (completed === items.length ? '传输完成' : '传输已结束')
+      : !active.length && queued ? '排队等待发送' : '传输中';
     message.progress.max = total || 1; message.progress.value = total ? done : completed === items.length ? 1 : 0;
     message.cancel.hidden = settled;
     if (message.conversationId.startsWith('peer:') || items[0]?.offerCard) return;
-    const parts = [document.createTextNode(`${settled ? (completed === items.length ? '传输完成' : '传输已结束') : '传输中'} · ${items.length} 个接收任务 · `),
+    const parts = [document.createTextNode(`${statusText} · ${items.length} 个接收任务 · `),
       styledBytes(done), node('span',' / ','file-size-separator'), styledBytes(total), document.createTextNode(` · ${total ? Math.floor(done / total * 100) : completed === items.length ? 100 : 0}%`)];
-    if (!settled) {
-      const active = items.filter(s => !s.completed && !s.ended), rate = active.reduce((n, s) => n + (s.rate || 0), 0);
+    if (!settled && active.length) {
+      const rate = active.reduce((n, s) => n + (s.rate || 0), 0);
       const remaining = active.reduce((n, s) => n + s.size - s.done, 0), seconds = rate > 0 ? Math.ceil(remaining / rate) : null;
       parts.push(document.createTextNode(' · '), styledBytes(rate, '/s'), document.createTextNode(seconds === null ? ' · 剩余时间估算中…' : ` · 剩余 ${Math.floor(seconds / 60)}分${seconds % 60}秒`));
     }
+    if (!settled && queued) parts.push(document.createTextNode(` · ${queued} 个任务排队中`));
     message.summary.replaceChildren(...parts);
     if (message.detailsSummary) message.detailsSummary.textContent = `传输详情（${completed}/${items.length} 已完成）`;
     message.cancel.hidden = settled;
@@ -1952,23 +2003,33 @@
     if (!files.length) throw new Error('剪贴板中没有可发送的文件或文本。');
     await offerFiles(await Promise.all(files.map(pastedFileEntry)));
   }
-  async function offerFiles(items, conversationId = selected, targets = recipients(), searchId, offerCard) {
+  async function offerFiles(items, conversationId = selected, targets = recipients(), searchId, offerCard, searchMessageId) {
     if (engineClient && !engineClient.mediaOwner) throw new Error('另一个聊天室窗口正在使用媒体传输，请在该窗口发送文件。');
     const entries = items.map(item => item instanceof File ? {file: item, handle: null} : item);
     if (!targets.length) throw new Error('请选择有在线成员的私聊或群聊。');
-    if (entries.length * targets.length + sessions.size > LIMIT.sessions) throw new Error('一次发送最多支持 8 个接收会话，请减少文件或接收成员。');
     for (const {file, handle} of entries) {
-      if (!(file instanceof File)) throw new Error('无法读取要发送的文件。');
-      const messageId = uuid();
-      const tasks = targets.map(peerId => makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId, offerCard}));
-      tasks.forEach(renderTransfer);
-      if (!offerCard) void previewFile(tasks[0], file).catch(report);
-      const archive = await tasks[0].message.mediaReady;
-      for (const s of tasks) {
-        if (s.ended) continue;
-        try { await signal(s, 'invite', { media: 'file', name: s.name, size: s.size, conversationId, messageId,
-          proof:archive?.proof,createdAt:archive?.createdAt,searchId }); }
-        catch (error) { endSession(s, '邀请发送失败'); if (searchId) throw error; report(error); }
+      const tasks = [];
+      try {
+        if (!(file instanceof File)) throw new Error('无法读取要发送的文件。');
+        const messageId = uuid();
+        for (const peerId of targets) {
+          const s = makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId, offerCard}, true);
+          const item = {session:s, invite:null, ready:false, searchId, searchMessageId};
+          s.queueItem = item; fileSendQueue.push(item); tasks.push(s);
+          renderTransfer(s);
+        }
+        if (!offerCard) void previewFile(tasks[0], file).catch(report);
+        const archive = await tasks[0].message.mediaReady;
+        for (const s of tasks) {
+          if (s.ended || !s.queueItem) continue;
+          s.queueItem.invite = { media: 'file', name: s.name, size: s.size, conversationId, messageId,
+            proof:archive?.proof, createdAt:archive?.createdAt, searchId };
+          s.queueItem.ready = true;
+        }
+        scheduleFileDrain();
+      } catch (error) {
+        for (const s of tasks) if (!s.ended) endSession(s, '发送未开始');
+        throw error;
       }
     }
   }
@@ -2121,7 +2182,7 @@
       if (fileOffers.get(key) !== offer) return;
       try {
         const named = file.name === m.file.name ? file : new File([file],safeName(m.file.name),{type:file.type});
-        await offerFiles([named],m.conversationId,[peerId],sid,card);
+        await offerFiles([named],m.conversationId,[peerId],sid,card,id);
       }
       catch { await decline('failed'); }
     }).finally(() => {
@@ -2594,6 +2655,157 @@
       report(error);
     }
   }
+  function measureHtmlPreviewDocument(doc) {
+    const root = doc?.documentElement;
+    if (!root) return 0;
+    const body = doc.body;
+    let height = Math.max(root.offsetHeight || 0, root.getBoundingClientRect?.().height || 0);
+    if (body) {
+      height = Math.max(height, body.scrollHeight || 0, body.offsetHeight || 0);
+      const bodyRect = body.getBoundingClientRect?.();
+      if (bodyRect) height = Math.max(height, bodyRect.bottom);
+      for (const element of body.querySelectorAll('*')) {
+        const rect = element.getBoundingClientRect();
+        if (rect.width || rect.height) height = Math.max(height, rect.bottom);
+      }
+    }
+    return Math.ceil(height);
+  }
+  function htmlPreviewHeightLimit() {
+    const height = $('messages')?.clientHeight || 0;
+    return height > 0 ? Math.floor(height) : 0;
+  }
+  function applyHtmlPreviewHeight(frame) {
+    const contentHeight = Number(frame.dataset.contentHeight || 0);
+    if (!Number.isFinite(contentHeight) || contentHeight <= 0) return;
+    const limit = htmlPreviewHeightLimit();
+    const value = Math.min(100000, Math.max(1, Math.ceil(limit ? Math.min(contentHeight, limit) : contentHeight)));
+    frame.style.maxHeight = limit ? `${limit}px` : 'none';
+    if (frame.dataset.autoHeight === String(value)) return;
+    frame.dataset.autoHeight = String(value);
+    frame.style.height = `${value}px`;
+  }
+  function setHtmlPreviewHeight(frame, height) {
+    if (!Number.isFinite(height) || height <= 0) return;
+    frame.dataset.contentHeight = String(Math.ceil(height));
+    applyHtmlPreviewHeight(frame);
+  }
+  function applyAllHtmlPreviewHeights() {
+    for (const frame of [...htmlPreviewFrames]) {
+      if (!frame.isConnected) {
+        htmlPreviewFrames.delete(frame);
+        continue;
+      }
+      applyHtmlPreviewHeight(frame);
+    }
+    if (!htmlPreviewFrames.size) {
+      htmlPreviewMessagesObserver?.disconnect();
+      htmlPreviewMessagesObserver = null;
+    }
+  }
+  function trackHtmlPreviewFrame(frame) {
+    htmlPreviewFrames.add(frame);
+    if (htmlPreviewMessagesObserver || typeof ResizeObserver !== 'function') return;
+    const messages = $('messages');
+    if (!messages) return;
+    htmlPreviewMessagesObserver = new ResizeObserver(applyAllHtmlPreviewHeights);
+    htmlPreviewMessagesObserver.observe(messages);
+  }
+  function untrackHtmlPreviewFrame(frame) {
+    htmlPreviewFrames.delete(frame);
+    if (!htmlPreviewFrames.size) {
+      htmlPreviewMessagesObserver?.disconnect();
+      htmlPreviewMessagesObserver = null;
+    }
+  }
+  function attachMeasuredHtmlPreviewAutoSize(frame, text) {
+    let resizeObserver = null, mutationObserver = null, scheduled = false, active = true;
+    trackHtmlPreviewFrame(frame);
+    frame.style.maxHeight = htmlPreviewHeightLimit() ? `${htmlPreviewHeightLimit()}px` : 'none';
+    const measure = () => {
+      scheduled = false;
+      if (!active || !frame.isConnected) return;
+      try {
+        const doc = frame.contentDocument;
+        if (!doc?.documentElement) return;
+        setHtmlPreviewHeight(frame, measureHtmlPreviewDocument(doc));
+      } catch {}
+    };
+    const schedule = () => {
+      if (scheduled || !active) return;
+      scheduled = true;
+      requestAnimationFrame(measure);
+    };
+    const onLoad = () => {
+      if (!active) return;
+      resizeObserver?.disconnect(); mutationObserver?.disconnect();
+      let doc;
+      try { doc = frame.contentDocument; } catch { return; }
+      if (!doc?.documentElement) return;
+      if (typeof ResizeObserver === 'function') {
+        resizeObserver = new ResizeObserver(schedule);
+        resizeObserver.observe(doc.documentElement);
+        if (doc.body) resizeObserver.observe(doc.body);
+      }
+      if (typeof MutationObserver === 'function') {
+        mutationObserver = new MutationObserver(schedule);
+        mutationObserver.observe(doc.body || doc.documentElement, { subtree:true, childList:true, attributes:true, characterData:true });
+      }
+      doc.addEventListener('load', schedule, true);
+      doc.addEventListener('transitionend', schedule, true);
+      doc.addEventListener('animationend', schedule, true);
+      doc.fonts?.ready?.then(schedule, () => {});
+      measure();
+      setTimeout(measure, 80);
+      setTimeout(measure, 400);
+    };
+    frame.addEventListener('load', onLoad);
+    frame.srcdoc = text;
+    return () => {
+      active = false;
+      frame.removeEventListener('load', onLoad);
+      resizeObserver?.disconnect(); mutationObserver?.disconnect();
+      untrackHtmlPreviewFrame(frame);
+    };
+  }
+  function attachScriptedHtmlPreviewAutoSize(frame, text) {
+    const token = uuid();
+    trackHtmlPreviewFrame(frame);
+    frame.style.maxHeight = htmlPreviewHeightLimit() ? `${htmlPreviewHeightLimit()}px` : 'none';
+    let initialized = false;
+    const sendInit = () => {
+      if (initialized) return;
+      initialized = true;
+      try {
+        frame.contentWindow?.postMessage({
+          type: 'bjtu-html-viewer-init',
+          token,
+          html: text,
+          measure: true
+        }, '*');
+      } catch {
+        initialized = false;
+      }
+    };
+    const onMessage = event => {
+      if (event.source !== frame.contentWindow) return;
+      if (event.data?.type === 'bjtu-html-viewer-ready') {
+        sendInit();
+        return;
+      }
+      if (event.data?.type !== 'bjtu-chatroom-html-height' || event.data.token !== token) return;
+      const height = Number(event.data.height);
+      if (Number.isFinite(height) && height > 0) setHtmlPreviewHeight(frame, height);
+    };
+    globalThis.addEventListener('message', onMessage);
+    // Render scripted HTML in a sandboxed extension page so inline scripts are
+    // allowed without weakening the extension page's own CSP.
+    frame.src = chrome.runtime.getURL('core/sandbox/html-viewer.html');
+    return () => {
+      globalThis.removeEventListener('message', onMessage);
+      untrackHtmlPreviewFrame(frame);
+    };
+  }
   async function previewFile(s, file) {
     if (background) return;
     if (!file || !s.card || s.message.preview || stopped || s.conversationId !== selected) return;
@@ -2620,13 +2832,19 @@
       // Plain text is never interpreted as HTML or executable code.
       const text = await file.text();
       if (!previewCurrent(s, preview)) return;
-      if (ext === 'html' || ext === 'htm') {
+      const isHtml = ext === 'html' || ext === 'htm';
+      if (isHtml) {
         const makeFrame = allowScripts => {
+          s.htmlPreviewCleanup?.(); s.htmlPreviewCleanup = null;
           const frame = node('iframe', undefined, 'file-html-preview');
           frame.title = s.name;
-          frame.setAttribute('sandbox', allowScripts ? 'allow-scripts' : '');
+          // Script-free previews need same-origin only so the parent can read
+          // the rendered document size; scripts remain blocked by the sandbox.
+          if (!allowScripts) frame.setAttribute('sandbox', 'allow-same-origin');
           frame.setAttribute('referrerpolicy', 'no-referrer');
-          frame.srcdoc = text;
+          s.htmlPreviewCleanup = allowScripts
+            ? attachScriptedHtmlPreviewAutoSize(frame, text)
+            : attachMeasuredHtmlPreviewAutoSize(frame, text);
           return frame;
         };
         preview.append(makeFrame(false));
@@ -2641,10 +2859,17 @@
         s.scriptButton.title = '在隔离沙箱中允许运行此 HTML 的脚本';
         preview.append(s.scriptButton);
       } else appendTextFilePreview(preview, text, ext, file.size);
-      s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
-      s.openButton = button('打开', () => {
-        if (s.previewURL) globalThis.open(s.previewURL, '_blank', 'noopener,noreferrer');
-      }, 'secondary file-open');
+      if (isHtml) {
+        s.openButton = button('打开', () => {
+          if (!globalThis.BjtuHtmlViewer?.open) throw new Error('HTML 查看器不可用');
+          globalThis.BjtuHtmlViewer.open(text, s.name);
+        }, 'secondary file-open');
+      } else {
+        s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'text/plain'));
+        s.openButton = button('打开', () => {
+          if (s.previewURL) globalThis.open(s.previewURL, '_blank', 'noopener,noreferrer');
+        }, 'secondary file-open');
+      }
       appendFileActions(s, preview);
     } else {
       s.previewURL = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'));
@@ -2675,6 +2900,7 @@
     }
   }
   function releasePreview(s) {
+    s.htmlPreviewCleanup?.(); s.htmlPreviewCleanup = null;
     s.openButton?.remove(); s.openButton = null;
     s.deleteButton?.remove(); s.deleteButton = null;
     s.scriptButton?.remove(); s.scriptButton = null;
@@ -2725,8 +2951,13 @@
   }
   function endSession(s, reason = '已结束', notify = false) {
     if (!s || s.ended) return;
-    if (notify && online) signal(s, 'cancel').catch(() => {});
+    if (notify && online && !s.queued) signal(s, 'cancel').catch(() => {});
     s.ended = true; s.status = reason; clearTimeout(s.timer);clearTimeout(s.fileRelayTimer);
+    if (s.queueItem) {
+      const index = fileSendQueue.indexOf(s.queueItem);
+      if (index >= 0) fileSendQueue.splice(index,1);
+      s.queueItem = null;
+    }
     dismissRelayNotice(s);
     clearTimeout(s.transferRenderTimer);
     s.receiveChunks = null;
@@ -2752,6 +2983,7 @@
       else archiveMediaMessage(s.message);
     }
     if (s.type === 'screen' && s.outgoing && capture && !broadcast && !sharingPending && ![...sessions.values()].some((item) => item.type === 'screen' && item.outgoing)) stopCapture();
+    scheduleFileDrain();
     renderMessages();
   }
   function closeScreenPreview(message) {
@@ -2944,7 +3176,8 @@
     stopReading();
     try { await action('mark-offline'); } catch {}
     await globalThis.BjtuChatroomLink?.close();
-    stopCapture(); for (const s of [...sessions.values()]) endSession(s, '连接已断开');
+    stopCapture();
+    endAllTransfers('连接已断开');
     $('pair-input').value = '';
     $('pair-status').textContent = '已断开。可重新生成邀请或点击扫描。';
     scheduleState();
@@ -3087,7 +3320,7 @@
   }, {signal:uiAbort.signal});
   window.addEventListener('beforeunload', (event) => {
     if (background) return;
-    if (sessions.size || capture) { event.preventDefault(); event.returnValue = ''; }
+    if (sessions.size || fileSendQueue.length || capture) { event.preventDefault(); event.returnValue = ''; }
   }, { signal: uiAbort.signal });
   window.addEventListener('pagehide', () => {
     stopReading(); closeReadRatePopover(); syncUi.draft = null; syncUi.draftEl = null; syncUi.cards.clear(); syncUi.choices.clear();
@@ -3098,7 +3331,7 @@
     globalThis.BjtuChatroomLink?.close();
     try { unsubscribe?.(); } catch {}
     unsubscribe = null; stopCapture();
-    for (const s of [...sessions.values()]) endSession(s, '页面已关闭');
+    endAllTransfers('页面已关闭');
     for (const message of transferHistory) for (const s of message.sessions.values()) releaseResources(s);
     for (const task of savedPreviews.values()) releaseResources(task);
     savedPreviews.clear();

@@ -276,6 +276,7 @@
       </div>
       ${detailHtml ? `<div class="homework-card-detail">${detailHtml}</div>` : ''}
       ${extraHtml}
+      <span class="homework-marquee-border" aria-hidden="true"><span class="homework-marquee-top"></span><span class="homework-marquee-right"></span><span class="homework-marquee-bottom"></span><span class="homework-marquee-left"></span></span>
     </div>`;
   }
 

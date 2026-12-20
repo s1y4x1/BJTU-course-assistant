@@ -52,9 +52,116 @@
   }, {rootMargin:'32px'}) : null;
   const homeworkAnimationPeriods = {
     homeworkUrgencyBreathe: '--homework-breathe-period',
-    homeworkUrgencyBlink: '--homework-blink-period',
     homeworkBorderMarquee: '--homework-marquee-period'
   };
+  function homeworkPeriodProperty(name) {
+    if (homeworkAnimationPeriods[name]) return homeworkAnimationPeriods[name];
+    return name && name.startsWith('homeworkBorderMarquee') ? homeworkAnimationPeriods.homeworkBorderMarquee : null;
+  }
+  const marqueeBorderCards = new WeakSet();
+  const marqueeBorderMarkup = '<span class="homework-marquee-top"></span><span class="homework-marquee-right"></span>'
+    + '<span class="homework-marquee-bottom"></span><span class="homework-marquee-left"></span>';
+  const marqueeEdgeKeyframes = new Map();
+  let marqueeKeyframeSheet = null;
+  let marqueeKeyframeId = 0;
+  // The comet spans 12% of the perimeter: 0.12 * 2 * (width + height).
+  const marqueeLengthFactor = 0.24;
+
+  function ensureMarqueeBorder(card) {
+    let border = card.querySelector(':scope > .homework-marquee-border');
+    if (!border) {
+      border = document.createElement('span');
+      border.className = 'homework-marquee-border';
+      border.setAttribute('aria-hidden', 'true');
+      card.append(border);
+    }
+    if (!border.querySelector(':scope > .homework-marquee-top')) border.innerHTML = marqueeBorderMarkup;
+    marqueeBorderCards.add(card);
+  }
+
+  function buildMarqueeKeyframes(width, height) {
+    if (!marqueeKeyframeSheet || !marqueeKeyframeSheet.ownerNode?.isConnected) {
+      const style = document.createElement('style');
+      style.id = 'homework-marquee-keyframes';
+      document.head.append(style);
+      marqueeKeyframeSheet = style.sheet;
+    }
+    const base = `homeworkBorderMarquee-${++marqueeKeyframeId}`;
+    const W = width;
+    const H = height;
+    const L = marqueeLengthFactor * (W + H);
+    const P = 2 * (W + H);
+    const px = (value) => `${Math.round(value * 100) / 100}px`;
+    const edges = [
+      { side: 'top', axis: 'translateX', start: 0, edgeLength: W, map: (u) => u },
+      { side: 'right', axis: 'translateY', start: W, edgeLength: H, map: (u) => u },
+      { side: 'bottom', axis: 'translateX', start: W + H, edgeLength: W, map: (u) => W - L - u },
+      { side: 'left', axis: 'translateY', start: 2 * W + H, edgeLength: H, map: (u) => H - L - u }
+    ];
+    const names = {};
+    const percent = (value) => `${Math.round(value * 1e6) / 1e4}%`;
+    const frame = (offset, position, timing = '') => `${offset}{transform:${position}${timing ? `;animation-timing-function:${timing}` : ''}}`;
+    edges.forEach((edge) => {
+      const end = edge.start + edge.edgeLength;
+      const wrapped = end + L > P;
+      const pos = (u) => `${edge.axis}(${px(edge.map(u))})`;
+      const frames = [];
+      if (!wrapped) {
+        const pStart = edge.start / P;
+        const pEnd = (end + L) / P;
+        if (pStart > 1e-6) {
+          frames.push(frame('0%', pos(-L)));
+          frames.push(frame(percent(pStart), pos(-L)));
+        } else {
+          frames.push(frame('0%', pos(-L)));
+        }
+        frames.push(frame(percent(pEnd), pos(edge.edgeLength)));
+        if (pEnd < 1 - 1e-6) frames.push(frame('100%', pos(edge.edgeLength)));
+      } else {
+        const rEnd = end + L - P;
+        const u0 = edge.edgeLength - rEnd;
+        const p1 = rEnd / P;
+        const pA = edge.start / P;
+        frames.push(frame('0%', pos(u0)));
+        frames.push(frame(percent(p1), pos(edge.edgeLength), 'steps(1,end)'));
+        frames.push(frame(percent(pA), pos(-L)));
+        frames.push(frame('100%', pos(u0)));
+      }
+      const name = `${base}-${edge.side}`;
+      names[edge.side] = name;
+      try {
+        marqueeKeyframeSheet.insertRule(`@keyframes ${name}{${frames.join('')}}`, marqueeKeyframeSheet.cssRules.length);
+      } catch (error) {
+        console.error('Failed to create marquee keyframes', edge.side, frames.join(''), error);
+      }
+    });
+    return names;
+  }
+
+  function updateMarqueeGeometry(card) {
+    const border = card.querySelector(':scope > .homework-marquee-border');
+    if (!border) return;
+    const width = border.offsetWidth;
+    const height = border.offsetHeight;
+    if (!(width > 0 && height > 0)) return;
+    const sizeKey = `${width}x${height}`;
+    let names = marqueeEdgeKeyframes.get(sizeKey);
+    if (!names) {
+      names = buildMarqueeKeyframes(width, height);
+      marqueeEdgeKeyframes.set(sizeKey, names);
+    }
+    setProperty(card, '--homework-marquee-length', `${(marqueeLengthFactor * (width + height)).toFixed(2)}px`);
+    setProperty(card, '--homework-marquee-anim-top', names.top);
+    setProperty(card, '--homework-marquee-anim-right', names.right);
+    setProperty(card, '--homework-marquee-anim-bottom', names.bottom);
+    setProperty(card, '--homework-marquee-anim-left', names.left);
+  }
+
+  const marqueeSizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      if (animatedCards.has(entry.target)) updateMarqueeGeometry(entry.target);
+    }
+  }) : null;
 
   function nextHomeworkPeriod(card) {
     return Math.log2(1 + Math.max(0, deadlineTime(card.dataset.homeworkDeadline) - Date.now()) / 3600000) + 0.5;
@@ -69,6 +176,7 @@
       for (const property of Object.values(homeworkAnimationPeriods)) setProperty(card,property,period);
     }
     card.classList.toggle('homework-marquee',active);
+    if (active) updateMarqueeGeometry(card);
     const saved = pendingAnimationStates.get(card);
     if (active && saved) restoreCardAnimations(card,saved.animations,saved.time);
   }
@@ -77,8 +185,10 @@
     if (eligible && !animatedCards.has(card)) {
       animatedCards.add(card);
       effectsObserver?.observe(card);
+      marqueeSizeObserver?.observe(card);
     } else if (!eligible && animatedCards.delete(card)) {
       effectsObserver?.unobserve(card);
+      marqueeSizeObserver?.unobserve(card);
       visibleCards.delete(card);
       pendingAnimationStates.delete(card);
     }
@@ -86,24 +196,39 @@
   }
 
   function homeworkAnimations(card) {
-    return card.getAnimations({ subtree: true }).filter((animation) => homeworkAnimationPeriods[animation.animationName]
+    return card.getAnimations({ subtree: true }).filter((animation) => homeworkPeriodProperty(animation.animationName)
       && animation.effect.getComputedTiming().iterations === Infinity);
   }
 
   document.addEventListener('animationiteration', (event) => {
-    const property = homeworkAnimationPeriods[event.animationName];
-    const card = event.target;
-    if (!property || !card.matches('.hw-card-item.homework-marquee')) return;
-    const animation = homeworkAnimations(card).find((item) => item.animationName === event.animationName
-      && (item.effect.pseudoElement || '') === (event.pseudoElement || ''));
+    const property = homeworkPeriodProperty(event.animationName);
+    const target = event.target;
+    const card = target instanceof Element
+      ? (target.matches('.hw-card-item.homework-marquee') ? target : target.closest('.hw-card-item.homework-marquee'))
+      : null;
+    if (!property || !card) return;
+    const borderMarquee = property === homeworkAnimationPeriods.homeworkBorderMarquee;
+    if (borderMarquee && !target.classList.contains('homework-marquee-top')) return;
+    const animations = homeworkAnimations(card).filter((item) => borderMarquee
+      ? item.animationName.startsWith('homeworkBorderMarquee')
+      : item.animationName === event.animationName && (item.effect.pseudoElement || '') === (event.pseudoElement || ''));
+    const animation = animations.find((item) => item.effect.target === event.target) || animations[0];
     if (!animation || animation.currentTime === null) return;
     const previousDuration = animation.effect.getComputedTiming().duration;
-    const currentTime = animation.currentTime;
     if (!(previousDuration > 0)) return;
     const duration = nextHomeworkPeriod(card) * 1000;
+    // Period changes slowly for most deadlines; skip sub-1% retiming to avoid
+    // touching the animation every iteration.
+    if (Math.abs(duration - previousDuration) < Math.max(50, previousDuration * 0.01)) return;
     // CSS timing is resolved lazily; override it explicitly before preserving phase.
-    animation.effect.updateTiming({ duration });
-    animation.currentTime = currentTime * duration / previousDuration;
+    animations.forEach((item) => {
+      if (item.currentTime === null) return;
+      const itemDuration = item.effect.getComputedTiming().duration;
+      if (!(itemDuration > 0)) return;
+      const itemTime = item.currentTime;
+      item.effect.updateTiming({ duration });
+      item.currentTime = itemTime * duration / itemDuration;
+    });
   });
 
   function homeworkAnimationKey(card) {
@@ -264,13 +389,16 @@
           }
         }
       }
+      const effects = marqueeEnabled && !teacher && !done && !overdue && Number.isFinite(time) && time > now;
+      if (effects || card.classList.contains('homework-marquee') || card.classList.contains('homework-pending')) {
+        ensureMarqueeBorder(card);
+      }
       const active = gradientEnabled && !teacher && card.dataset.homeworkGradient !== '0'
         && !done && !overdue && Number.isFinite(time) && time > now;
       const key = teacher ? (overdue ? 'teacherOverdueCard' : 'teacherPendingCard')
         : done ? 'doneCard' : overdue ? 'overdueCard' : 'pendingCard';
       const c = !teacher && !done && !overdue && Number.isFinite(time)
         ? Math.pow(2, -Math.max(0, time - now) / 86400000) : 0;
-      const effects = marqueeEnabled && !teacher && !done && !overdue && Number.isFinite(time) && time > now;
       const background = active
         ? interpolate(settings.pendingCard || defaults.pendingCard, settings.overdueCard || defaults.overdueCard, c)
         : settings[key] || defaults[key];

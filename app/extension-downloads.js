@@ -202,7 +202,15 @@
       link.textContent = '打开（聊天室私有存储）';
       link.onclick = event => { event.preventDefault(); void openPrivateFile(entry).catch(report); };
     } else {
-      link.href = link.textContent = chrome.runtime.getURL(path.split('/').map(encodeURIComponent).join('/'));
+      const rawUrl = chrome.runtime.getURL(path.split('/').map(encodeURIComponent).join('/'));
+      link.textContent = rawUrl;
+      if (/\.(?:html?|xhtml)$/i.test(name)) {
+        const viewerUrl = new URL(chrome.runtime.getURL('core/html-viewer.html'));
+        viewerUrl.searchParams.set('file', path);
+        link.href = viewerUrl.href;
+      } else {
+        link.href = rawUrl;
+      }
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
     }
@@ -215,10 +223,17 @@
   }
   async function openPrivateFile({handle,name}) {
     const extension = name.split('.').pop().toLowerCase();
+    if (['html', 'htm', 'xhtml'].includes(extension)) {
+      await globalThis.BjtuHtmlViewer.openAsync(async () => {
+        const file = await handle.getFile();
+        return { html: await file.text(), title: name };
+      });
+      return;
+    }
     const safeTypes = {
       png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', webp:'image/webp', gif:'image/gif', bmp:'image/bmp',
       pdf:'application/pdf', mp3:'audio/mpeg', wav:'audio/wav', ogg:'audio/ogg', mp4:'video/mp4', webm:'video/webm',
-      txt:'text/plain', md:'text/plain', csv:'text/plain', html:'text/plain', htm:'text/plain', svg:'text/plain',
+      txt:'text/plain', md:'text/plain', csv:'text/plain', svg:'text/plain',
       js:'text/plain', css:'text/plain', json:'text/plain', xml:'text/plain'
     };
     const type = Object.hasOwn(safeTypes,extension) ? safeTypes[extension] : '';
