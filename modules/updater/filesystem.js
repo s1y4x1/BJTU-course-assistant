@@ -389,16 +389,16 @@
     if(name!=='modules')return removeEntry(root,name,{recursive:true});
     const modules=await root.getDirectoryHandle(name);
     for await(const [id] of modules.entries()){
-      if(id==='api')await removeModuleDirectory(modules,id);
+      if(id==='api')await removeModuleDirectory(modules,id,[],{preserveUserScripts:true});
       else await removeEntry(modules,id,{recursive:true});
     }
   }
 
-  async function removeModuleDirectory(modulesDirectory, id, sharedFiles = []) {
+  async function removeModuleDirectory(modulesDirectory, id, sharedFiles = [], { preserveUserScripts = false } = {}) {
     if (!/^[a-z0-9_-]+$/i.test(id)) throw new Error('无效模块目录');
     const prefix = `modules/${id}/`;
     const keep = new Set([...sharedFiles].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length)));
-    if(id==='api')keep.add('scripts');
+    if(id==='api'&&preserveUserScripts)keep.add('scripts');
     if (!keep.size) return removeEntry(modulesDirectory, id, {recursive:true});
     const directory = await modulesDirectory.getDirectoryHandle(id);
     async function clean(parent, relative = '') {

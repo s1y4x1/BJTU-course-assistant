@@ -555,19 +555,28 @@ async function setupInstalledModuleOptions() {
 
   const definitions = globalThis.BjtuModuleRegistry?.definitions || {};
   const updaterReady = await globalThis.__bjtuUpdaterReady;
+  let updateDirectoryHandle = await globalThis.BjtuUpdateFileSystem?.readDirectoryHandle?.().catch(() => null) || null;
   if (updaterReady && globalThis.BjtuUpdaterModuleManager?.prepare) {
-    await globalThis.BjtuUpdaterModuleManager.prepare().catch(() => null);
+    updateDirectoryHandle = await globalThis.BjtuUpdaterModuleManager.prepare().catch(() => null) || updateDirectoryHandle;
+  }
+  let hasUpdateDirectoryPermission = false;
+  if (updateDirectoryHandle && typeof updateDirectoryHandle.queryPermission === 'function') {
+    try {
+      hasUpdateDirectoryPermission = await updateDirectoryHandle.queryPermission({ mode: 'readwrite' }) === 'granted';
+    } catch {
+      hasUpdateDirectoryPermission = false;
+    }
   }
   const installedFiles = await globalThis.BjtuModuleRegistry.installed;
   const installed = new Set(Object.keys(definitions).filter((id) => installedFiles[id] === true));
   list.innerHTML = '';
   const orderedIds = await getInstalledModuleOrderedIds(definitions);
-  let moduleSizes = {};
-  if (updaterReady && typeof globalThis.BjtuUpdaterModuleManager?.managedModuleSizes === 'function') {
+  let moduleSizes = null;
+  if (updaterReady && hasUpdateDirectoryPermission && typeof globalThis.BjtuUpdaterModuleManager?.managedModuleSizes === 'function') {
     try {
       moduleSizes = await globalThis.BjtuUpdaterModuleManager.managedModuleSizes(orderedIds) || {};
     } catch {
-      moduleSizes = {};
+      moduleSizes = null;
     }
   }
   orderedIds.forEach((id) => {
@@ -581,11 +590,14 @@ async function setupInstalledModuleOptions() {
     checkbox.value = id;
     checkbox.checked = installed.has(id);
     checkbox.disabled = installed.has(id) && (id === 've' || id === 'updater');
-    const bytes = Math.max(0, Number(moduleSizes[String(id || '').toLowerCase()]) || 0);
-    const size = document.createElement('span');
-    size.className = 'installed-module-size';
-    size.innerHTML = renderInstalledModuleFileSize(bytes);
-    label.append(checkbox, document.createTextNode(definition.label || id), size);
+    label.append(checkbox, document.createTextNode(definition.label || id));
+    if (installed.has(id) && moduleSizes) {
+      const bytes = Math.max(0, Number(moduleSizes[String(id || '').toLowerCase()]) || 0);
+      const size = document.createElement('span');
+      size.className = 'installed-module-size';
+      size.innerHTML = renderInstalledModuleFileSize(bytes);
+      label.append(size);
+    }
     list.appendChild(label);
   });
 
