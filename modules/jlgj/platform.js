@@ -4,7 +4,20 @@ let jlgjLoginAssistRetryTimer = null;
 let jlgjLoginAssistPollTimer = null;
 let jlgjLoginAssistPopupWindowId = null;
 let jlgjLoginAssistPopupTabId = null;
-let jlgjJustLoggedIn = false;
+let jlgjSyncTimer;
+let jlgjSyncFromWebsite = false;
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.jlgjWarningAt) {
+    showToast('接龙管家提示账号存在异常浏览行为，已停用。请在官网确认后手动启用。', 'error', 5000);
+  }
+  if (area !== 'session' || !Object.keys(changes).some(key => key.startsWith(JLGJ_CACHE) && changes[key].newValue)) return;
+  clearTimeout(jlgjSyncTimer);
+  jlgjSyncTimer = setTimeout(() => {
+    if (!isPlatformEnabled('jlgj')) return;
+    jlgjSyncFromWebsite = true;
+    triggerExternalPlatformLoad('jlgj', true);
+  }, 250);
+});
 
 // Platform-specific functions extracted from app.js. Shared helpers remain global.
 
@@ -16,7 +29,6 @@ function scheduleJlgjLoginAssistRecheck(delayMs = 500) {
   jlgjLoginAssistRetryTimer = setTimeout(() => {
     jlgjLoginAssistRetryTimer = null;
     if (!window.platformInteractiveLoginPending?.jlgj && !isPlatformEnabled('jlgj')) return;
-    jlgjJustLoggedIn = true;
     completeExternalLoginAssist('jlgj', true);
   }, Math.max(120, Number(delayMs) || 500));
 }
@@ -67,8 +79,7 @@ async function checkJlgjLoginAssistPopupUrl() {
     const tab = await chrome.tabs.get(Number(jlgjLoginAssistPopupTabId));
     const currentUrl = String(tab?.url || '').trim();
     if (isJlgjLoginSuccessUrl(currentUrl)) {
-      const auth = await getJlgjAuthHeaders();
-      if (!auth.token) return false;
+      if (!await hasJlgjSession()) return false;
       closeJlgjLoginAssistPopup(false);
       stopJlgjLoginAssistWatcher();
       scheduleJlgjLoginAssistRecheck(180);
@@ -264,21 +275,25 @@ function renderJlgjStandaloneCoursesNow() {
   updateCourseListEmptyPlaceholder();
 }
 
-async function loadJlgjCoursesAndHomework(courses, task) {
+async function loadJlgjCoursesAndHomework(courses, task, fromWebsite) {
   const isStale = task.isStale;
   if (isStale()) return;
   task.setState('checking');
 
   const matchMap = new Map();
 
-  const manual = jlgjJustLoggedIn || window.platformInteractiveLoginPending?.jlgj === true;
-  jlgjJustLoggedIn = false;
-  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal, manual })
-    .catch(error => {
-      if (!isStale() && error.code === 'JLGJ_WARNING') window.platformInteractiveLoginPending.jlgj = false;
-      throw error;
-    });
+  const listResp = await fetchJlgjJson(JLGJ_GROUP_LIST_API, { signal: task.signal, openWebsite:!fromWebsite });
   if (isStale() || !isPlatformEnabled('jlgj')) return;
+  if (listResp.waiting || (fromWebsite && !listResp.ok)) {
+    const version = window.platformLoadVersion.jlgj;
+    setTimeout(() => {
+      if (version === window.platformLoadVersion.jlgj && isPlatformEnabled('jlgj') && window.platformLoginState.jlgj === 'checking') {
+        setPlatformLoginState('jlgj', 'offline');
+        showToast('尚未收到接龙管家班级列表，请在官网标签页检查登录状态并打开「我的班级」。', 'error', 5000);
+      }
+    }, 20000);
+    return;
+  }
 
   if (listResp?.unauthorized) {
     window.platformLoadedOnce.jlgj = true;
@@ -493,8 +508,6 @@ async function loadJlgjCoursesAndHomework(courses, task) {
     ));
     const detailResults = await Promise.allSettled(detailTasks);
     if (isStale() || detailUnauthorized) return;
-    const warning = detailResults.find(result => result.reason?.code === 'JLGJ_WARNING');
-    if (warning) throw warning.reason;
     task.setProgress(totalDetailLoads, totalDetailLoads);
     if (cacheComplete && detailResults.every(result => result.status === 'fulfilled')) task.markComplete();
 }
@@ -502,7 +515,9 @@ async function loadJlgjCoursesAndHomework(courses, task) {
 function scheduleJlgjLoad(courses, loadVersion = 0) {
   if (!isPlatformEnabled('jlgj')) return Promise.resolve();
   const list = Array.isArray(courses) ? courses : [];
-  return globalThis.BjtuPlatformLoadRuntime.run('jlgj', loadVersion, (task) => loadJlgjCoursesAndHomework(list, task));
+  const fromWebsite = jlgjSyncFromWebsite;
+  jlgjSyncFromWebsite = false;
+  return globalThis.BjtuPlatformLoadRuntime.run('jlgj', loadVersion, (task) => loadJlgjCoursesAndHomework(list, task, fromWebsite));
 }
 
 /* ================= qwen 页面桥（service worker 经 app 页面调用） ================= */

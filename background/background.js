@@ -568,6 +568,7 @@ const OPTIONAL_CONTENT_SCRIPTS = [
   },
   { id: 'bjtu-mooc-inject', module: 'mooc', matches: ['https://www.icourse163.org/*'], js: ['modules/mooc/inject.js'], runAt: 'document_idle' },
   { id: 'bjtu-jlgj-theme', module: 'jlgj', matches: ['https://i.jielong.com/*'], js: ['modules/jlgj/theme.js'], runAt: 'document_start' },
+  { id: 'bjtu-jlgj-responses', module: 'jlgj', matches: ['https://i.jielong.com/*'], js: ['modules/jlgj/responses.js'], runAt: 'document_start', world: 'MAIN' },
   {
     id: 'bjtu-ve-external-homework-list', module: 've', enabledStorageKey: 'veExternalHomeworkScriptEnabled',
     matches: [

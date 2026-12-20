@@ -2,6 +2,11 @@
   if (globalThis.__bjtuJlgjThemeInstalled) return;
   globalThis.__bjtuJlgjThemeInstalled = true;
 
+  document.addEventListener('bjtu-jlgj-response', event => {
+    if (!chrome.runtime?.id || typeof event.detail !== 'string' || event.detail.length > 2000000) return;
+    void chrome.runtime.sendMessage({type:'JLGJ_RESPONSE', json:event.detail}).catch(() => {});
+  });
+
   const STYLE_ID = '__bjtu_jlgj_always_dark_style__';
   const ROOT_CLASS = '__bjtu-jlgj-always-dark';
   const media = window.matchMedia?.('(prefers-color-scheme: dark)');
