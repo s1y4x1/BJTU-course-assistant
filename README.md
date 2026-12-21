@@ -149,7 +149,7 @@ help ve.login
 
 ### 9. Android 运行层（实验）
 
-从 [BJTUCA-Android 最新发行版](https://github.com/s1y4x1/BJTUCA-Android/releases/latest) 下载 APK。桌面全屏页面也会根据该发行版的 APK 生成下载二维码。
+从 [BJTUCA-Android 最新发行版](https://github.com/s1y4x1/BJTUCA-Android/releases/latest) 下载 APK。桌面全屏页面使用 [release.json](https://s1y4x1.github.io/release.json) 中的 `apk` 短链接生成动态下载二维码。
 
 1. 下载 APK，按 Android 系统提示确认安装。需要时仅对可信来源允许安装应用。
 2. 打开应用，选择「下载并安装扩展」。首次使用需要联网下载业务代码。
