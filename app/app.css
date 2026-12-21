@@ -851,6 +851,25 @@ body.platform-column-resizing {
     cursor:pointer;
 }
 body.course-helper-focus #course-view-toggle { cursor:default; }
+body:not(.course-helper-focus) #course-view-toggle.timeline-hint {
+    position:relative;
+    z-index:5;
+    border-radius:5px;
+    box-shadow:0 0 0 3px #4195ff, 0 0 20px 6px #4195ff70;
+}
+body:not(.course-helper-focus) #course-view-toggle.timeline-hint::after {
+    content:"点击此处切换至时间线视图";
+    position:absolute;
+    left:0;
+    top:calc(100% + 12px);
+    padding:8px 12px;
+    background:#155bb5;
+    color:white;
+    font:400 var(--bjtu-font-size-body,14px)/1.5 sans-serif;
+    border-radius:8px;
+    box-shadow:0 3px 12px #0003;
+    pointer-events:none;
+}
 body:not(.course-helper-focus) #course-list.timeline {
     display:flex !important;
     flex-direction:column;

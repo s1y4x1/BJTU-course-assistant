@@ -106,7 +106,7 @@
       styles: ['options.css', 'operations-ui.css'],
       files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'code-execution-ui.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css',
         'script-library.js','script-files.js','script-reminders.js',
-        'scripts/黑白纪念.js','scripts/圣诞主题.js','scripts/新春主题.js','scripts/校园网缴费提醒.js','scripts/AI 助手主动消息.js'],
+        'scripts/黑白纪念.js','scripts/圣诞主题.js','scripts/新春主题.js','scripts/校园网缴费提醒.js','scripts/AI 助手主动消息.js','scripts/时间线视图提示.js'],
       sharedFiles: ['modules/chatroom/operation-result.css'],
       options: {
         fragment: 'options.html', style: 'options.css', script: 'options.js',

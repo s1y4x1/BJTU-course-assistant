@@ -381,6 +381,8 @@
 
   async function runStartupScript() {
     if (!/\/app\/app\.html$/i.test(global.location?.pathname || '')) return;
+    const params = new URLSearchParams(global.location.search);
+    if (params.get('popup') === '1' || params.get('view') === 'sidepanel') return;
     if (document.readyState === 'loading') await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once:true }));
     await consoleNamespacesReady;
     await global.BjtuScriptLibrary.start(runPageScript);

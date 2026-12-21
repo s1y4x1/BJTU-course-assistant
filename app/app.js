@@ -3355,6 +3355,7 @@ function setupHomeworkTimeline() {
   function toggle() {
     if (window.courseHelperPlatformSplitMode) return;
     const enabled = courseListDiv.classList.toggle('timeline');
+    if (enabled) title.classList.remove('timeline-hint');
     title.setAttribute('aria-pressed', String(enabled));
     title.title = enabled ? '恢复按课程显示' : '切换到作业时间线';
     if (enabled) {

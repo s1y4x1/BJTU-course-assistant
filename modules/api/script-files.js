@@ -1,6 +1,6 @@
 (() => {
   const base='modules/api/scripts/';
-  const names=new Set(['黑白纪念.js','圣诞主题.js','新春主题.js','校园网缴费提醒.js','AI 助手主动消息.js']);
+  const names=new Set(['黑白纪念.js','圣诞主题.js','新春主题.js','校园网缴费提醒.js','AI 助手主动消息.js','时间线视图提示.js']);
   function filename(title){
     const stem=typeof title==='string'?title.trim().replace(/\.js$/i,'').trim():'';
     if(!stem||/[<>:"/\\|?*\x00-\x1f]/.test(stem)||/\.$/.test(stem)||
