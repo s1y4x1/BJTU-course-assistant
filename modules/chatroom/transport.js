@@ -683,6 +683,11 @@
     groupEvent(r, invitation.inviter, invitation.requestId, member, invitation.targetName, invitation.actorName);
   }
   function groupLeaveMessage(r, member, leaveId) {
+    const state = r.memberStates[member];
+    const notice = `leave-notice:${r.id}:${member}:${state.version}:${state.actor}`;
+    if (data.seen.includes(notice)) return;
+    data.seen.push(notice);
+    leaveId ??= notice;
     const eventId = `${member}:leave:${leaveId}`;
     if (data.messages.some(message => message.id === eventId)) return;
     const p = peer(member);
@@ -1718,7 +1723,10 @@
             if (!linkedPeers().includes(target)) fail('只能将群主转让给在线成员。');
             await transferOwner(r,target);
             groupBroadcast(effects,r);
-          } else removeMember(effects,r,target);
+          } else {
+            removeMember(effects,r,target);
+            groupLeaveMessage(r,target);
+          }
         }
         return {};
       }
@@ -2076,6 +2084,7 @@
           if (wins) {
             if (sameJoin && !state.invitation && previous.invitation) state.invitation = previous.invitation;
             old.memberStates[member] = state;
+            if (previous?.present && !state.present && from === old.ownerId) groupLeaveMessage(old,member);
             changed = true;
           } else if (sameJoin && !previous.invitation && state.invitation) {
             previous.invitation = state.invitation;
@@ -2102,12 +2111,7 @@
           await acceptTransfers(r,payload.transfers);
           // Another member's group-state may have applied the departure first.
           removeMember(effects,r,from);
-          const state = r.memberStates[from];
-          const notice = `leave-notice:${r.id}:${from}:${state.version}:${state.actor}`;
-          if (!data.seen.includes(notice)) {
-            data.seen.push(notice);
-            groupLeaveMessage(r,from,leaveId);
-          }
+          groupLeaveMessage(r,from,leaveId);
         }
         break;
       }
