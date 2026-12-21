@@ -542,6 +542,13 @@ body.course-helper-focus .column-collapse-toggle {
 .course-list-stage {
     position: relative;
     min-width: 0;
+    max-width: 100%;
+}
+#course-list {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 100%;
+    overflow-wrap: anywhere;
 }
 .course-list-transition-placeholder {
     display: none;
@@ -653,8 +660,7 @@ body.platform-column-resizing {
     .left-column,
     .right-column,
     #drop-zone,
-    #resource-space-section,
-    #course-list {
+    #resource-space-section {
         width: 100%;
         min-width: 0;
         max-width: 100%;
@@ -861,6 +867,10 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-toggle { flex:non
     margin:0;
 }
 #course-list.timeline .timeline-group > .hw-card-item { flex:none; }
+#course-list.timeline .hw-card-item {
+    box-sizing:border-box;
+    max-width:100%;
+}
 body:not(.course-helper-focus) #course-list.timeline .timeline-path {
     display:contents !important;
     pointer-events:auto;
@@ -1920,9 +1930,12 @@ body.course-header-sticky .right-column .course-header {
 body.course-header-sticky .right-column .course-list-stage {
     flex: 1 1 auto;
     min-height: 0;
-    overflow: auto;
+    overflow: hidden auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(148,163,184,0.9) transparent;
+}
+body.course-header-sticky.course-helper-focus .course-list-stage:has(> #course-list.platform-split-grid) {
+    overflow-x: auto;
 }
 body.course-header-sticky .course-list-stage::-webkit-scrollbar {
     width: 6px;
