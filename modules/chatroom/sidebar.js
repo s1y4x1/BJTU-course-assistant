@@ -419,6 +419,11 @@
       }));
       const room = state.rooms.find(r => r.id === selected);
       if (room?.ownerId === state.self.id && room.members.includes(peerId)) {
+        actions.append(button('转让群主', async () => {
+          if (!confirm('将「' + room.name + '」的群主转让给「' + title + '」？')) return;
+          await mutate('group-transfer',{roomId:room.id,peerId});
+          $('editor').close();
+        }));
         actions.append(button('移出群聊', async () => {
           if (!confirm('将「' + title + '」移出「' + room.name + '」？')) return;
           await mutate('group-kick',{roomId:room.id,peerId});

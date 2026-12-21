@@ -400,6 +400,7 @@
     }
     if (presenceConnected !== connected) {
       presenceConnected = connected;
+      if (connected && !data.peers.some(p => p.online)) publicIdentity.onlineSince = Date.now();
       emit({type:'public-presence',joined:connected,self:true,message:{id:crypto.randomUUID(),
         senderId:publicIdentity.id,conversationId:'public',system:true,selfPresence:true,
         text:connected ? '你进入了公共群聊' : '你离开了公共群聊',createdAt:Date.now()}});
@@ -567,10 +568,51 @@
       const invitation = present ? readGroupInvitation(state.invitation) : null;
       return [member, {version, actor, present, ...(invitation ? {invitation} : {})}];
     }));
-    // New room IDs bind the creator's identity to the room. UUID-only rooms
-    // have no authenticated owner; never elect one from a mutable member list.
-    const ownerId = /^group:([a-f0-9]{64})[a-f0-9]{16}$/.exec(value.id)?.[1] || null;
-    return {id:value.id, ownerId, name:value.name, version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
+    const creator = /^group:([a-f0-9]{64})[a-f0-9]{16}$/.exec(value.id)?.[1];
+    const ownerId = [value.ownerId, creator].find(member => members.includes(member)) || null;
+    const term = Number.isSafeInteger(value.term) && value.term > 0 ? value.term : 0;
+    const transfers = Array.isArray(value.transfers) ? value.transfers.slice(-64) : [];
+    return {id:value.id, ownerId, term, transfers, name:value.name, version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
+  }
+  function earliestOnline(r, except) {
+    const since = member => member === publicIdentity.id ? publicIdentity.onlineSince : peer(member)?.onlineSince;
+    return r.members.filter(member => member !== except && (member === publicIdentity.id || peer(member)?.online))
+      .sort((a,b) => (since(a) || Infinity) - (since(b) || Infinity) || a.localeCompare(b))[0] || null;
+  }
+  function electOwner(r) {
+    if (r.members.includes(r.ownerId)) return;
+    r.ownerId = earliestOnline(r);
+    r.term++;
+    r.transfers = [];
+    r.electedAt = Date.now();
+  }
+  // A member may forward a handoff to offline peers, but cannot grant itself
+  // ownership by changing the ownerId field of a group-state snapshot.
+  const transferBytes = (roomId, term, to) => encoder.encode(canonical(['group-owner',roomId,term,to]));
+  async function transferOwner(r, to) {
+    const {x,y} = publicIdentity.publicKey;
+    const term = r.term + 1;
+    const signature = b64(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'}, privateKey, transferBytes(r.id,term,to)));
+    r.transfers = [...r.transfers, {term,to,x,y,signature}].slice(-64);
+    r.term = term;
+    r.ownerId = to;
+    delete r.electedAt;
+  }
+  async function acceptTransfers(r, transfers) {
+    if (!Array.isArray(transfers) || !r.ownerId) return false;
+    let changed = false;
+    for (const grant of transfers.slice(-64)) {
+      if (grant?.term !== r.term + 1 || !r.members.includes(grant.to)) continue;
+      const {term,to,x,y,signature} = grant;
+      const key = await importIdentity({id:r.ownerId,nickname:'',publicKey:{kty:'EC',crv:'P-256',x,y}});
+      if (!await crypto.subtle.verify({name:'ECDSA',hash:'SHA-256'},key,unb64(signature),transferBytes(r.id,term,to))) fail('无效群主转让。');
+      r.transfers = [...r.transfers,{term,to,x,y,signature}].slice(-64);
+      r.term = term;
+      r.ownerId = to;
+      delete r.electedAt;
+      changed = true;
+    }
+    return changed;
   }
   function readGroupInvitation(value) {
     if (!/^[a-f0-9]{64}$/.test(value?.inviter || '') || typeof value.requestId !== 'string' ||
@@ -618,6 +660,7 @@
   function removeMember(effects, r, member) {
     if (!r.members.includes(member)) return;
     const oldMembers = [...r.members]; setMember(r, member, false);
+    electOwner(r);
     data.outgoing = data.outgoing.filter(request => request.roomId !== r.id || request.to !== member);
     for (const message of data.messages) if (message.conversationId === r.id && message.delivery?.[member] && message.delivery[member].status !== 'delivered') {
       Object.assign(message.delivery[member], {status:'withdrawn', error:'', errorCode:'', nextRetryAt:0}); messageStatus(message);
@@ -745,7 +788,11 @@
       if (!Array.isArray(data[name])) fail('聊天室存储数据损坏，未覆盖原数据。');
       data[name] = data[name].slice(-limit);
     }
-    data.rooms = data.rooms.map(validRoom);
+    data.rooms = data.rooms.map(value => {
+      const r = validRoom(value);
+      if (Number.isSafeInteger(value.electedAt)) r.electedAt = value.electedAt;
+      return r;
+    });
     data.departedRooms ||= [];
     data.groupJoinProofs ||= {};
     const validInvitePolicy = (value, fallback) => ['ask', 'allow', 'deny'].includes(value) ? value : fallback;
@@ -759,7 +806,7 @@
     const pub = await crypto.subtle.importKey('jwk', data.identity.publicKey, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
     const fingerprint = hex(await crypto.subtle.digest('SHA-256', await crypto.subtle.exportKey('raw', pub)));
     if (data.settings.nickname === '设备-' + fingerprint.slice(0, 6)) data.settings.nickname = '';
-    publicIdentity = { id: fingerprint, fingerprint, nickname: data.settings.nickname, publicKey: data.identity.publicKey,
+    publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
       background: G.BjtuChatroomBackgroundMode?.enabled === true, device: detectDevice(),
       showAccounts:data.settings.showAccounts, accounts: await readLocalAccounts().catch(()=>null) };
@@ -771,6 +818,7 @@
       if (p.online) p.offlineAt = p.lastSeen;
       p.online = false;
     });
+    if (!passiveOptions) data.rooms.forEach(electOwner);
     data.receipts ||= [];
     const now = Date.now();
     if (!stored) {
@@ -1355,10 +1403,19 @@
       const wasOnline = p.online === true;
       delete p.offlineAt;
       p.online = true; p.lastSeen = Date.now();
+      if (!wasOnline) p.onlineSince = Number.isSafeInteger(identity.onlineSince) && identity.onlineSince > 0
+        ? Math.min(identity.onlineSince, p.lastSeen) : p.lastSeen;
       const event = wasOnline ? undefined : publicPresenceEvent(p, true);
       p.reconnectable = value.reconnectable === true;
       if(value.connection==='relay'||value.connection==='direct')p.connection=value.connection;
       if (!wasOnline && !p.blocked) for (const r of data.rooms) {
+        if (r.electedAt && p.onlineSince <= r.electedAt && r.members.includes(p.id)) {
+          const first = earliestOnline(r);
+          if (first !== r.ownerId && (r.ownerId === publicIdentity.id || peer(r.ownerId)?.online)) {
+            r.ownerId = first;
+            groupBroadcast(effects,r);
+          }
+        }
         const removed = r.ownerId === publicIdentity.id && r.memberStates[p.id]?.present === false;
         if (!r.members.includes(publicIdentity.id) || (!removed && !r.members.includes(p.id))) continue;
         if (removed) {
@@ -1370,7 +1427,7 @@
         enqueue(effects, p.id, 'group-state', groupStatePayload(r));
       }
       for (const departed of data.departedRooms) if (departed.pending.includes(p.id)) {
-        enqueue(effects, p.id, 'group-leave', {roomId:departed.roomId, leaveId:departed.leaveId});
+        enqueue(effects, p.id, 'group-leave', {roomId:departed.roomId, leaveId:departed.leaveId, transfers:departed.transfers || []});
         departed.pending = departed.pending.filter(member => member !== p.id);
       }
       data.departedRooms = data.departedRooms.filter(item => item.pending.length);
@@ -1647,6 +1704,7 @@
         data.rooms.push(r); await invite(effects, r, args.peerIds); return { roomId: r.id };
       }
       case 'group-rename':
+      case 'group-transfer':
       case 'group-kick': {
         const r = room(args.roomId);
         if (r.ownerId !== publicIdentity.id) fail('仅群主可以管理群聊。');
@@ -1656,7 +1714,10 @@
         } else {
           const target = id(args.peerId);
           if (target === publicIdentity.id || !r.members.includes(target)) fail('无效群成员。');
-          removeMember(effects,r,target);
+          if (name === 'group-transfer') {
+            await transferOwner(r,target);
+            groupBroadcast(effects,r);
+          } else removeMember(effects,r,target);
         }
         return {};
       }
@@ -1668,9 +1729,12 @@
       case 'group-leave': {
         const r = room(args.roomId);
         const leaveId = crypto.randomUUID();
-        fanout(effects, r.members, 'group-leave', {roomId:r.id,leaveId});
+        const successor = r.ownerId === publicIdentity.id && earliestOnline(r,publicIdentity.id);
+        if (successor) await transferOwner(r,successor);
+        const departure = {roomId:r.id,leaveId,transfers:r.transfers};
+        fanout(effects, r.members, 'group-leave', departure);
         const pending = r.members.filter(member => member !== publicIdentity.id && !peer(member)?.online);
-        if (pending.length) data.departedRooms = [...data.departedRooms.filter(item => item.roomId !== r.id), {roomId:r.id,leaveId,pending}].slice(-MAX.rooms);
+        if (pending.length) data.departedRooms = [...data.departedRooms.filter(item => item.roomId !== r.id), {...departure,pending}].slice(-MAX.rooms);
         archiveGroup(r);
         data.outgoing = data.outgoing.filter((v) => v.roomId !== r.id);
         data.requests = data.requests.filter((v) => v.room?.id !== r.id);
@@ -1996,7 +2060,7 @@
           groupBroadcast(effects, old);
           break;
         }
-        let changed = false;
+        let changed = await acceptTransfers(old,r.transfers);
         if (from === old.ownerId && old.name !== r.name) {
           old.name = r.name;
           changed = true;
@@ -2024,6 +2088,7 @@
         if (Object.keys(old.memberStates).length > MAX.peers) fail('群成员历史已达上限。');
         old.version = Math.max(old.version, r.version);
         old.members = Object.keys(old.memberStates).filter(member => old.memberStates[member].present);
+        electOwner(old);
         if (old.members.length > MAX.members) fail('群成员数量已达到上限。');
         if (!old.members.includes(publicIdentity.id)) archiveGroup(old);
         else if (changed) groupBroadcast(effects, old);
@@ -2033,6 +2098,7 @@
         const r = data.rooms.find(room => room.id === payload.roomId);
         if (r && Object.hasOwn(r.memberStates,from)) {
           const leaveId = token(payload.leaveId ?? packet.id);
+          await acceptTransfers(r,payload.transfers);
           // Another member's group-state may have applied the departure first.
           removeMember(effects,r,from);
           const state = r.memberStates[from];

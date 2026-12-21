@@ -840,11 +840,12 @@
       return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
         ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background};
     }).sort((a, b) => presenceRank(a) - presenceRank(b));
-    const signature = JSON.stringify([selected, members]);
+    const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
       membersSignature = signature;
       $('conversation-members').replaceChildren(...members.map(member => {
-        const el = button(member.name + (room?.ownerId === member.id ? '（群主）' : ''), () => sidebar.editPerson(member.id), 'conversation-member');
+        const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
+        el.classList.toggle('group-owner',room?.ownerId === member.id);
         const dot = node('span', undefined, `conversation-online-dot${member.online ? ' online' + (member.background ? ' background' : '') : ''}`); dot.title = member.online ? member.background ? '后台在线' : '在线' : '离线'; el.prepend(dot);
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
