@@ -852,6 +852,14 @@ body:not(.course-helper-focus) #course-list.timeline {
 #course-list:not(.timeline) .timeline-toggle,
 body.course-helper-focus .timeline-toggle { display:none; }
 body:not(.course-helper-focus) #course-list.timeline .timeline-toggle { flex:none; }
+#course-list.timeline .timeline-group {
+    display:flex;
+    flex-direction:column;
+    flex:none;
+    gap:8px;
+    margin:0;
+}
+#course-list.timeline .timeline-group > .hw-card-item { flex:none; }
 body:not(.course-helper-focus) #course-list.timeline .timeline-path {
     display:contents !important;
     pointer-events:auto;

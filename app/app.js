@@ -3221,6 +3221,56 @@ function setupHomeworkTimeline() {
   if (!title || !courseListDiv) return () => {};
   const expanded = new Set();
   const controls = new Map();
+  const transitions = new Map();
+  function restore(kind) {
+    const entry = transitions.get(kind);
+    if (!entry) return;
+    transitions.delete(kind);
+    const {group, slots} = entry;
+    group.__heightMotion?.cancel();
+    group.__scrollListMotion?.reset();
+    group.__topDownListFade?.reset();
+    for (const [card, slot] of slots) {
+      card.toggleAttribute('data-timeline-hidden', !expanded.has(kind));
+      slot.replaceWith(card);
+    }
+    group.remove();
+  }
+  function toggleGroup(kind) {
+    const open = !expanded.has(kind);
+    if (open) expanded.add(kind); else expanded.delete(kind);
+    let entry = transitions.get(kind);
+    if (!entry) {
+      const items = update()[kind];
+      if (!items.length) return;
+      // Only the transition needs a common box. Restore the original nodes
+      // (including their listeners) to their courses when it finishes.
+      const group = document.createElement('div');
+      group.className = 'homework-group timeline-group';
+      group.classList.toggle('is-hidden', open);
+      group.style.order = items[0].card.style.getPropertyValue('--timeline-order');
+      const slots = new Map();
+      for (const {card} of items) {
+        const slot = document.createComment('timeline');
+        slots.set(card,slot);
+        card.replaceWith(slot);
+        card.removeAttribute('data-timeline-hidden');
+        group.append(card);
+      }
+      courseListDiv.append(group);
+      entry = {group, slots};
+      transitions.set(kind, entry);
+    } else {
+      update();
+    }
+    const animation = animateHomeworkGroupVisibility(entry.group, open);
+    entry.animation = animation;
+    void animation.then(() => {
+      if (transitions.get(kind) !== entry || entry.animation !== animation) return;
+      restore(kind);
+      update();
+    });
+  }
   let frame = 0;
   function update() {
     frame = 0;
@@ -3229,7 +3279,7 @@ function setupHomeworkTimeline() {
     for (const btn of courseListDiv.querySelectorAll('[data-homework-toggle-kind]')) {
       const kind = btn.dataset.homeworkToggleKind;
       if (!btn.closest('.homework-area')?.querySelector('.homework-group--' + kind)) {
-        if (expanded.has(kind)) renderHomeworkList(btn.dataset.courseId, {groupOnly:kind});
+        if (expanded.has(kind) && !transitions.has(kind)) renderHomeworkList(btn.dataset.courseId, {groupOnly:kind});
         else deferred[kind] += Number(btn.dataset.count) || 0;
       }
     }
@@ -3273,13 +3323,10 @@ function setupHomeworkTimeline() {
           btn.type = 'button';
           btn.className = 'btn homework-toggle-btn timeline-toggle';
           btn.innerHTML = '<span class="homework-toggle-label"></span><span class="homework-toggle-arrow" aria-hidden="true"></span>';
-          btn.onclick = () => {
-            if (expanded.has(kind)) expanded.delete(kind); else expanded.add(kind);
-            update();
-          };
+          btn.onclick = () => toggleGroup(kind);
           controls.set(kind, btn);
         }
-        const count = items.length + deferred[kind];
+        const count = items.length + deferred[kind] + (transitions.get(kind)?.slots.size || 0);
         if (!count) { btn.remove(); continue; }
         if (!btn.isConnected) courseListDiv.append(btn);
         const open = expanded.has(kind);
@@ -3289,15 +3336,18 @@ function setupHomeworkTimeline() {
         btn.classList.toggle('is-expanded', open);
         btn.setAttribute('aria-expanded', String(open));
         btn.style.order = order++;
+        const running = transitions.get(kind);
+        if (running) running.group.style.order = order++;
       }
       items.sort((a,b) => a.time - b.time);
       for (const {card} of items) card.style.setProperty('--timeline-order', order++);
     }
+    return buckets;
   }
   const observer = new MutationObserver(records => {
     if (!frame && records.some(record => [...record.addedNodes,...record.removedNodes].some(n =>
       n.nodeType === 1 && (n.matches('.hw-card-item,.homework-toggle-row') || n.querySelector('.hw-card-item,.homework-toggle-row'))))) {
-      frame = requestAnimationFrame(update);
+      frame = requestAnimationFrame(() => update());
     }
   });
   function toggle() {
@@ -3310,6 +3360,7 @@ function setupHomeworkTimeline() {
       observer.observe(courseListDiv, {childList:true,subtree:true});
     } else {
       observer.disconnect();
+      for (const kind of transitions.keys()) restore(kind);
       for (const prefix of courseListDiv.querySelectorAll('.timeline-course')) prefix.remove();
       for (const el of courseListDiv.querySelectorAll('[data-timeline-restore]')) {
         el.setAttribute('aria-hidden','true');
