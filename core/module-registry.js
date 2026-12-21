@@ -34,7 +34,8 @@
     campusnet: {
       label: '校园网',
       styles: ['options.css'],
-      files: ['background.js', 'options.html', 'options.js'],
+      files: ['background.js', 'options.html', 'options.js', 'page.html'],
+      page: { fragment: 'page.html', style: 'options.css', script: 'options.js' },
       options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
     },
     captcha: {

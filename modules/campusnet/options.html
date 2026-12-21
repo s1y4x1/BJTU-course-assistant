@@ -23,23 +23,6 @@
     <label><input type="radio" name="campusnetFullscreenEntry" value="button">显示「校园网」按钮</label>
     <label class="fullscreen-entry-icon">按钮图标 <select aria-label="校园网按钮图标"><option value="svg">网络（自绘SVG）</option><option value="mis">网络自助服务图标（MIS）</option></select></label>
   </div>
-  <div id="campusNetworkServiceInfo" class="campusnet-service-info">
-    <div class="campusnet-service-head">
-      <span id="campusNetworkServiceName" class="campusnet-service-name">未读取账户信息</span>
-      <span id="campusNetworkServiceBalance" class="campusnet-service-balance">—</span>
-    </div>
-    <div class="campusnet-service-meta"><span id="campusNetworkServiceMeta"></span><span id="campusNetworkServiceUpdatedAt"></span></div>
-    <div id="campusNetworkServiceStop" class="campusnet-service-meta" hidden></div>
-  </div>
-  <label class="campusnet-saved-accounts">已保存账号 <select id="campusNetworkServiceAccountSelect" aria-label="已保存账号"><option value="">暂无已保存账号</option></select></label>
-  <div class="campusnet-account-fields">
-    <label for="campusNetworkReconnectAccount">上网账号</label>
-    <input id="campusNetworkReconnectAccount" type="text" autocomplete="username" placeholder="默认使用学号">
-    <label for="campusNetworkReconnectPassword">上网密码</label>
-    <input id="campusNetworkReconnectPassword" type="password" autocomplete="current-password"
-      placeholder="校园网密码，通常是大小写字母、特殊字符、数字">
-  </div>
-  <div class="campusnet-service-actions"><button id="campusNetworkServiceRefresh" type="button">登录自助服务系统</button></div>
   <label class="campusnet-option-check">
     <input type="checkbox" id="campusNetworkReconnectEnabled">
     每隔一段时间请求校园网认证接口
@@ -62,12 +45,7 @@
     </label>
     <div id="campusNetworkReconnectStatus" class="option-status campusnet-status">校园网自动重连未启用。</div>
   </div>
-  <div class="campusnet-pay-section">
-    <div class="campusnet-pay-title" id="campusNetworkPayTitle">微信上网缴费</div>
-    <img id="campusNetworkWechatPayQr" class="campusnet-pay-qr" alt="微信上网缴费二维码" hidden>
-    <div id="campusNetworkPayQrStatus" class="option-status" role="status" hidden></div>
-    <div class="tip" data-tip-target="#campusNetworkPayTitle">使用微信扫码进入北京交通大学上网缴费页面。</div>
-  </div>
+  <a class="option-action-link" data-module-page-link="campusnet" href="page.html">打开校园网</a>
 </section>
 <div id="msg"></div>
 <script src="options.js"></script>

@@ -48,12 +48,6 @@
 .campusnet-service-actions { margin:4px 0 12px; }
 .campusnet-saved-accounts { display:flex; align-items:center; gap:8px; }
 .campusnet-saved-accounts select { width:auto; }
-.campusnet-pay-section {
-  margin-top:14px;
-  padding-top:12px;
-  border-top:1px solid #e5e7eb;
-  text-align:center;
-}
 .campusnet-pay-title { display:inline-flex; align-items:center; gap:4px; margin-bottom:8px; color:#0f172a; font-size:14px; font-weight:700; }
 .campusnet-pay-section .lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
 .campusnet-pay-qr[hidden] { display:none; }
@@ -98,7 +92,6 @@ html[data-color-scheme="dark"] .campusnet-service-info {
 html[data-color-scheme="dark"] .campusnet-service-name { color:#f8fafc; }
 html[data-color-scheme="dark"] .campusnet-service-balance { color:#93c5fd; }
 html[data-color-scheme="dark"] .campusnet-service-meta { color:#cbd5e1; }
-html[data-color-scheme="dark"] .campusnet-pay-section { border-top-color:#334155; }
 html[data-color-scheme="dark"] .campusnet-pay-title { color:#f8fafc; }
 html[data-color-scheme="dark"] .campusnet-pay-qr { border-color:#475569; }
 html[data-color-scheme="dark"] .campusnet-interval-editor input {

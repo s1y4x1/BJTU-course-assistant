@@ -424,21 +424,26 @@
     element('campusNetworkReconnectIntervalUnit')?.addEventListener('change', saveInterval);
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if (changes.campusNetworkReconnectEnabled) {
+      if (element('campusNetworkReconnectEnabled') && changes.campusNetworkReconnectEnabled) {
         element('campusNetworkReconnectEnabled').checked = changes.campusNetworkReconnectEnabled.newValue === true;
         updateDisabledState();
       }
-      if (changes.campusNetworkReconnectAccount
-          && document.activeElement !== element('campusNetworkReconnectAccount')) {
-        element('campusNetworkReconnectAccount').value = String(changes.campusNetworkReconnectAccount.newValue || '');
-      }
-      if (changes.username && document.activeElement !== element('campusNetworkReconnectAccount')
-          && !String(element('campusNetworkReconnectAccount')?.value || '').trim()) {
-        element('campusNetworkReconnectAccount').value = String(changes.username.newValue || '');
-      }
-      if (changes.campusNetworkReconnectPassword
-          && document.activeElement !== element('campusNetworkReconnectPassword')) {
-        element('campusNetworkReconnectPassword').value = String(changes.campusNetworkReconnectPassword.newValue || '');
+      if (element('campusNetworkServiceInfo')) {
+        if (changes[SERVICE_INFO_KEY]) renderServiceInfo(changes[SERVICE_INFO_KEY].newValue);
+        if (changes[SERVICE_ACCOUNTS_KEY]) void renderServiceAccounts();
+        if (changes.campusNetworkReconnectAccount
+            && document.activeElement !== element('campusNetworkReconnectAccount')) {
+          element('campusNetworkReconnectAccount').value = String(changes.campusNetworkReconnectAccount.newValue || '');
+        }
+        if (changes.username && document.activeElement !== element('campusNetworkReconnectAccount')
+            && !String(element('campusNetworkReconnectAccount')?.value || '').trim()) {
+          element('campusNetworkReconnectAccount').value = String(changes.username.newValue || '');
+        }
+        if (changes.campusNetworkReconnectPassword
+            && document.activeElement !== element('campusNetworkReconnectPassword')) {
+          element('campusNetworkReconnectPassword').value = String(changes.campusNetworkReconnectPassword.newValue || '');
+        }
+        return;
       }
       if (changes.campusNetworkReconnectIntervalSeconds) {
         setIntervalEditor(changes.campusNetworkReconnectIntervalSeconds.newValue);
@@ -448,8 +453,6 @@
           changes.campusNetworkReconnectNotifyOnSuccess.newValue !== false;
       }
       if (changes.campusNetworkReconnectStatus) renderStatus(changes.campusNetworkReconnectStatus.newValue);
-      if (changes[SERVICE_INFO_KEY]) renderServiceInfo(changes[SERVICE_INFO_KEY].newValue);
-      if(changes[SERVICE_ACCOUNTS_KEY])void renderServiceAccounts();
     });
   }
 
@@ -459,30 +462,30 @@
     setMessage = typeof options.setMessage === 'function'
       ? (text, ok = true, extra = {}) => options.setMessage(formatToastText(text), ok, extra)
       : setMessage;
+    bindEvents();
+    if (!element('campusNetworkServiceInfo')) {
+      const stored = await chrome.storage.local.get(['campusNetworkReconnectEnabled',
+        'campusNetworkReconnectIntervalSeconds','campusNetworkReconnectNotifyOnSuccess','campusNetworkReconnectStatus']);
+      element('campusNetworkReconnectEnabled').checked = stored.campusNetworkReconnectEnabled === true;
+      element('campusNetworkReconnectNotifyOnSuccess').checked = stored.campusNetworkReconnectNotifyOnSuccess !== false;
+      setIntervalEditor(stored.campusNetworkReconnectIntervalSeconds);
+      updateDisabledState();
+      renderStatus(stored.campusNetworkReconnectStatus);
+      return;
+    }
     const stored = await chrome.storage.local.get([
-      'campusNetworkReconnectEnabled',
       'campusNetworkReconnectAccount',
       'campusNetworkReconnectPassword',
-      'campusNetworkReconnectIntervalSeconds',
-      'campusNetworkReconnectNotifyOnSuccess',
-      'campusNetworkReconnectStatus',
       SERVICE_INFO_KEY,
       SERVICE_ACCOUNTS_KEY,
       'username'
     ]);
-    element('campusNetworkReconnectEnabled').checked = stored.campusNetworkReconnectEnabled === true;
     element('campusNetworkReconnectAccount').value =
       String(stored.campusNetworkReconnectAccount || stored.username || '');
     element('campusNetworkReconnectPassword').value = String(stored.campusNetworkReconnectPassword || '');
-    element('campusNetworkReconnectNotifyOnSuccess').checked =
-      stored.campusNetworkReconnectNotifyOnSuccess !== false;
-    setIntervalEditor(stored.campusNetworkReconnectIntervalSeconds);
-    bindEvents();
-    updateDisabledState();
-    renderStatus(stored.campusNetworkReconnectStatus);
     renderServiceInfo(stored[SERVICE_INFO_KEY] || null);
     await renderServiceAccounts();
-    void renderPayQr();
+    global.BjtuOptionTips.bindBalanceQr(element('campusNetworkServiceBalance'), renderPayQr);
     const savedAccount = stored[SERVICE_INFO_KEY]?.userName || element('campusNetworkServiceAccountSelect').value;
     if (stored[SERVICE_ACCOUNTS_KEY]?.[savedAccount]) void refreshServiceInfo({ silent: true, savedAccount });
   }
@@ -494,13 +497,12 @@
       campusNetworkReconnectNotifyOnSuccess: true
     });
     await chrome.storage.local.remove(SERVICE_INFO_KEY);
-    if (!initialized) return;
+    if (!element('campusNetworkReconnectEnabled')) return;
     element('campusNetworkReconnectEnabled').checked = false;
     element('campusNetworkReconnectNotifyOnSuccess').checked = true;
     setIntervalEditor(DEFAULT_INTERVAL_SECONDS);
     updateDisabledState();
     renderStatus(null);
-    renderServiceInfo(null);
   }
 
   global.BjtuCampusnetOptions = { init, reset };

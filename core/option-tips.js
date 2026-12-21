@@ -48,7 +48,14 @@
       popover.textContent = String(trigger?.dataset?.tip || '');
       popover.classList.remove('is-markdown');
     }
-    popover.hidden = false;
+    if (trigger.closest('.balance-qr-popup')) {
+      popover.popover = 'manual';
+      popover.hidden = false;
+      popover.showPopover();
+    } else {
+      popover.removeAttribute('popover');
+      popover.hidden = false;
+    }
     positionPopover();
   }
 
@@ -56,6 +63,10 @@
     if (activeTrigger !== trigger) return;
     activeTrigger = null;
     if (!popover) return;
+    if (popover.hasAttribute('popover')) {
+      popover.hidePopover();
+      popover.removeAttribute('popover');
+    }
     popover.hidden = true;
     popover.classList.remove('is-markdown');
   }
@@ -155,8 +166,46 @@
     ensurePopover();
     if (popover.parentElement !== container) container.appendChild(popover);
   }
+  function bindBalanceQr(balance, render) {
+    const anchor = balance.parentElement;
+    const popup = anchor.querySelector('.balance-qr-popup');
+    let loaded = false;
+    const position = () => {
+      if (!popup.matches(':popover-open')) return;
+      const rect = balance.getBoundingClientRect();
+      const w = popup.offsetWidth, h = popup.offsetHeight;
+      const y = rect.bottom + h > innerHeight && rect.top >= h ? rect.top - h : rect.bottom;
+      popup.style.left = Math.max(4, Math.min(rect.right - w, innerWidth - w - 4)) + 'px';
+      popup.style.top = Math.max(4, Math.min(y, innerHeight - h - 4)) + 'px';
+    };
+    const close = () => popup.hidePopover();
+    const resize = new ResizeObserver(position);
+    function show() {
+      if (!loaded) { loaded = true; void render(); }
+      popup.showPopover();
+      position();
+    }
+    popup.addEventListener('toggle', () => {
+      if (popup.matches(':popover-open')) {
+        resize.observe(popup);
+        window.addEventListener('resize', position);
+        document.addEventListener('scroll', close, true);
+      } else {
+        if (popup.contains(activeTrigger)) hidePopover(activeTrigger);
+        resize.disconnect();
+        window.removeEventListener('resize', position);
+        document.removeEventListener('scroll', close, true);
+      }
+    });
+    balance.addEventListener('mouseenter', show);
+    balance.addEventListener('focus', show);
+    anchor.addEventListener('mouseleave', close);
+    anchor.addEventListener('focusout', event => {
+      if (!anchor.contains(event.relatedTarget)) close();
+    });
+  }
   global.BjtuOptionTips = {
-    setup, setText, setHtml,
+    setup, setText, setHtml, bindBalanceQr,
     show(trigger) { if (trigger instanceof HTMLElement) showPopover(trigger); },
     hide(trigger) { if (!trigger || activeTrigger === trigger) hidePopover(trigger); },
     mountTo

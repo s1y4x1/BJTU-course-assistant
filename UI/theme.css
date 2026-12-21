@@ -854,3 +854,23 @@ html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .
   border-radius:16px 16px 4px 16px;
   background-image:var(--skin-wash);
 }
+.balance-qr-anchor > [tabindex] { cursor:pointer; }
+.balance-qr-anchor .balance-qr-popup {
+  position:fixed;
+  inset:auto;
+  box-sizing:border-box;
+  width:min(212px, 96vw);
+  max-height:96vh;
+  margin:0;
+  padding:12px;
+  border:1px solid #cbd5e1;
+  border-radius:12px;
+  color:inherit;
+  background:var(--bjtu-color-card,#fff);
+  box-shadow:0 6px 24px #0003;
+  text-align:center;
+}
+html[data-color-scheme="dark"] .balance-qr-anchor .balance-qr-popup {
+  background:var(--bjtu-color-card,#1e293b);
+  border-color:#475569;
+}

@@ -558,7 +558,6 @@
       : setMessage;
     if (!element('ecardProfile')) {
       await initReminderSettings();
-      void renderPayQr();
       return true;
     }
     if ((await global.BjtuModuleRegistry.ready).captcha) {
@@ -571,7 +570,7 @@
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
     setSessionState(false);
-    void renderPayQr();
+    global.BjtuOptionTips.bindBalanceQr(element('ecardBalance'), renderPayQr);
     let loaded = false;
     let siteSession = { loggedIn: false, openid: '' };
     if (state.openid) {

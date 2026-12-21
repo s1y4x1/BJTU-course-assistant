@@ -21,7 +21,15 @@
   <div id="ecardProfile" class="ecard-profile">
     <div class="ecard-profile-main">
       <span id="ecardName" class="ecard-profile-name">未登录</span>
-      <span id="ecardBalance" class="ecard-balance">—</span>
+      <div class="balance-qr-anchor">
+        <span tabindex="0" aria-describedby="ecardWechatPayTitle" id="ecardBalance" class="ecard-balance">—</span>
+        <div class="ecard-pay-section balance-qr-popup" popover>
+          <div class="ecard-pay-title" id="ecardWechatPayTitle">一卡通充值</div>
+          <img id="ecardWechatPayQr" class="ecard-pay-qr" alt="完美校园一卡通充值二维码" hidden>
+          <div id="ecardWechatPayQrStatus" class="option-status" role="status" hidden></div>
+          <div class="tip" data-tip-target="#ecardWechatPayTitle">使用微信扫码进入完美校园小程序北京交通大学一卡通充值页面。</div>
+        </div>
+      </div>
     </div>
     <div id="ecardProfileMeta" class="ecard-profile-meta"></div>
   </div>
