@@ -2872,6 +2872,27 @@
       untrackHtmlPreviewFrame(frame);
     };
   }
+  function prepareFileHtml(html) {
+    if (!/<iframe\b/i.test(html)) return {html};
+    const template = document.createElement('template');
+    template.innerHTML = html;
+    let player, changed = false;
+    for (const frame of template.content.querySelectorAll('iframe[src]')) {
+      const src = frame.getAttribute('src').trim();
+      if (src.startsWith('//')) {
+        frame.setAttribute('src', 'https:' + src);
+        changed = true;
+      }
+      if (template.content.childElementCount !== 1 || template.content.firstElementChild !== frame ||
+          template.content.textContent.trim()) continue;
+      try {
+        const url = new URL(frame.getAttribute('src'));
+        if (url.origin === 'https://player.bilibili.com' && url.pathname === '/player.html' &&
+            !url.username && !url.password) player = url.href;
+      } catch {}
+    }
+    return {html:changed ? template.innerHTML : html, player};
+  }
   async function previewFile(s, file) {
     if (background) return;
     if (!file || !s.card || s.message.preview || stopped || s.conversationId !== selected) return;
@@ -2895,25 +2916,31 @@
       }, 'secondary file-open');
       appendFileActions(s, preview);
     } else if (TEXT_EXTENSIONS.has(ext)) {
-      // Plain text is never interpreted as HTML or executable code.
       const text = await file.text();
       if (!previewCurrent(s, preview)) return;
       const isHtml = ext === 'html' || ext === 'htm';
-      if (isHtml) {
+      function showHtml(source) {
+        const {html, player} = prepareFileHtml(source);
         const makeFrame = allowScripts => {
           s.htmlPreviewCleanup?.(); s.htmlPreviewCleanup = null;
           const frame = node('iframe', undefined, 'file-html-preview');
           frame.title = s.name;
+          frame.allowFullscreen = true;
+          if (allowScripts && player) {
+            frame.classList.add('file-bili-player');
+            frame.src = player;
+            return frame;
+          }
           // Script-free previews need same-origin only so the parent can read
           // the rendered document size; scripts remain blocked by the sandbox.
           if (!allowScripts) frame.setAttribute('sandbox', 'allow-same-origin');
           frame.setAttribute('referrerpolicy', 'no-referrer');
           s.htmlPreviewCleanup = allowScripts
-            ? attachScriptedHtmlPreviewAutoSize(frame, text)
-            : attachMeasuredHtmlPreviewAutoSize(frame, text);
+            ? attachScriptedHtmlPreviewAutoSize(frame, html)
+            : attachMeasuredHtmlPreviewAutoSize(frame, html);
           return frame;
         };
-        preview.append(makeFrame(false));
+        preview.replaceChildren(makeFrame(false));
         s.scriptButton = button('启用脚本', () => {
           if (!previewCurrent(s, preview)) return;
           const current = preview.querySelector('iframe.file-html-preview');
@@ -2924,7 +2951,24 @@
         }, 'secondary file-script');
         s.scriptButton.title = '在隔离沙箱中允许运行此 HTML 的脚本';
         preview.append(s.scriptButton);
-      } else appendTextFilePreview(preview, text, ext, file.size);
+      }
+      if (isHtml) showHtml(text);
+      else {
+        appendTextFilePreview(preview, text, ext, file.size);
+        if (ext === 'md') {
+          const enable = button('启用 HTML', () => {
+            if (!previewCurrent(s, preview)) return;
+            const renderer = BjtuMarkdown.createRenderer();
+            renderer.html = token => token.text;
+            showHtml(BjtuMarkdown.createParser({renderer}).parse(text));
+            preview.append(enable, s.openButton);
+            if (s.deleteButton) preview.append(s.deleteButton);
+            enable.disabled = true;
+            enable.textContent = 'HTML 已启用';
+          }, 'secondary file-script');
+          preview.append(enable);
+        }
+      }
       if (isHtml) {
         s.openButton = button('打开', () => {
           if (!globalThis.BjtuHtmlViewer?.open) throw new Error('HTML 查看器不可用');
