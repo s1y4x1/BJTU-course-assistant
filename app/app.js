@@ -5210,7 +5210,7 @@ function doLoginFlow(options = {}) {
   return activeLoginFlowPromise;
 }
 
-async function runLoginFlow({ reloadPlatform = true, skipOnlineCheck = false } = {}) {
+async function runLoginFlow({ reloadPlatform = true, skipOnlineCheck = false, passwordOnly = false } = {}) {
   if (isLoginInProgress) return { ok: false, reason: 'busy', message: '已有登录流程正在进行' };
   const username = String(usernameInput.value || '').trim();
   if (!username) {
@@ -5288,6 +5288,7 @@ async function runLoginFlow({ reloadPlatform = true, skipOnlineCheck = false } =
           passwordPlain: submittedPasswordPlain,
           passcode: submittedPasscode,
           skipCurrentCheck: true,
+          passwordOnly,
           allowStoredCredentials
         });
         if (signal.aborted || loginCancelRequested) return { ok: false, reason: 'cancelled', message: '登录已取消' };

@@ -1630,6 +1630,7 @@
       payload: {
         loginName,
         passwordEncoded: options?.password,
+        passwordOnly: options?.passwordOnly,
         passwordPlain: options?.passwordPlain,
         passcode: options?.passcode,
         skipCurrentCheck: options?.skipCurrentCheck,

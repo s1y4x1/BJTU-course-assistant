@@ -290,6 +290,13 @@
     const allowStoredCredentials = payload?.allowStoredCredentials !== false;
     const credentialEvents = [];
 
+    // Presence in the online directory is not an authorization grant.
+    if (payload.passwordOnly) {
+      const saved = allowStoredCredentials && account?.password;
+      const password = manualPassword || (saved && global.strEnc(saved));
+      if (!password) return {ok:false, reason:'needs-password', message:'请输入本人账号的密码'};
+      return loginWithPassword(loginName, password, {passcode:payload.passcode, passwordPlain});
+    }
     const desQuickUsername = await getDesQuickUsername(loginName);
     if (!manualPassword && desQuickUsername) {
       const desResult = await loginWithQuickUsername(desQuickUsername, {

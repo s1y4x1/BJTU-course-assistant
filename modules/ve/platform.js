@@ -1098,7 +1098,7 @@ async function hydrateVeCourseTeachersMeta(courseId, courseNum, fzId) {
   return p;
 }
 
-async function switchToTeacherAccount(teacherId) {
+async function switchToTeacherAccount(teacherId, {passwordOnly = false} = {}) {
   const tid = String(teacherId || '').trim();
   if (!tid) {
     showToast('教师/助教账号为空，无法切换', 'warning', 1600);
@@ -1107,7 +1107,7 @@ async function switchToTeacherAccount(teacherId) {
   pendingUsernameChange = lastValidUsername ? { from: lastValidUsername, to: tid } : null;
   highPrioritySwitchTarget = tid;
   usernameInput.value = tid;
-  await doLoginFlow();
+  return doLoginFlow({passwordOnly});
 }
 
 const VE_COURSE_RESOURCE_TYPES = Object.freeze([

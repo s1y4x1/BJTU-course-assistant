@@ -157,6 +157,14 @@ async function openBjtuPortalLogin() {
         const td = document.createElement('td');
         td.textContent = row[column.key] ?? '';
         td.dataset.key = column.key;
+        if (column.key === 'loginName' && td.textContent.trim()) {
+          const account = document.createElement('button');
+          account.type = 'button';
+          account.textContent = td.textContent.trim();
+          account.title = '切换账号';
+          account.addEventListener('click', () => void submit(account.textContent, {passwordOnly:true}));
+          td.replaceChildren(account);
+        }
         tr.appendChild(td);
       }
       tbody.appendChild(tr);
@@ -467,7 +475,9 @@ async function openBjtuPortalLogin() {
     if (isExtensionPage) {
       try {
         setStatus('正在登录…');
-        const response = await globalThis.BjtuVePageApi.login({ username: loginName });
+        const response = credentials.passwordOnly
+          ? await globalThis.switchToTeacherAccount(loginName, {passwordOnly:true})
+          : await globalThis.BjtuVePageApi.login({ username: loginName });
         if (response?.ok) close();
         else setStatus(response?.message || '登录失败', 'error');
       } catch (error) {
@@ -481,6 +491,7 @@ async function openBjtuPortalLogin() {
       payload: {
         loginName,
         passwordEncoded: String(credentials.password || '').trim(),
+        passwordOnly: credentials.passwordOnly,
         passwordPlain: String(credentials.passwordPlain || ''),
         passcode: String(credentials.passcode || '').trim(),
         skipCurrentCheck: true
@@ -504,6 +515,7 @@ async function openBjtuPortalLogin() {
       const recovery = await requestRecovery(loginName, response?.message || '账号或密码错误', { startManual: startManualWithCaptcha });
       if (recovery?.action === 'password' && recovery.password) {
         void submit(loginName, {
+          passwordOnly: credentials.passwordOnly,
           password: recovery.password,
           passwordPlain: recovery.passwordPlain,
           passcode: recovery.passcode

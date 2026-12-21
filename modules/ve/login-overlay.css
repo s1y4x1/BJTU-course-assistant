@@ -27,6 +27,9 @@
   .__bjtu_portal_online_table th,.__bjtu_portal_online_table td{padding:5px 8px;border:1px solid #e2e8f0;text-align:left;vertical-align:middle;white-space:normal;overflow-wrap:break-word}
   .__bjtu_portal_online_table [data-key="name"],.__bjtu_portal_online_table [data-key="campus"],.__bjtu_portal_online_table [data-key="grade"]{white-space:nowrap}
   .__bjtu_portal_online_table th{background:#f1f5f9;color:#334155;font-weight:700}
+  .__bjtu_portal_online_table td[data-key="loginName"] button{border:0;padding:0;background:none;color:#1565c0;cursor:pointer;font:inherit}
+  .__bjtu_portal_online_table td[data-key="loginName"] button:hover{text-decoration:underline}
+  #__bjtu_portal_login_mask__[data-color-scheme="dark"] .__bjtu_portal_online_table td[data-key="loginName"] button{color:#93c5fd}
   .__bjtu_portal_search{flex:0 0 auto;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
   .__bjtu_portal_field{display:block;min-width:0}
   .__bjtu_portal_label{display:block;margin-bottom:5px;font-size:12px;font-weight:700;color:#475569}
