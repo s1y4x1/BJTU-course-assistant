@@ -344,6 +344,10 @@ let moocLoginAssistOpening = null;
         .map((task, taskIndex) => ({ task, taskIndex }))
         .sort((a, b) => (Number(a.task.deadline) > 0 ? Number(a.task.deadline) : Number.MAX_SAFE_INTEGER) - (Number(b.task.deadline) > 0 ? Number(b.task.deadline) : Number.MAX_SAFE_INTEGER) || a.taskIndex - b.taskIndex)
         .map(({ task }) => task);
+      const pendingEarliestTs = pending.reduce((earliest, task) => {
+        const deadline = Number(task.deadline || 0);
+        return deadline > 0 && deadline < earliest ? deadline : earliest;
+      }, Number.MAX_SAFE_INTEGER);
       const overdue = visibleTasks.filter((task) => task.overdue);
       const done = visibleTasks.filter((task) => task.done);
       const expanded = expandedGroups.get(course.id) || { overdue: false, done: false };
@@ -375,6 +379,9 @@ let moocLoginAssistOpening = null;
         homeworkStyle: ''
       });
       env.courseList.appendChild(card);
+      if (Number.isFinite(pendingEarliestTs) && pendingEarliestTs !== Number.MAX_SAFE_INTEGER) {
+        card.dataset.pendingEarliestTs = String(pendingEarliestTs);
+      }
     });
     scheduleTaskActionLayout();
     globalThis.BjtuColors.restoreAnimations(env.courseList, animationSnapshot, '.mooc-standalone-card .hw-card-item');
