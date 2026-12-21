@@ -570,7 +570,8 @@ body.course-helper-focus .column-collapse-toggle {
 body.course-helper-layout-processing .course-list-stage {
     min-height: 180px;
 }
-body.course-helper-layout-processing #course-list {
+body.course-helper-layout-processing .course-list-stage > #course-list,
+body.course-helper-layout-processing .course-list-stage > #course-list.timeline {
     display: none !important;
     pointer-events: none;
 }
