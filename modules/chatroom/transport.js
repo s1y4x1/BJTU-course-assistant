@@ -1715,6 +1715,7 @@
           const target = id(args.peerId);
           if (target === publicIdentity.id || !r.members.includes(target)) fail('无效群成员。');
           if (name === 'group-transfer') {
+            if (!linkedPeers().includes(target)) fail('只能将群主转让给在线成员。');
             await transferOwner(r,target);
             groupBroadcast(effects,r);
           } else removeMember(effects,r,target);
