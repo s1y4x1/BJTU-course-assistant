@@ -1313,7 +1313,8 @@ const PLATFORM_AUTO_LOGIN_STORAGE_KEYS = Object.freeze({
   mrjzy: 'mrjzyAutoLoginEnabled',
   jlgj: 'jlgjAutoLoginOnExpiry',
   mooc: 'moocAutoLoginOnExpiry',
-  xuetangx: 'xuetangxAutoLoginOnExpiry'
+  xuetangx: 'xuetangxAutoLoginOnExpiry',
+  phyvlab: 'phyvlabAutoLoginOnExpiry'
 });
 const DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY = Object.freeze({
   ve: true,
@@ -1321,7 +1322,8 @@ const DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY = Object.freeze({
   mrjzy: true,
   jlgj: true,
   mooc: true,
-  xuetangx: true
+  xuetangx: true,
+  phyvlab: true
 });
 window.platformEnabled = { ...DEFAULT_PLATFORM_ENABLED };
 window.platformVisible = { ...DEFAULT_PLATFORM_VISIBLE };

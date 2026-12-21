@@ -30,6 +30,7 @@
   function isLoginPage(doc) {
     const info = text(doc.querySelector('.logininfo'));
     return !!doc.querySelector('input[name="logintoken"], form#login')
+      || /\bnotloggedin\b/i.test(String(doc.body?.className || ''))
       || /未登录|尚未登录|没有登录|not logged in|log in|登录无效|invalid login/i.test(info);
   }
 
@@ -362,9 +363,17 @@
 
   async function enrolledCourses(version, stored = {}) {
     let home;
-    try { home = await page(BASE, version); } catch (e) {
+    let needsLogin = false;
+    try {
+      home = await page(BASE, version);
+      if (!hasProfile(home.doc) || !readSesskey(home.html)) needsLogin = true;
+    } catch (e) {
+      if (e.code !== 'LOGIN_REQUIRED') throw e;
+      needsLogin = true;
+    }
+    if (needsLogin) {
       const autoLoginUsername = stored.phyvlabLoginUsername || stored.phyvlabUsername;
-      if (e.code !== 'LOGIN_REQUIRED' || !autoLoginUsername || stored.phyvlabAutoLoginOnExpiry === false) throw e;
+      if (!autoLoginUsername || stored.phyvlabAutoLoginOnExpiry === false) throw loginRequired();
       const pending = env?.toast?.('物理在线 正在登录…', 'info', 0);
       try {
         await authenticate(autoLoginUsername, '', version);

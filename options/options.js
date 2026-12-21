@@ -12,14 +12,16 @@ const PLATFORM_AUTO_LOGIN_OPTION_IDS = Object.freeze({
   ykt: 'yktAutoLoginOnExpiry',
   jlgj: 'jlgjAutoLoginOnExpiry',
   mooc: 'moocAutoLoginOnExpiry',
-  xuetangx: 'xuetangxAutoLoginOnExpiry'
+  xuetangx: 'xuetangxAutoLoginOnExpiry',
+  phyvlab: 'phyvlabAutoLoginOnExpiry'
 });
 const DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY = Object.freeze({
   ve: true,
   ykt: true,
   jlgj: true,
   mooc: true,
-  xuetangx: true
+  xuetangx: true,
+  phyvlab: true
 });
 
 const DEFAULT_OPEN_MODE = 'page';
@@ -899,7 +901,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
+  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
     'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
   ]);
   const { xuetangxSecondCsrfToken, xuetangxSecondSessionId } = await chrome.storage.local.get([
@@ -982,12 +984,11 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   const citelTypes = new Set(Array.isArray(citelSettings.citelActivityTypes) ? citelSettings.citelActivityTypes : ['workshop', 'programming']);
   document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = citelTypes.has(input.value); });
   document.getElementById('enablePhyvlab').checked = !!effectiveEnabled.phyvlab;
-  const phyvlabSettings = await chrome.storage.local.get(['phyvlabUsername', 'phyvlabLoginUsername', 'phyvlabAutoLoginOnExpiry']);
+  const phyvlabSettings = await chrome.storage.local.get(['phyvlabUsername', 'phyvlabLoginUsername']);
   document.getElementById('phyvlabUsername').value = String(phyvlabSettings.phyvlabLoginUsername || '');
-  document.getElementById('phyvlabAutoLoginOnExpiry').checked = phyvlabSettings.phyvlabAutoLoginOnExpiry !== false;
   document.getElementById('xuetangxSecondCsrfToken').value = String(xuetangxSecondCsrfToken || '');
   document.getElementById('xuetangxSecondSessionId').value = String(xuetangxSecondSessionId || '');
-  const platformAutoLoginValues = { veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry };
+  const platformAutoLoginValues = { veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry };
   Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
     document.getElementById(id).checked = platformAutoLoginValues[id] === undefined
       ? DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform]
@@ -1986,6 +1987,21 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
         if (changes[id]) applyBooleanUi(id, changes[id].newValue, DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform]);
       });
+      if (changes.citelAutoLoginOnExpiry) {
+        applyBooleanUi('citelAutoLoginOnExpiry', changes.citelAutoLoginOnExpiry.newValue, true);
+      }
+      if (changes.citelLoginUsername) {
+        const input = document.getElementById('citelUsername');
+        if (input instanceof HTMLInputElement && document.activeElement !== input) {
+          input.value = String(changes.citelLoginUsername.newValue || '');
+        }
+      }
+      if (changes.phyvlabLoginUsername) {
+        const input = document.getElementById('phyvlabUsername');
+        if (input instanceof HTMLInputElement && document.activeElement !== input) {
+          input.value = String(changes.phyvlabLoginUsername.newValue || '');
+        }
+      }
       if (changes.mrjzyAutoLoginAccount) {
         currentMrjzyAutoLoginAccount = String(changes.mrjzyAutoLoginAccount.newValue || '').trim();
         void renderMrjzyAutoLoginAccounts();
@@ -2084,9 +2100,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     else await chrome.storage.local.remove('phyvlabLoginUsername');
     setMsg('已应用更改');
   });
-  document.getElementById('phyvlabAutoLoginOnExpiry').addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ phyvlabAutoLoginOnExpiry: event.target.checked }); setMsg('已应用更改');
-  });
   document.getElementById('citelUsername').addEventListener('change', async (event) => {
     const value = event.target.value.trim();
     if (value) await chrome.storage.local.set({ citelLoginUsername: value });
@@ -2148,8 +2161,9 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   });
   Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
     document.getElementById(id).addEventListener('change', async (event) => {
-      await chrome.storage.local.set({ [id]: event.currentTarget.checked });
-      setMsg(event.currentTarget.checked
+      const checked = !!event.currentTarget.checked;
+      await chrome.storage.local.set({ [id]: checked });
+      setMsg(checked
         ? `已启用${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`
         : `已关闭${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`);
     });
@@ -2863,7 +2877,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       citelActivityTypes: ['workshop', 'programming'],
       citelAutoLoginOnExpiry: true,
       ...LOGIN_MODE_DEFAULTS,
-      phyvlabAutoLoginOnExpiry: true,
       xuetangxActivityTypes: [...DEFAULT_XUETANGX_ACTIVITY_TYPES],
       collapseHomeworkDetailsDownward: true,
       veDecimalAddressEnabled: false,
