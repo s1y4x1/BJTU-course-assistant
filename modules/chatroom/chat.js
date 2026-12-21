@@ -72,7 +72,11 @@
   const messageNodes = new Map();
   const pendingSignals = new Map(), closedSessions = new Map();
   let invitationHandoff;
-  let pinToBottom = false;
+  let pinToBottom = true;
+  const BOTTOM_PIN_THRESHOLD = 1;
+  let messagesResizeObserver = null;
+  let messagesMutationObserver = null;
+  const observedMessageCards = new Set();
   globalThis.BjtuChatroomEngineLease?.setCanYield(() => !invitationHandoff && !sessions.size && !fileSendQueue.length && !pendingSignals.size && !statePromise && !stateTimer);
   const uiAbort = new AbortController();
   window.addEventListener('bjtu-chatroom-engine-rolechange',event => {
@@ -163,22 +167,69 @@
   BjtuMarkdown.bindCopy($('messages'), {onError: report});
   $('messages').addEventListener('scroll', () => {
     const list = $('messages');
-    pinToBottom = list.scrollHeight - list.clientHeight - list.scrollTop < 24;
+    pinToBottom = messagesDistanceFromBottom(list) < BOTTOM_PIN_THRESHOLD;
     syncReadFollowJump();
   }, {passive:true});
+  $('messages').addEventListener('load', stickMessagesToBottom, {capture:true, passive:true});
+  $('messages').addEventListener('loadedmetadata', stickMessagesToBottom, {capture:true, passive:true});
   $('messages').addEventListener('scroll', syncReadFollowJump, {passive:true, capture:true});
-  $('messages').addEventListener('wheel', interruptReadFollow, {passive:true});
-  $('messages').addEventListener('touchmove', interruptReadFollow, {passive:true});
+  $('messages').addEventListener('wheel', event => {
+    if (!event.ctrlKey && event.deltaY < 0) pinToBottom = false;
+    interruptReadFollow();
+  }, {passive:true});
+  $('messages').addEventListener('touchmove', () => {
+    pinToBottom = false;
+    interruptReadFollow();
+  }, {passive:true});
   $('messages').addEventListener('pointerdown', event => {
     const target = event.target;
     if (target === event.currentTarget
       || (target instanceof Element && target.matches('.message-text.message-text-collapsed'))) interruptReadFollow();
   }, {passive:true});
   $('messages').addEventListener('keydown', event => {
+    if (['ArrowUp','PageUp','Home'].includes(event.key) || (event.key === ' ' && event.shiftKey)) pinToBottom = false;
     if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) interruptReadFollow();
   });
   $('messages').addEventListener('click', handleReadPositionClick);
-  window.addEventListener('resize', syncReadFollowJump, {passive:true, signal:uiAbort.signal});
+  window.addEventListener('resize', () => {
+    stickMessagesToBottom();
+    syncReadFollowJump();
+  }, {passive:true, signal:uiAbort.signal});
+
+  function messagesDistanceFromBottom(container = $('messages')) {
+    return container.scrollHeight - container.clientHeight - container.scrollTop;
+  }
+  function stickMessagesToBottom() {
+    if (!pinToBottom) return;
+    const container = $('messages');
+    if (container) container.scrollTop = container.scrollHeight;
+  }
+  function syncMessageResizeObserver(container) {
+    if (typeof ResizeObserver === 'function') {
+      messagesResizeObserver ??= new ResizeObserver(stickMessagesToBottom);
+      messagesResizeObserver.observe(container);
+      const current = new Set(container.children);
+      for (const el of [...observedMessageCards]) {
+        if (current.has(el)) continue;
+        observedMessageCards.delete(el);
+        messagesResizeObserver.unobserve(el);
+      }
+      for (const el of current) {
+        if (observedMessageCards.has(el)) continue;
+        observedMessageCards.add(el);
+        messagesResizeObserver.observe(el);
+      }
+    }
+    if (!messagesMutationObserver && typeof MutationObserver === 'function') {
+      messagesMutationObserver = new MutationObserver(stickMessagesToBottom);
+      messagesMutationObserver.observe(container, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        characterData: true
+      });
+    }
+  }
 
   function node(tag, text, cls) {
     const el = document.createElement(tag);
@@ -761,7 +812,10 @@
     stopReading();
     if (syncUi.draft) { syncUi.draft = null; syncUi.draftEl = null; }
     drafts.set(selected, $('message').value);
-    scrollPositions.set(selected, $('messages').scrollTop);
+    scrollPositions.set(selected, {
+      top: $('messages').scrollTop,
+      pinned: pinToBottom
+    });
     while (drafts.size > 100) drafts.delete(drafts.keys().next().value);
     while (scrollPositions.size > 100) scrollPositions.delete(scrollPositions.keys().next().value);
     selected = id;
@@ -1568,9 +1622,10 @@
       }
     }
     const container = $('messages'), changed = messageConversation !== selected;
-    const nearBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 64;
+    const savedPosition = changed ? scrollPositions.get(selected) : null;
+    const followBottom = changed ? (savedPosition?.pinned ?? true) : pinToBottom;
     const oldTop = container.scrollTop, oldHeight = container.scrollHeight;
-    const anchor = !nearBottom && !changed
+    const anchor = !followBottom && !changed
       ? [...messageNodes.values()].find((v) => v.el.offsetTop >= container.offsetTop + oldTop)
       : null;
     const anchorOffset = anchor ? anchor.el.getBoundingClientRect().top : 0;
@@ -1643,11 +1698,14 @@
       return el;
     });
     if (!items.length) { const empty = node('article', undefined, 'message system'); empty.dataset.emptyMessage = ''; empty.append(node('div', '还没有消息，打个招呼吧', 'message-text bjtu-markdown')); container.append(empty); }
-    if (changed) container.scrollTop = scrollPositions.get(selected) ?? container.scrollHeight;
-    else if (nearBottom) container.scrollTop = container.scrollHeight;
+    syncMessageResizeObserver(container);
+    if (changed) container.scrollTop = followBottom
+      ? container.scrollHeight
+      : (savedPosition?.top ?? container.scrollHeight);
+    else if (followBottom) container.scrollTop = container.scrollHeight;
     else if (anchor?.el.isConnected) container.scrollTop = oldTop + anchor.el.getBoundingClientRect().top - anchorOffset;
     else container.scrollTop = Math.max(0, oldTop + container.scrollHeight - oldHeight);
-    pinToBottom = container.scrollHeight - container.clientHeight - container.scrollTop < 24;
+    pinToBottom = messagesDistanceFromBottom(container) < BOTTOM_PIN_THRESHOLD;
     syncReadButtons();
   }
   function addFileSeek(card, message) {
@@ -2691,6 +2749,7 @@
     if (frame.dataset.autoHeight === String(value)) return;
     frame.dataset.autoHeight = String(value);
     frame.style.height = `${value}px`;
+    stickMessagesToBottom();
   }
   function setHtmlPreviewHeight(frame, height) {
     if (!Number.isFinite(height) || height <= 0) return;
@@ -2887,10 +2946,8 @@
       appendFileActions(s, preview);
     }
     if (!previewCurrent(s, preview)) { if (s.preview === preview) releasePreview(s); return; }
-    const nearBottom = $('messages').scrollHeight - $('messages').clientHeight - $('messages').scrollTop < 64;
     s.card.append(preview);
-    if (pinToBottom) $('messages').scrollTop = $('messages').scrollHeight;
-    else if (nearBottom) $('messages').scrollTop = $('messages').scrollHeight;
+    stickMessagesToBottom();
   }
   function previewCurrent(s, preview) {
     return !stopped && s.preview === preview && s.conversationId === selected &&
@@ -3344,6 +3401,9 @@
     for (const task of savedPreviews.values()) releaseResources(task);
     savedPreviews.clear();
     pendingSignals.clear(); closedSessions.clear(); drafts.clear(); scrollPositions.clear(); mediaMessages.clear();
+    messagesResizeObserver?.disconnect(); messagesResizeObserver = null;
+    messagesMutationObserver?.disconnect(); messagesMutationObserver = null;
+    observedMessageCards.clear();
     sidebar.destroy();
   }, { once: true });
   sidebar = globalThis.BjtuChatroomSidebar.mount({

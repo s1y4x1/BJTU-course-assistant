@@ -120,6 +120,25 @@
 .ecard-balance-reminder { display:flex; align-items:center; gap:6px; margin:8px 0 0; flex-wrap:wrap; }
 .ecard-balance-reminder input[type="checkbox"] { width:auto; margin:0; }
 .ecard-balance-reminder input[type="number"] { width:5ch; min-width:0; }
+.ecard-pay-section {
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid #e5e7eb;
+  text-align:center;
+}
+.ecard-pay-title { display:inline-flex; align-items:center; gap:4px; margin-bottom:8px; color:#0f172a; font-size:14px; font-weight:700; }
+.ecard-pay-section .lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
+.ecard-pay-qr[hidden] { display:none; }
+.ecard-pay-qr {
+  display:block;
+  width:180px;
+  height:180px;
+  margin:0 auto 6px;
+  border:1px solid #e5e7eb;
+  border-radius:6px;
+  background:#fff;
+  object-fit:contain;
+}
 .ecard-actions button:hover:not(:disabled) { background:#f1f5f9; }
 .ecard-actions button:disabled { opacity:.6; cursor:default; }
 /* 与统一身份认证的登录按钮（全局 button 样式）保持一致。 */
@@ -143,6 +162,9 @@ html[data-color-scheme="dark"] .ecard-profile {
 html[data-color-scheme="dark"] .ecard-profile-name { color:#f8fafc; }
 html[data-color-scheme="dark"] .ecard-balance { color:#93c5fd; }
 html[data-color-scheme="dark"] .ecard-profile-meta { color:#cbd5e1; }
+html[data-color-scheme="dark"] .ecard-pay-section { border-top-color:#334155; }
+html[data-color-scheme="dark"] .ecard-pay-title { color:#f8fafc; }
+html[data-color-scheme="dark"] .ecard-pay-qr { border-color:#475569; }
 html[data-color-scheme="dark"] .ecard-field > span { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-account-row > label { color:#cbd5e1; }
 html[data-color-scheme="dark"] .ecard-field input,

@@ -3,6 +3,7 @@
 
   const element = (id) => document.getElementById(id);
   const system = () => global.BjtuEcardSystem;
+  const WECHAT_RECHARGE_URL = 'https://wxaurl.cn/RLEw5IMZRKl';
 
   let initialized = false;
   let currentIdentity = null;
@@ -14,6 +15,7 @@
   let ocrAutoSubmitBudget = 1;
   let loginExpired = false;
   let setMessage = () => {};
+  let disposePayQrArt = null;
   const captchaApi = () => global.BjtuEcardCaptcha;
   let tradeSerial=0;
   async function loadTrades(profile) {
@@ -40,9 +42,16 @@
     refresh: '刷新余额'
   };
 
+  const TOAST_LABEL = '一卡通';
+  function formatToastText(text) {
+    const value = String(text ?? '');
+    if (!value.trim() || value.includes(TOAST_LABEL)) return value;
+    return `${TOAST_LABEL}：${value}`;
+  }
+
   function setStatus(text, kind = '') {
     if (!text || /openid\s*无效[，,]?\s*页面丢失[!！]?/i.test(String(text))) return;
-    setMessage(String(text),kind !== 'error',{type:kind === 'busy' ? 'info' : undefined,loading:kind === 'busy'});
+    setMessage(formatToastText(String(text)),kind !== 'error',{type:kind === 'busy' ? 'info' : undefined,loading:kind === 'busy'});
   }
 
   function setBusy(kind = '') {
@@ -441,6 +450,58 @@
     });
   }
 
+  function buildQrCanvas(text, size = 240) {
+    if (typeof global.qrcode !== 'function') throw new Error('二维码库未加载');
+    const qr = global.qrcode(0, 'M');
+    qr.addData(text);
+    qr.make();
+    const count = qr.getModuleCount();
+    const quiet = 4;
+    const scale = Math.max(1, Math.floor(size / (count + quiet * 2)));
+    const pixels = (count + quiet * 2) * scale;
+    const canvas = document.createElement('canvas');
+    canvas.width = pixels;
+    canvas.height = pixels;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, pixels, pixels);
+    context.fillStyle = '#000';
+    for (let row = 0; row < count; row += 1) {
+      for (let col = 0; col < count; col += 1) {
+        if (!qr.isDark(row, col)) continue;
+        context.fillRect((col + quiet) * scale, (row + quiet) * scale, scale, scale);
+      }
+    }
+    return canvas;
+  }
+
+  async function renderPayQr() {
+    const image = element('ecardWechatPayQr');
+    if (!(image instanceof HTMLImageElement)) return;
+    const status = element('ecardWechatPayQrStatus');
+    const qrState = state => {
+      status.hidden = state === 'ready';
+      status.textContent = state === 'loading'
+        ? '正在加载 QR-Art…'
+        : state === 'original'
+          ? 'QR-Art 暂不可用，当前为普通二维码'
+          : '';
+    };
+    qrState('loading');
+    try {
+      await global.BjtuModuleRegistry.loadScript('QR/vendor/qrcode.min.js');
+      const canvas = buildQrCanvas(WECHAT_RECHARGE_URL, 240);
+      image.src = canvas.toDataURL('image/png');
+      image.hidden = false;
+      await Promise.all(['QR/vendor/jsQR.min.js', 'QR/lepao-qr-art.js'].map(path => global.BjtuModuleRegistry.loadScript(path)));
+      disposePayQrArt?.();
+      disposePayQrArt = global.BjtuLepaoQrArt.enhance(image, WECHAT_RECHARGE_URL, 'wechat', { onState: qrState });
+    } catch (error) {
+      qrState('original');
+      console.warn('[bjtu] 一卡通充值二维码生成失败：', error);
+    }
+  }
+
   function bindEvents() {
     element('ecardLoginBtn')?.addEventListener('click', () => { void doLogin(); });
     element('ecardRefreshBtn')?.addEventListener('click', () => { void doRefresh(); });
@@ -492,11 +553,14 @@
   async function init(options = {}) {
     if (initialized) return true;
     initialized = true;
+    setMessage = typeof options.setMessage === 'function'
+      ? (text, ok = true, extra = {}) => options.setMessage(formatToastText(text), ok, extra)
+      : setMessage;
     if (!element('ecardProfile')) {
       await initReminderSettings();
+      void renderPayQr();
       return true;
     }
-    setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
     if ((await global.BjtuModuleRegistry.ready).captcha) {
       for (const path of ['core/stream-response.js','core/asset-store.js','modules/captcha/ecard-charset.js','modules/captcha/ecard.js']) {
         await global.BjtuModuleRegistry.loadScript(path);
@@ -507,6 +571,7 @@
     renderProfile(state.profile);
     await refreshAccounts(state.idserial);
     setSessionState(false);
+    void renderPayQr();
     let loaded = false;
     let siteSession = { loggedIn: false, openid: '' };
     if (state.openid) {

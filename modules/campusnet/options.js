@@ -18,6 +18,12 @@
   let disposePayQrArt = null;
 
   const element = (id) => document.getElementById(id);
+  const TOAST_LABEL = '校园网';
+  function formatToastText(text) {
+    const value = String(text ?? '');
+    if (!value.trim() || value.includes(TOAST_LABEL)) return value;
+    return `${TOAST_LABEL}：${value}`;
+  }
 
   async function ensureMd5() {
     if (typeof global.md5 === 'function') return;
@@ -450,7 +456,9 @@
   async function init(options = {}) {
     if (initialized) return;
     initialized = true;
-    setMessage = typeof options.setMessage === 'function' ? options.setMessage : setMessage;
+    setMessage = typeof options.setMessage === 'function'
+      ? (text, ok = true, extra = {}) => options.setMessage(formatToastText(text), ok, extra)
+      : setMessage;
     const stored = await chrome.storage.local.get([
       'campusNetworkReconnectEnabled',
       'campusNetworkReconnectAccount',
