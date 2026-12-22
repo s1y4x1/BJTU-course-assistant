@@ -399,6 +399,12 @@ function finishOptionsSectionNavDiscovery() {
   if (loading instanceof HTMLElement) loading.hidden = true;
 }
 
+function finishOptionsSectionContentLoading() {
+  document.documentElement.classList.remove('options-loading');
+  const placeholder = document.getElementById('options-loading-placeholder');
+  if (placeholder instanceof HTMLElement) placeholder.hidden = true;
+}
+
 function finishOptionsSectionNavLoading() {
   optionsSectionNavLoading = false;
   finishOptionsSectionNavDiscovery();
@@ -919,11 +925,12 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 (async function init() {
   setupOptionsSectionNav();
   void renderExtensionRuntimeInfo();
-  await globalThis.BjtuModuleRegistry?.ready;
+  await globalThis.__bjtuOptionsFragmentsReady;
   renderOptionsSectionNav();
   await globalThis.__bjtuOptionsModulesReady;
   renderOptionsSectionNav();
   finishOptionsSectionNavDiscovery();
+  finishOptionsSectionContentLoading();
   globalThis.BjtuOptionTips?.setup?.();
   await globalThis.__bjtuVeOptionsReady;
   if ((await globalThis.BjtuModuleRegistry.ready).ve) {
@@ -3172,7 +3179,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
 }).finally(() => {
   finishOptionsSectionNavLoading();
-  document.documentElement.classList.remove('options-loading');
+  finishOptionsSectionContentLoading();
 });
 
 function resetSettingSection(key) {

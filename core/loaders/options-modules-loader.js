@@ -65,8 +65,63 @@
     }
   };
 
+  const STATIC_OPTIONS_FRAGMENTS = [
+    { path: 'UI/options.html', placement: 'start' },
+    { path: 'modules/updater/options.html', placement: 'before-module-slots' }
+  ];
+  const loadStaticFragment = async (path) => {
+    try {
+      const response = await fetch(global.chrome.runtime.getURL(path), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
+      const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const fragment = parsed.querySelector('[data-options-fragment], [data-options-section]');
+      if (!fragment) throw new Error(`${path} 缺少选项片段`);
+      return fragment;
+    } catch (error) {
+      console.warn(`[bjtu] options fragment unavailable: ${path}`, String(error?.message || error));
+      return null;
+    }
+  };
+  global.__bjtuOptionsFragmentsReady = (async () => {
+    const availablePromise = global.BjtuModuleRegistry.ready;
+    const loaded = await Promise.all(STATIC_OPTIONS_FRAGMENTS.map(async (entry) => ({
+      ...entry, element: await loadStaticFragment(entry.path)
+    })));
+    const available = await availablePromise;
+    const host = document.getElementById('options-controlled-content');
+    for (const entry of loaded) {
+      if (!entry.element) continue;
+      const element = entry.element;
+      const ids = String(element.getAttribute('data-module') || '').split(/\s+/).filter(Boolean);
+      if (ids.length) {
+        const missing = ids.some((id) => !available[id]);
+        element.hidden = missing;
+        if (missing) element.style.setProperty('display', 'none', 'important');
+        else element.style.removeProperty('display');
+      }
+      element.querySelectorAll('[data-module-options-link]').forEach((link) => {
+        if (!(link instanceof HTMLAnchorElement)) return;
+        link.href = global.chrome.runtime.getURL(entry.path);
+        link.removeAttribute('target');
+        link.removeAttribute('rel');
+      });
+      if (!(host instanceof HTMLElement)) continue;
+      if (entry.placement === 'start') host.prepend(element);
+      else {
+        const slots = host.querySelector('#options-module-slots');
+        if (slots) slots.before(element);
+        else host.append(element);
+      }
+    }
+    try {
+      document.dispatchEvent(new CustomEvent('bjtu-options-fragments-ready'));
+    } catch {}
+    return loaded.map((entry) => entry.path);
+  })();
+
   global.__bjtuOptionsModulesReady = (async () => {
     const available = await global.BjtuModuleRegistry.ready;
+    await global.__bjtuOptionsFragmentsReady;
     const activationKeys = Object.values(global.BjtuModuleRegistry.definitions)
       .map((definition) => String(definition?.activationKey || ''))
       .filter(Boolean);

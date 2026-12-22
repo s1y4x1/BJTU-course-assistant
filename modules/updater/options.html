@@ -1,0 +1,66 @@
+    <div data-options-section="updater" data-options-label="更新" data-options-fragment
+      style="padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:#f9fafb;"
+      data-module="updater" hidden>
+      <div class="section-title" id="updater-options-title">
+        <a class="module-options-page-link" data-module-options-link="updater" href="options.html" title="在当前页面打开更新组件选项">更新</a>
+      </div>
+      <button id="checkUpdateDirectoryPermission" type="button" disabled>正在检查扩展安装目录权限…</button>
+      <label style="display:flex; align-items:center; gap:8px;">
+        <input type="checkbox" id="updateDirectoryStartupCheckEnabled" style="width:auto;" checked>
+        启动时检查是否拥有扩展目录控制权限并请求
+      </label>
+      <div class="installed-modules-block">
+        <div class="installed-modules-label">已安装的模块</div>
+        <div id="installedModuleList" class="installed-module-list"></div>
+        <button id="applyInstalledModules" type="button" disabled>应用模块更改</button>
+        <div id="installedModuleStatus" class="option-status" style="margin:6px 0 10px;">正在读取模块状态…</div>
+        <div id="installedModuleProgress" class="option-download-progress" hidden>
+          <div id="installedModuleProgressLabel" class="option-download-progress-label"></div>
+          <div class="option-download-progress-track">
+            <div id="installedModuleProgressBar" class="option-download-progress-bar"></div>
+          </div>
+        </div>
+      </div>
+      <div class="option-divider" role="separator"></div>
+      <label class="update-file-concurrency-option">
+        文件并行处理数
+        <input id="updateFileConcurrency" class="bjtu-content-sized-input" type="number" min="1" step="1" placeholder="∞" title="留空表示不设限制">
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:0;">
+        <input type="checkbox" id="backgroundAutoUpdateEnabled" style="width:auto;" />
+        后台自动检查并安装更新
+      </label>
+      <div id="backgroundAutoUpdateIntervalEditor" class="schedule-interval-editor">
+        <span>检查间隔</span>
+        <input type="number" id="backgroundAutoUpdateIntervalValue" class="bjtu-content-sized-input" min="1" step="1" value="5" aria-label="后台更新检查间隔" />
+        <select id="backgroundAutoUpdateIntervalUnit" aria-label="后台更新检查间隔单位">
+          <option value="1" selected>分钟</option>
+          <option value="60">小时</option>
+          <option value="1440">天</option>
+        </select>
+      </div>
+      <label style="display:flex; align-items:center; gap:8px; padding-left:22px;">
+        <input type="checkbox" id="backgroundAutoInstallForcedEnabled" style="width:auto;" checked />
+        自动安装强制更新
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+        <input type="checkbox" id="backgroundAutoInstallOptionalEnabled" style="width:auto;" />
+        自动安装非强制更新
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+        <input type="checkbox" id="updaterDownloadProgressNotificationEnabled" style="width:auto;">
+        通知下载进度
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+        <input type="checkbox" id="updaterInstallProgressNotificationEnabled" style="width:auto;">
+        通知安装进度
+      </label>
+      <div id="backgroundAutoUpdateStatus" class="option-status" style="margin-top:8px; margin-bottom:0;">后台自动更新未启用。</div>
+      <label>「在 Android 上使用课程助手」
+        <select id="androidRuntimeRecommendationMode" aria-label="Android 运行层提醒时机">
+          <option value="open">打开扩展页面时</option>
+          <option value="update">下次更新时</option>
+          <option value="never">不再</option>
+        </select>提醒
+      </label>
+    </div>

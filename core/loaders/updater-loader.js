@@ -4,6 +4,7 @@
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.updater) return false;
     // Permission checks must start independently of the complete update UI.
+    await globalThis.__bjtuOptionsFragmentsReady;
     await global.BjtuModuleRegistry.loadScript('core/stream-response.js');
     await global.BjtuModuleRegistry.loadScript('modules/updater/filesystem.js');
     await global.BjtuModuleRegistry.loadScript('modules/updater/directory-permission.js');

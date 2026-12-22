@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const panel = document.getElementById('markdownVendorEditor');
+  let panel = document.getElementById('markdownVendorEditor');
   const settingsKey = 'markdownVendorVersions';
   const registry = 'https://registry.npmjs.org/';
   const components = {
@@ -414,5 +414,13 @@
     });
     return () => chrome.storage.onChanged.removeListener(onStorageChanged);
   }
-  panel?.querySelectorAll('[data-markdown-vendor]').forEach(row => bind(row));
+  let panelBound = false;
+  function bindPanel() {
+    panel = document.getElementById('markdownVendorEditor');
+    if (!panel || panelBound) return;
+    panelBound = true;
+    panel.querySelectorAll('[data-markdown-vendor]').forEach(row => bind(row));
+  }
+  if (panel) bindPanel();
+  else document.addEventListener('bjtu-options-fragments-ready', bindPanel, { once: true });
 })();

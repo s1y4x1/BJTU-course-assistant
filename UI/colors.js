@@ -469,39 +469,47 @@
     refreshEditor();
   }
 
-  function init() {
+  let editorBound = false;
+  function bindEditor() {
+    if (editorBound) return;
     const grid = document.getElementById('componentColorGrid');
-    if (grid) {
-      grid.innerHTML = Object.keys(labels).map((name) => {
-        const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
-        return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="font-size-default" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
-      }).join('');
-      grid.addEventListener('input', (event) => {
-        const key = event.target.dataset.componentColor;
-        if (!key) return;
-        apply({ ...settings, [key]: event.target.value });
-        void chrome.storage.local.set({ [storageKey]: { ...settings } });
-      });
-      grid.addEventListener('click', (event) => {
-        const key = event.target.dataset.resetColor;
-        if (!key) return;
-        event.preventDefault();
-        const next = { ...settings };
-        delete next[key];
-        apply(next);
-        void chrome.storage.local.set({ [storageKey]: next });
-      });
-      document.getElementById('homeworkDeadlineGradientEnabled').addEventListener('change', (event) => {
-        apply(settings, event.target.checked);
-        void chrome.storage.local.set({ [gradientKey]: gradientEnabled });
-      });
-      document.getElementById('homeworkMarqueeEnabled').addEventListener('change', (event) => {
-        apply(settings, gradientEnabled, event.target.checked);
-        void chrome.storage.local.set({ [marqueeKey]: marqueeEnabled });
-      });
-    }
+    if (!grid) return;
+    editorBound = true;
+    grid.innerHTML = Object.keys(labels).map((name) => {
+      const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
+      return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="font-size-default" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
+    }).join('');
+    grid.addEventListener('input', (event) => {
+      const key = event.target.dataset.componentColor;
+      if (!key) return;
+      apply({ ...settings, [key]: event.target.value });
+      void chrome.storage.local.set({ [storageKey]: { ...settings } });
+    });
+    grid.addEventListener('click', (event) => {
+      const key = event.target.dataset.resetColor;
+      if (!key) return;
+      event.preventDefault();
+      const next = { ...settings };
+      delete next[key];
+      apply(next);
+      void chrome.storage.local.set({ [storageKey]: next });
+    });
+    document.getElementById('homeworkDeadlineGradientEnabled').addEventListener('change', (event) => {
+      apply(settings, event.target.checked);
+      void chrome.storage.local.set({ [gradientKey]: gradientEnabled });
+    });
+    document.getElementById('homeworkMarqueeEnabled').addEventListener('change', (event) => {
+      apply(settings, gradientEnabled, event.target.checked);
+      void chrome.storage.local.set({ [marqueeKey]: marqueeEnabled });
+    });
+  }
+
+  function init() {
+    bindEditor();
     refreshEditor();
     refreshCards();
+    if (init.started) return;
+    init.started = true;
     const pendingCards = new Set();
     let scheduled = false;
     new MutationObserver((records) => {
@@ -553,6 +561,10 @@
     applySurfaceColors();
     refreshEditor();
   });
+  document.addEventListener('bjtu-options-fragments-ready', () => {
+    bindEditor();
+    refreshEditor();
+  }, { once: true });
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })(globalThis);
