@@ -624,6 +624,11 @@
     card.append(node('div', `已同意「${nameOf(session.inviter)}」的同步请求`, 'history-sync-title'));
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · ${syncChoiceText(session.choices)}`, 'history-sync-row'));
     card.append(node('div', '等待发起方开始同步…', 'muted history-sync-hint'));
+    const actions = node('div', undefined, 'history-sync-actions');
+    actions.append(button('取消同步', async () => {
+      await runSyncAction('history-sync-cancel', { syncId: session.id });
+    }, 'secondary'));
+    card.append(actions);
     return card;
   }
   function buildSyncCollectingCard(session) {
@@ -633,7 +638,7 @@
     const list = node('div', undefined, 'history-sync-members');
     for (const peerId of session.invited || []) {
       const response = session.responses?.[peerId];
-      const status = response ? (response.accept ? `已同意（${syncChoiceText(response)}）` : '已拒绝') : '等待回应…';
+      const status = response ? (response.accept ? `已同意（${syncChoiceText(response)}）` : response.withdrawn ? '已取消同步' : '已拒绝') : '等待回应…';
       list.append(node('div', `「${nameOf(peerId)}」：${status}`));
     }
     card.append(list);

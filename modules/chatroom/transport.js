@@ -1193,13 +1193,14 @@
     refreshSyncTimeout(session);
     maybeCompleteSync(session);
   }
-  function broadcastSyncRoster(session, effects, final) {
+  function broadcastSyncRoster(session, effects, final, removed = []) {
     const selfId = publicIdentity.id;
     const participants = copy(session.participants || []);
     for (const p of participants) {
       if (p.peerId === selfId) continue;
       enqueue(effects, p.peerId, 'history-sync-roster', {
-        syncId:session.id, conversationId:session.conversationId, since:session.since, participants, final:final === true
+        syncId:session.id, conversationId:session.conversationId, since:session.since, participants, final:final === true,
+        ...(removed.length ? {removed} : {})
       });
     }
   }
@@ -1308,12 +1309,25 @@
     if (!seen.has(publicIdentity.id) || !seen.has(from)) return;
     const selfChoice = participants.find(p => p.peerId === publicIdentity.id);
     if (selfChoice.send !== session.choices.send || selfChoice.receive !== session.choices.receive) return;
+    const removed = payload.removed === undefined ? [] : payload.removed;
+    if (!Array.isArray(removed) || removed.length > MAX.members ||
+        removed.some(peerId => typeof peerId !== 'string' || !/^[a-f0-9]{64}$/.test(peerId))) return;
     if (Array.isArray(session.participants)) for (const old of session.participants) {
       const next = participants.find(p => p.peerId === old.peerId);
-      if (!next || next.send !== old.send || next.receive !== old.receive) return;
+      if (!next) {
+        if (!removed.includes(old.peerId)) return;
+        continue;
+      }
+      if (next.send !== old.send || next.receive !== old.receive) return;
     }
     const firstRoster = session.status === 'waiting';
     session.participants = participants;
+    if (session.incoming) for (const peerId of Object.keys(session.incoming)) {
+      if (!participants.some(p => p.peerId === peerId)) delete session.incoming[peerId];
+    }
+    const activeIds = new Set(participants.map(p => p.peerId));
+    if (Array.isArray(session.sentTo)) session.sentTo = session.sentTo.filter(id => activeIds.has(id));
+    if (session.outbound) session.outbound.receivers = (session.sentTo || []).length;
     if (firstRoster) {
       session.status = 'syncing'; session.startedAt = Date.now();
       session.sentTo = []; session.incoming = {};
@@ -1373,10 +1387,33 @@
     maybeCompleteSync(session);
     refreshSyncTimeout(session);
   }
-  function receiveSyncCancel(from, payload) {
+  function receiveSyncCancel(from, payload, effects) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
     const session = syncSessions.get(syncId);
     if (!session || payload?.conversationId !== session.conversationId) return;
+    if (payload?.participantOnly === true) {
+      if (session.role !== 'initiator' || !['collecting', 'syncing'].includes(session.status)) return;
+      if (!session.invited?.includes(from)) return;
+      session.responses ||= {};
+      if (session.responses[from]?.withdrawn) return;
+      session.responses[from] = {accept:false, send:false, receive:false, at:Date.now(), withdrawn:true};
+      if (session.status === 'collecting') {
+        if ((session.invited || []).every(peerId => session.responses[peerId]))
+          finishSync(session, '没有其他在线成员接受同步请求');
+        return;
+      }
+      const had = (session.participants || []).some(p => p.peerId === from);
+      session.participants = (session.participants || []).filter(p => p.peerId !== from);
+      if (session.incoming) delete session.incoming[from];
+      if (Array.isArray(session.sentTo)) session.sentTo = session.sentTo.filter(id => id !== from);
+      if (session.outbound) session.outbound.receivers = (session.sentTo || []).length;
+      const allResponded = (session.invited || []).every(peerId => session.responses[peerId]);
+      if (allResponded) session.finalized = true;
+      if (had) broadcastSyncRoster(session, effects, session.finalized === true, [from]);
+      refreshSyncTimeout(session);
+      maybeCompleteSync(session);
+      return;
+    }
     if (session.role === 'invitee') {
       if (from !== session.inviter && !(session.participants || []).some(p => p.peerId === from)) return;
     } else if (from !== publicIdentity.id && !(session.participants || []).some(p => p.peerId === from) && !session.invited?.includes(from)) return;
@@ -1452,6 +1489,12 @@
       const wasOnline = p?.online === true;
       for (const [key,job] of pulls) if (job.peerId === peerId) finishPull(key);
       if (wasOnline) { p.online = false; p.offlineAt = Date.now(); }
+      for (const [id, session] of [...syncSessions]) {
+        if (session.role === 'invitee' && session.inviter === peerId && session.status !== 'done') {
+          clearSyncTimer(id);
+          syncSessions.delete(id);
+        }
+      }
       const event = wasOnline ? publicPresenceEvent(p, false) : undefined;
       if (p && !p.reconnectable) for (const r of data.rooms) removeMember(effects, r, peerId);
       return {event};
@@ -1839,14 +1882,16 @@
       case 'history-sync-cancel': {
         const syncId = token(args.syncId), session = syncSessions.get(syncId);
         if (!session) return {};
-        const targets = new Set();
         if (session.role === 'invitee') {
-          targets.add(session.inviter);
-          for (const p of session.participants || []) targets.add(p.peerId);
-        } else {
-          for (const peerId of session.invited || []) targets.add(peerId);
-          for (const p of session.participants || []) targets.add(p.peerId);
+          enqueue(effects, session.inviter, 'history-sync-cancel', {
+            syncId, conversationId:session.conversationId, participantOnly:true
+          });
+          clearSyncTimer(syncId); syncSessions.delete(syncId);
+          return {};
         }
+        const targets = new Set();
+        for (const peerId of session.invited || []) targets.add(peerId);
+        for (const p of session.participants || []) targets.add(p.peerId);
         for (const peerId of targets) if (peerId !== publicIdentity.id && peer(peerId)?.online)
           enqueue(effects, peerId, 'history-sync-cancel', {syncId, conversationId:session.conversationId});
         clearSyncTimer(syncId); syncSessions.delete(syncId);
@@ -1944,7 +1989,7 @@
       case 'history-sync-page':
         await receiveSyncPage(from, payload, effects); break;
       case 'history-sync-cancel':
-        receiveSyncCancel(from, payload); break;
+        receiveSyncCancel(from, payload, effects); break;
       case 'group-welcome':
         receiveWelcome(from,payload,effects); break;
       case 'history-request':
