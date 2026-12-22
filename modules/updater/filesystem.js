@@ -271,7 +271,7 @@
     if (!api?.create || !api.clear) return run(() => {});
     try {
       const stored = await store?.get?.(enabledKey);
-      if (stored?.[enabledKey] === false) return run(() => {});
+      if (stored?.[enabledKey] !== true) return run(() => {});
     } catch {}
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';

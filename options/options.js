@@ -1171,9 +1171,9 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     'updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled'
   ]);
   document.getElementById('updaterDownloadProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterDownloadProgressNotificationEnabled !== false;
+    progressNotificationStored.updaterDownloadProgressNotificationEnabled === true;
   document.getElementById('updaterInstallProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterInstallProgressNotificationEnabled !== false;
+    progressNotificationStored.updaterInstallProgressNotificationEnabled === true;
   const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
   const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
   const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
@@ -2051,7 +2051,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
         applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
       }
       for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
-        if (changes[id]) applyBooleanUi(id, changes[id].newValue, true);
+        if (changes[id]) applyBooleanUi(id, changes[id].newValue, false);
       }
       if (changes.backgroundAutoUpdateIntervalMinutes) {
         setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
@@ -2918,8 +2918,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       backgroundAutoUpdateEnabled: DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED,
       androidRuntimeRecommendationSeen: {},
       updateDirectoryStartupCheckEnabled: true,
-      updaterDownloadProgressNotificationEnabled: true,
-      updaterInstallProgressNotificationEnabled: true,
+      updaterDownloadProgressNotificationEnabled: false,
+      updaterInstallProgressNotificationEnabled: false,
       updateFileConcurrency: null,
       backgroundAutoInstallOptionalEnabled: DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED,
       backgroundAutoInstallForcedEnabled: true,
