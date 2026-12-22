@@ -241,7 +241,13 @@
   // persisted status. Concurrent tabs must not close each other's notifications.
   async function withArchiveProgress(stage, total, run) {
     const api = global.chrome?.notifications;
+    const store = global.chrome?.storage?.local;
+    const disabledKey = 'updaterProgressNotificationsDisabled';
     if (!api?.create || !api.clear) return run(() => {});
+    try {
+      const stored = await store?.get?.(disabledKey);
+      if (stored?.[disabledKey] === true) return run(() => {});
+    } catch {}
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
     const format = bytes => bytes < 1024 ? bytes + ' B'
@@ -255,36 +261,72 @@
     let pending;
     let last = -Infinity;
     let timer;
+    let resendTimer;
     const warn = error => console.warn('[bjtu] update notification:', error);
     const clear = async () => {
       try { await api.clear(id); } catch (error) { warn(error); }
     };
-    const hide = () => { closed = true; void clear(); };
-    global.addEventListener?.('pagehide', hide, {once:true});
     const options = {
       type: total ? 'progress' : 'basic', title, iconUrl: chrome.runtime.getURL('icons/128.png'),
-      silent: true, requireInteraction: true
+      silent: true, requireInteraction: true, buttons: [{title: '不再显示进度'}]
     };
     // Windows may update the notification centre but leave the visible toast
-    // showing its first frame. Replace the same ID at a bounded rate there.
+    // showing its first frame. Re-send the toast once per second there while
+    // continuing to update the centre at the normal progress refresh rate.
     const replace = /Windows/.test(global.navigator?.userAgent || '');
     let created = false;
-    let writing = (async () => {
-      await api.create(id, {...options, ...payload(0, total)});
+    let latest = {...options, ...payload(0, total)};
+    let writing;
+    const stop = () => {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      clearTimeout(resendTimer);
+      resendTimer = null;
+      writing = (writing || Promise.resolve()).then(clear).catch(warn);
+    };
+    const onButton = (notificationId, buttonIndex) => {
+      if (notificationId !== id || buttonIndex !== 0) return;
+      try {
+        const saving = store?.set?.({[disabledKey]: true});
+        if (saving?.catch) saving.catch(() => {});
+      } catch {}
+      stop();
+    };
+    api.onButtonClicked?.addListener?.(onButton);
+    const hide = stop;
+    global.addEventListener?.('pagehide', hide, {once:true});
+    function scheduleResend() {
+      if (!replace || resendTimer || closed) return;
+      resendTimer = setTimeout(() => {
+        resendTimer = null;
+        writing = writing.then(async () => {
+          if (closed) return;
+          try { await api.clear(id); } catch (error) { warn(error); }
+          if (closed) return;
+          await api.create(id, latest);
+          created = true;
+          scheduleResend();
+        }).catch(warn);
+      }, 1000);
+    }
+    writing = (async () => {
+      await api.create(id, latest);
       created = true;
+      scheduleResend();
     })().catch(warn);
     function flush() {
       timer = null;
       last = performance.now();
       writing = writing.then(async () => {
         if (closed || !pending) return;
-        const value = {...options, ...pending};
+        latest = {...options, ...pending};
         pending = null;
-        if (created && !replace && api.update) {
-          try { if (await api.update(id, value)) return; } catch (error) { warn(error); }
+        if (created && api.update) {
+          try { if (await api.update(id, latest)) return; } catch (error) { warn(error); }
         }
         if (!closed) {
-          await api.create(id, value);
+          await api.create(id, latest);
           created = true;
         }
       }).catch(warn);
@@ -293,7 +335,7 @@
       if (closed) return;
       pending = payload(done, size, label);
       if (timer) return;
-      const delay = (replace ? 300 : 80) - (performance.now() - last);
+      const delay = 80 - (performance.now() - last);
       if (delay > 0) timer = setTimeout(flush, delay);
       else flush();
     }
@@ -301,8 +343,10 @@
       return await run(report);
     } finally {
       clearTimeout(timer);
+      clearTimeout(resendTimer);
       closed = true;
       await writing;
+      api.onButtonClicked?.removeListener?.(onButton);
       global.removeEventListener?.('pagehide', hide);
       await clear();
     }

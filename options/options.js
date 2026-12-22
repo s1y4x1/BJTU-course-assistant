@@ -1167,6 +1167,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   });
   document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
   document.getElementById('updateDirectoryStartupCheckEnabled').checked = updateDirectoryStartupCheckEnabled !== false;
+  const progressNotificationStored = await chrome.storage.local.get(['updaterProgressNotificationsDisabled']);
+  document.getElementById('updaterProgressNotificationsEnabled').checked = progressNotificationStored.updaterProgressNotificationsDisabled !== true;
   const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
   const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
   const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
@@ -2043,6 +2045,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.updateDirectoryStartupCheckEnabled) {
         applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
       }
+      if (changes.updaterProgressNotificationsDisabled) {
+        const input = document.getElementById('updaterProgressNotificationsEnabled');
+        if (input) input.checked = changes.updaterProgressNotificationsDisabled.newValue !== true;
+      }
       if (changes.backgroundAutoUpdateIntervalMinutes) {
         setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
       }
@@ -2478,6 +2484,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('updateDirectoryStartupCheckEnabled')?.addEventListener('change', async (event) => {
     await chrome.storage.local.set({ updateDirectoryStartupCheckEnabled: event.currentTarget.checked === true });
     setMsg('已应用更改');
+  });
+  document.getElementById('updaterProgressNotificationsEnabled')?.addEventListener('change', async (event) => {
+    await chrome.storage.local.set({ updaterProgressNotificationsDisabled: event.currentTarget.checked !== true });
+    setMsg(event.currentTarget.checked ? '已开启更新进度通知' : '已关闭更新进度通知');
   });
   document.getElementById('backgroundAutoInstallOptionalEnabled')?.addEventListener('change', async (event) => {
     const enabled = !!event.currentTarget.checked;
