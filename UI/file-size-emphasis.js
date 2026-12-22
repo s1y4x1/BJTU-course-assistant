@@ -9,6 +9,7 @@
     const unit = 1024;
     const units = ['B', 'KB', 'MB', 'GB', 'TB'];
     const index = Math.min(units.length - 1, Math.floor(Math.log(value) / Math.log(unit)));
+    if (index >= 2) return `${(value / Math.pow(unit, index)).toFixed(2)} ${units[index]}`;
     return `${parseFloat((value / Math.pow(unit, index)).toFixed(2))} ${units[index]}`;
   }
 
