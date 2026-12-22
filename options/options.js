@@ -1168,14 +1168,12 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
   document.getElementById('updateDirectoryStartupCheckEnabled').checked = updateDirectoryStartupCheckEnabled !== false;
   const progressNotificationStored = await chrome.storage.local.get([
-    'updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled',
-    'updaterProgressNotificationsDisabled'
+    'updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled'
   ]);
-  const legacyProgressDisabled = progressNotificationStored.updaterProgressNotificationsDisabled === true;
   document.getElementById('updaterDownloadProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterDownloadProgressNotificationEnabled ?? !legacyProgressDisabled;
+    progressNotificationStored.updaterDownloadProgressNotificationEnabled !== false;
   document.getElementById('updaterInstallProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterInstallProgressNotificationEnabled ?? !legacyProgressDisabled;
+    progressNotificationStored.updaterInstallProgressNotificationEnabled !== false;
   const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
   const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
   const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
@@ -2052,13 +2050,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.updateDirectoryStartupCheckEnabled) {
         applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
       }
-      if (changes.updaterProgressNotificationsDisabled) {
-        const disabled = changes.updaterProgressNotificationsDisabled.newValue === true;
-        for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
-          const input = document.getElementById(id);
-          if (input) input.checked = !disabled;
-        }
-      }
       for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
         if (changes[id]) applyBooleanUi(id, changes[id].newValue, true);
       }
@@ -2927,6 +2918,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       backgroundAutoUpdateEnabled: DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED,
       androidRuntimeRecommendationSeen: {},
       updateDirectoryStartupCheckEnabled: true,
+      updaterDownloadProgressNotificationEnabled: true,
+      updaterInstallProgressNotificationEnabled: true,
       updateFileConcurrency: null,
       backgroundAutoInstallOptionalEnabled: DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED,
       backgroundAutoInstallForcedEnabled: true,

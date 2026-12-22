@@ -247,9 +247,8 @@
       : 'updaterInstallProgressNotificationEnabled';
     if (!api?.create || !api.clear) return run(() => {});
     try {
-      const stored = await store?.get?.([enabledKey, 'updaterProgressNotificationsDisabled']);
+      const stored = await store?.get?.(enabledKey);
       if (stored?.[enabledKey] === false) return run(() => {});
-      if (stored?.[enabledKey] === undefined && stored?.updaterProgressNotificationsDisabled === true) return run(() => {});
     } catch {}
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
@@ -266,9 +265,22 @@
     let timer;
     let resendTimer;
     const warn = error => console.warn('[bjtu] update notification:', error);
-    const clear = async () => {
-      try { await api.clear(id); } catch (error) { warn(error); }
-    };
+    // Use callbacks: notification API promises are unavailable in some Chromium
+    // builds, and a racing clear/create leaves the toast stuck on its first frame.
+    const call = (method, ...args) => new Promise(resolve => {
+      try {
+        api[method](...args, result => {
+          const error = global.chrome?.runtime?.lastError;
+          resolve(error ? undefined : result);
+        });
+      } catch {
+        resolve(undefined);
+      }
+    });
+    const clear = async () => { await call('clear', id); };
+    const update = async value => (await call('update', id, value)) === true;
+    let created = false;
+    const create = async value => { created = (await call('create', id, value)) !== undefined; };
     const options = {
       type: total ? 'progress' : 'basic', title, iconUrl: chrome.runtime.getURL('icons/128.png'),
       silent: true, requireInteraction: true, buttons: [{title: '不再显示进度'}]
@@ -277,7 +289,6 @@
     // showing its first frame. Re-send the toast once per second there while
     // continuing to update the centre at the normal progress refresh rate.
     const replace = /Windows/.test(global.navigator?.userAgent || '');
-    let created = false;
     let latest = {...options, ...payload(0, total)};
     let writing;
     const stop = () => {
@@ -291,7 +302,10 @@
     const onButton = (notificationId, buttonIndex) => {
       if (notificationId !== id || buttonIndex !== 0) return;
       try {
-        const saving = store?.set?.({[enabledKey]: false});
+        const saving = store?.set?.({
+          updaterDownloadProgressNotificationEnabled: false,
+          updaterInstallProgressNotificationEnabled: false
+        });
         if (saving?.catch) saving.catch(() => {});
       } catch {}
       stop();
@@ -305,17 +319,15 @@
         resendTimer = null;
         writing = writing.then(async () => {
           if (closed) return;
-          try { await api.clear(id); } catch (error) { warn(error); }
+          await clear();
           if (closed) return;
-          await api.create(id, latest);
-          created = true;
+          await create(latest);
           scheduleResend();
         }).catch(warn);
       }, 1000);
     }
     writing = (async () => {
-      await api.create(id, latest);
-      created = true;
+      await create(latest);
       scheduleResend();
     })().catch(warn);
     function flush() {
@@ -325,12 +337,10 @@
         if (closed || !pending) return;
         latest = {...options, ...pending};
         pending = null;
-        if (created && api.update) {
-          try { if (await api.update(id, latest)) return; } catch (error) { warn(error); }
-        }
+        if (created && await update(latest)) return;
         if (!closed) {
-          await api.create(id, latest);
-          created = true;
+          if (replace && created) await clear();
+          if (!closed) await create(latest);
         }
       }).catch(warn);
     }
