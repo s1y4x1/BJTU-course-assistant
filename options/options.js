@@ -261,6 +261,7 @@ function applyPlatformOrderToOptions(order = currentPlatformOrder) {
 }
 
 let optionsSectionNavLoading = true;
+let optionsSectionNavDiscoveryComplete = false;
 let optionsSectionNavObserver = null;
 
 function resolveOptionsSectionNavTarget(id) {
@@ -269,6 +270,28 @@ function resolveOptionsSectionNavTarget(id) {
     return document.querySelector(`[data-options-section="platforms"] > .platform-option[data-module="${platform}"]`);
   }
   return getPresentOptionsSections().find((entry) => entry.id === id)?.element || null;
+}
+
+function isOptionsSectionNavEntryLoading(entry) {
+  if (entry.kind === 'section' && entry.id.startsWith('module:')) {
+    const moduleId = entry.id.slice('module:'.length);
+    const modules = globalThis.BjtuOptionsModules;
+    if (typeof modules?.isLoading === 'function') return modules.isLoading(moduleId);
+  }
+  return optionsSectionNavLoading;
+}
+
+function updateOptionsSectionNavLoading() {
+  const nav = document.getElementById('optionsSectionNav');
+  if (!(nav instanceof HTMLElement)) return;
+  nav.querySelectorAll('.options-section-nav-btn').forEach((button) => {
+    if (!(button instanceof HTMLButtonElement)) return;
+    const entry = {
+      id: String(button.dataset.optionsNavTarget || ''),
+      kind: button.classList.contains('options-section-nav-btn--platform') ? 'platform' : 'section'
+    };
+    button.disabled = isOptionsSectionNavEntryLoading(entry);
+  });
 }
 
 function renderOptionsSectionNav() {
@@ -310,7 +333,10 @@ function renderOptionsSectionNav() {
     }));
   });
   const signature = entries.map((entry) => `${entry.kind}:${entry.id}:${entry.label}`).join('|');
-  if (nav.dataset.optionsNavSignature === signature) return;
+  if (nav.dataset.optionsNavSignature === signature) {
+    updateOptionsSectionNavLoading();
+    return;
+  }
   let loading = document.getElementById('optionsSectionNavLoading');
   if (!(loading instanceof HTMLElement)) {
     loading = document.createElement('span');
@@ -325,6 +351,7 @@ function renderOptionsSectionNav() {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = entry.label;
+    button.disabled = true;
     button.dataset.optionsNavTarget = entry.id;
     button.className = entry.kind === 'platform'
       ? 'options-section-nav-btn options-section-nav-btn--platform'
@@ -343,7 +370,8 @@ function renderOptionsSectionNav() {
     nav.append(button);
   });
   nav.append(loading);
-  loading.hidden = !optionsSectionNavLoading;
+  loading.hidden = optionsSectionNavDiscoveryComplete;
+  updateOptionsSectionNavLoading();
   nav.dataset.optionsNavSignature = signature;
   nav.hidden = false;
 }
@@ -352,8 +380,10 @@ function setupOptionsSectionNav() {
   const main = document.getElementById('options-controlled-content');
   if (!main) return;
   optionsSectionNavLoading = true;
+  optionsSectionNavDiscoveryComplete = false;
   renderOptionsSectionNav();
   if (optionsSectionNavObserver) return;
+  globalThis.BjtuOptionsModules?.onLoadingChange?.(() => updateOptionsSectionNavLoading());
   optionsSectionNavObserver = new MutationObserver(() => renderOptionsSectionNav());
   optionsSectionNavObserver.observe(main, {
     childList: true,
@@ -363,10 +393,16 @@ function setupOptionsSectionNav() {
   });
 }
 
-function finishOptionsSectionNavLoading() {
-  optionsSectionNavLoading = false;
+function finishOptionsSectionNavDiscovery() {
+  optionsSectionNavDiscoveryComplete = true;
   const loading = document.getElementById('optionsSectionNavLoading');
   if (loading instanceof HTMLElement) loading.hidden = true;
+}
+
+function finishOptionsSectionNavLoading() {
+  optionsSectionNavLoading = false;
+  finishOptionsSectionNavDiscovery();
+  updateOptionsSectionNavLoading();
 }
 
 function renderUiOrderList(containerId, entries, group) {
@@ -886,6 +922,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   await globalThis.BjtuModuleRegistry?.ready;
   renderOptionsSectionNav();
   await globalThis.__bjtuOptionsModulesReady;
+  renderOptionsSectionNav();
+  finishOptionsSectionNavDiscovery();
   globalThis.BjtuOptionTips?.setup?.();
   await globalThis.__bjtuVeOptionsReady;
   if ((await globalThis.BjtuModuleRegistry.ready).ve) {

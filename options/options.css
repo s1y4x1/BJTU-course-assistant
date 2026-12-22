@@ -209,11 +209,15 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
   line-height:1.4;
   white-space:nowrap;
 }
-.options-section-nav .options-section-nav-btn:hover,
+.options-section-nav .options-section-nav-btn:hover:not(:disabled),
 .options-section-nav .options-section-nav-btn:focus-visible {
   border-color:#1976d2;
   background:#eff6ff;
   color:#1976d2;
+}
+.options-section-nav .options-section-nav-btn:disabled {
+  opacity:.45;
+  cursor:not-allowed;
 }
 .options-section-nav .options-section-nav-btn--platform {
   padding:3px 9px;
@@ -255,7 +259,7 @@ html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn {
 }
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn--platform { background:#1e293b; }
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-loading { color:#94a3b8; }
-html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:hover,
+html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:hover:not(:disabled),
 html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:focus-visible {
   border-color:#60a5fa;
   background:#172554;

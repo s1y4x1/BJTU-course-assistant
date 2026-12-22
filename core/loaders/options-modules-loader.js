@@ -2,9 +2,38 @@
   'use strict';
 
   const controllers = new Map();
+  const loadingModules = new Set();
+  const initializingModules = new Set();
+  const loadingListeners = new Set();
+  const notifyLoadingChange = () => {
+    for (const listener of [...loadingListeners]) {
+      try { listener(); } catch {}
+    }
+  };
+  const setModuleLoading = (id, loading) => {
+    let changed = false;
+    if (loading) {
+      if (!loadingModules.has(id) && !initializingModules.has(id)) {
+        loadingModules.add(id);
+        changed = true;
+      }
+    } else {
+      changed = loadingModules.delete(id);
+    }
+    if (changed) notifyLoadingChange();
+  };
   global.BjtuOptionsModules = {
     register(id, controller) {
       if (id && controller) controllers.set(String(id), controller);
+    },
+    isLoading(id) {
+      const key = String(id || '');
+      return loadingModules.has(key) || initializingModules.has(key);
+    },
+    onLoadingChange(listener) {
+      if (typeof listener !== 'function') return () => {};
+      loadingListeners.add(listener);
+      return () => loadingListeners.delete(listener);
     },
     async initAll(context) {
       await global.__bjtuOptionsModulesReady;
@@ -12,13 +41,20 @@
       await global.BjtuFullscreenEntryOptions.bind();
       await Promise.all([...controllers.entries()].map(async ([id,controller]) => {
         const host = document.querySelector(`[data-options-module="${id}"]`);
+        initializingModules.add(id);
+        loadingModules.delete(id);
+        notifyLoadingChange();
         host?.setAttribute('aria-busy','true');
         try { await controller.init?.(context); }
         catch (error) {
           const label = global.BjtuModuleRegistry.definitions[id]?.label || id;
           console.error(`[bjtu] ${id} options initialization failed:`,error);
           context?.setMessage?.(`${label}选项初始化失败：${String(error?.message || error)}`,false);
-        } finally { host?.removeAttribute('aria-busy'); }
+        } finally {
+          host?.removeAttribute('aria-busy');
+          initializingModules.delete(id);
+          notifyLoadingChange();
+        }
       }));
     },
     async resetAll(options) {
@@ -44,6 +80,7 @@
       const options = definition?.options;
       if (!available[id] || !options) continue;
       if (definition.activationKey && activationState[definition.activationKey] !== true) continue;
+      setModuleLoading(id, true);
       const response = await fetch(chrome.runtime.getURL(`modules/${id}/${options.fragment}`), {
         cache: 'no-store'
       });
@@ -76,11 +113,15 @@
       }
       if (options.script) await global.BjtuModuleRegistry.loadScript(`modules/${id}/${options.script}`);
       loaded.push(id);
+      // Controllers register while their scripts execute; modules without a
+      // controller are fully ready as soon as their fragment and scripts load.
+      if (!controllers.has(id)) setModuleLoading(id, false);
     }
     host.remove();
     return loaded;
   })().catch((error) => {
     console.warn('[bjtu] options modules unavailable:', String(error?.message || error));
+    for (const id of [...loadingModules]) if (!controllers.has(id)) setModuleLoading(id, false);
     return [];
   });
 })(globalThis);
