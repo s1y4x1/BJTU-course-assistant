@@ -606,10 +606,6 @@
         <input type="checkbox" id="updateDirectoryStartupCheckEnabled" style="width:auto;" checked>
         启动时检查是否拥有扩展目录控制权限并请求
       </label>
-      <label style="display:flex; align-items:center; gap:8px;">
-        <input type="checkbox" id="updaterProgressNotificationsEnabled" style="width:auto;" checked>
-        显示更新包下载与解压进度通知
-      </label>
       <div class="installed-modules-block">
         <div class="installed-modules-label">已安装的模块</div>
         <div id="installedModuleList" class="installed-module-list"></div>
@@ -647,6 +643,14 @@
       <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
         <input type="checkbox" id="backgroundAutoInstallOptionalEnabled" style="width:auto;" />
         自动安装非强制更新
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+        <input type="checkbox" id="updaterDownloadProgressNotificationEnabled" style="width:auto;" checked>
+        通知下载进度
+      </label>
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+        <input type="checkbox" id="updaterInstallProgressNotificationEnabled" style="width:auto;" checked>
+        通知安装进度
       </label>
       <div id="backgroundAutoUpdateStatus" class="option-status" style="margin-top:8px; margin-bottom:0;">后台自动更新未启用。</div>
       <label>「在 Android 上使用课程助手」

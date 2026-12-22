@@ -242,11 +242,14 @@
   async function withArchiveProgress(stage, total, run) {
     const api = global.chrome?.notifications;
     const store = global.chrome?.storage?.local;
-    const disabledKey = 'updaterProgressNotificationsDisabled';
+    const enabledKey = stage === 'download'
+      ? 'updaterDownloadProgressNotificationEnabled'
+      : 'updaterInstallProgressNotificationEnabled';
     if (!api?.create || !api.clear) return run(() => {});
     try {
-      const stored = await store?.get?.(disabledKey);
-      if (stored?.[disabledKey] === true) return run(() => {});
+      const stored = await store?.get?.([enabledKey, 'updaterProgressNotificationsDisabled']);
+      if (stored?.[enabledKey] === false) return run(() => {});
+      if (stored?.[enabledKey] === undefined && stored?.updaterProgressNotificationsDisabled === true) return run(() => {});
     } catch {}
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
@@ -288,7 +291,7 @@
     const onButton = (notificationId, buttonIndex) => {
       if (notificationId !== id || buttonIndex !== 0) return;
       try {
-        const saving = store?.set?.({[disabledKey]: true});
+        const saving = store?.set?.({[enabledKey]: false});
         if (saving?.catch) saving.catch(() => {});
       } catch {}
       stop();
