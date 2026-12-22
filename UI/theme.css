@@ -674,7 +674,7 @@ html[data-color-scheme="dark"] .animation-mode-btn--system-active {
 }
 html[data-color-scheme="dark"] .animation-speed-value-wrap { color:#cbd5e1; }
 html[data-color-scheme="dark"] .font-size-default { color:#94a3b8; }
-html[data-color-scheme="dark"] #options-controlled-content > div {
+html[data-color-scheme="dark"] :is(#options-controlled-content > div, body.module-options-standalone > [data-options-fragment]) {
   background:var(--bjtu-card-background) !important;
   border-color: #334155 !important;
 }

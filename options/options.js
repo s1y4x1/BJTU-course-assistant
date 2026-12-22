@@ -1290,6 +1290,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   let pendingAnimationSpeed = null;
   let animationUiRefreshRevision = 0;
   updateFontSizeUi();
+  globalThis.BjtuOptionsModules?.revealSection?.('appearance');
   let currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(homeworkReminderMinutes);
   let currentHomeworkReminderAccount = String(homeworkReminderAccount || '').trim();
   let currentMrjzyAutoLoginAccount = String(mrjzyAutoLoginAccount || '').trim();
@@ -1523,6 +1524,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     homeworkBackgroundRefreshStatusEl.textContent = messages[state] || '等待下一次后台作业获取。';
   };
   updateBackgroundAutoUpdateOptionsDisabled();
+  globalThis.BjtuOptionsModules?.revealSection?.('updater');
 
   const renderHomeworkReminderAccounts = (context) => {
     if (!(homeworkReminderAccountSelect instanceof HTMLSelectElement)) return;

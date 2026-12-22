@@ -5,6 +5,7 @@
   const loadingModules = new Set();
   const initializingModules = new Set();
   const loadingListeners = new Set();
+  const staticSectionElements = new Map();
   const notifyLoadingChange = () => {
     for (const listener of [...loadingListeners]) {
       try { listener(); } catch {}
@@ -30,6 +31,10 @@
       const key = String(id || '');
       return loadingModules.has(key) || initializingModules.has(key);
     },
+    revealSection(id) {
+      const entry = staticSectionElements.get(String(id || ''));
+      if (entry?.available) entry.element.hidden = false;
+    },
     onLoadingChange(listener) {
       if (typeof listener !== 'function') return () => {};
       loadingListeners.add(listener);
@@ -51,7 +56,10 @@
           console.error(`[bjtu] ${id} options initialization failed:`,error);
           context?.setMessage?.(`${label}选项初始化失败：${String(error?.message || error)}`,false);
         } finally {
-          host?.removeAttribute('aria-busy');
+          if (host instanceof HTMLElement) {
+            host.hidden = false;
+            host.removeAttribute('aria-busy');
+          }
           initializingModules.delete(id);
           notifyLoadingChange();
         }
@@ -66,8 +74,8 @@
   };
 
   const STATIC_OPTIONS_FRAGMENTS = [
-    { path: 'UI/options.html', placement: 'start' },
-    { path: 'modules/updater/options.html', placement: 'before-module-slots' }
+    { path: 'UI/options.html', placement: 'start', sectionId: 'appearance' },
+    { path: 'modules/updater/options.html', placement: 'before-module-slots', sectionId: 'updater' }
   ];
   const loadStaticFragment = async (path) => {
     try {
@@ -93,11 +101,17 @@
       if (!entry.element) continue;
       const element = entry.element;
       const ids = String(element.getAttribute('data-module') || '').split(/\s+/).filter(Boolean);
+      let sectionAvailable = true;
       if (ids.length) {
         const missing = ids.some((id) => !available[id]);
+        sectionAvailable = !missing;
         element.hidden = missing;
         if (missing) element.style.setProperty('display', 'none', 'important');
         else element.style.removeProperty('display');
+      }
+      if (entry.sectionId) {
+        element.hidden = true;
+        staticSectionElements.set(entry.sectionId, { element, available: sectionAvailable });
       }
       element.querySelectorAll('[data-module-options-link]').forEach((link) => {
         if (!(link instanceof HTMLAnchorElement)) return;
@@ -144,6 +158,8 @@
       slot.dataset.optionsModule = id;
       slot.dataset.optionsSection = `module:${id}`;
       slot.dataset.optionsLabel = definition.label || id;
+      slot.hidden = true;
+      slot.setAttribute('aria-busy', 'true');
       slot.classList.toggle('options-wide-card', options.wide === true);
       const source = await response.text();
       const parsed = new DOMParser().parseFromString(source, 'text/html');
@@ -170,7 +186,11 @@
       loaded.push(id);
       // Controllers register while their scripts execute; modules without a
       // controller are fully ready as soon as their fragment and scripts load.
-      if (!controllers.has(id)) setModuleLoading(id, false);
+      if (!controllers.has(id)) {
+        slot.hidden = false;
+        slot.removeAttribute('aria-busy');
+        setModuleLoading(id, false);
+      }
     }
     host.remove();
     return loaded;
