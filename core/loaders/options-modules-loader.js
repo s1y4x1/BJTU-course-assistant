@@ -77,6 +77,37 @@
     { path: 'UI/options.html', placement: 'start', sectionId: 'appearance' },
     { path: 'modules/updater/options.html', placement: 'before-module-slots', sectionId: 'updater' }
   ];
+  const PLATFORM_OPTIONS_MODULES = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'];
+  const loadPlatformOptions = async (available) => {
+    const host = document.querySelector('[data-options-section="platforms"]');
+    if (!(host instanceof HTMLElement)) return;
+    const anchor = host.querySelector(':scope > .tip[data-tip-target="#platform-options-title"]');
+    const loaded = await Promise.all(PLATFORM_OPTIONS_MODULES.map(async (id) => {
+      try {
+        const response = await fetch(global.chrome.runtime.getURL(`modules/${id}/options.html`), { cache: 'no-store' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const root = parsed.querySelector('[data-options-fragment]') || parsed.body;
+        return { id, nodes: [...root.children] };
+      } catch (error) {
+        console.warn(`[bjtu] platform options unavailable: ${id}`, String(error?.message || error));
+        return { id, nodes: [] };
+      }
+    }));
+    for (const { nodes } of loaded) {
+      for (const node of nodes) {
+        const ids = String(node.getAttribute('data-module') || '').split(/\s+/).filter(Boolean);
+        if (ids.length) {
+          const missing = ids.some((id) => !available[id]);
+          node.hidden = missing;
+          if (missing) node.style.setProperty('display', 'none', 'important');
+          else node.style.removeProperty('display');
+        }
+        if (anchor) anchor.before(node);
+        else host.appendChild(node);
+      }
+    }
+  };
   const loadStaticFragment = async (path) => {
     try {
       const response = await fetch(global.chrome.runtime.getURL(path), { cache: 'no-store' });
@@ -96,6 +127,7 @@
       ...entry, element: await loadStaticFragment(entry.path)
     })));
     const available = await availablePromise;
+    await loadPlatformOptions(available);
     const host = document.getElementById('options-controlled-content');
     for (const entry of loaded) {
       if (!entry.element) continue;

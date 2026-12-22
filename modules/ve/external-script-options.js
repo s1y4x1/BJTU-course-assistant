@@ -1,4 +1,5 @@
 (async function () {
+  await globalThis.__bjtuOptionsFragmentsReady?.catch?.(() => {});
   const root = document.getElementById('veExternalScript');
   if (!root) return;
   const ui = Object.fromEntries([...root.querySelectorAll('[data-control]')].map(el => [el.dataset.control, el]));

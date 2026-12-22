@@ -1,0 +1,32 @@
+<div data-options-fragment="mooc">
+  <div class="platform-option" data-module="mooc" hidden><label><input type="checkbox" id="showMooc"
+            style="width:auto;" checked />中国大学MOOC</label></div>
+      <div id="moocPlatformDetail" class="platform-option-detail" data-module="mooc" hidden>
+        <label><input type="checkbox" id="enableMooc" style="width:auto;" />启用</label>
+        <label><input type="checkbox" id="moocAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <label>默认登录窗口
+          <select id="moocLoginMode">
+            <option value="password">账号密码</option>
+            <option value="wechat">微信扫码</option>
+          </select>
+        </label>
+        <div class="option-divider" role="separator"></div>
+        <label><input type="checkbox" id="injectMoocHelperEnabled" style="width:auto;" checked />注入用 GinsMooc 完成按钮</label>
+        <label><input type="checkbox" id="injectMoocPeerReviewEnabled" style="width:auto;" />注入自动互评按钮</label>
+        <div class="mooc-peer-review-count-editor" id="moocPeerReviewCountEditor">
+          <label for="moocPeerReviewCount">默认互评次数</label>
+          <input type="number" id="moocPeerReviewCount" class="bjtu-content-sized-input" min="1" step="1" value="5" />
+          <span>次</span>
+        </div>
+        <div class="platform-option-divider" role="separator"></div>
+        <div class="platform-option-subtitle">要显示的作业类型</div>
+        <div class="platform-activity-type-options">
+          <label><input type="checkbox" class="mooc-activity-type" value="video" style="width:auto;" />视频</label>
+          <label><input type="checkbox" class="mooc-activity-type" value="document" style="width:auto;" />文档</label>
+          <label><input type="checkbox" class="mooc-activity-type" value="discussion" style="width:auto;" />讨论</label>
+          <label><input type="checkbox" class="mooc-activity-type" value="hw" style="width:auto;" checked />单元作业</label>
+          <label><input type="checkbox" class="mooc-activity-type" value="quiz" style="width:auto;" checked />单元测试</label>
+          <label><input type="checkbox" class="mooc-activity-type" value="exam" style="width:auto;" checked />考试</label>
+        </div>
+      </div>
+</div>

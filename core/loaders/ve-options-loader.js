@@ -4,6 +4,7 @@
   global.__bjtuVeOptionsReady = (async () => {
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.ve) return false;
+    await global.__bjtuOptionsFragmentsReady;
     await global.BjtuModuleRegistry.loadScript('modules/ve/address.js');
     await global.BjtuVeAddress.ready;
     const addressOption = document.getElementById('veDecimalAddressEnabled');

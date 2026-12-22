@@ -15,16 +15,16 @@
         'uploader/duplicate-dialog-loader.js', 'uploader/duplicate-dialog.css',
         'uploader/duplicate-dialog.html', 'uploader/saved-uploads.js',
         'uploader/upload-manager.js', 'uploader/upload-common.js', 'uploader/saved-uploads.html',
-        'uploader/index.html', 'uploader/index.css', 'uploader/index.js'
+        'uploader/index.html', 'uploader/index.css', 'uploader/index.js', 'options.html'
       ]
     },
-    ykt: { label: '雨课堂', files: ['network.js', 'platform.js'] },
-    mrjzy: { label: '每日交作业', styles: ['platform.css'], files: ['network.js', 'platform.js'] },
-    jlgj: { label: '接龙管家', files: ['network.js', 'platform.js', 'background.js', 'theme.js', 'responses.js'] },
-    mooc: { label: '中国大学MOOC', styles: ['platform.css'], files: ['platform.js', 'background.js', 'inject.js'] },
-    xuetangx: { label: '学堂在线', styles: ['platform.css'], files: ['platform.js'] },
-    citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js'] },
-    phyvlab: { label: '物理在线', styles: ['platform.css'], files: ['platform.js', 'background.js', 'background.html', 'background-page.js'] },
+    ykt: { label: '雨课堂', files: ['network.js', 'platform.js', 'options.html'] },
+    mrjzy: { label: '每日交作业', styles: ['platform.css'], files: ['network.js', 'platform.js', 'options.html'] },
+    jlgj: { label: '接龙管家', files: ['network.js', 'platform.js', 'background.js', 'theme.js', 'responses.js', 'options.html'] },
+    mooc: { label: '中国大学MOOC', styles: ['platform.css'], files: ['platform.js', 'background.js', 'inject.js', 'options.html'] },
+    xuetangx: { label: '学堂在线', styles: ['platform.css'], files: ['platform.js', 'options.html'] },
+    citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
+    phyvlab: { label: '物理在线', styles: ['platform.css'], files: ['platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
     lepao: {
       label: '步道乐跑',
       files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','reminders.js','hosting-client.js','background.js','README.md','LICENSE-autolepao.txt'],

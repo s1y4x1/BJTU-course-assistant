@@ -1,0 +1,22 @@
+<div data-options-fragment="ykt">
+  <div class="platform-option" data-module="ykt" hidden><label><input type="checkbox" id="showYkt"
+            style="width:auto;" checked />雨课堂</label></div>
+      <div id="yktPlatformDetail" class="platform-option-detail" data-module="ykt" hidden>
+        <label><input type="checkbox" id="enableYkt" style="width:auto;" />启用</label>
+        <label><input type="checkbox" id="yktAutoLoginOnExpiry" style="width:auto;" checked />登录失效后自动登录</label>
+        <label>默认登录窗口
+          <select id="yktLoginMode">
+            <option value="password">账号密码</option>
+            <option value="wechat">微信扫码</option>
+          </select>
+        </label>
+        <div class="platform-option-divider" role="separator"></div>
+        <div class="platform-option-subtitle">要显示的作业类型</div>
+        <div class="platform-activity-type-options">
+          <label><input type="checkbox" class="ykt-activity-type" value="14" style="width:auto;" checked />课堂</label>
+          <label><input type="checkbox" class="ykt-activity-type" value="15" style="width:auto;" checked />线上学习</label>
+          <label><input type="checkbox" class="ykt-activity-type" value="5" style="width:auto;" checked />考试</label>
+          <label><input type="checkbox" class="ykt-activity-type" value="9" style="width:auto;" checked />公告</label>
+        </div>
+      </div>
+</div>
