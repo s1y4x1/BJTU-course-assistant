@@ -1,4 +1,19 @@
-<div data-options-fragment="phyvlab">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>物理在线选项</title>
+  <script src="../../core/update-state.js"></script>
+  <script src="../../UI/theme.js"></script>
+  <script src="../../UI/colors.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+</head>
+<body class="module-options-standalone" data-options-module="phyvlab">
+<div class="section-title platform-options-standalone-title"><a class="module-options-page-link" data-module-options-link="phyvlab" href="options.html">物理在线</a></div>
+<section class="platform-options-standalone-card" data-options-fragment="phyvlab">
   <div class="platform-option" data-module="phyvlab" hidden><label><input type="checkbox" id="showPhyvlab" style="width:auto;" checked />物理在线</label></div>
       <div id="phyvlabPlatformDetail" class="platform-option-detail" data-module="phyvlab" hidden>
         <label><input type="checkbox" id="enablePhyvlab" style="width:auto;" />启用</label>
@@ -8,4 +23,11 @@
           <div class="tip">默认密码为 用户名@Bjtu。启用平台时可在登录窗口输入自定义密码；密码不保存。也可前往物理在线网页登录。</div>
         </div>
       </div>
-</div>
+</section>
+<div id="msg"></div>
+<script src="../../core/module-registry.js"></script>
+<script src="../../core/platform-options-standalone.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>

@@ -1,4 +1,21 @@
-<div data-options-fragment="ve">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>智慧课程平台选项</title>
+  <script src="../../core/update-state.js"></script>
+  <script src="../../UI/theme.js"></script>
+  <script src="../../UI/colors.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+  <link rel="stylesheet" href="../../UI/external-script.css">
+  <link rel="stylesheet" href="../../UI/file-size-emphasis.css">
+</head>
+<body class="module-options-standalone" data-options-module="ve">
+<div class="section-title platform-options-standalone-title"><a class="module-options-page-link" data-module-options-link="ve" href="options.html">智慧课程平台</a></div>
+<section class="platform-options-standalone-card" data-options-fragment="ve">
   <div class="platform-option" data-module="ve" hidden>
         <label><input type="checkbox" id="showVe" style="width:auto;" checked />智慧课程平台</label>
       </div>
@@ -118,4 +135,42 @@
             <div class="tip" data-tip-target=".des-dictionary-actions">导入会替换 IndexedDB 中的 DES 加密字典；导出为 R005_P_DES.json。获取极速登录用户名时，按每四个 UTF-16 码元保存账号片段与对应密文；中文请求参数使用 GBK 编码。字典不包含完整账号列表。</div>
         </div>
       </div>
+</section>
+<div id="account-init-modal" class="account-progress-mask" style="display:none;">
+  <div class="account-progress-card">
+    <div class="account-progress-title">导入登录账号列表</div>
+    <div id="account-init-status" class="account-init-status">正在准备…</div>
+    <div class="account-init-progress-row">
+      <div id="account-init-teacher-label" class="account-init-progress-label">教职工：正在等待</div>
+      <div class="progress-bar-container"><div id="account-init-teacher-progress-bar" class="progress-bar"></div></div>
+    </div>
+    <div class="account-init-progress-row">
+      <div id="account-init-student-label" class="account-init-progress-label">学生：正在等待</div>
+      <div class="progress-bar-container"><div id="account-init-student-progress-bar" class="progress-bar"></div></div>
+    </div>
+  </div>
 </div>
+<div id="export-bind-data-modal" class="account-progress-mask" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="export-bind-data-title">
+  <div class="account-progress-card export-bind-data-card">
+    <button id="export-bind-data-close" class="reset-confirm-close" type="button" title="关闭" aria-label="关闭">×</button>
+    <div id="export-bind-data-title" class="account-progress-title">导出 MIS 绑定数据</div>
+    <div id="export-bind-data-message" class="reset-confirm-message">已复制到剪贴板。我们恳请您点击下方按钮发送此内容，以帮助我们继续开发核心功能。</div>
+    <div class="export-bind-data-actions">
+      <a id="export-bind-data-github" href="https://github.com/s1y4x1/BJTU-course-assistant/discussions/2" target="_blank" rel="noopener noreferrer">我有 Github 账号</a>
+      <a id="export-bind-data-form" href="https://v.wjx.cn/vm/eW3zqxc.aspx" target="_blank" rel="noopener noreferrer">我没有 Github 账号</a>
+    </div>
+  </div>
+</div>
+<div id="msg"></div>
+<script src="../../core/module-registry.js"></script>
+<script src="../../core/platform-options-standalone.js"></script>
+<script src="../../core/stream-response.js"></script>
+<script src="../../UI/file-size-emphasis.js"></script>
+<script src="../../core/loaders/updater-loader.js"></script>
+<script src="../../core/loaders/ve-options-loader.js"></script>
+<script src="../../modules/ve/file-preview.js"></script>
+<script src="../../modules/ve/external-script-options.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>

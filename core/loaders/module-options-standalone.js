@@ -50,7 +50,15 @@
       MJ: global.BjtuMjOptions,
       llm: global.BjtuLlmOptions,
       appearance: global.BjtuAppearanceOptions,
-      updater: global.BjtuUpdaterOptions
+      updater: global.BjtuUpdaterOptions,
+      ve: global.BjtuPlatformOptions,
+      ykt: global.BjtuPlatformOptions,
+      mrjzy: global.BjtuPlatformOptions,
+      jlgj: global.BjtuPlatformOptions,
+      mooc: global.BjtuPlatformOptions,
+      xuetangx: global.BjtuPlatformOptions,
+      citel: global.BjtuPlatformOptions,
+      phyvlab: global.BjtuPlatformOptions
     };
     const controller = controllers[id];
     if (!controller?.init) {

@@ -1,4 +1,19 @@
-<div data-options-fragment="mooc">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>中国大学MOOC选项</title>
+  <script src="../../core/update-state.js"></script>
+  <script src="../../UI/theme.js"></script>
+  <script src="../../UI/colors.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+</head>
+<body class="module-options-standalone" data-options-module="mooc">
+<div class="section-title platform-options-standalone-title"><a class="module-options-page-link" data-module-options-link="mooc" href="options.html">中国大学MOOC</a></div>
+<section class="platform-options-standalone-card" data-options-fragment="mooc">
   <div class="platform-option" data-module="mooc" hidden><label><input type="checkbox" id="showMooc"
             style="width:auto;" checked />中国大学MOOC</label></div>
       <div id="moocPlatformDetail" class="platform-option-detail" data-module="mooc" hidden>
@@ -29,4 +44,11 @@
           <label><input type="checkbox" class="mooc-activity-type" value="exam" style="width:auto;" checked />考试</label>
         </div>
       </div>
-</div>
+</section>
+<div id="msg"></div>
+<script src="../../core/module-registry.js"></script>
+<script src="../../core/platform-options-standalone.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>

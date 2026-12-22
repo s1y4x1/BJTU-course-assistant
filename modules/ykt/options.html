@@ -1,4 +1,19 @@
-<div data-options-fragment="ykt">
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>雨课堂选项</title>
+  <script src="../../core/update-state.js"></script>
+  <script src="../../UI/theme.js"></script>
+  <script src="../../UI/colors.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+</head>
+<body class="module-options-standalone" data-options-module="ykt">
+<div class="section-title platform-options-standalone-title"><a class="module-options-page-link" data-module-options-link="ykt" href="options.html">雨课堂</a></div>
+<section class="platform-options-standalone-card" data-options-fragment="ykt">
   <div class="platform-option" data-module="ykt" hidden><label><input type="checkbox" id="showYkt"
             style="width:auto;" checked />雨课堂</label></div>
       <div id="yktPlatformDetail" class="platform-option-detail" data-module="ykt" hidden>
@@ -19,4 +34,11 @@
           <label><input type="checkbox" class="ykt-activity-type" value="9" style="width:auto;" checked />公告</label>
         </div>
       </div>
-</div>
+</section>
+<div id="msg"></div>
+<script src="../../core/module-registry.js"></script>
+<script src="../../core/platform-options-standalone.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>

@@ -405,6 +405,90 @@ function finishOptionsSectionContentLoading() {
   if (placeholder instanceof HTMLElement) placeholder.hidden = true;
 }
 
+const OPTIONS_CARDS_COLLAPSED_KEY = 'optionsCardsCollapsed';
+let optionsCardsCollapsed = false;
+let optionsCollapseObserver = null;
+const optionsExpandedSectionIds = new Set();
+
+function getOptionsCardTitle(section) {
+  if (!(section instanceof HTMLElement)) return null;
+  return section.querySelector(':scope > .section-title')
+    || section.querySelector(':scope > [data-options-fragment] > .section-title');
+}
+
+function applyOptionsCardsCollapsedState() {
+  document.body.classList.toggle('options-cards-collapsed', optionsCardsCollapsed);
+  const button = document.getElementById('optionsCollapseToggle');
+  if (button instanceof HTMLButtonElement) {
+    const label = optionsCardsCollapsed ? '展开' : '折叠';
+    if (button.textContent !== label) button.textContent = label;
+    if (button.getAttribute('aria-expanded') !== String(!optionsCardsCollapsed)) {
+      button.setAttribute('aria-expanded', String(!optionsCardsCollapsed));
+    }
+    const ariaLabel = optionsCardsCollapsed ? '展开所有卡片' : '折叠所有卡片';
+    if (button.getAttribute('aria-label') !== ariaLabel) button.setAttribute('aria-label', ariaLabel);
+  }
+  const main = document.getElementById('options-controlled-content');
+  if (!(main instanceof HTMLElement)) return;
+  main.querySelectorAll(':scope > [data-options-section]').forEach((section) => {
+    const sectionId = String(section.dataset.optionsSection || '');
+    const collapsed = optionsCardsCollapsed && !optionsExpandedSectionIds.has(sectionId);
+    section.classList.toggle('options-section-collapsed', collapsed);
+  });
+}
+
+async function setOptionsCardsCollapsed(collapsed, persist = false) {
+  optionsCardsCollapsed = !!collapsed;
+  optionsExpandedSectionIds.clear();
+  applyOptionsCardsCollapsedState();
+  if (persist) {
+    await chrome.storage.local.set({ [OPTIONS_CARDS_COLLAPSED_KEY]: optionsCardsCollapsed }).catch(() => {});
+  }
+}
+
+function setOptionsSectionExpanded(section, expanded) {
+  if (!optionsCardsCollapsed) return;
+  const sectionId = String(section.dataset.optionsSection || '');
+  if (!sectionId) return;
+  if (expanded) optionsExpandedSectionIds.add(sectionId);
+  else optionsExpandedSectionIds.delete(sectionId);
+  applyOptionsCardsCollapsedState();
+}
+
+function setupOptionsCollapse() {
+  document.getElementById('optionsCollapseToggle')?.addEventListener('click', () => {
+    void setOptionsCardsCollapsed(!optionsCardsCollapsed, true);
+  });
+  void (async () => {
+    try {
+      const stored = await chrome.storage.local.get(OPTIONS_CARDS_COLLAPSED_KEY);
+      optionsCardsCollapsed = stored?.[OPTIONS_CARDS_COLLAPSED_KEY] === true;
+    } catch {}
+    applyOptionsCardsCollapsedState();
+  })();
+  const main = document.getElementById('options-controlled-content');
+  if (main instanceof HTMLElement && !optionsCollapseObserver) {
+    optionsCollapseObserver = new MutationObserver(() => applyOptionsCardsCollapsedState());
+    optionsCollapseObserver.observe(main, { childList: true, subtree: true });
+  }
+  document.addEventListener('click', (event) => {
+    if (!optionsCardsCollapsed) return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || target.closest('.module-options-page-link')) return;
+    const title = target.closest('.section-title');
+    if (!title) return;
+    const section = title.closest('#options-controlled-content > [data-options-section]');
+    if (!(section instanceof HTMLElement)) return;
+    setOptionsSectionExpanded(section, section.classList.contains('options-section-collapsed'));
+  }, true);
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== 'local' || !changes[OPTIONS_CARDS_COLLAPSED_KEY]) return;
+    optionsCardsCollapsed = changes[OPTIONS_CARDS_COLLAPSED_KEY].newValue === true;
+    optionsExpandedSectionIds.clear();
+    applyOptionsCardsCollapsedState();
+  });
+}
+
 function finishOptionsSectionNavLoading() {
   optionsSectionNavLoading = false;
   finishOptionsSectionNavDiscovery();
@@ -924,6 +1008,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 
 (async function init() {
   setupOptionsSectionNav();
+  setupOptionsCollapse();
   void renderExtensionRuntimeInfo();
   await globalThis.__bjtuOptionsFragmentsReady;
   renderOptionsSectionNav();

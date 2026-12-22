@@ -6,6 +6,7 @@
   border-radius:8px;
   background:#f9fafb;
 }
+.campusnet-options-card > .option-action-link { display:inline-block; margin-top:8px; }
 .campusnet-option-check {
   display:flex;
   align-items:center;

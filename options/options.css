@@ -587,3 +587,15 @@ html[data-color-scheme="dark"] .extension-image-preview {
 #uninstall-alternatives .uninstall-keep { margin:8px 0; }
 #uninstall-alternatives .chatroom-presence-notification-option { margin-left:22px; }
 #uninstall-alternatives .campusnet-options-detail { margin-left:22px !important; }
+
+.platform-options-standalone-title { margin-bottom:8px; }
+.platform-options-standalone-card { box-sizing:border-box; margin:0; padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:var(--bjtu-card-background,#f9fafb); }
+html[data-color-scheme="dark"] .platform-options-standalone-card { border-color:#334155; background:#111827; }
+.options-collapse-toggle { margin-left:8px; vertical-align:middle; flex:0 0 auto; padding:2px 9px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#1976d2; font-size:12px; font-weight:500; line-height:1.5; cursor:pointer; }
+.options-collapse-toggle:hover, .options-collapse-toggle:focus-visible { border-color:#1976d2; background:#eff6ff; }
+body.options-cards-collapsed #optionsSectionNav { display:none !important; }
+body.options-cards-collapsed #options-controlled-content .section-title { cursor:pointer; }
+.options-section-collapsed > :not(.section-title):not([data-options-fragment]),
+.options-section-collapsed > [data-options-fragment] > :not(.section-title) { display:none !important; }
+html[data-color-scheme="dark"] .options-collapse-toggle { border-color:#475569; background:#0f172a; color:#93c5fd; }
+html[data-color-scheme="dark"] .options-collapse-toggle:hover, html[data-color-scheme="dark"] .options-collapse-toggle:focus-visible { border-color:#60a5fa; background:#172554; }
