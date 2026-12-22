@@ -157,7 +157,32 @@
     });
   }
 
-  function createSystemNotification(notificationId, options, source, replaceExisting = false) {
+  function clearUpdaterProgressNotifications() {
+    const api = chrome.notifications;
+    if (!api?.getAll || !api.clear) return Promise.resolve();
+    return new Promise(resolve => {
+      try {
+        api.getAll(notifications => {
+          if (chrome.runtime.lastError || !notifications) return resolve();
+          const ids = Object.keys(notifications).filter(id =>
+            id.startsWith('bjtu-updater-download-') || id.startsWith('bjtu-updater-extract-'));
+          if (!ids.length) return resolve();
+          let remaining = ids.length;
+          const finish = () => { if (--remaining === 0) resolve(); };
+          for (const id of ids) {
+            try { api.clear(id, finish); } catch { finish(); }
+          }
+        });
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  async function createSystemNotification(notificationId, options, source, replaceExisting = false) {
+    if (notificationId.startsWith(COMPLETE_NOTIFICATION_PREFIX)) {
+      await clearUpdaterProgressNotifications();
+    }
     if (globalThis.BjtuSystemNotifications?.create) {
       return globalThis.BjtuSystemNotifications.create(notificationId, options, source, replaceExisting);
     }

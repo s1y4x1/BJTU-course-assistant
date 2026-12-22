@@ -237,6 +237,29 @@
     return concurrency;
   }
 
+  function clearUpdaterProgressNotifications(stages, keepId = '') {
+    const api = global.chrome?.notifications;
+    if (!api?.getAll || !api.clear) return Promise.resolve();
+    return new Promise(resolve => {
+      try {
+        api.getAll(notifications => {
+          if (global.chrome?.runtime?.lastError || !notifications) return resolve();
+          const prefixes = stages.map(stage => `bjtu-updater-${stage}-`);
+          const ids = Object.keys(notifications).filter(id =>
+            id !== keepId && prefixes.some(prefix => id.startsWith(prefix)));
+          if (!ids.length) return resolve();
+          let remaining = ids.length;
+          const finish = () => { if (--remaining === 0) resolve(); };
+          for (const id of ids) {
+            try { api.clear(id, finish); } catch { finish(); }
+          }
+        });
+      } catch {
+        resolve();
+      }
+    });
+  }
+
   // Scope notifications to actual transfers, not the lifetime of a dialog or a
   // persisted status. Concurrent tabs must not close each other's notifications.
   async function withArchiveProgress(stage, total, run) {
@@ -286,9 +309,10 @@
       silent: true, requireInteraction: true, buttons: [{title: '不再显示进度'}]
     };
     // Windows may update the notification centre but leave the visible toast
-    // showing its first frame. Re-send the toast once per second there while
-    // continuing to update the centre at the normal progress refresh rate.
+    // showing its first frame. Re-send the toast three times per second there
+    // while continuing to update the centre at the normal progress rate.
     const replace = /Windows/.test(global.navigator?.userAgent || '');
+    const replacedStages = stage === 'extract' ? ['download'] : [];
     let latest = {...options, ...payload(0, total)};
     let writing;
     const stop = () => {
@@ -324,9 +348,10 @@
           await create(latest);
           scheduleResend();
         }).catch(warn);
-      }, 1000);
+      }, 300);
     }
     writing = (async () => {
+      if (replacedStages.length) await clearUpdaterProgressNotifications(replacedStages, id);
       await create(latest);
       scheduleResend();
     })().catch(warn);
@@ -358,9 +383,11 @@
       clearTimeout(timer);
       clearTimeout(resendTimer);
       closed = true;
+      const clearing = clear();
       await writing;
       api.onButtonClicked?.removeListener?.(onButton);
       global.removeEventListener?.('pagehide', hide);
+      await clearing;
       await clear();
     }
   }
