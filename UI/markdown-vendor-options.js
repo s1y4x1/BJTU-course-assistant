@@ -273,8 +273,12 @@
       const span = document.createElement('span');
       span.className = 'file-size-emphasis';
       span.dataset.fileSizeBytes = String(bytes);
-      span.textContent = fileSizes.formatBytes(bytes);
-      fileSizes.applyBytes(span,bytes);
+      if (fileSizes?.formatBytes) {
+        span.textContent = fileSizes.formatBytes(bytes);
+        fileSizes.applyBytes(span,bytes);
+      } else {
+        span.textContent = `${bytes} B`;
+      }
       return span;
     }
     function setProgress(value) {

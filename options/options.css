@@ -2,13 +2,11 @@
 @import url("../UI/markdown-vendor-editor.css");
 
 body { font-family: Segoe UI, sans-serif; max-width: min(1180px, calc(100vw - 32px)); margin: 24px auto 4px; padding: 0 16px; }
-body.module-options-standalone > [data-options-fragment] { margin:0 !important; box-sizing:border-box; }
-@media (min-width: 980px) {
-  body.module-options-standalone[data-options-module="appearance"],
-  body.module-options-standalone[data-options-module="updater"] {
-    max-width: calc((min(1180px, 100vw - 32px) - 14px) / 2);
-  }
+body.module-options-standalone {
+  max-width: min(1120px, calc(100vw - 32px));
+  margin: 24px auto;
 }
+body.module-options-standalone > [data-options-fragment] { margin:0 !important; box-sizing:border-box; }
 body.options-page, body.module-options-standalone { --bjtu-options-button:var(--bjtu-color-button,#1976d2); }
 h2 { margin: 0; }
 label { display:block; }
