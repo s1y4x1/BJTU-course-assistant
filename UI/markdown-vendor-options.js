@@ -208,7 +208,7 @@
     });
   }
   async function prompt({id,label,feature}) {
-    editorTemplate ??= fetch(chrome.runtime.getURL('options/options.html')).then(async response => {
+    editorTemplate ??= fetch(chrome.runtime.getURL('UI/options.html')).then(async response => {
       if (!response.ok) throw new Error('无法读取 Markdown 渲染组件界面');
       const page = new DOMParser().parseFromString(await response.text(),'text/html');
       const editor = page.getElementById('markdownVendorEditor');

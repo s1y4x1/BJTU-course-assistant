@@ -48,7 +48,9 @@
       ecard: global.BjtuEcardOptions,
       'local-bridge': global.BjtuLocalBridgeOptions,
       MJ: global.BjtuMjOptions,
-      llm: global.BjtuLlmOptions
+      llm: global.BjtuLlmOptions,
+      appearance: global.BjtuAppearanceOptions,
+      updater: global.BjtuUpdaterOptions
     };
     const controller = controllers[id];
     if (!controller?.init) {

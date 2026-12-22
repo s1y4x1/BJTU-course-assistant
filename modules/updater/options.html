@@ -1,6 +1,21 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <script src="../../UI/options-message.js"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>更新组件选项</title>
+  <script src="../../core/update-state.js"></script>
+  <script src="../../UI/theme.js"></script>
+  <link rel="stylesheet" href="../../options/options.css">
+  <link rel="stylesheet" href="../../UI/theme.css">
+  <link rel="stylesheet" href="../../UI/file-size-emphasis.css">
+  <link rel="stylesheet" href="../../UI/markdown.css">
+</head>
+<body class="module-options-standalone" data-options-module="updater">
     <div data-options-section="updater" data-options-label="更新" data-options-fragment
       style="padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:#f9fafb;"
-      data-module="updater" hidden>
+      data-module="updater">
       <div class="section-title" id="updater-options-title">
         <a class="module-options-page-link" data-module-options-link="updater" href="options.html" title="在当前页面打开更新组件选项">更新</a>
       </div>
@@ -64,3 +79,34 @@
         </select>提醒
       </label>
     </div>
+
+  <div id="forced-update-confirm-modal" class="account-progress-mask" style="display:none;" role="dialog" aria-modal="true"
+    aria-labelledby="forced-update-confirm-title">
+    <div class="account-progress-card reset-confirm-card">
+      <div id="forced-update-confirm-title" class="account-progress-title">关闭强制更新自动安装</div>
+      <div class="reset-confirm-message">关闭后可能错过重要更新，导致部分功能不可用。确定要关闭「自动安装强制更新」吗？</div>
+      <div class="reset-confirm-actions">
+        <button id="forced-update-confirm-cancel" type="button" style="background:#64748b;">撤销更改</button>
+        <button id="forced-update-confirm-submit" type="button" style="background:#dc2626;">确认更改</button>
+      </div>
+    </div>
+  </div>
+<div id="msg"></div>
+<script src="../../core/module-registry.js"></script>
+<script src="../../core/ui-order.js"></script>
+<script src="../../core/stream-response.js"></script>
+<script src="../../core/asset-store.js"></script>
+<script src="../../core/captcha-assets.js"></script>
+<script src="../../modules/captcha/mis-assets.js"></script>
+<script src="../../core/android-release.js"></script>
+<script src="../../UI/file-size-emphasis.js"></script>
+<script src="../../modules/updater/filesystem.js"></script>
+<script src="../../modules/updater/directory-permission.js"></script>
+<script src="../../UI/marked.umd.js"></script>
+<script src="../../UI/markdown.js"></script>
+<script src="../../modules/updater/checker.js"></script>
+<script src="../../core/option-tips.js"></script>
+<script src="options-page.js"></script>
+<script src="../../core/loaders/module-options-standalone.js"></script>
+</body>
+</html>
