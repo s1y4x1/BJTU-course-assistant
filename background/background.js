@@ -13,9 +13,10 @@ const BJTU_ACTION_ICON_PATHS = Object.freeze({
   128: 'icons/128.png'
 });
 let bjtuBridgeIndicatorConnected = false;
-let bjtuBridgeIndicatorRevision = 0;
 let bjtuBridgeActionIconsPromise = null;
 let bjtuActionUpdateProgress = null;
+let bjtuBridgeIndicatorRenderPromise = null;
+let bjtuBridgeIndicatorRenderPending = false;
 
 async function createBjtuBridgeActionIcons() {
   const sourceEntries = await Promise.all(['icons/16.png', 'icons/128.png'].map(async (path) => {
@@ -52,55 +53,99 @@ async function createBjtuBridgeActionIcons() {
   }
 }
 
-async function setBjtuBridgeActionIndicator(connected) {
-  const nextConnected = connected === true;
-  bjtuBridgeIndicatorConnected = nextConnected;
-  const revision = ++bjtuBridgeIndicatorRevision;
+function buildBjtuBridgeActionImageData(icons, connected, progress) {
+  const base = connected ? icons.connected : icons.original;
+  if (!progress) return base;
+  const imageData = {};
+  for (const size of [16, 32, 48, 128]) {
+    const source = new OffscreenCanvas(size, size);
+    const canvas = new OffscreenCanvas(size, size);
+    source.getContext('2d').putImageData(base[size], 0, 0);
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+    if (!context) throw new Error('无法创建扩展图标画布');
+    context.drawImage(source, size * .19, size * .19, size * .62, size * .62);
+    context.lineWidth = Math.max(3, size * .14);
+    context.lineCap = 'round';
+    const radius = size * .42;
+    const value = progress.percent;
+    const color = progress.phase === 'downloading' ? '#1976d2' : '#22c55e';
+    context.beginPath();
+    context.arc(size / 2, size / 2, radius, 0, Math.PI * 2);
+    context.strokeStyle = '#94a3b866';
+    context.stroke();
+    if (value > 0) {
+      context.beginPath();
+      context.arc(size / 2, size / 2, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * value);
+      context.strokeStyle = color;
+      context.stroke();
+    }
+    imageData[size] = context.getImageData(0, 0, size, size);
+  }
+  return imageData;
+}
+
+async function renderBjtuBridgeActionIndicator() {
   try {
     bjtuBridgeActionIconsPromise ||= createBjtuBridgeActionIcons();
     const icons = await bjtuBridgeActionIconsPromise;
-    if (revision !== bjtuBridgeIndicatorRevision || bjtuBridgeIndicatorConnected !== nextConnected) return;
-    const base=nextConnected ? icons.connected : icons.original;
-    const progress=bjtuActionUpdateProgress;
-    let imageData=base;
-    if(progress) {
-      imageData={};
-      for(const size of [16,32,48,128]) {
-        const source=new OffscreenCanvas(size,size),canvas=new OffscreenCanvas(size,size);
-        source.getContext('2d').putImageData(base[size],0,0);
-        const context=canvas.getContext('2d',{willReadFrequently:true});
-        context.drawImage(source,size*.19,size*.19,size*.62,size*.62);
-        context.lineWidth=Math.max(3,size*.14);context.lineCap='round';
-        const radius=size*.42,value=progress.percent,color=progress.phase==='downloading'?'#1976d2':'#22c55e';
-        context.beginPath();context.arc(size/2,size/2,radius,0,Math.PI*2);context.strokeStyle='#94a3b866';context.stroke();
-        if(value>0) {context.beginPath();context.arc(size/2,size/2,radius,-Math.PI/2,-Math.PI/2+Math.PI*2*value);context.strokeStyle=color;context.stroke();}
-        imageData[size]=context.getImageData(0,0,size,size);
-      }
-    }
-    await chrome.action.setIcon({ imageData });
-    if (revision !== bjtuBridgeIndicatorRevision) return;
-    const label=value=>value===null?'未知':`${Math.round(value*100)}%`;
-    await chrome.action.setTitle({title:progress
-      ? `扩展更新：${progress.phase==='downloading'?'下载':'解压/覆盖'} ${label(progress.percent)}`
+    const connected = bjtuBridgeIndicatorConnected;
+    const progress = bjtuActionUpdateProgress;
+    await chrome.action.setIcon({
+      imageData: buildBjtuBridgeActionImageData(icons, connected, progress)
+    });
+    const label = value => value === null ? '未知' : `${Math.round(value * 100)}%`;
+    await chrome.action.setTitle({title: progress
+      ? `扩展更新：${progress.phase === 'downloading' ? '下载' : '解压/覆盖'} ${label(progress.percent)}`
       : chrome.runtime.getManifest().name});
   } catch (error) {
     bjtuBridgeActionIconsPromise = null;
-    if (!nextConnected && revision === bjtuBridgeIndicatorRevision) {
+    if (!bjtuBridgeIndicatorConnected && !bjtuActionUpdateProgress && !bjtuBridgeIndicatorRenderPending) {
       await chrome.action.setIcon({ path: BJTU_ACTION_ICON_PATHS }).catch(() => {});
     }
     console.info('[bjtu] failed to update local Bridge action indicator:', String(error?.message || error));
   }
 }
 
+function setBjtuBridgeActionIndicator(connected) {
+  bjtuBridgeIndicatorConnected = connected === true;
+  bjtuBridgeIndicatorRenderPending = true;
+  if (!bjtuBridgeIndicatorRenderPromise) {
+    bjtuBridgeIndicatorRenderPromise = (async () => {
+      try {
+        do {
+          bjtuBridgeIndicatorRenderPending = false;
+          await renderBjtuBridgeActionIndicator();
+        } while (bjtuBridgeIndicatorRenderPending);
+      } finally {
+        bjtuBridgeIndicatorRenderPromise = null;
+      }
+    })();
+  }
+  return bjtuBridgeIndicatorRenderPromise;
+}
+
 globalThis.BjtuActionBridgeIndicator = Object.freeze({
   setConnected: setBjtuBridgeActionIndicator
 });
 
-function updateBjtuActionProgress(status) {
-  const fraction=(loaded,total)=>Number(total)>0?Math.max(0,Math.min(1,Number(loaded)/Number(total)||0)):null;
-  bjtuActionUpdateProgress=['downloading','installing'].includes(status?.status)
-    ? {phase:status.status,percent:status.status==='installing'?fraction(status.completedBytes,status.totalBytes):fraction(status.loaded,status.total)}
-    : null;
+function updateBjtuActionProgress(status, { force = false } = {}) {
+  const previous = bjtuActionUpdateProgress;
+  const state = String(status?.status || '');
+  if (!['downloading', 'installing'].includes(state)) {
+    bjtuActionUpdateProgress = null;
+  } else {
+    const loaded = state === 'installing' ? status.completedBytes : status.loaded;
+    const total = state === 'installing' ? status.totalBytes : status.total;
+    let percent = Number(total) > 0
+      ? Math.max(0, Math.min(1, Number(loaded) / Number(total) || 0))
+      : null;
+    if (percent === null && previous?.phase === state) percent = previous.percent;
+    bjtuActionUpdateProgress = { phase: state, percent };
+  }
+  const next = bjtuActionUpdateProgress;
+  if (!force && previous?.phase === next?.phase && previous?.percent === next?.percent) {
+    return Promise.resolve();
+  }
   return setBjtuBridgeActionIndicator(bjtuBridgeIndicatorConnected);
 }
 BjtuUpdateState.onChanged.addListener((changes,area)=>{
@@ -110,7 +155,7 @@ BjtuUpdateState.onChanged.addListener((changes,area)=>{
 });
 // Transfer work does not survive worker termination; clear an old progress
 // ring on startup. New progress and Bridge changes supersede this render.
-void updateBjtuActionProgress(null);
+void updateBjtuActionProgress(null, { force: true });
 chrome.runtime.onMessage.addListener((message,sender,respond)=>{
   if(sender.id!==chrome.runtime.id || message?.type!=='BJTU_UPDATER_ICON_PROGRESS')return false;
   void updateBjtuActionProgress(message.progress).then(()=>respond({ok:true}));
