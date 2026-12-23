@@ -279,8 +279,8 @@
       const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
       avatar.setAttribute('aria-hidden', 'true');
       if (entry.kind === 'private') {
-        const dot = node('span',undefined,`conversation-online-dot${entry.online ? ' online' + (entry.background ? ' background' : '') : ''}`);
-        dot.title = entry.online ? entry.background ? '后台在线' : '在线' : '离线'; avatar.append(dot);
+        const dot = node('span',undefined,`conversation-online-dot${entry.online ? ' online' + (entry.background ? ' background' + (entry.extensionPageOpen ? ' extension' : '') : '') : ''}`);
+        dot.title = entry.online ? entry.background ? entry.extensionPageOpen ? '扩展页面在线' : '后台在线' : '在线' : '离线'; avatar.append(dot);
       }
       else if (entry.kind==='group' && !entry.left) avatar.append(node('span', `${entry.onlineCount}/${entry.members?.length || 0}`, 'conversation-group-count'));
       const content = node('span', undefined, 'conversation-preview'), name = node('span', entry.name, 'conversation-name');

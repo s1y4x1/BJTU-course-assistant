@@ -813,7 +813,7 @@
     if (data.settings.nickname === '设备-' + fingerprint.slice(0, 6)) data.settings.nickname = '';
     publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
-      background: G.BjtuChatroomBackgroundMode?.enabled === true, device: detectDevice(),
+      background: G.BjtuChatroomBackgroundMode?.enabled === true, extensionPageOpen: false, device: detectDevice(),
       showAccounts:data.settings.showAccounts, accounts: await readLocalAccounts().catch(()=>null) };
     removeStoredPresenceMessages();
     await importIdentity(publicIdentity);
@@ -1433,6 +1433,7 @@
       }
       p.nickname = identity.nickname;
       p.background = identity.background === true;
+      p.extensionPageOpen = identity.extensionPageOpen === true;
       p.showAccounts = identity.showAccounts !== false;
       const device = publicDevice(identity);
       if (device) p.device = device; else delete p.device;
@@ -1548,11 +1549,14 @@
     switch (name) {
       case 'set-background': {
         const background = args.background === true;
-        const changed = publicIdentity.background !== background;
+        const extensionPageOpen = args.extensionPageOpen === true;
+        const changed = publicIdentity.background !== background ||
+          (publicIdentity.extensionPageOpen === true) !== extensionPageOpen;
         publicIdentity.background = background;
+        publicIdentity.extensionPageOpen = extensionPageOpen;
         // A peer may have captured the old identity in a handshake that was
         // still in flight. Refresh the profile periodically while a
-        // foreground client is attached so the flag cannot stay stale.
+        // foreground client or extension page is present so the flags cannot stay stale.
         if (changed || args.force === true) {
           for (const peerId of linkedPeers()) effects.push({peerId, type:'profile', payload:{}});
         }
@@ -2000,6 +2004,7 @@
       case 'profile': {
         peer(from).nickname = packet.identity.nickname;
         peer(from).background = packet.identity.background === true;
+        peer(from).extensionPageOpen = packet.identity.extensionPageOpen === true;
         peer(from).showAccounts = packet.identity.showAccounts !== false;
         const device = publicDevice(packet.identity);
         if (device) peer(from).device = device;

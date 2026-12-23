@@ -121,7 +121,8 @@
     };
 
     let visible = false;
-    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary, visible});
+    const embedded = new URLSearchParams(location.search).get('embedded') === '1';
+    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary, visible, embedded});
     let helloDone = false;
     helloMessage();
     helloInterval = setInterval(() => {

@@ -897,7 +897,7 @@
       const peer = state.peers.find(p => p.id === id);
       const name = nameOf(id);
       return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
-        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background};
+        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background, extensionPageOpen:!!peer?.extensionPageOpen};
     }).sort((a, b) => presenceRank(a) - presenceRank(b));
     const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
@@ -905,7 +905,7 @@
       $('conversation-members').replaceChildren(...members.map(member => {
         const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
         el.classList.toggle('group-owner',room?.ownerId === member.id);
-        const dot = node('span', undefined, `conversation-online-dot${member.online ? ' online' + (member.background ? ' background' : '') : ''}`); dot.title = member.online ? member.background ? '后台在线' : '在线' : '离线'; el.prepend(dot);
+        const dot = node('span', undefined, `conversation-online-dot${member.online ? ' online' + (member.background ? ' background' + (member.extensionPageOpen ? ' extension' : '') : '') : ''}`); dot.title = member.online ? member.background ? member.extensionPageOpen ? '扩展页面在线' : '后台在线' : '在线' : '离线'; el.prepend(dot);
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
       $('conversation-members').classList.toggle('expanded', expandedMembers.has(selected));

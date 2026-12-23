@@ -56,18 +56,38 @@
     syncForegroundPresence();
   }
   function replyClient(message) { try { clientChannel.postMessage(message); } catch {} }
-  // The transport identity lives here even while a page is open. Flip its
-  // presence flag so peers see "online" instead of "background online", and
-  // restore it once the last foreground client detaches.
-  let presenceAttached = null, presenceTimer = 0, presenceRefreshAt = 0;
+  // The transport identity lives here even while a page is open. Track whether
+  // a chatroom view is actually attached/open and whether any other extension
+  // page (app, options, side panel, popup, ...) is open. The two flags let peers
+  // distinguish foreground chat online, extension-page online, and background-only online.
+  let presenceAttached = null, presenceExtensionOpen = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
+  function chatroomViewAttached() {
+    return [...clients.values()].some(client => !client.embedded || client.visible);
+  }
+  async function detectExtensionPageOpen() {
+    try {
+      if (!chrome.runtime.getContexts) return false;
+      const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP', 'SIDE_PANEL'] });
+      return contexts.length > 0;
+    } catch { return false; }
+  }
   function syncForegroundPresence(force = false) {
-    if (!ready || !globalThis.BjtuChatroomTransport) return;
-    const attached = clients.size > 0;
-    if (!force && presenceAttached === attached) return;
-    presenceAttached = attached;
-    presenceRefreshAt = Date.now();
-    void globalThis.BjtuChatroomTransport.action('set-background', { background: !attached, force })
-      .catch(error => { presenceAttached = null; console.warn('[bjtu] chatroom presence:', error); });
+    if (!enabled || !ready || !globalThis.BjtuChatroomTransport) return;
+    const attached = chatroomViewAttached();
+    const syncId = ++presenceSync;
+    void detectExtensionPageOpen().then(extensionPageOpen => {
+      if (syncId !== presenceSync || !ready) return;
+      if (!force && presenceAttached === attached && presenceExtensionOpen === extensionPageOpen) return;
+      presenceAttached = attached;
+      presenceExtensionOpen = extensionPageOpen;
+      presenceRefreshAt = Date.now();
+      return globalThis.BjtuChatroomTransport.action('set-background', {
+        background: !attached, extensionPageOpen, force
+      });
+    }).catch(error => {
+      if (syncId === presenceSync) presenceAttached = null;
+      console.warn('[bjtu] chatroom presence:', error);
+    });
   }
   function forward(event) {
     if (!clients.size) return;
@@ -104,6 +124,7 @@
       }
       entry.lastSeen = Date.now();
       entry.visible = message.visible === true;
+      entry.embedded = message.embedded === true;
       setVisible([...clients.values()].some(client => client.visible));
       ensureForwarding();
       replyClient({type: 'BJTUC_ENGINE_CLIENT_HELLO_OK', clientId, engineId,
@@ -238,15 +259,17 @@
     get foregroundVisible() { return foregroundVisible; },markReady() {
     ready = true;
     presenceAttached = null;
+    presenceExtensionOpen = null;
     clearInterval(presenceTimer);
     presenceTimer = setInterval(() => {
       pruneClients();
-      // Handshake packets can be built just before the foreground attaches;
-      // re-send the profile periodically until the session settles.
-      const refresh = clients.size > 0 && Date.now() - presenceRefreshAt >= 5000;
+      // Handshake packets can be built just before the foreground attaches or
+      // an extension page opens/closes; re-send the profile periodically.
+      const refresh = (chatroomViewAttached() || presenceExtensionOpen === true) && Date.now() - presenceRefreshAt >= 5000;
       syncForegroundPresence(refresh);
     }, 3000);
     ensureForwarding();
+    syncForegroundPresence();
     publishStatus({type:globalThis.BjtuChatroomLink?.discoveryStatus === 'connected' ? 'discovery' : 'scan-closed'});
     void chrome.storage.local.get(reconnectSettings).then(settings => { reconnectSettings = settings; scheduleReconnect(true); });
   },pauseReconnect,resumeReconnect,closeInvitation,setFileDecisionHandler(fn) { fileDecisionHandler = fn; },
