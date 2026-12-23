@@ -3352,9 +3352,13 @@ function setupHomeworkTimeline() {
       frame = requestAnimationFrame(() => update());
     }
   });
-  function toggle() {
+  function toggle({ persist = false } = {}) {
     if (window.courseHelperPlatformSplitMode) return;
     const enabled = courseListDiv.classList.toggle('timeline');
+    if (persist) {
+      defaultTimeline = enabled;
+      void chrome.storage.local.set({ courseHelperCollapsedView: enabled ? 'timeline' : 'courses' }).catch(() => {});
+    }
     if (enabled) title.classList.remove('timeline-hint');
     title.setAttribute('aria-pressed', String(enabled));
     title.title = enabled ? '恢复按课程显示' : '切换到作业时间线';
@@ -3373,9 +3377,9 @@ function setupHomeworkTimeline() {
       for (const btn of controls.values()) btn.remove();
     }
   }
-  title.addEventListener('click', toggle);
+  title.addEventListener('click', () => toggle({ persist: true }));
   title.addEventListener('keydown', event => {
-    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle(); }
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggle({ persist: true }); }
   });
   return enabled => {
     if (courseListDiv.classList.contains('timeline') !== enabled) toggle();
