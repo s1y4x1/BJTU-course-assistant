@@ -304,6 +304,9 @@ async function initPopupSection() {
     const stored = await chrome.storage.local.get(POPUP_SECTION_STORAGE_KEYS);
     applyPopupSectionStorage(stored || {});
   } catch {}
+  // 弹出窗口设置已加载完成，不等其他平台模块与分组，立即单独显示「窗口与页面」。
+  document.documentElement.classList.add('options-popup-ready');
+  updateOptionsSectionNavLoading();
 }
 
 function normalizeDetailCollapsedLines(value, fallback = 3, allowUnlimited = false) {
@@ -420,6 +423,8 @@ function resolveOptionsSectionNavTarget(id) {
 }
 
 function isOptionsSectionNavEntryLoading(entry) {
+  if (entry.kind === 'section' && entry.id === 'popup'
+    && document.documentElement.classList.contains('options-popup-ready')) return false;
   if (entry.kind === 'section' && entry.id.startsWith('module:')) {
     const moduleId = entry.id.slice('module:'.length);
     const modules = globalThis.BjtuOptionsModules;
@@ -547,7 +552,7 @@ function finishOptionsSectionNavDiscovery() {
 }
 
 function finishOptionsSectionContentLoading() {
-  document.documentElement.classList.remove('options-loading');
+  document.documentElement.classList.remove('options-loading', 'options-popup-ready');
   const placeholder = document.getElementById('options-loading-placeholder');
   if (placeholder instanceof HTMLElement) placeholder.hidden = true;
 }
@@ -1157,18 +1162,16 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 });
 
 (async function init() {
+  // 「窗口与页面」独立初始化，其余分组等模块与各自设置加载完成后再统一显示。
+  void initPopupSection();
   setupOptionsSectionNav();
   setupOptionsCollapse();
-  // 静态选项（窗口与页面、平台、提醒）不等待模块脚本加载，先展示页面并立即可用。
-  finishOptionsSectionContentLoading();
-  void initPopupSection();
   void renderExtensionRuntimeInfo();
   await globalThis.__bjtuOptionsFragmentsReady;
   renderOptionsSectionNav();
   await globalThis.__bjtuOptionsModulesReady;
   renderOptionsSectionNav();
   finishOptionsSectionNavDiscovery();
-  finishOptionsSectionContentLoading();
   globalThis.BjtuOptionTips?.setup?.();
   await globalThis.__bjtuVeOptionsReady;
   if ((await globalThis.BjtuModuleRegistry.ready).ve) {
@@ -1783,6 +1786,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   renderHomeworkReminderNodes();
   updateHomeworkReminderDisabled();
   updatePopupCacheDisabled();
+  // 平台、提醒等静态设置已回填，且平台选项片段与模块脚本均已加载完成。
+  finishOptionsSectionContentLoading();
 
   // apply changes immediately when inputs change
   const applyPlatform = async () => {
