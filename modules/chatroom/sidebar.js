@@ -218,7 +218,7 @@
       conversationMenu.remove(); conversationMenu = null;
       menuAnchor?.setAttribute('aria-expanded','false'); menuAnchor = null;
     }
-    function openConversationMenu(entry, anchor, event) {
+    function openConversationMenu(entry, anchor, event, {hiddenRow = false} = {}) {
       closeConversationMenu();
       const menu = conversationMenu = node('div', undefined, 'conversation-context-menu');
       menuAnchor = anchor;
@@ -237,14 +237,26 @@
         }
         await mutate(action, {conversationId:entry.id, ...args});
       };
-      const pin = button(entry.view.pinnedAt ? '取消置顶' : '置顶',
-        () => perform('conversation-pin',{pinned:!entry.view.pinnedAt}), 'conversation-menu-pin');
-      const hide = button('隐藏', () => perform('conversation-hide'), 'conversation-menu-hide');
-      const del = button('删除', () => {
-        if (!hold.consumeClick()) toast('请长按「删除」1 秒确认删除会话及本地记录');
-      }, 'conversation-menu-delete');
-      const hold = bindHold(del,{signal:uiAbort.signal,onConfirm:() => void perform('conversation-delete').catch(report)});
-      menu.append(pin,hide,del);
+      let focusTarget;
+      if (hiddenRow) {
+        const show = button('显示', async () => {
+          closeConversationMenu();
+          await unhideConversation(entry);
+        }, 'conversation-menu-show');
+        const del = button('删除', () => perform('conversation-delete'), 'conversation-menu-delete');
+        focusTarget = show;
+        menu.append(show, del);
+      } else {
+        const pin = button(entry.view.pinnedAt ? '取消置顶' : '置顶',
+          () => perform('conversation-pin',{pinned:!entry.view.pinnedAt}), 'conversation-menu-pin');
+        const hide = button('隐藏', () => perform('conversation-hide'), 'conversation-menu-hide');
+        const del = button('删除', () => {
+          if (!hold.consumeClick()) toast('请长按「删除」1 秒确认删除会话及本地记录');
+        }, 'conversation-menu-delete');
+        const hold = bindHold(del,{signal:uiAbort.signal,onConfirm:() => void perform('conversation-delete').catch(report)});
+        focusTarget = pin;
+        menu.append(pin,hide,del);
+      }
       root.append(menu);
       menu.showPopover();
       const rect = anchor.getBoundingClientRect();
@@ -252,7 +264,7 @@
       const y = event && (event.clientX || event.clientY) ? event.clientY : rect.bottom;
       menu.style.left = Math.max(4,Math.min(x, innerWidth-menu.offsetWidth-4)) + 'px';
       menu.style.top = Math.max(4,Math.min(y, innerHeight-menu.offsetHeight-4)) + 'px';
-      if (event && !(event.clientX || event.clientY)) pin.focus({preventScroll:true});
+      if (event && !(event.clientX || event.clientY)) focusTarget.focus({preventScroll:true});
     }
   const reconcile = global.BjtuChatroomReconcile;
   function decorateEntry(entry) {
@@ -263,7 +275,7 @@
     return {...entry, view, name, members,
       onlineCount: members?.filter(id => id === state.self.id || state.peers.some(peer => peer.id === id && peer.online)).length || 0};
   }
-  async function restoreHiddenConversation(entry) {
+  async function unhideConversation(entry) {
     if (entry.kind === 'assistant' && entry.assistantSettingHidden) {
       const result = await chrome.runtime.sendMessage({type:'LLM_SETTINGS_SET', payload:{entry:'chatroom'}});
       if (result?.ok !== true) throw new Error(result?.message || '无法恢复 AI 助手会话');
@@ -271,21 +283,26 @@
       globalThis.__bjtuChatroomLlmAvailable = true;
     }
     if (entry.view?.hidden) await mutate('conversation-show', {conversationId: entry.id});
+    render();
+  }
+  async function restoreHiddenConversation(entry) {
+    await unhideConversation(entry);
     chooseConversation(entry.id);
   }
   function buildConversationRow(entry, {hiddenRow = false} = {}) {
     const el = node('div', undefined, 'conversation-entry');
     const link = button('', () => {
+      if (hold.consumeClick()) return;
       if (hiddenRow) { void restoreHiddenConversation(entry).catch(report); return; }
-      if (!hold.consumeClick()) chooseConversation(entry.id);
+      chooseConversation(entry.id);
     }, 'conversation-link');
     link.dataset.conversation = entry.id;
+    link.setAttribute('aria-expanded','false');
     if (hiddenRow) {
       link.classList.add('conversation-link-hidden');
-      link.title = '点击恢复并打开会话';
+      link.title = '点击恢复并打开会话；长按 0.5 秒或右键打开会话菜单';
     } else {
       link.title = '长按 0.5 秒或右键打开会话菜单';
-      link.setAttribute('aria-expanded','false');
     }
     const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
     avatar.setAttribute('aria-hidden', 'true');
@@ -318,25 +335,25 @@
       const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
       badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
     }
-    const hold = hiddenRow ? null : bindHold(link,{
+    const hold = bindHold(link,{
       duration:500,
       signal:uiAbort.signal,
       onStart:() => {
         heldConversation = link;
         // Opening an unselected assistant would start its opening turn while
         // the user is only trying to hide or delete it.
-        if (entry.kind !== 'assistant') chooseConversation(entry.id,{focusComposer:false});
+        if (!hiddenRow && entry.kind !== 'assistant') chooseConversation(entry.id,{focusComposer:false});
       },
       onEnd:() => {
         if (heldConversation !== link) return;
         heldConversation = null;
         setTimeout(render,0);
       },
-      onConfirm:() => openConversationMenu(entry,link)
+      onConfirm:() => openConversationMenu(entry,link,undefined,{hiddenRow})
     });
-    if (!hiddenRow) link.addEventListener('contextmenu',event => {
+    link.addEventListener('contextmenu',event => {
       event.preventDefault();
-      if (event.pointerType !== 'touch') openConversationMenu(entry,link,event);
+      if (event.pointerType !== 'touch') openConversationMenu(entry,link,event,{hiddenRow});
     }, {signal:uiAbort.signal});
     el.append(link);
     return el;
