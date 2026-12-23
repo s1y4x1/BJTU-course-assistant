@@ -313,7 +313,7 @@
     link.append(avatar, content);
     if (entry.view.pinnedAt) link.append(node('span', '📌', 'conversation-muted-icon'));
     if (entry.view.muted) link.append(node('span', '🔕', 'conversation-muted-icon'));
-    const {count,dot} = unreadBadge([entry.view]);
+    const {count,dot} = global.BjtuChatroomConversations.unreadBadge([entry.view]);
     if (count || dot) {
       const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
       badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
@@ -347,7 +347,7 @@
     if (getSelected) selected = getSelected();
     const editorAccounts = $('editor-fields').querySelector('.editor-accounts');
     if ($('editor').open && editorAccounts?.dataset.peerId) updateEditorAccounts(editorAccounts);
-    const {visibleConversations, hiddenConversations, unreadBadge, presenceRank} = global.BjtuChatroomConversations;
+    const {visibleConversations, hiddenConversations, presenceRank} = global.BjtuChatroomConversations;
     const assistant = global.__bjtuChatroomLlmAvailable ? (global.__bjtuLlmActivity || {}) : null;
     let entries = visibleConversations(state,{assistant}).map(decorateEntry);
     const hiddenEntries = hiddenConversations(state,{assistant}).map(decorateEntry);
