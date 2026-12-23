@@ -1610,6 +1610,10 @@
       case 'conversation-delete': {
         const id = token(args.conversationId), view = conversationView(id);
         data.messages = data.messages.filter(message => message.conversationId !== id);
+        if (name === 'conversation-delete' && view.hidden === true) {
+          delete data.conversations[id];
+          return {};
+        }
         Object.assign(view, {clearedAt:Date.now(),unread: 0, lastText: '', lastAt: 0, lastMessageId: '', lastSenderId: ''});
         if (name === 'conversation-delete') { view.hidden = true; delete view.pinnedAt; }
         return {};

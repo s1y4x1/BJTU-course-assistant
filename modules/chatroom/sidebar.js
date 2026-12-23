@@ -231,8 +231,13 @@
         if (entry.kind === 'assistant' && (action === 'conversation-hide' || action === 'conversation-delete')) {
           const result = await chrome.runtime.sendMessage(action === 'conversation-hide'
             ? {type:'LLM_SETTINGS_SET', payload:{entry:'hidden'}}
-            : {type:'LLM_DELETE_CHATROOM_ASSISTANT'});
+            : {type:'LLM_DELETE_CHATROOM_ASSISTANT', payload:{permanent:hiddenRow}});
           if (result?.ok !== true) throw new Error(result?.message || '无法更新 AI 助手会话');
+          if (hiddenRow && action === 'conversation-delete') {
+            globalThis.__bjtuChatroomLlmEntry = 'hidden';
+            globalThis.__bjtuChatroomLlmRemoved = true;
+            render();
+          }
           return;
         }
         await mutate(action, {conversationId:entry.id, ...args});
@@ -281,6 +286,7 @@
       if (result?.ok !== true) throw new Error(result?.message || '无法恢复 AI 助手会话');
       globalThis.__bjtuChatroomLlmEntry = false;
       globalThis.__bjtuChatroomLlmAvailable = true;
+      globalThis.__bjtuChatroomLlmRemoved = false;
     }
     if (entry.view?.hidden) await mutate('conversation-show', {conversationId: entry.id});
     render();
@@ -368,7 +374,7 @@
     const assistant = global.__bjtuChatroomLlmAvailable ? (global.__bjtuLlmActivity || {}) : null;
     let entries = visibleConversations(state,{assistant}).map(decorateEntry);
     const hiddenEntries = hiddenConversations(state,{assistant}).map(decorateEntry);
-    if (global.__bjtuChatroomLlmInstalled && global.__bjtuChatroomLlmEntry === 'hidden' && !hiddenEntries.some(entry => entry.id === 'llm')) {
+    if (global.__bjtuChatroomLlmInstalled && global.__bjtuChatroomLlmEntry === 'hidden' && !global.__bjtuChatroomLlmRemoved && !hiddenEntries.some(entry => entry.id === 'llm')) {
       hiddenEntries.unshift(decorateEntry({
         id:'llm', kind:'assistant', name:'AI 助手', assistantSettingHidden:true,
         view:{...(state.conversations?.llm || {}), ...(global.__bjtuLlmActivity || {})}

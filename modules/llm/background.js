@@ -434,11 +434,15 @@
       const preset = next.llmApiPreset || apiPresetForSettings(stored);
       next.llmApiKey = { ...stored.llmApiKey, [preset]: String(patch.apiKey || '').trim() };
     }
-    if (typeof patch?.enabled === 'boolean') next.llmEnabled = patch.enabled;
+    if (typeof patch?.enabled === 'boolean') {
+      next.llmEnabled = patch.enabled;
+      next.llmChatroomAssistantRemoved = false;
+    }
     if (patch?.entry !== undefined) {
       if (!['standalone', 'chatroom', 'hidden'].includes(patch.entry)) throw new Error('无效的 AI 助手显示方式');
       if (patch.entry === 'chatroom' && !(await global.BjtuModuleRegistry?.ready)?.chatroom) throw new Error('聊天室模块未安装');
       next.llmEnabled = patch.entry === 'hidden' ? 'hidden' : patch.entry === 'standalone';
+      next.llmChatroomAssistantRemoved = false;
     }
     if (patch?.fabColorMode !== undefined) {
       next.llmFabColorMode = ['dark', 'light', 'system', 'extension'].includes(patch.fabColorMode)
@@ -1149,7 +1153,7 @@
             }
             if (hide) {
               await activityQueue;
-              const patch = {llmEnabled:'hidden', llmChatroomActivity:{}};
+              const patch = {llmEnabled:'hidden', llmChatroomActivity:{}, llmChatroomAssistantRemoved:message?.payload?.permanent === true};
               for (const key of historyKeys) if (chatId && stored[key] === chatId) patch[key] = '';
               await chrome.storage.local.set(patch);
             } else await markAssistantRead();

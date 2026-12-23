@@ -9,20 +9,22 @@
   'use strict';
   const backgroundMode = globalThis.BjtuChatroomBackgroundMode;
   const background = backgroundMode?.enabled === true;
-  let llmInstalled=false, llmEntry;
+  let llmInstalled=false, llmEntry, llmRemoved=false;
   if(!background) {
     try {
       const modules=await Promise.all(['llm','api'].map(id=>fetch(chrome.runtime.getURL(`modules/${id}/module.json`))));
       llmInstalled=modules.every(response=>response.ok);
       if(llmInstalled)await chrome.runtime.sendMessage({type:'LLM_GET_STATUS',payload:{checkLogin:false}});
-      const settings=await chrome.storage.local.get(['llmEnabled','llmChatroomActivity']);
+      const settings=await chrome.storage.local.get(['llmEnabled','llmChatroomActivity','llmChatroomAssistantRemoved']);
       llmEntry=settings.llmEnabled;
+      llmRemoved=settings.llmChatroomAssistantRemoved===true;
       globalThis.__bjtuChatroomLlmAvailable=llmInstalled && settings.llmEnabled===false;
       globalThis.__bjtuLlmActivity=settings.llmChatroomActivity || {};
     } catch {globalThis.__bjtuChatroomLlmAvailable=false;}
   }
   globalThis.__bjtuChatroomLlmInstalled=llmInstalled;
   globalThis.__bjtuChatroomLlmEntry=llmEntry;
+  globalThis.__bjtuChatroomLlmRemoved=llmRemoved;
   // When the background engine is available this page only renders its state
   // and keeps its own media connections; closing the page no longer needs to
   // move the transport. Otherwise fall back to owning the engine locally.
@@ -3546,6 +3548,10 @@
       renderState();
     }
     if(area==='local' && changes.llmChatroomActivity){globalThis.__bjtuLlmActivity=changes.llmChatroomActivity.newValue || {};sidebar.render();void markConversationRead();}
+    if(area==='local' && changes.llmChatroomAssistantRemoved){
+      globalThis.__bjtuChatroomLlmRemoved=changes.llmChatroomAssistantRemoved.newValue===true;
+      renderState();
+    }
     if (area==='local' && changes.chatroomDraftPreviewEnabled) {$('draft-preview').checked = changes.chatroomDraftPreviewEnabled.newValue === true; updateDraftPreview();}
     if (area==='local' && changes.chatroomSendShortcut) updateSendShortcut(changes.chatroomSendShortcut.newValue);
     if (area==='local' && changes.chatroomReadRate) setReadRate(changes.chatroomReadRate.newValue, { persist: false, notify: true });
