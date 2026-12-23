@@ -260,6 +260,22 @@
     });
   }
 
+  function finishArchiveProgressWindow() {
+    const payload = { event: 'finish' };
+    const manager = global.BjtuUpdateProgressWindow;
+    if (typeof manager?.update === 'function') {
+      void manager.update(payload);
+      return;
+    }
+    try {
+      const result = global.chrome?.runtime?.sendMessage?.({
+        type: 'BJTU_UPDATER_PROGRESS_WINDOW_UPDATE',
+        payload
+      });
+      void result?.catch?.(() => {});
+    } catch {}
+  }
+
   function createArchiveProgressWindowReporter(stage, total = 0) {
     const phase = stage === 'extract' ? 'extracting' : 'downloading';
     const token = typeof globalThis.crypto?.randomUUID === 'function'
@@ -584,6 +600,7 @@
 
   global.BjtuUpdateFileSystem = {
     withArchiveProgress,
+    finishArchiveProgressWindow,
     readArchiveResponse,
     clearInstallEntry,
     removeModuleDirectory,

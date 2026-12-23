@@ -2881,6 +2881,7 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
       );
     }
     const errorMessage = String(displayError?.message || '未知错误');
+    globalThis.BjtuUpdateFileSystem.finishArchiveProgressWindow?.();
     const failure = getVersionUpdateFailurePresentation(displayError);
     setVersionDownloadProgressUi({
       visible: true,

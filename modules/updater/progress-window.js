@@ -9,9 +9,9 @@
   const HEIGHT = 176;
   const MARGIN = 16;
   const WRITE_INTERVAL_MS = 100;
-  const DOWNLOAD_END_DELAY_MS = 3000;
   const EXTRACT_END_DELAY_MS = 1400;
   const FAILED_END_DELAY_MS = 1000;
+  const PENDING_NEXT_STAGE_TIMEOUT_MS = 10 * 60 * 1000;
 
   let state = null;
   let loading = null;
@@ -19,10 +19,12 @@
   let opening = null;
   let writeTimer = null;
   let endTimer = null;
+  let refocusTimer = null;
   let dismissed = false;
   let phaseStartedAt = 0;
   let writeQueue = Promise.resolve();
   let updateQueue = Promise.resolve();
+  const closingWindowIds = new Set();
 
   const finiteNonNegative = (value) => {
     const number = Number(value);
@@ -103,8 +105,9 @@
     try {
       const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL(PAGE) });
       for (const tab of tabs || []) {
+        if (closingWindowIds.has(tab.windowId)) continue;
         const win = await chrome.windows.get(tab.windowId).catch(() => null);
-        if (win?.type === 'popup' && Number.isInteger(win.id)) return win.id;
+        if (!closingWindowIds.has(win?.id) && win?.type === 'popup' && Number.isInteger(win.id)) return win.id;
       }
     } catch {}
     return null;
@@ -113,22 +116,40 @@
   function closeProgressWindow() {
     const id = windowId;
     windowId = null;
+    clearTimeout(refocusTimer);
+    refocusTimer = null;
     if (id == null) return;
-    void chrome.windows.remove(id).catch(() => {});
+    closingWindowIds.add(id);
+    setTimeout(() => closingWindowIds.delete(id), 5000);
+    void chrome.windows.remove(id).catch(() => {
+      closingWindowIds.delete(id);
+    });
   }
 
-  function ensureWindow() {
+  function focusProgressWindow(id) {
+    if (id == null || !state?.active || dismissed) return;
+    void chrome.windows.update(id, { focused: true, drawAttention: true }).catch(() => {});
+  }
+
+  function ensureWindow({ focus = false } = {}) {
     if (dismissed || !state?.active) return Promise.resolve();
-    if (opening) return opening;
+    if (opening) {
+      if (focus) void opening.then(() => focusProgressWindow(windowId));
+      return opening;
+    }
     opening = (async () => {
       if (windowId != null) {
         const existing = await chrome.windows.get(windowId).catch(() => null);
-        if (existing) return;
+        if (existing) {
+          if (focus) focusProgressWindow(windowId);
+          return;
+        }
         windowId = null;
       }
       const existingId = await findExistingWindow();
       if (existingId != null) {
         windowId = existingId;
+        if (focus) focusProgressWindow(windowId);
         return;
       }
       if (dismissed || !state?.active) return;
@@ -136,7 +157,7 @@
       const win = await chrome.windows.create({
         url: chrome.runtime.getURL(PAGE),
         type: 'popup',
-        focused: false,
+        focused: true,
         width: WIDTH,
         height: HEIGHT,
         ...getBottomRightPosition(anchor)
@@ -146,10 +167,12 @@
       });
       if (win?.id == null) return;
       if (dismissed || !state?.active) {
-        void chrome.windows.remove(win.id).catch(() => {});
+        closingWindowIds.add(win.id);
+        void chrome.windows.remove(win.id).catch(() => closingWindowIds.delete(win.id));
         return;
       }
       windowId = win.id;
+      if (focus) focusProgressWindow(windowId);
     })().finally(() => {
       opening = null;
     });
@@ -163,17 +186,20 @@
     const token = String(payload.token || '');
     const total = Math.max(0, Number(payload.total) || 0);
     if (state?.active && state.stageToken === token) {
-      state.total = total || state.total;
-      state.stageEnded = false;
       clearTimeout(endTimer);
       endTimer = null;
+      state.total = total || state.total;
+      state.stageEnded = false;
       return;
     }
+    clearTimeout(endTimer);
+    endTimer = null;
     const continuing = state?.active && (
       (!state.stageEnded && state.phase !== phase)
       || (state.stageEnded && state.phase === 'downloading' && phase === 'extracting')
     );
-    if (!state?.active || !continuing) {
+    const newTask = !state?.active || !continuing;
+    if (newTask) {
       state = {
         active: true,
         taskId: newTaskId(),
@@ -194,8 +220,6 @@
       };
       dismissed = false;
     } else {
-      clearTimeout(endTimer);
-      endTimer = null;
       state.phase = phase;
       state.loaded = 0;
       state.total = total;
@@ -212,7 +236,7 @@
     }
     phaseStartedAt = now;
     flushState(true);
-    if (!dismissed) void ensureWindow();
+    if (!dismissed) void ensureWindow({ focus: newTask });
   }
 
   function progressStage(payload) {
@@ -277,15 +301,30 @@
       state.percent = 100;
       state.eta = 0;
     }
-    state.statusText = success
-      ? (phase === 'downloading' ? '下载完成，正在准备解压…' : '解压完成')
-      : '更新任务已中断';
+    clearTimeout(endTimer);
+    endTimer = null;
+    if (!success) {
+      state.statusText = '更新任务已中断';
+      state.updatedAt = now;
+      flushState(true);
+      endTimer = setTimeout(finalize, FAILED_END_DELAY_MS);
+      return;
+    }
+    if (phase === 'downloading') {
+      // Keep the same popup window alive through directory cleanup, archive
+      // caching and module selection instead of closing and reopening later.
+      state.statusText = '下载完成，正在准备解压…';
+      state.updatedAt = now;
+      flushState(true);
+      endTimer = setTimeout(() => {
+        if (state?.active && state.stageEnded && state.phase === 'downloading') finalize();
+      }, PENDING_NEXT_STAGE_TIMEOUT_MS);
+      return;
+    }
+    state.statusText = '解压完成';
     state.updatedAt = now;
     flushState(true);
-    clearTimeout(endTimer);
-    endTimer = setTimeout(finalize, success
-      ? (phase === 'downloading' ? DOWNLOAD_END_DELAY_MS : EXTRACT_END_DELAY_MS)
-      : FAILED_END_DELAY_MS);
+    endTimer = setTimeout(finalize, EXTRACT_END_DELAY_MS);
   }
 
   async function handleUpdate(payload) {
@@ -294,6 +333,7 @@
     if (payload.event === 'start') startStage(payload);
     else if (payload.event === 'progress') progressStage(payload);
     else if (payload.event === 'end') endStage(payload);
+    else if (payload.event === 'finish') finalize();
   }
 
   function update(payload) {
@@ -321,9 +361,30 @@
     return false;
   });
 
+  // Keep the popup above other Chrome windows while the update is running.
+  // Focus changes to another app (WINDOW_ID_NONE) are left alone so the user
+  // can still work outside the browser.
+  chrome.windows.onFocusChanged?.addListener?.((focusedId) => {
+    if (!state?.active || dismissed || windowId == null) return;
+    if (focusedId === windowId || focusedId === chrome.windows.WINDOW_ID_NONE) return;
+    clearTimeout(refocusTimer);
+    refocusTimer = setTimeout(() => {
+      refocusTimer = null;
+      if (!state?.active || dismissed || windowId == null) return;
+      void chrome.windows.get(windowId).then((win) => {
+        if (win && state?.active && !dismissed) focusProgressWindow(windowId);
+      }).catch(() => {
+        windowId = null;
+      });
+    }, 60);
+  });
+
   chrome.windows.onRemoved?.addListener?.((id) => {
+    closingWindowIds.delete(id);
     if (id !== windowId) return;
     windowId = null;
+    clearTimeout(refocusTimer);
+    refocusTimer = null;
     if (!state?.active) return;
     dismissed = true;
     state.dismissed = true;

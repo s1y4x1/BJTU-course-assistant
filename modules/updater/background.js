@@ -1024,6 +1024,7 @@
       chrome.runtime.reload();
       return { updated: true, reloaded: true, fileCount, release };
     })().catch(async (error) => {
+      globalThis.BjtuUpdateFileSystem.finishArchiveProgressWindow?.();
       const staleDirectoryState = globalThis.BjtuUpdateFileSystem.isInvalidStateError(error);
       if (staleDirectoryState) await clearStoredDirectoryHandle().catch(() => {});
       const normalizedError = staleDirectoryState
@@ -1171,6 +1172,7 @@
       await finishAutomaticInstall(record, root);
       return metadataOnly ? {updated:true,metadataOnly,release} : {updated:true,reloaded:false,release,fileCount};
     })().catch(async (error) => {
+      globalThis.BjtuUpdateFileSystem.finishArchiveProgressWindow?.();
       const staleDirectoryState = globalThis.BjtuUpdateFileSystem.isInvalidStateError(error);
       if (staleDirectoryState) await clearStoredDirectoryHandle().catch(() => {});
       const normalizedError = staleDirectoryState

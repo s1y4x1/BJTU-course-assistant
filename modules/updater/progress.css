@@ -1,72 +1,52 @@
-html, body { margin: 0; padding: 0; }
-body {
+/* Popup window shell only. The card, typography and progress bar reuse
+   UI/theme.css and modules/updater/app.css so the popup matches the
+   in-page updater progress UI. */
+html,
+body { margin: 0; padding: 0; }
+
+body.updater-progress-page {
   min-height: 100vh;
   box-sizing: border-box;
-  background: #ffffff;
-  color: #172033;
-  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-family: "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif;
 }
+
 .updater-progress-card {
-  box-sizing: border-box;
+  width: 100%;
   min-height: 100vh;
-  padding: 14px 16px 12px;
+  box-sizing: border-box;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
-  gap: 9px;
 }
-.updater-progress-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 24px;
+
+.updater-progress-card .version-modal-header {
+  margin-bottom: 6px;
+  align-items: flex-start;
 }
-#updater-progress-title { font-size: 15px; font-weight: 600; }
+
+#updater-progress-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
 #updater-progress-close {
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #64748b;
-  font-size: 18px;
-  line-height: 24px;
-  cursor: pointer;
+  flex: 0 0 auto;
 }
-#updater-progress-close:hover,
-#updater-progress-close:focus-visible { background: #f1f5f9; color: #172033; }
-.updater-progress-status { font-size: 13px; line-height: 1.45; color: #334155; }
-.updater-progress-bar {
-  position: relative;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #e2e8f0;
+
+#updater-progress-status {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
 }
-.updater-progress-fill {
-  height: 100%;
-  width: 0;
-  border-radius: inherit;
-  background: #1976d2;
-  transition: width 120ms linear;
-}
-.updater-progress-bar.indeterminate .updater-progress-fill {
-  width: 40% !important;
-  transition: none;
-  animation: updater-progress-indeterminate 1.1s linear infinite;
-}
-@keyframes updater-progress-indeterminate {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(260%); }
-}
-.updater-progress-detail { min-height: 16px; font-size: 12px; line-height: 1.35; color: #64748b; }
-@media (prefers-color-scheme: dark) {
-  body { background: #0f172a; color: #e5e7eb; }
-  .updater-progress-status { color: #cbd5e1; }
-  .updater-progress-bar { background: #334155; }
-  .updater-progress-detail { color: #94a3b8; }
-  #updater-progress-close { color: #94a3b8; }
-  #updater-progress-close:hover,
-  #updater-progress-close:focus-visible { background: #1e293b; color: #f8fafc; }
+
+#updater-progress-detail {
+  min-height: 20px;
+  margin-top: 6px;
+  justify-content: flex-start;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
 }

@@ -9,6 +9,24 @@
   const barEl = document.getElementById('updater-progress-bar');
   const fillEl = document.getElementById('updater-progress-fill');
 
+  function applyTheme() {
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const apply = (mode) => {
+      const scheme = mode === 'dark' || mode === 'light'
+        ? mode
+        : (media?.matches ? 'dark' : 'light');
+      document.documentElement.dataset.colorScheme = scheme;
+    };
+    apply('light');
+    try {
+      chrome.storage.local.get('themeMode').then((stored) => {
+        apply(stored?.themeMode);
+      }).catch(() => {});
+    } catch {}
+    media?.addEventListener?.('change', () => apply(document.documentElement.dataset.themeMode));
+  }
+  applyTheme();
+
   const clampPercent = value => {
     const number = Number(value);
     if (!Number.isFinite(number)) return null;
@@ -109,6 +127,7 @@
     titleEl.textContent = title;
     statusEl.textContent = status;
     detailEl.textContent = detail;
+    detailEl.style.display = detail ? '' : 'none';
     document.title = title;
     if (percent === null || state.clearing) {
       barEl.classList.add('indeterminate');
