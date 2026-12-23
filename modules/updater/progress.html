@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>更新进度</title>
+  <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+  <main class="updater-progress-card" role="status" aria-live="polite">
+    <div class="updater-progress-header">
+      <strong id="updater-progress-title">正在准备更新</strong>
+      <button id="updater-progress-close" type="button" title="关闭" aria-label="关闭">×</button>
+    </div>
+    <div id="updater-progress-status" class="updater-progress-status">正在准备更新…</div>
+    <div id="updater-progress-bar" class="updater-progress-bar" role="progressbar"
+      aria-label="更新进度" aria-valuemin="0" aria-valuemax="100">
+      <div id="updater-progress-fill" class="updater-progress-fill"></div>
+    </div>
+    <div id="updater-progress-detail" class="updater-progress-detail"></div>
+  </main>
+  <script src="progress.js"></script>
+</body>
+</html>

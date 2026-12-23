@@ -260,9 +260,91 @@
     });
   }
 
+  function createArchiveProgressWindowReporter(stage, total = 0) {
+    const phase = stage === 'extract' ? 'extracting' : 'downloading';
+    const token = typeof globalThis.crypto?.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `stage-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    let lastSentAt = -Infinity;
+    let pending = null;
+    let timer = null;
+    let finished = false;
+    const send = (payload) => {
+      const manager = global.BjtuUpdateProgressWindow;
+      if (typeof manager?.update === 'function') {
+        void manager.update(payload);
+        return;
+      }
+      try {
+        const result = global.chrome?.runtime?.sendMessage?.({
+          type: 'BJTU_UPDATER_PROGRESS_WINDOW_UPDATE',
+          payload
+        });
+        void result?.catch?.(() => {});
+      } catch {}
+    };
+    const flush = () => {
+      timer = null;
+      if (finished || !pending) return;
+      const next = pending;
+      pending = null;
+      lastSentAt = performance.now();
+      send({ event: 'progress', phase, token, ...next });
+    };
+    send({ event: 'start', phase, token, total: Math.max(0, Number(total) || 0) });
+    return {
+      report(done, size = 0, label = '') {
+        if (finished) return;
+        pending = {
+          loaded: Math.max(0, Number(done) || 0),
+          total: Math.max(0, Number(size) || 0),
+          label: String(label || '')
+        };
+        if (timer) return;
+        const delay = 100 - (performance.now() - lastSentAt);
+        if (delay > 0) timer = setTimeout(flush, delay);
+        else flush();
+      },
+      finish(success = true) {
+        if (finished) return;
+        finished = true;
+        if (timer) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        if (pending) {
+          const next = pending;
+          pending = null;
+          send({ event: 'progress', phase, token, ...next });
+        }
+        send({ event: 'end', phase, token, success: success !== false });
+      }
+    };
+  }
+
   // Scope notifications to actual transfers, not the lifetime of a dialog or a
   // persisted status. Concurrent tabs must not close each other's notifications.
-  async function withArchiveProgress(stage, total, run) {
+  async function withArchiveProgress(stage, total, run, options = {}) {
+    const reporter = options?.progressWindow === false
+      ? null
+      : createArchiveProgressWindowReporter(stage, total);
+    let failed = false;
+    try {
+      return await withArchiveProgressNotifications(stage, total, reporter
+        ? (report) => run((done, size = total, label = '') => {
+          reporter.report(done, size, label);
+          return report(done, size, label);
+        })
+        : run);
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      reporter?.finish(!failed);
+    }
+  }
+
+  async function withArchiveProgressNotifications(stage, total, run) {
     const api = global.chrome?.notifications;
     const store = global.chrome?.storage?.local;
     const enabledKey = stage === 'download'
@@ -392,7 +474,7 @@
     }
   }
 
-  function readArchiveResponse(response, {signal, onProgress} = {}) {
+  function readArchiveResponse(response, {signal, onProgress, progressWindow = true} = {}) {
     const total = Math.max(0, Number(response.headers.get('content-length')) || 0);
     return withArchiveProgress('download', total, report =>
       global.BjtuStreamResponse.readResponse(response, {
@@ -401,7 +483,7 @@
           report(sample.loaded);
           return onProgress?.(sample);
         }
-      }));
+      }), {progressWindow});
   }
 
   async function processFiles(files, operation, options = {}) {

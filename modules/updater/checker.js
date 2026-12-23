@@ -2452,12 +2452,13 @@ async function fetchModuleArchive(onProgress) {
   const response = await fetch(pickReleaseDownloadUrl(release), { cache: 'no-store' });
   if (!response.ok) throw new Error(`模块下载失败 (${response.status})`);
   const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
+    progressWindow: false,
     onProgress: ({ loaded, total }) => onProgress?.({ phase: 'download', loaded, total })
   });
   return { bytes, release };
 }
 
-async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release } = {}) {
+async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release, progressWindow = true } = {}) {
   if (!files.length) return;
   const fs = globalThis.BjtuUpdateFileSystem;
   const total = files.reduce((sum, item) => sum + item.entry.uncompressedSize, 0);
@@ -2484,7 +2485,7 @@ async function processVersionArchiveFiles(files, { onFileState, onFileComplete, 
       report(done += item.entry.uncompressedSize);
       onFileState?.(item, written ? 'done' : 'skipped');
       onFileComplete?.({ item, bytes, written });
-    }));
+    }), { progressWindow });
 }
 
 async function applyModuleSelection({ selected = [], installed = [], onProgress = null } = {}) {
@@ -2539,6 +2540,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
     const totalWrites = archiveFiles.length;
     let completed = 0;
     await processVersionArchiveFiles(archiveFiles, {
+      progressWindow: false,
       onFileComplete({ item, written: fileWritten }) {
         written += Number(fileWritten);
         completed += 1;
