@@ -279,8 +279,11 @@
       const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
       avatar.setAttribute('aria-hidden', 'true');
       if (entry.kind === 'private') {
-        const dot = node('span',undefined,`conversation-online-dot${entry.online ? ' online' + (entry.background ? ' background' + (entry.extensionPageOpen ? ' extension' : '') : '') : ''}`);
-        dot.title = entry.online ? entry.background ? entry.extensionPageOpen ? '扩展页面在线' : '后台在线' : '在线' : '离线'; avatar.append(dot);
+        const foreground = !entry.background && entry.foreground !== false;
+        const dotClass = !entry.online ? 'conversation-online-dot' : !entry.background ? `conversation-online-dot online${foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${entry.extensionPageOpen ? ' extension' : ''}`;
+        const dotTitle = !entry.online ? '离线' : !entry.background ? foreground ? '在线' : '聊天室页面已打开（非前台）' : entry.extensionPageOpen ? '扩展页面在线' : '后台在线';
+        const dot = node('span',undefined,dotClass);
+        dot.title = dotTitle; avatar.append(dot);
       }
       else if (entry.kind==='group' && !entry.left) avatar.append(node('span', `${entry.onlineCount}/${entry.members?.length || 0}`, 'conversation-group-count'));
       const content = node('span', undefined, 'conversation-preview'), name = node('span', entry.name, 'conversation-name');

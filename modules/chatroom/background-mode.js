@@ -57,12 +57,17 @@
   }
   function replyClient(message) { try { clientChannel.postMessage(message); } catch {} }
   // The transport identity lives here even while a page is open. Track whether
-  // a chatroom view is actually attached/open and whether any other extension
-  // page (app, options, side panel, popup, ...) is open. The two flags let peers
-  // distinguish foreground chat online, extension-page online, and background-only online.
-  let presenceAttached = null, presenceExtensionOpen = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
-  function chatroomViewAttached() {
-    return [...clients.values()].some(client => !client.embedded || client.visible);
+  // any chatroom page is open, whether one is currently in the visible
+  // foreground, and whether any extension page (app, options, side panel,
+  // popup, ...) is open. These flags let peers distinguish foreground chat
+  // online, opened-but-background chat online, extension-page online, and
+  // background-only online.
+  let presenceAttached = null, presenceForeground = null, presenceExtensionOpen = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
+  function chatroomAttached() {
+    return clients.size > 0;
+  }
+  function chatroomForeground() {
+    return [...clients.values()].some(client => client.foreground === true);
   }
   async function detectExtensionPageOpen() {
     try {
@@ -73,16 +78,19 @@
   }
   function syncForegroundPresence(force = false) {
     if (!enabled || !ready || !globalThis.BjtuChatroomTransport) return;
-    const attached = chatroomViewAttached();
+    const attached = chatroomAttached();
+    const foreground = attached && chatroomForeground();
     const syncId = ++presenceSync;
     void detectExtensionPageOpen().then(extensionPageOpen => {
       if (syncId !== presenceSync || !ready) return;
-      if (!force && presenceAttached === attached && presenceExtensionOpen === extensionPageOpen) return;
+      if (!force && presenceAttached === attached && presenceForeground === foreground &&
+          presenceExtensionOpen === extensionPageOpen) return;
       presenceAttached = attached;
+      presenceForeground = foreground;
       presenceExtensionOpen = extensionPageOpen;
       presenceRefreshAt = Date.now();
       return globalThis.BjtuChatroomTransport.action('set-background', {
-        background: !attached, extensionPageOpen, force
+        background: !attached, foreground, extensionPageOpen, force
       });
     }).catch(error => {
       if (syncId === presenceSync) presenceAttached = null;
@@ -124,6 +132,7 @@
       }
       entry.lastSeen = Date.now();
       entry.visible = message.visible === true;
+      entry.foreground = message.foreground === true;
       entry.embedded = message.embedded === true;
       setVisible([...clients.values()].some(client => client.visible));
       ensureForwarding();
@@ -259,13 +268,14 @@
     get foregroundVisible() { return foregroundVisible; },markReady() {
     ready = true;
     presenceAttached = null;
+    presenceForeground = null;
     presenceExtensionOpen = null;
     clearInterval(presenceTimer);
     presenceTimer = setInterval(() => {
       pruneClients();
       // Handshake packets can be built just before the foreground attaches or
       // an extension page opens/closes; re-send the profile periodically.
-      const refresh = (chatroomViewAttached() || presenceExtensionOpen === true) && Date.now() - presenceRefreshAt >= 5000;
+      const refresh = (chatroomAttached() || presenceExtensionOpen === true) && Date.now() - presenceRefreshAt >= 5000;
       syncForegroundPresence(refresh);
     }, 3000);
     ensureForwarding();

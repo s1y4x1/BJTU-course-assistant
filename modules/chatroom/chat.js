@@ -36,12 +36,30 @@
     $('sidebar-host').querySelector('.conversation-link')?.focus({preventScroll:true});
   });
   const embedded = new URLSearchParams(location.search).get('embedded') === '1';
-  let embeddedVisible = !embedded;
+  let embeddedVisible = !embedded, localPresence = null;
+  function chatroomForeground() {
+    if (background || !embeddedVisible || document.hidden || document.visibilityState !== 'visible') return false;
+    if (document.hasFocus()) return true;
+    if (embedded) { try { return parent.document.hasFocus(); } catch {} }
+    return false;
+  }
   function syncWindowVisibility() {
     if (background) return;
     const visible = embeddedVisible && !document.hidden;
+    const foreground = visible && chatroomForeground();
     engineClient?.setVisible?.(visible);
+    engineClient?.setForeground?.(foreground);
     backgroundMode?.setVisible?.(visible);
+    if (!engineClient) {
+      const localTransport = globalThis.BjtuChatroomTransport;
+      if (localTransport && typeof localTransport.action === 'function') {
+        const key = foreground ? '1' : '0';
+        if (localPresence !== key) {
+          localPresence = key;
+          void localTransport.action('set-background', { background: false, foreground, extensionPageOpen: true }).catch(report);
+        }
+      }
+    }
   }
   syncWindowVisibility();
   document.body.classList.toggle('chatroom-embedded', embedded);
@@ -288,7 +306,7 @@
     $('send').disabled = !ready;
     sidebar.setReady(ready);
     updateConversation();
-    if (ready) void markConversationRead();
+    if (ready) { syncWindowVisibility(); void markConversationRead(); }
   }
   async function action(name, args = {}) {
     if (!transport || !online) throw new Error('连接引擎尚未就绪，请稍后重新连接。');
@@ -897,7 +915,8 @@
       const peer = state.peers.find(p => p.id === id);
       const name = nameOf(id);
       return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
-        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background, extensionPageOpen:!!peer?.extensionPageOpen};
+        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background,
+        foreground:id === state.self.id ? true : (!peer?.background && peer?.foreground !== false), extensionPageOpen:!!peer?.extensionPageOpen};
     }).sort((a, b) => presenceRank(a) - presenceRank(b));
     const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
@@ -905,7 +924,9 @@
       $('conversation-members').replaceChildren(...members.map(member => {
         const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
         el.classList.toggle('group-owner',room?.ownerId === member.id);
-        const dot = node('span', undefined, `conversation-online-dot${member.online ? ' online' + (member.background ? ' background' + (member.extensionPageOpen ? ' extension' : '') : '') : ''}`); dot.title = member.online ? member.background ? member.extensionPageOpen ? '扩展页面在线' : '后台在线' : '在线' : '离线'; el.prepend(dot);
+        const dotClass = !member.online ? 'conversation-online-dot' : !member.background ? `conversation-online-dot online${member.foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${member.extensionPageOpen ? ' extension' : ''}`;
+        const dotTitle = !member.online ? '离线' : !member.background ? member.foreground ? '在线' : '聊天室页面已打开（非前台）' : member.extensionPageOpen ? '扩展页面在线' : '后台在线';
+        const dot = node('span', undefined, dotClass); dot.title = dotTitle; el.prepend(dot);
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
       $('conversation-members').classList.toggle('expanded', expandedMembers.has(selected));
@@ -3422,10 +3443,14 @@
     else sidebar.editAssistant();
   },{signal:uiAbort.signal});
   window.addEventListener('bjtu-chatroom-transport-ready', () => attachTransport().catch(report), { signal: uiAbort.signal });
-  window.addEventListener('focus', () => { void markConversationRead(); }, {signal:uiAbort.signal});
-  const checkAfterBlur = () => setTimeout(() => { if (!stopped) notifyPendingFileInvitations(); }, 0);
+  window.addEventListener('focus', () => { syncWindowVisibility(); void markConversationRead(); }, {signal:uiAbort.signal});
+  const checkAfterBlur = () => { syncWindowVisibility(); setTimeout(() => { if (!stopped) notifyPendingFileInvitations(); }, 0); };
   window.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal});
-  if (embedded) { try { parent.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal}); } catch {} }
+  if (embedded) { try {
+    parent.addEventListener('focus', syncWindowVisibility, {signal:uiAbort.signal});
+    parent.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal});
+    parent.document.addEventListener('visibilitychange', syncWindowVisibility, {signal:uiAbort.signal});
+  } catch {} }
   document.addEventListener('visibilitychange', () => {
     syncWindowVisibility();
     if(selected==='llm')updateConversation();

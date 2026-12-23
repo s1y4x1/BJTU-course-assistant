@@ -813,7 +813,8 @@
     if (data.settings.nickname === '设备-' + fingerprint.slice(0, 6)) data.settings.nickname = '';
     publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
-      background: G.BjtuChatroomBackgroundMode?.enabled === true, extensionPageOpen: false, device: detectDevice(),
+      background: G.BjtuChatroomBackgroundMode?.enabled === true, foreground: G.BjtuChatroomBackgroundMode?.enabled !== true,
+      extensionPageOpen: G.BjtuChatroomBackgroundMode?.enabled !== true, device: detectDevice(),
       showAccounts:data.settings.showAccounts, accounts: await readLocalAccounts().catch(()=>null) };
     removeStoredPresenceMessages();
     await importIdentity(publicIdentity);
@@ -1433,6 +1434,7 @@
       }
       p.nickname = identity.nickname;
       p.background = identity.background === true;
+      p.foreground = identity.foreground !== false;
       p.extensionPageOpen = identity.extensionPageOpen === true;
       p.showAccounts = identity.showAccounts !== false;
       const device = publicDevice(identity);
@@ -1549,10 +1551,13 @@
     switch (name) {
       case 'set-background': {
         const background = args.background === true;
+        const foreground = args.foreground === true;
         const extensionPageOpen = args.extensionPageOpen === true;
         const changed = publicIdentity.background !== background ||
+          (publicIdentity.foreground !== false) !== foreground ||
           (publicIdentity.extensionPageOpen === true) !== extensionPageOpen;
         publicIdentity.background = background;
+        publicIdentity.foreground = foreground;
         publicIdentity.extensionPageOpen = extensionPageOpen;
         // A peer may have captured the old identity in a handshake that was
         // still in flight. Refresh the profile periodically while a
@@ -2004,6 +2009,7 @@
       case 'profile': {
         peer(from).nickname = packet.identity.nickname;
         peer(from).background = packet.identity.background === true;
+        peer(from).foreground = packet.identity.foreground !== false;
         peer(from).extensionPageOpen = packet.identity.extensionPageOpen === true;
         peer(from).showAccounts = packet.identity.showAccounts !== false;
         const device = publicDevice(packet.identity);
