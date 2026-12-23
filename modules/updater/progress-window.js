@@ -6,7 +6,7 @@
   const PAGE = 'modules/updater/progress.html';
   const storage = chrome.storage.session || chrome.storage.local;
   const WIDTH = 360;
-  const HEIGHT = 176;
+  const HEIGHT = 150;
   const MARGIN = 16;
   const WRITE_INTERVAL_MS = 100;
   const EXTRACT_END_DELAY_MS = 1400;
@@ -118,12 +118,35 @@
     windowId = null;
     clearTimeout(refocusTimer);
     refocusTimer = null;
-    if (id == null) return;
+    if (id == null) return Promise.resolve();
     closingWindowIds.add(id);
-    setTimeout(() => closingWindowIds.delete(id), 5000);
-    void chrome.windows.remove(id).catch(() => {
+    const cleanupTimer = setTimeout(() => closingWindowIds.delete(id), 5000);
+    return chrome.windows.remove(id).catch(() => {}).finally(() => {
+      clearTimeout(cleanupTimer);
       closingWindowIds.delete(id);
     });
+  }
+
+  async function close() {
+    dismissed = true;
+    if (endTimer) {
+      clearTimeout(endTimer);
+      endTimer = null;
+    }
+    if (refocusTimer) {
+      clearTimeout(refocusTimer);
+      refocusTimer = null;
+    }
+    await ensureState().catch(() => null);
+    if (state) {
+      state.active = false;
+      state.stageEnded = true;
+      state.stageToken = '';
+      state.statusText = '';
+    }
+    if (opening) await opening.catch(() => {});
+    flushState(true);
+    await closeProgressWindow();
   }
 
   function focusProgressWindow(id) {
@@ -168,7 +191,8 @@
       if (win?.id == null) return;
       if (dismissed || !state?.active) {
         closingWindowIds.add(win.id);
-        void chrome.windows.remove(win.id).catch(() => closingWindowIds.delete(win.id));
+        await chrome.windows.remove(win.id).catch(() => {});
+        closingWindowIds.delete(win.id);
         return;
       }
       windowId = win.id;
@@ -286,7 +310,7 @@
     state.stageToken = '';
     state.statusText = '';
     flushState(true);
-    closeProgressWindow();
+    void closeProgressWindow();
   }
 
   function endStage(payload) {
@@ -358,6 +382,10 @@
       update(message.payload).then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
       return true;
     }
+    if (message?.type === 'BJTU_UPDATER_PROGRESS_WINDOW_CLOSE') {
+      close().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+      return true;
+    }
     return false;
   });
 
@@ -391,5 +419,5 @@
     flushState(true);
   });
 
-  global.BjtuUpdateProgressWindow = Object.freeze({ update, getState });
+  global.BjtuUpdateProgressWindow = Object.freeze({ update, getState, close });
 })(globalThis);

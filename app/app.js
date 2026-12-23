@@ -1580,7 +1580,10 @@ async function uninstallPlatformModule(platform) {
       }
     }).catch(() => null);
     showToast(`已卸载${label}模块，正在重新加载扩展…`, 'success', 2400);
-    setTimeout(() => chrome.runtime.reload(), 1000);
+    setTimeout(async () => {
+      await chrome.runtime.sendMessage({ type: 'BJTU_UPDATER_PROGRESS_WINDOW_CLOSE' }).catch(() => null);
+      chrome.runtime.reload();
+    }, 1000);
   } catch (error) {
     pendingToast?.remove();
     throw error;

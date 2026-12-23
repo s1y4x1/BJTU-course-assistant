@@ -3,7 +3,6 @@
   const KEY = 'updateTask.progressWindow';
   const storageArea = chrome.storage.session || chrome.storage.local;
   const storageName = chrome.storage.session ? 'session' : 'local';
-  const titleEl = document.getElementById('updater-progress-title');
   const statusEl = document.getElementById('updater-progress-status');
   const detailEl = document.getElementById('updater-progress-detail');
   const barEl = document.getElementById('updater-progress-bar');
@@ -124,7 +123,6 @@
       ].filter(Boolean).join(' · ');
     }
 
-    titleEl.textContent = title;
     statusEl.textContent = status;
     detailEl.textContent = detail;
     detailEl.style.display = detail ? '' : 'none';
@@ -140,7 +138,6 @@
     }
   }
 
-  document.getElementById('updater-progress-close')?.addEventListener('click', () => window.close());
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') window.close();
   });

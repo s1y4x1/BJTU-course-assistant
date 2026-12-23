@@ -194,7 +194,7 @@ function startVersionRefreshCountdown({ reloadExtension = false, onReloadError =
   cancelVersionRefreshCountdown();
   const refreshAt = Date.now() + 2000;
   const actionLabel = reloadExtension ? '重新加载' : '刷新';
-  versionRefreshCountdownAction = () => {
+  versionRefreshCountdownAction = async () => {
     cancelVersionRefreshCountdown();
     button.textContent = actionLabel;
     removeAutoUpdateQueryParameter();
@@ -203,6 +203,7 @@ function startVersionRefreshCountdown({ reloadExtension = false, onReloadError =
       return;
     }
     try {
+      await globalThis.BjtuUpdateFileSystem?.closeArchiveProgressWindow?.();
       chrome.runtime.reload();
     } catch (error) {
       if (typeof onReloadError === 'function') onReloadError(error);

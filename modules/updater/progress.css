@@ -21,22 +21,6 @@ body.updater-progress-page {
   flex-direction: column;
 }
 
-.updater-progress-card .version-modal-header {
-  margin-bottom: 6px;
-  align-items: flex-start;
-}
-
-#updater-progress-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.25;
-}
-
-#updater-progress-close {
-  flex: 0 0 auto;
-}
-
 #updater-progress-status {
   margin-bottom: 0;
   overflow-wrap: anywhere;

@@ -276,6 +276,21 @@
     } catch {}
   }
 
+  async function closeArchiveProgressWindow() {
+    const manager = global.BjtuUpdateProgressWindow;
+    if (typeof manager?.close === 'function') {
+      try {
+        await manager.close();
+        return;
+      } catch {}
+    }
+    try {
+      await global.chrome?.runtime?.sendMessage?.({
+        type: 'BJTU_UPDATER_PROGRESS_WINDOW_CLOSE'
+      });
+    } catch {}
+  }
+
   function createArchiveProgressWindowReporter(stage, total = 0) {
     const phase = stage === 'extract' ? 'extracting' : 'downloading';
     const token = typeof globalThis.crypto?.randomUUID === 'function'
@@ -601,6 +616,7 @@
   global.BjtuUpdateFileSystem = {
     withArchiveProgress,
     finishArchiveProgressWindow,
+    closeArchiveProgressWindow,
     readArchiveResponse,
     clearInstallEntry,
     removeModuleDirectory,

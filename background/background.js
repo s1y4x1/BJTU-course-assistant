@@ -887,6 +887,7 @@ async function reloadExtensionAndOpenApp(payload = {}, sourceTabId = null) {
   }, requestedSourceTabId);
   chrome.alarms.create(EXTENSION_RELOAD_RESTORE_ALARM, { when: Date.now() + 1500 });
   await new Promise((resolve) => setTimeout(resolve, 100));
+  await globalThis.BjtuUpdateFileSystem?.closeArchiveProgressWindow?.();
   chrome.runtime.reload();
 }
 

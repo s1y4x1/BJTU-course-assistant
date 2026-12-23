@@ -283,7 +283,10 @@
               ...(uninstallView ? { reopenApp: true, openUninstall: true } : {})
             }
           });
-          setTimeout(() => chrome.runtime.reload(), 1000);
+          setTimeout(async () => {
+            await chrome.runtime.sendMessage({ type: 'BJTU_UPDATER_PROGRESS_WINDOW_CLOSE' }).catch(() => null);
+            chrome.runtime.reload();
+          }, 1000);
         } else {
           await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES' }).catch(() => null);
           if (status instanceof HTMLElement) status.textContent = `模块更改完成（${changes}）`;

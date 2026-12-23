@@ -109,6 +109,7 @@
       });
       await globalThis.BjtuForegroundAppPages?.prepareReload?.({...record,reason:'background-update',
         reopenApp:tabs.some(tab => String(tab.url || '').startsWith(chrome.runtime.getURL('app/app.html')))}).catch(() => {});
+      await globalThis.BjtuUpdateFileSystem?.closeArchiveProgressWindow?.();
       chrome.runtime.reload();
       return true;
     })().finally(() => { pendingReloadPromise = null; });
@@ -1021,6 +1022,7 @@
         restoreOptionsPath
       }, sender?.tab?.id).catch(() => {});
       await new Promise((resolve) => setTimeout(resolve, 150));
+      await globalThis.BjtuUpdateFileSystem?.closeArchiveProgressWindow?.();
       chrome.runtime.reload();
       return { updated: true, reloaded: true, fileCount, release };
     })().catch(async (error) => {
