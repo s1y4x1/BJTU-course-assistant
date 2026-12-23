@@ -120,9 +120,9 @@
       }
     };
 
-    let visible = false, foreground = false;
     const embedded = new URLSearchParams(location.search).get('embedded') === '1';
-    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary, visible, foreground, embedded});
+    let visible = false, foreground = false, open = !embedded;
+    const helloMessage = () => send({type: `${CLIENT_PREFIX}HELLO`, primary, visible, foreground, open, embedded});
     let helloDone = false;
     helloMessage();
     helloInterval = setInterval(() => {
@@ -240,6 +240,11 @@
       setForeground(value) {
         if (foreground === value || degraded || closing) return;
         foreground = value;
+        helloMessage();
+      },
+      setOpen(value) {
+        if (open === value || degraded || closing) return;
+        open = value;
         helloMessage();
       },
       get primary() { return primary; },

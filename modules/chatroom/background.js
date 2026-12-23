@@ -55,6 +55,18 @@
       })().catch(error => { report(error); respond({ok:false,error:error.message}); });
       return true;
     }
+    if (message?.type === 'BJTU_CHATROOM_CONTEXT_STATUS') {
+      void chrome.runtime.getContexts({contextTypes:['TAB','POPUP','SIDE_PANEL']}).then(contexts => {
+        const extensionPageOpen = contexts.some(context => {
+          try {
+            const url = new URL(context.documentUrl || context.url || '');
+            return !(url.pathname.endsWith('/modules/chatroom/chat.html') && url.searchParams.get('background') !== '1');
+          } catch { return false; }
+        });
+        respond({ok:true, extensionPageOpen});
+      }).catch(error => respond({ok:false, error:error.message}));
+      return true;
+    }
     if (message?.type === 'BJTU_CHATROOM_OPTIONS_STATUS') {
       void chrome.runtime.sendMessage({type:'BJTU_CHATROOM_ENGINE_DISCOVER'}).then(
         result => respond(result),() => respond({discoveryStatus:'disconnected'}));

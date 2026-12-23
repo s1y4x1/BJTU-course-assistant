@@ -49,6 +49,7 @@
     const foreground = visible && chatroomForeground();
     engineClient?.setVisible?.(visible);
     engineClient?.setForeground?.(foreground);
+    engineClient?.setOpen?.(embedded ? embeddedVisible : true);
     backgroundMode?.setVisible?.(visible);
     if (!engineClient) {
       const localTransport = globalThis.BjtuChatroomTransport;
@@ -910,14 +911,14 @@
     const ids = selected === 'public'
       ? [...(online ? [state.self.id] : []), ...state.peers.filter(p => p.online).map(p => p.id)]
       : peerId ? [] : room?.members || [];
-    const presenceRank = member => !member.online ? 2 : member.background ? 1 : 0;
-    const members = [...new Set(ids)].filter(Boolean).map(id => {
+    const presenceRank = globalThis.BjtuChatroomConversations.presenceRank;
+    const members = [...new Set(ids)].filter(Boolean).map((id, index) => {
       const peer = state.peers.find(p => p.id === id);
       const name = nameOf(id);
-      return {id, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
+      return {id, index, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
         ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background,
         foreground:id === state.self.id ? true : (!peer?.background && peer?.foreground !== false), extensionPageOpen:!!peer?.extensionPageOpen};
-    }).sort((a, b) => presenceRank(a) - presenceRank(b));
+    }).sort((a, b) => presenceRank(a) - presenceRank(b) || a.index - b.index);
     const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
       membersSignature = signature;

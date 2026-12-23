@@ -64,16 +64,37 @@
   // background-only online.
   let presenceAttached = null, presenceForeground = null, presenceExtensionOpen = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
   function chatroomAttached() {
-    return clients.size > 0;
+    // A hidden embedded iframe inside app/options is preloaded, not an open
+    // chatroom view; it must fall through to the extension-page (yellow) state.
+    // A standalone page or an open embedded view stays "opened" even when its
+    // tab/window is in the background (purple non-foreground state).
+    return [...clients.values()].some(client => client.open === true);
   }
   function chatroomForeground() {
     return [...clients.values()].some(client => client.foreground === true);
   }
-  async function detectExtensionPageOpen() {
+  function isChatroomPageUrl(value) {
     try {
-      if (!chrome.runtime.getContexts) return false;
-      const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP', 'SIDE_PANEL'] });
-      return contexts.length > 0;
+      const url = new URL(value);
+      return url.pathname.endsWith('/modules/chatroom/chat.html') &&
+        url.searchParams.get('background') !== '1';
+    } catch { return false; }
+  }
+  function hasOtherExtensionPage(contexts) {
+    return contexts.some(context => !isChatroomPageUrl(context.documentUrl || context.url || ''));
+  }
+  async function detectExtensionPageOpen() {
+    if (chrome.runtime.getContexts) {
+      try {
+        const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP', 'SIDE_PANEL'] });
+        return hasOtherExtensionPage(contexts);
+      } catch {}
+    }
+    // Offscreen documents only expose runtime; ask the service worker when
+    // getContexts is unavailable or rejected.
+    try {
+      const reply = await chrome.runtime.sendMessage({ type: 'BJTU_CHATROOM_CONTEXT_STATUS' });
+      return reply?.extensionPageOpen === true;
     } catch { return false; }
   }
   function syncForegroundPresence(force = false) {
@@ -134,6 +155,7 @@
       entry.visible = message.visible === true;
       entry.foreground = message.foreground === true;
       entry.embedded = message.embedded === true;
+      entry.open = message.open === true;
       setVisible([...clients.values()].some(client => client.visible));
       ensureForwarding();
       replyClient({type: 'BJTUC_ENGINE_CLIENT_HELLO_OK', clientId, engineId,

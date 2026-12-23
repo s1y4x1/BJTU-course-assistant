@@ -37,5 +37,16 @@
     return {count,dot:count===0&&mutedUnread};
   }
 
-  global.BjtuChatroomConversations = {visibleConversations, unreadCount, unreadBadge};
+  function presenceState(item) {
+    if (!item?.online) return 'offline';
+    if (!item.background) return item.foreground === false ? 'non-foreground' : 'foreground';
+    return item.extensionPageOpen === true ? 'extension' : 'background';
+  }
+
+  const presenceOrder = {foreground:0, 'non-foreground':1, extension:2, background:3, offline:4};
+  function presenceRank(item) {
+    return presenceOrder[presenceState(item)] ?? presenceOrder.offline;
+  }
+
+  global.BjtuChatroomConversations = {visibleConversations, unreadCount, unreadBadge, presenceState, presenceRank};
 })(globalThis);
