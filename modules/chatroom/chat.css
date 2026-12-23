@@ -11,6 +11,14 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .chatroom-page :is(button,a,input,textarea,summary):focus-visible { outline:2px solid var(--chat-accent); outline-offset:3px; }
 .chatroom-page a { color:var(--chat-accent); }
 .section-heading, .conversation-header, .composer-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.chatroom-conversation-heading-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:6px; min-width:0; }
+.chatroom-conversation-heading-actions button { padding:4px 8px; white-space:nowrap; }
+#show-hidden-conversations[aria-expanded="true"] { border-color:var(--chat-accent); color:var(--chat-accent); }
+.hidden-conversations { margin:0 0 10px; padding:8px; border:1px dashed var(--chat-line); border-radius:8px; background:var(--chat-soft); }
+.hidden-conversations-heading { margin-bottom:2px; font-weight:600; }
+.hidden-conversations-empty { margin:4px 0 0; }
+.conversation-link-hidden { opacity:.85; }
+.conversation-link-hidden:hover { border-color:var(--chat-line); background:var(--chat-soft); }
 .muted { color:var(--chat-muted); font-size:var(--bjtu-font-size-auxiliary,11px); overflow-wrap:anywhere; }
 .chat-layout { display:grid; grid-template-columns:300px minmax(0,1fr); grid-template-rows:minmax(0,1fr); height:100%; min-height:0; gap:16px; align-items:stretch; }
 .card { background:var(--bjtu-card-background,#fff); border:1px solid var(--chat-line); border-radius:12px; overflow:hidden; min-width:0; }

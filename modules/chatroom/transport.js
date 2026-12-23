@@ -1601,6 +1601,11 @@
       case 'conversation-hide':
         conversationView(token(args.conversationId)).hidden = true;
         return {};
+      case 'conversation-show': {
+        const view = conversationView(token(args.conversationId));
+        if (view.hidden) view.hidden = false;
+        return {};
+      }
       case 'conversation-clear':
       case 'conversation-delete': {
         const id = token(args.conversationId), view = conversationView(id);

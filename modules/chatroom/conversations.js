@@ -1,7 +1,7 @@
 (function (global) {
   'use strict';
 
-  function visibleConversations(state, {assistant} = {}) {
+  function conversationEntries(state, {assistant} = {}) {
     const views = state?.conversations || {};
     const history = new Set((state?.messages || []).map(message => message.conversationId));
     const rooms = state?.rooms || [];
@@ -17,10 +17,22 @@
         return Object.hasOwn(views, id) || history.has(id) ? [{...peer, id, peerId: peer.id, kind: 'private'}] : [];
       })
     ];
-    return entries.flatMap(entry => {
+    return entries.map(entry => {
       const view = {...views[entry.id],...(entry.kind==='assistant'?assistant:{})};
-      return view.hidden ? [] : [{...entry, view}];
-    }).sort((a,b) => (b.view.pinnedAt || 0) - (a.view.pinnedAt || 0) || (b.view.lastAt || 0) - (a.view.lastAt || 0));
+      return {...entry, view};
+    });
+  }
+
+  function sortConversations(a,b) {
+    return (b.view.pinnedAt || 0) - (a.view.pinnedAt || 0) || (b.view.lastAt || 0) - (a.view.lastAt || 0);
+  }
+
+  function visibleConversations(state, options) {
+    return conversationEntries(state, options).filter(entry => !entry.view.hidden).sort(sortConversations);
+  }
+
+  function hiddenConversations(state, options) {
+    return conversationEntries(state, options).filter(entry => entry.view.hidden).sort(sortConversations);
   }
 
   function unreadCount(view) {
@@ -48,5 +60,5 @@
     return presenceOrder[presenceState(item)] ?? presenceOrder.offline;
   }
 
-  global.BjtuChatroomConversations = {visibleConversations, unreadCount, unreadBadge, presenceState, presenceRank};
+  global.BjtuChatroomConversations = {visibleConversations, hiddenConversations, unreadCount, unreadBadge, presenceState, presenceRank};
 })(globalThis);

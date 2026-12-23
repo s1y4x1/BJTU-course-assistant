@@ -9,17 +9,20 @@
   'use strict';
   const backgroundMode = globalThis.BjtuChatroomBackgroundMode;
   const background = backgroundMode?.enabled === true;
-  let llmInstalled=false;
+  let llmInstalled=false, llmEntry;
   if(!background) {
     try {
       const modules=await Promise.all(['llm','api'].map(id=>fetch(chrome.runtime.getURL(`modules/${id}/module.json`))));
       llmInstalled=modules.every(response=>response.ok);
       if(llmInstalled)await chrome.runtime.sendMessage({type:'LLM_GET_STATUS',payload:{checkLogin:false}});
       const settings=await chrome.storage.local.get(['llmEnabled','llmChatroomActivity']);
+      llmEntry=settings.llmEnabled;
       globalThis.__bjtuChatroomLlmAvailable=llmInstalled && settings.llmEnabled===false;
       globalThis.__bjtuLlmActivity=settings.llmChatroomActivity || {};
     } catch {globalThis.__bjtuChatroomLlmAvailable=false;}
   }
+  globalThis.__bjtuChatroomLlmInstalled=llmInstalled;
+  globalThis.__bjtuChatroomLlmEntry=llmEntry;
   // When the background engine is available this page only renders its state
   // and keeps its own media connections; closing the page no longer needs to
   // move the transport. Otherwise fall back to owning the engine locally.
@@ -3536,6 +3539,7 @@
   };
   const onNavigation = (changes,area) => {
     if(area==='local' && changes.llmEnabled){
+      globalThis.__bjtuChatroomLlmEntry=changes.llmEnabled.newValue;
       globalThis.__bjtuChatroomLlmAvailable=llmInstalled && changes.llmEnabled.newValue===false;
       if(changes.llmEnabled.newValue==='hidden')$('chatroom-llm-frame')?.remove();
       if(!globalThis.__bjtuChatroomLlmAvailable && selected==='llm')chooseConversation('public');

@@ -51,10 +51,11 @@
     if (instances.has(root)) return instances.get(root);
     const $ = id => root.querySelector('#' + id);
     const uiAbort = new AbortController();
-    const roomNodes = new Map(), requestNodes = new Map(), dirty = new Map();
+    const roomNodes = new Map(), hiddenNodes = new Map(), requestNodes = new Map(), dirty = new Map();
     let state = {self:{},settings:{},peers:[],rooms:[],requests:[],messages:[],conversations:{}}, selected = 'public';
     let online = false, pairingBusy = false, destroyed = false, transport, unsubscribe;
     let refreshPromise, refreshAgain = false, saveQueue = Promise.resolve(), revision = 0, settings;
+    let hiddenExpanded = false;
     let conversationMenu, menuAnchor;
     let heldConversation;
     function node(tag, text, cls) {
@@ -254,20 +255,120 @@
       if (event && !(event.clientX || event.clientY)) pin.focus({preventScroll:true});
     }
   const reconcile = global.BjtuChatroomReconcile;
+  function decorateEntry(entry) {
+    const view = entry.view || {};
+    const isPublic = entry.id === 'public';
+    const members = isPublic ? [state.self.id, ...state.peers.filter(peer => peer.online && !peer.blocked).map(peer => peer.id)].filter(Boolean) : entry.members;
+    const name = entry.kind === 'private' ? nameOf(entry.peerId) : view.remark || (isPublic ? '公共群聊' : entry.name);
+    return {...entry, view, name, members,
+      onlineCount: members?.filter(id => id === state.self.id || state.peers.some(peer => peer.id === id && peer.online)).length || 0};
+  }
+  async function restoreHiddenConversation(entry) {
+    if (entry.kind === 'assistant' && entry.assistantSettingHidden) {
+      const result = await chrome.runtime.sendMessage({type:'LLM_SETTINGS_SET', payload:{entry:'chatroom'}});
+      if (result?.ok !== true) throw new Error(result?.message || '无法恢复 AI 助手会话');
+      globalThis.__bjtuChatroomLlmEntry = false;
+      globalThis.__bjtuChatroomLlmAvailable = true;
+    }
+    if (entry.view?.hidden) await mutate('conversation-show', {conversationId: entry.id});
+    chooseConversation(entry.id);
+  }
+  function buildConversationRow(entry, {hiddenRow = false} = {}) {
+    const el = node('div', undefined, 'conversation-entry');
+    const link = button('', () => {
+      if (hiddenRow) { void restoreHiddenConversation(entry).catch(report); return; }
+      if (!hold.consumeClick()) chooseConversation(entry.id);
+    }, 'conversation-link');
+    link.dataset.conversation = entry.id;
+    if (hiddenRow) {
+      link.classList.add('conversation-link-hidden');
+      link.title = '点击恢复并打开会话';
+    } else {
+      link.title = '长按 0.5 秒或右键打开会话菜单';
+      link.setAttribute('aria-expanded','false');
+    }
+    const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
+    avatar.setAttribute('aria-hidden', 'true');
+    if (entry.kind === 'private') {
+      const foreground = !entry.background && entry.foreground !== false;
+      const dotClass = !entry.online ? 'conversation-online-dot' : !entry.background ? `conversation-online-dot online${foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${entry.extensionPageOpen ? ' extension' : ''}`;
+      const dotTitle = !entry.online ? '离线' : !entry.background ? foreground ? '在线' : '聊天室页面已打开（非前台）' : entry.extensionPageOpen ? '扩展页面在线' : '后台在线';
+      const dot = node('span',undefined,dotClass);
+      dot.title = dotTitle; avatar.append(dot);
+    }
+    else if (entry.kind==='group' && !entry.left) avatar.append(node('span', `${entry.onlineCount}/${entry.members?.length || 0}`, 'conversation-group-count'));
+    const content = node('span', undefined, 'conversation-preview'), name = node('span', entry.name, 'conversation-name');
+    if (!hiddenRow) {
+      name.title = entry.kind==='assistant'?'修改 AI 助手备注':'修改备注';
+      name.addEventListener('click', event => {
+        event.stopPropagation();
+        if (hold.consumeClick()) return;
+        if(entry.kind==='assistant'){editAssistant();return;}
+        if (entry.kind === 'private') editPerson(entry.peerId);
+        else editText('修改群聊备注','备注',entry.view.remark || '',remark => mutate('conversation-remark',{conversationId:entry.id,remark}),80);
+      }, {signal:uiAbort.signal});
+    }
+    const summary = String(entry.view.lastText || '').replace(/```[\s\S]*?```/g,' [代码] ').replace(/[*_`>#]/g,'').replace(/\s+/g,' ').slice(0,160);
+    content.append(name, node('span', summary || (entry.left ? '已退出群聊' : ''), 'muted conversation-kind'));
+    link.append(avatar, content);
+    if (entry.view.pinnedAt) link.append(node('span', '📌', 'conversation-muted-icon'));
+    if (entry.view.muted) link.append(node('span', '🔕', 'conversation-muted-icon'));
+    const {count,dot} = unreadBadge([entry.view]);
+    if (count || dot) {
+      const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
+      badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
+    }
+    const hold = hiddenRow ? null : bindHold(link,{
+      duration:500,
+      signal:uiAbort.signal,
+      onStart:() => {
+        heldConversation = link;
+        // Opening an unselected assistant would start its opening turn while
+        // the user is only trying to hide or delete it.
+        if (entry.kind !== 'assistant') chooseConversation(entry.id,{focusComposer:false});
+      },
+      onEnd:() => {
+        if (heldConversation !== link) return;
+        heldConversation = null;
+        setTimeout(render,0);
+      },
+      onConfirm:() => openConversationMenu(entry,link)
+    });
+    if (!hiddenRow) link.addEventListener('contextmenu',event => {
+      event.preventDefault();
+      if (event.pointerType !== 'touch') openConversationMenu(entry,link,event);
+    }, {signal:uiAbort.signal});
+    el.append(link);
+    return el;
+  }
   function render() {
     if (destroyed) return;
     state = getState ? getState() : state;
     if (getSelected) selected = getSelected();
     const editorAccounts = $('editor-fields').querySelector('.editor-accounts');
     if ($('editor').open && editorAccounts?.dataset.peerId) updateEditorAccounts(editorAccounts);
-    const {visibleConversations, unreadBadge, presenceRank} = global.BjtuChatroomConversations;
-    let entries = visibleConversations(state,{assistant:global.__bjtuChatroomLlmAvailable?(global.__bjtuLlmActivity || {}):null}).map(entry => {
-      const isPublic = entry.id === 'public';
-      const members = isPublic ? [state.self.id, ...state.peers.filter(peer => peer.online && !peer.blocked).map(peer => peer.id)].filter(Boolean) : entry.members;
-      const name = entry.kind === 'private' ? nameOf(entry.peerId) : entry.view.remark || (isPublic ? '公共群聊' : entry.name);
-      return {...entry, name, members,
-        onlineCount: members?.filter(id => id === state.self.id || state.peers.some(peer => peer.id === id && peer.online)).length || 0};
-    });
+    const {visibleConversations, hiddenConversations, unreadBadge, presenceRank} = global.BjtuChatroomConversations;
+    const assistant = global.__bjtuChatroomLlmAvailable ? (global.__bjtuLlmActivity || {}) : null;
+    let entries = visibleConversations(state,{assistant}).map(decorateEntry);
+    const hiddenEntries = hiddenConversations(state,{assistant}).map(decorateEntry);
+    if (global.__bjtuChatroomLlmInstalled && global.__bjtuChatroomLlmEntry === 'hidden' && !hiddenEntries.some(entry => entry.id === 'llm')) {
+      hiddenEntries.unshift(decorateEntry({
+        id:'llm', kind:'assistant', name:'AI 助手', assistantSettingHidden:true,
+        view:{...(state.conversations?.llm || {}), ...(global.__bjtuLlmActivity || {})}
+      }));
+    }
+    hiddenEntries.sort((a,b) => (b.view.pinnedAt || 0) - (a.view.pinnedAt || 0) || (b.view.lastAt || 0) - (a.view.lastAt || 0));
+    const hiddenToggle = $('show-hidden-conversations');
+    if (hiddenToggle) {
+      hiddenToggle.textContent = hiddenEntries.length ? `隐藏的会话 (${hiddenEntries.length})` : '隐藏的会话';
+      hiddenToggle.setAttribute('aria-expanded', String(hiddenExpanded));
+    }
+    const hiddenPanel = $('hidden-conversations');
+    if (hiddenPanel) hiddenPanel.hidden = !hiddenExpanded;
+    const hiddenList = $('hidden-conversation-list');
+    if (hiddenList) reconcile(hiddenList, hiddenNodes, hiddenEntries, entry => entry.id, entry => buildConversationRow(entry,{hiddenRow:true}));
+    const hiddenEmpty = $('hidden-conversations-empty');
+    if (hiddenEmpty) hiddenEmpty.hidden = hiddenEntries.length > 0;
     // Green -> purple -> yellow -> blue -> grey, stable within each pinned
     // group; non-presence rows keep their original positions.
     const privateSlots = new Map();
@@ -287,64 +388,7 @@
     }
     // Selecting a row may mark its messages read immediately. Don't replace
     // or move the pressed button until its pointer gesture has finished.
-    if (!heldConversation) reconcile($('conversations'), roomNodes, entries, r => r.id, entry => {
-      const el = node('div', undefined, 'conversation-entry');
-      const link = button('', () => { if (!hold.consumeClick()) chooseConversation(entry.id); }, 'conversation-link');
-      link.dataset.conversation = entry.id;
-      link.title = '长按 0.5 秒或右键打开会话菜单';
-      link.setAttribute('aria-expanded','false');
-      const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
-      avatar.setAttribute('aria-hidden', 'true');
-      if (entry.kind === 'private') {
-        const foreground = !entry.background && entry.foreground !== false;
-        const dotClass = !entry.online ? 'conversation-online-dot' : !entry.background ? `conversation-online-dot online${foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${entry.extensionPageOpen ? ' extension' : ''}`;
-        const dotTitle = !entry.online ? '离线' : !entry.background ? foreground ? '在线' : '聊天室页面已打开（非前台）' : entry.extensionPageOpen ? '扩展页面在线' : '后台在线';
-        const dot = node('span',undefined,dotClass);
-        dot.title = dotTitle; avatar.append(dot);
-      }
-      else if (entry.kind==='group' && !entry.left) avatar.append(node('span', `${entry.onlineCount}/${entry.members?.length || 0}`, 'conversation-group-count'));
-      const content = node('span', undefined, 'conversation-preview'), name = node('span', entry.name, 'conversation-name');
-      name.title = entry.kind==='assistant'?'修改 AI 助手备注':'修改备注';
-      name.addEventListener('click', event => {
-        event.stopPropagation();
-        if (hold.consumeClick()) return;
-        if(entry.kind==='assistant'){editAssistant();return;}
-        if (entry.kind === 'private') editPerson(entry.peerId);
-        else editText('修改群聊备注','备注',entry.view.remark || '',remark => mutate('conversation-remark',{conversationId:entry.id,remark}),80);
-      }, {signal:uiAbort.signal});
-      const summary = String(entry.view.lastText || '').replace(/```[\s\S]*?```/g,' [代码] ').replace(/[*_`>#]/g,'').replace(/\s+/g,' ').slice(0,160);
-      content.append(name, node('span', summary || (entry.left ? '已退出群聊' : ''), 'muted conversation-kind'));
-      link.append(avatar, content);
-      if (entry.view.pinnedAt) link.append(node('span', '📌', 'conversation-muted-icon'));
-      if (entry.view.muted) link.append(node('span', '🔕', 'conversation-muted-icon'));
-      const {count,dot} = unreadBadge([entry.view]);
-      if (count || dot) {
-        const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
-        badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
-      }
-      const hold = bindHold(link,{
-        duration:500,
-        signal:uiAbort.signal,
-        onStart:() => {
-          heldConversation = link;
-          // Opening an unselected assistant would start its opening turn while
-          // the user is only trying to hide or delete it.
-          if (entry.kind !== 'assistant') chooseConversation(entry.id,{focusComposer:false});
-        },
-        onEnd:() => {
-          if (heldConversation !== link) return;
-          heldConversation = null;
-          setTimeout(render,0);
-        },
-        onConfirm:() => openConversationMenu(entry,link)
-      });
-      link.addEventListener('contextmenu',event => {
-        event.preventDefault();
-        if (event.pointerType !== 'touch') openConversationMenu(entry,link,event);
-      }, {signal:uiAbort.signal});
-      el.append(link);
-      return el;
-    });
+    if (!heldConversation) reconcile($('conversations'), roomNodes, entries, r => r.id, entry => buildConversationRow(entry));
     if (menuAnchor && !menuAnchor.isConnected) {
       const replacement = roomNodes.get(menuAnchor.dataset.conversation)?.el.querySelector('.conversation-link');
       if (replacement) {
@@ -587,6 +631,7 @@
     for (const id of ['show-accounts','require-friend','invite-policy-stranger','invite-policy-friend']) listen(id,'change', () => { dirty.set(id,++revision); saveSetting(id); });
     listen('settings-form','submit',event => { event.preventDefault(); for (const id of dirty.keys()) saveSetting(id); });
     listen('create-group','click', () => groupEditor(false));
+    listen('show-hidden-conversations','click', () => { hiddenExpanded = !hiddenExpanded; render(); });
     listen('disconnect','click', () => disconnect().catch(report));
     listen('chatroomSignalingUrl','keydown', event => {
       if (event.key !== 'Enter' || event.isComposing) return;

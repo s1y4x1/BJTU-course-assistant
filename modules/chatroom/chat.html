@@ -24,8 +24,13 @@
   <main class="chat-layout">
     <div id="sidebar-host" aria-busy="true">
       <p class="muted chatroom-loading"><span class="spinner" aria-hidden="true"></span>正在加载会话和设置…</p>
-      <div class="section-heading chatroom-conversation-heading"><h2>会话</h2><button id="create-group" type="button" class="secondary">新建群聊</button></div>
+      <div class="section-heading chatroom-conversation-heading"><h2>会话</h2><div class="chatroom-conversation-heading-actions"><button id="show-hidden-conversations" type="button" class="secondary" aria-controls="hidden-conversations" aria-expanded="false">隐藏的会话</button><button id="create-group" type="button" class="secondary">新建群聊</button></div></div>
       <nav id="conversations" aria-label="群聊和私聊会话"></nav>
+      <div id="hidden-conversations" class="hidden-conversations" hidden>
+        <div class="hidden-conversations-heading muted">隐藏的会话</div>
+        <div id="hidden-conversation-list" class="hidden-conversation-list"></div>
+        <p id="hidden-conversations-empty" class="muted hidden-conversations-empty">没有隐藏的会话</p>
+      </div>
       <div class="section-heading"><h2>服务器与设备发现</h2></div>
       <label id="chatroomSignalingLabel" for="chatroomSignalingUrl">在线发现服务器 <span id="chatroomSignalingStatus" class="chatroom-server-status" data-state="disconnected" role="status">未连接</span><span class="tip" data-tip-target="#chatroomSignalingLabel">使用 BJTUCA Bridge 聊天室服务器。打开聊天室时自动连接；未连接时可在地址输入框回车重连。同一局域网中的服务器通过组播自动发现并互联，扩展可继续连接各自的本机服务器，无需更改地址。也可手动连接同一台服务器，如 ws://192.168.1.2:1897/chatroom。消息和文件优先加密直连，失败时可自动通过服务器端到端加密中转；屏幕共享目前仍需直连。</span></label>
       <input id="chatroomSignalingUrl" type="url" spellcheck="false" placeholder="ws://127.0.0.1:1897/chatroom">
