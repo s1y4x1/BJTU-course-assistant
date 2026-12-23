@@ -159,6 +159,153 @@ function normalizePopupDimension(value, fallback, min, max) {
   return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
 }
 
+const POPUP_SECTION_STORAGE_KEYS = [
+  'openMode',
+  'preferExistingFullscreenPage',
+  'groupExtensionTabsEnabled',
+  'toolbarPinReminderEnabled',
+  'popupUseFullscreenCacheEnabled',
+  'sidePanelUseFullscreenCacheEnabled',
+  'popupWidthPx',
+  'popupHeightPx'
+];
+
+function normalizeOpenMode(value) {
+  return ['popup', 'page', 'sidepanel'].includes(value) ? value : DEFAULT_OPEN_MODE;
+}
+
+function setPopupControlChecked(id, checked) {
+  const element = document.getElementById(id);
+  if (element instanceof HTMLInputElement) element.checked = !!checked;
+}
+
+function updatePopupCacheDisabled() {
+  const popupModeSelected = document.getElementById('openModePopup')?.checked === true;
+  const disabled = !popupModeSelected;
+  const container = document.getElementById('popupCacheContainer');
+  const checkbox = document.getElementById('popupUseFullscreenCacheEnabled');
+  container?.classList.toggle('is-disabled', disabled);
+  if (checkbox instanceof HTMLInputElement) checkbox.disabled = disabled;
+}
+
+function applyOpenModeUi(raw) {
+  const mode = normalizeOpenMode(String(raw || DEFAULT_OPEN_MODE));
+  setPopupControlChecked('openModePopup', mode === 'popup');
+  setPopupControlChecked('openModePage', mode === 'page');
+  setPopupControlChecked('openModeSidePanel', mode === 'sidepanel');
+  updatePopupCacheDisabled();
+}
+
+function applyPopupSizeUi(widthRaw, heightRaw) {
+  const widthInput = document.getElementById('popupWidthPx');
+  const heightInput = document.getElementById('popupHeightPx');
+  if (widthInput instanceof HTMLInputElement && widthRaw !== undefined) {
+    widthInput.value = String(normalizePopupDimension(widthRaw, DEFAULT_POPUP_WIDTH_PX, MIN_POPUP_WIDTH_PX, MAX_POPUP_WIDTH_PX));
+  }
+  if (heightInput instanceof HTMLInputElement && heightRaw !== undefined) {
+    heightInput.value = String(normalizePopupDimension(heightRaw, DEFAULT_POPUP_HEIGHT_PX, MIN_POPUP_HEIGHT_PX, MAX_POPUP_HEIGHT_PX));
+  }
+}
+
+function applyPopupSectionStorage(stored = {}) {
+  applyOpenModeUi(stored.openMode);
+  setPopupControlChecked(
+    'preferExistingFullscreenPage',
+    stored.preferExistingFullscreenPage === undefined
+      ? DEFAULT_PREFER_EXISTING_FULLSCREEN_PAGE
+      : stored.preferExistingFullscreenPage === true
+  );
+  setPopupControlChecked('groupExtensionTabsEnabled', stored.groupExtensionTabsEnabled === true);
+  setPopupControlChecked('toolbarPinReminderEnabled', stored.toolbarPinReminderEnabled !== false);
+  setPopupControlChecked(
+    'popupUseFullscreenCacheEnabled',
+    stored.popupUseFullscreenCacheEnabled === undefined
+      ? DEFAULT_POPUP_CACHE_ENABLED
+      : !!stored.popupUseFullscreenCacheEnabled
+  );
+  setPopupControlChecked(
+    'sidePanelUseFullscreenCacheEnabled',
+    stored.sidePanelUseFullscreenCacheEnabled === undefined
+      ? DEFAULT_SIDE_PANEL_CACHE_ENABLED
+      : !!stored.sidePanelUseFullscreenCacheEnabled
+  );
+  applyPopupSizeUi(
+    stored.popupWidthPx === undefined ? DEFAULT_POPUP_WIDTH_PX : stored.popupWidthPx,
+    stored.popupHeightPx === undefined ? DEFAULT_POPUP_HEIGHT_PX : stored.popupHeightPx
+  );
+  updatePopupCacheDisabled();
+}
+
+// 「窗口与页面」不依赖模块选项与更新组件的加载，优先读取并即时响应。
+async function initPopupSection() {
+  const applyOpenMode = async () => {
+    const value = document.getElementById('openModeSidePanel').checked
+      ? 'sidepanel'
+      : (document.getElementById('openModePage').checked ? 'page' : 'popup');
+    await chrome.storage.local.set({ openMode: value });
+    updatePopupCacheDisabled();
+    setMsg('已应用更改');
+  };
+  const applyPopupSize = async () => {
+    const widthInput = document.getElementById('popupWidthPx');
+    const heightInput = document.getElementById('popupHeightPx');
+    const width = normalizePopupDimension(widthInput?.value, DEFAULT_POPUP_WIDTH_PX, MIN_POPUP_WIDTH_PX, MAX_POPUP_WIDTH_PX);
+    const height = normalizePopupDimension(heightInput?.value, DEFAULT_POPUP_HEIGHT_PX, MIN_POPUP_HEIGHT_PX, MAX_POPUP_HEIGHT_PX);
+    if (widthInput instanceof HTMLInputElement) widthInput.value = String(width);
+    if (heightInput instanceof HTMLInputElement) heightInput.value = String(height);
+    await chrome.storage.local.set({ popupWidthPx: width, popupHeightPx: height });
+    setMsg('已应用更改');
+  };
+  const bindBooleanChange = (id) => {
+    document.getElementById(id)?.addEventListener('change', async (event) => {
+      await chrome.storage.local.set({ [id]: !!event.currentTarget.checked });
+      if (id === 'popupUseFullscreenCacheEnabled') updatePopupCacheDisabled();
+      setMsg('已应用更改');
+    });
+  };
+  for (const id of ['openModePopup', 'openModePage', 'openModeSidePanel']) {
+    document.getElementById(id)?.addEventListener('change', applyOpenMode);
+  }
+  for (const id of ['preferExistingFullscreenPage', 'groupExtensionTabsEnabled', 'toolbarPinReminderEnabled', 'popupUseFullscreenCacheEnabled', 'sidePanelUseFullscreenCacheEnabled']) {
+    bindBooleanChange(id);
+  }
+  document.getElementById('popupWidthPx')?.addEventListener('change', applyPopupSize);
+  document.getElementById('popupHeightPx')?.addEventListener('change', applyPopupSize);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.openMode) applyOpenModeUi(changes.openMode.newValue);
+    if (changes.preferExistingFullscreenPage) {
+      const value = changes.preferExistingFullscreenPage.newValue;
+      setPopupControlChecked('preferExistingFullscreenPage', value === undefined ? DEFAULT_PREFER_EXISTING_FULLSCREEN_PAGE : value === true);
+    }
+    if (changes.groupExtensionTabsEnabled) {
+      setPopupControlChecked('groupExtensionTabsEnabled', changes.groupExtensionTabsEnabled.newValue === true);
+    }
+    if (changes.toolbarPinReminderEnabled) {
+      setPopupControlChecked('toolbarPinReminderEnabled', changes.toolbarPinReminderEnabled.newValue !== false);
+    }
+    if (changes.popupUseFullscreenCacheEnabled) {
+      const value = changes.popupUseFullscreenCacheEnabled.newValue;
+      setPopupControlChecked('popupUseFullscreenCacheEnabled', value === undefined ? DEFAULT_POPUP_CACHE_ENABLED : !!value);
+      updatePopupCacheDisabled();
+    }
+    if (changes.sidePanelUseFullscreenCacheEnabled) {
+      const value = changes.sidePanelUseFullscreenCacheEnabled.newValue;
+      setPopupControlChecked('sidePanelUseFullscreenCacheEnabled', value === undefined ? DEFAULT_SIDE_PANEL_CACHE_ENABLED : !!value);
+    }
+    if (changes.popupWidthPx || changes.popupHeightPx) {
+      applyPopupSizeUi(
+        changes.popupWidthPx ? (changes.popupWidthPx.newValue ?? DEFAULT_POPUP_WIDTH_PX) : undefined,
+        changes.popupHeightPx ? (changes.popupHeightPx.newValue ?? DEFAULT_POPUP_HEIGHT_PX) : undefined
+      );
+    }
+  });
+  try {
+    const stored = await chrome.storage.local.get(POPUP_SECTION_STORAGE_KEYS);
+    applyPopupSectionStorage(stored || {});
+  } catch {}
+}
+
 function normalizeDetailCollapsedLines(value, fallback = 3, allowUnlimited = false) {
   if (allowUnlimited && (value === '' || value === null)) return null;
   if (value === '' || value === null || value === undefined) return fallback;
@@ -1012,6 +1159,9 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 (async function init() {
   setupOptionsSectionNav();
   setupOptionsCollapse();
+  // 静态选项（窗口与页面、平台、提醒）不等待模块脚本加载，先展示页面并立即可用。
+  finishOptionsSectionContentLoading();
+  void initPopupSection();
   void renderExtensionRuntimeInfo();
   await globalThis.__bjtuOptionsFragmentsReady;
   renderOptionsSectionNav();
@@ -1034,8 +1184,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, popupWidthPx, popupHeightPx, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, toolbarPinReminderEnabled, groupExtensionTabsEnabled, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
-    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'popupWidthPx', 'popupHeightPx', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'toolbarPinReminderEnabled', 'groupExtensionTabsEnabled', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
+  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
+    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
   ]);
   const { xuetangxSecondCsrfToken, xuetangxSecondSessionId } = await chrome.storage.local.get([
     'xuetangxSecondCsrfToken',
@@ -1048,7 +1198,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     'xuetangxActivityTypes'
   ]);
   try { await chrome.storage.sync.remove(['platformEnabled']); } catch {}
-  const { openMode, preferExistingFullscreenPage } = await chrome.storage.local.get(['openMode', 'preferExistingFullscreenPage']);
   const { autoLoadCourseResourcesEnabled } = await chrome.storage.local.get(['autoLoadCourseResourcesEnabled']);
   const radioOptions = {
     courseHelperCollapsedView: value => value === 'timeline' ? 'timeline' : 'courses',
@@ -1073,10 +1222,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   }
   const { saveUploadedFilesEnabled, downloadInExtensionEnabled } = await chrome.storage.local.get(['saveUploadedFilesEnabled', 'downloadInExtensionEnabled']);
   const { linkQrEnabled, headerQrEnabled } = await chrome.storage.local.get(['linkQrEnabled','headerQrEnabled']);
-  const { popupUseFullscreenCacheEnabled, sidePanelUseFullscreenCacheEnabled } = await chrome.storage.local.get([
-    'popupUseFullscreenCacheEnabled',
-    'sidePanelUseFullscreenCacheEnabled'
-  ]);
   const {
     injectPortalLoginOnLoginPage,
     injectPortalLoginOnTimeoutPage,
@@ -1184,27 +1329,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     ? DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED
     : !!autoLoadCourseResourcesEnabled;
   document.getElementById('autoLoadCourseResourcesEnabled').checked = autoLoadResourcesVal;
-  const storedOpenMode = String(openMode || DEFAULT_OPEN_MODE);
-  const mode = ['popup', 'page', 'sidepanel'].includes(storedOpenMode) ? storedOpenMode : DEFAULT_OPEN_MODE;
-  document.getElementById('openModePopup').checked = mode === 'popup';
-  document.getElementById('openModePage').checked = mode === 'page';
-  document.getElementById('openModeSidePanel').checked = mode === 'sidepanel';
-  document.getElementById('preferExistingFullscreenPage').checked = preferExistingFullscreenPage === undefined
-    ? DEFAULT_PREFER_EXISTING_FULLSCREEN_PAGE
-    : preferExistingFullscreenPage === true;
-  document.getElementById('groupExtensionTabsEnabled').checked = groupExtensionTabsEnabled === true;
-  document.getElementById('popupWidthPx').value = String(normalizePopupDimension(
-    popupWidthPx,
-    DEFAULT_POPUP_WIDTH_PX,
-    MIN_POPUP_WIDTH_PX,
-    MAX_POPUP_WIDTH_PX
-  ));
-  document.getElementById('popupHeightPx').value = String(normalizePopupDimension(
-    popupHeightPx,
-    DEFAULT_POPUP_HEIGHT_PX,
-    MIN_POPUP_HEIGHT_PX,
-    MAX_POPUP_HEIGHT_PX
-  ));
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
@@ -1229,13 +1353,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('headerQrEnabled').checked = headerQrEnabled !== false;
   const linkQrVal = linkQrEnabled === undefined ? DEFAULT_LINK_QR_ENABLED : !!linkQrEnabled;
   document.getElementById('linkQrEnabled').checked = linkQrVal;
-  const popupCacheVal = popupUseFullscreenCacheEnabled === undefined
-    ? DEFAULT_POPUP_CACHE_ENABLED
-    : !!popupUseFullscreenCacheEnabled;
-  document.getElementById('popupUseFullscreenCacheEnabled').checked = popupCacheVal;
-  document.getElementById('sidePanelUseFullscreenCacheEnabled').checked = sidePanelUseFullscreenCacheEnabled === undefined
-    ? DEFAULT_SIDE_PANEL_CACHE_ENABLED
-    : !!sidePanelUseFullscreenCacheEnabled;
   document.getElementById('injectPortalLoginOnLoginPage').checked = injectPortalLoginOnLoginPage !== false;
   document.getElementById('injectPortalLoginOnTimeoutPage').checked = injectPortalLoginOnTimeoutPage !== false;
   document.getElementById('veThreeScreenLayoutEnabled').checked = veThreeScreenLayoutEnabled === true;
@@ -1247,7 +1364,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('homeworkReminderEnabled').checked = homeworkReminderEnabled === undefined
     ? DEFAULT_HOMEWORK_REMINDER_ENABLED
     : !!homeworkReminderEnabled;
-  document.getElementById('toolbarPinReminderEnabled').checked = toolbarPinReminderEnabled !== false;
   document.getElementById('homeworkBackgroundRefreshEnabled').checked = homeworkBackgroundRefreshEnabled === true;
   document.getElementById('homeworkNewAssignmentNotificationEnabled').checked = homeworkNewAssignmentNotificationEnabled === true;
   document.getElementById('backgroundAutoUpdateEnabled').checked = backgroundAutoUpdateEnabled === undefined
@@ -1842,33 +1958,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   void enforceJlgjDarkThemeAvailability();
   window.addEventListener('bjtu-theme-change', () => { void enforceJlgjDarkThemeAvailability(); });
 
-  const applyOpenMode = async () => {
-    const v = document.getElementById('openModeSidePanel').checked
-      ? 'sidepanel'
-      : (document.getElementById('openModePage').checked ? 'page' : 'popup');
-    await chrome.storage.local.set({ openMode: v });
-    updatePopupCacheDisabled();
-    setMsg('已应用更改');
-  };
-  const applyPopupSize = async () => {
-    const widthInput = document.getElementById('popupWidthPx');
-    const heightInput = document.getElementById('popupHeightPx');
-    const width = normalizePopupDimension(widthInput?.value, DEFAULT_POPUP_WIDTH_PX, MIN_POPUP_WIDTH_PX, MAX_POPUP_WIDTH_PX);
-    const height = normalizePopupDimension(heightInput?.value, DEFAULT_POPUP_HEIGHT_PX, MIN_POPUP_HEIGHT_PX, MAX_POPUP_HEIGHT_PX);
-    if (widthInput instanceof HTMLInputElement) widthInput.value = String(width);
-    if (heightInput instanceof HTMLInputElement) heightInput.value = String(height);
-    await chrome.storage.local.set({ popupWidthPx: width, popupHeightPx: height });
-    setMsg('已应用更改');
-  };
-
-  function updatePopupCacheDisabled() {
-    const disabled = !document.getElementById('openModePopup').checked;
-    const container = document.getElementById('popupCacheContainer');
-    const checkbox = document.getElementById('popupUseFullscreenCacheEnabled');
-    container.classList.toggle('is-disabled', disabled);
-    checkbox.disabled = disabled;
-  }
-
   function setChecked(id, checked) {
     const el = document.getElementById(id);
     if (el instanceof HTMLInputElement) el.checked = !!checked;
@@ -1900,25 +1989,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       setChecked('show' + key.charAt(0).toUpperCase() + key.slice(1), value);
     });
     updatePlatformDetailDisabled();
-  }
-
-  function applyOpenModeUi(raw) {
-    const mode = String(raw || DEFAULT_OPEN_MODE);
-    setChecked('openModePopup', mode !== 'page' && mode !== 'sidepanel');
-    setChecked('openModePage', mode === 'page');
-    setChecked('openModeSidePanel', mode === 'sidepanel');
-    updatePopupCacheDisabled();
-  }
-
-  function applyPopupSizeUi(widthRaw, heightRaw) {
-    const widthInput = document.getElementById('popupWidthPx');
-    const heightInput = document.getElementById('popupHeightPx');
-    if (widthInput instanceof HTMLInputElement && widthRaw !== undefined) {
-      widthInput.value = String(normalizePopupDimension(widthRaw, DEFAULT_POPUP_WIDTH_PX, MIN_POPUP_WIDTH_PX, MAX_POPUP_WIDTH_PX));
-    }
-    if (heightInput instanceof HTMLInputElement && heightRaw !== undefined) {
-      heightInput.value = String(normalizePopupDimension(heightRaw, DEFAULT_POPUP_HEIGHT_PX, MIN_POPUP_HEIGHT_PX, MAX_POPUP_HEIGHT_PX));
-    }
   }
 
   function applyBooleanUi(id, raw, fallback = true) {
@@ -2041,16 +2111,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.parallelLimit) {
         document.getElementById('parallelLimit').value = String(normalizeParallelLimit(changes.parallelLimit.newValue));
       }
-      if (changes.openMode) applyOpenModeUi(changes.openMode.newValue);
-      if (changes.preferExistingFullscreenPage) {
-        applyBooleanUi('preferExistingFullscreenPage', changes.preferExistingFullscreenPage.newValue, DEFAULT_PREFER_EXISTING_FULLSCREEN_PAGE);
-      }
-      if (changes.groupExtensionTabsEnabled) {
-        applyBooleanUi('groupExtensionTabsEnabled', changes.groupExtensionTabsEnabled.newValue, DEFAULT_GROUP_EXTENSION_TABS_ENABLED);
-      }
-      if (changes.popupWidthPx || changes.popupHeightPx) {
-        applyPopupSizeUi(changes.popupWidthPx?.newValue, changes.popupHeightPx?.newValue);
-      }
       if (changes.courseHelperExpandedByDefault) {
         applyBooleanUi('courseHelperExpandedByDefault', changes.courseHelperExpandedByDefault.newValue, DEFAULT_COURSE_HELPER_EXPANDED);
       }
@@ -2085,18 +2145,9 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.downloadInExtensionEnabled) applyBooleanUi('downloadInExtensionEnabled', changes.downloadInExtensionEnabled.newValue, DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED);
       if (changes.linkQrEnabled) applyBooleanUi('linkQrEnabled', changes.linkQrEnabled.newValue, DEFAULT_LINK_QR_ENABLED);
       if (changes.headerQrEnabled) applyBooleanUi('headerQrEnabled', changes.headerQrEnabled.newValue, true);
-      if (changes.popupUseFullscreenCacheEnabled) {
-        applyBooleanUi('popupUseFullscreenCacheEnabled', changes.popupUseFullscreenCacheEnabled.newValue, DEFAULT_POPUP_CACHE_ENABLED);
-      }
-      if (changes.sidePanelUseFullscreenCacheEnabled) {
-        applyBooleanUi('sidePanelUseFullscreenCacheEnabled', changes.sidePanelUseFullscreenCacheEnabled.newValue, DEFAULT_SIDE_PANEL_CACHE_ENABLED);
-      }
       if (changes.homeworkReminderEnabled) {
         applyBooleanUi('homeworkReminderEnabled', changes.homeworkReminderEnabled.newValue, DEFAULT_HOMEWORK_REMINDER_ENABLED);
         updateHomeworkReminderDisabled();
-      }
-      if (changes.toolbarPinReminderEnabled) {
-        applyBooleanUi('toolbarPinReminderEnabled', changes.toolbarPinReminderEnabled.newValue, true);
       }
       if (changes.homeworkReminderMinutes) {
         currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(changes.homeworkReminderMinutes.newValue);
@@ -2366,17 +2417,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       setMsg('已应用更改');
     });
   });
-  document.getElementById('openModePopup').addEventListener('change', applyOpenMode);
-  document.getElementById('openModePage').addEventListener('change', applyOpenMode);
-  document.getElementById('openModeSidePanel').addEventListener('change', applyOpenMode);
-  document.getElementById('preferExistingFullscreenPage').addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ preferExistingFullscreenPage: event.currentTarget.checked });
-    setMsg('已应用更改');
-  });
-  document.getElementById('groupExtensionTabsEnabled').addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ groupExtensionTabsEnabled: event.currentTarget.checked });
-    setMsg('已应用更改');
-  });
   document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
     input.addEventListener('change', async () => {
       let selected = [...document.querySelectorAll('.xuetangx-course-status:checked')].map((item) => Number(item.value));
@@ -2397,8 +2437,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       setMsg('已应用更改');
     });
   });
-  document.getElementById('popupWidthPx').addEventListener('change', applyPopupSize);
-  document.getElementById('popupHeightPx').addEventListener('change', applyPopupSize);
   document.getElementById('courseHelperExpandedByDefault').addEventListener('change', async (event) => {
     await chrome.storage.local.set({ courseHelperExpandedByDefault: event.currentTarget.checked });
     setMsg('已应用更改');
@@ -2563,30 +2601,9 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     setMsg('已应用更改');
   });
 
-  document.getElementById('popupUseFullscreenCacheEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      popupUseFullscreenCacheEnabled: !!document.getElementById('popupUseFullscreenCacheEnabled').checked
-    });
-    setMsg('已应用更改');
-  });
-
-  document.getElementById('sidePanelUseFullscreenCacheEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      sidePanelUseFullscreenCacheEnabled: !!document.getElementById('sidePanelUseFullscreenCacheEnabled').checked
-    });
-    setMsg('已应用更改');
-  });
-
   document.getElementById('homeworkReminderEnabled').addEventListener('change', async () => {
     updateHomeworkReminderDisabled();
     await persistHomeworkReminderSettings();
-  });
-
-  document.getElementById('toolbarPinReminderEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      toolbarPinReminderEnabled: !!document.getElementById('toolbarPinReminderEnabled').checked
-    });
-    setMsg('已应用更改');
   });
 
 
