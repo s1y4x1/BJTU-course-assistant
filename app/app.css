@@ -1147,7 +1147,9 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     line-height: 1;
 }
 .course-resource-file-item .resource-dl-size,
-.course-resource-file-item .resource-dl-speed {
+.course-resource-file-item .resource-dl-speed,
+.hw-card-item .resource-dl-size,
+.hw-card-item .resource-dl-speed {
     display: inline-flex;
     align-items: center;
     line-height: 1;
@@ -1156,7 +1158,10 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 }
 .course-resource-file-item .file-size-emphasis,
 .course-resource-file-item .file-size-separator,
-.course-resource-file-item .file-size-placeholder {
+.course-resource-file-item .file-size-placeholder,
+.hw-card-item .resource-dl-size .file-size-emphasis,
+.hw-card-item .resource-dl-size .file-size-separator,
+.hw-card-item .resource-dl-size .file-size-placeholder {
     vertical-align: middle;
     line-height: 1;
     color: #000 !important;
