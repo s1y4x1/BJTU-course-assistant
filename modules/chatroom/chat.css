@@ -60,8 +60,10 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .chatroom-page .conversation-member { display:inline; min-height:0; padding:0 4px; margin:0 2px 0 0; border:0; background:transparent; color:var(--chat-accent); font:inherit; cursor:pointer; }
 .chatroom-page .conversation-member.group-owner { text-decoration:underline; text-underline-offset:3px; }
 .conversation-member > .conversation-online-dot { display:inline-block; position:static; margin-right:3px; vertical-align:middle; }
+.conversation-member > .conversation-member-avatar { display:inline-block; width:1.4em; height:1.4em; margin-right:3px; border-radius:50%; object-fit:cover; vertical-align:middle; }
 .editor-presence { display:flex; align-items:center; gap:6px; margin:0; }
 .editor-presence > .conversation-online-dot { display:inline-block; position:static; flex:none; box-shadow:none; }
+.message-author-avatar { display:inline-block; width:18px; height:18px; margin-right:4px; border-radius:50%; object-fit:cover; vertical-align:middle; }
 .chatroom-page #conversation-members-toggle { min-height:0; padding:2px 4px; font:inherit; }
 .message-author-name { color:#172033; font-weight:600; cursor:pointer; }
 html[data-color-scheme="dark"] .message-author-name { color:#e5e7eb; }

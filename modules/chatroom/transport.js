@@ -40,6 +40,8 @@
   const G = globalThis, KEY = 'chatroomState', PROTOCOL = 'bjtu-chatroom-v1';
   const passiveOptions = !!G.location && !G.location.pathname.endsWith('/modules/chatroom/chat.html');
   const MAX = { peers: 500, rooms: 100, requests: 100, messages: 600, historyBytes: 2 * 1024 * 1024, seen: 2048, packet: 262144, members: 100 };
+  const AVATAR_MAX = 32 * 1024;
+  const AVATAR_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
   const encoder = new TextEncoder(), listeners = new Set(), keyCache = new Map();
   const domainTypes = new Set(['profile', 'profile-request', 'message', 'message-result', 'peer-policy', 'signal', 'friend-request', 'friend-response', 'friend-delete', 'group-invite', 'group-response', 'group-state', 'group-leave', 'group-event','draft','history-sync-request','history-sync-response','history-sync-roster','history-sync-page','history-sync-cancel']);
   const profileRequests = new Map(), profileReplies = new Map();
@@ -118,6 +120,14 @@
       if (accounts.ve) accounts.veRecent = true;
     }
     return accounts.ve || accounts.mis ? accounts : null;
+  }
+  function publicAvatar(value) {
+    return typeof value === 'string' && value.length <= AVATAR_MAX && AVATAR_PATTERN.test(value) ? value : '';
+  }
+  function validAvatar(value) {
+    if (value === '') return '';
+    if (typeof value !== 'string' || value.length > AVATAR_MAX || !AVATAR_PATTERN.test(value)) fail('无效头像数据。');
+    return value;
   }
   function publicAccounts(value) {
     if (data?.settings?.showAccounts === false || value?.showAccounts === false) return null;
@@ -229,6 +239,7 @@
     data.groupJoinProofs ||= {};
     removeStoredPresenceMessages();
     publicIdentity.nickname = data.settings.nickname;
+    publicIdentity.avatar = data.settings.avatar || '';
     publicIdentity.showAccounts = data.settings.showAccounts !== false;
     if (!publicIdentity.showAccounts) {
       delete publicIdentity.accounts;
@@ -743,10 +754,12 @@
       if (message.delivery) messageStatus(message);
     }
   }
-  function welcomeMember(effects, r, pending) {
+  function welcomeMember(effects, r, pending, avatarBudget = 96 * 1024) {
     const profiles = r.members.filter(member => member !== pending.to && member !== publicIdentity.id).map(member => {
-      const p = peer(member);
-      return {id:member, nickname:p?.nickname || '', ip:p?.ip || '', device:publicDevice(p), version:profileVersion(p?.version)};
+      const p = peer(member), avatar = publicAvatar(p?.avatar);
+      const includeAvatar = avatar && avatar.length <= avatarBudget ? (avatarBudget -= avatar.length, avatar) : '';
+      return {id:member, nickname:p?.nickname || '', ip:p?.ip || '', device:publicDevice(p), version:profileVersion(p?.version),
+        ...(includeAvatar ? {avatar:includeAvatar} : {})};
     });
     if (pending.shareHistory) {
       historyGrants.set(pending.id, {roomId:r.id, peerId:pending.to, until:Date.now()});
@@ -760,8 +773,8 @@
         invitation.requestId !== payload.requestId || !r.members.includes(from)) return;
     if (Array.isArray(payload.profiles)) for (const info of payload.profiles.slice(0,MAX.members)) {
       if (!r.members.includes(info?.id) || info.id === publicIdentity.id || info.id === from || peer(info.id) || data.peers.length >= MAX.peers) continue;
-      const nickname = str(info.nickname,40,true).trim(), ip = str(info.ip,64,true);
-      data.peers.push({id:info.id, nickname, ip, device:publicDevice(info), version:profileVersion(info.version),
+      const nickname = str(info.nickname,40,true).trim(), ip = str(info.ip,64,true), avatar = publicAvatar(info.avatar);
+      data.peers.push({id:info.id, nickname, ...(avatar ? {avatar} : {}), ip, device:publicDevice(info), version:profileVersion(info.version),
         online:false, reconnectable:true, blocked:false, friend:false, remark:''});
     }
     if (payload.shareHistory === true && !pulls.has(invitation.requestId))
@@ -808,6 +821,7 @@
     const validInvitePolicy = (value, fallback) => ['ask', 'allow', 'deny'].includes(value) ? value : fallback;
     data.settings = {
       nickname: str(data.settings?.nickname || '', 40, true),
+      avatar: publicAvatar(data.settings?.avatar),
       requireFriend: data.settings?.requireFriend === true,
       showAccounts: data.settings?.showAccounts !== false,
       invitePolicyStranger: validInvitePolicy(data.settings?.invitePolicyStranger, 'ask'),
@@ -816,7 +830,7 @@
     const pub = await crypto.subtle.importKey('jwk', data.identity.publicKey, { name: 'ECDSA', namedCurve: 'P-256' }, true, ['verify']);
     const fingerprint = hex(await crypto.subtle.digest('SHA-256', await crypto.subtle.exportKey('raw', pub)));
     if (data.settings.nickname === '设备-' + fingerprint.slice(0, 6)) data.settings.nickname = '';
-    publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, publicKey: data.identity.publicKey,
+    publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, avatar: data.settings.avatar, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
       background: G.BjtuChatroomBackgroundMode?.enabled === true, foreground: G.BjtuChatroomBackgroundMode?.enabled !== true,
       extensionPageOpen: G.BjtuChatroomBackgroundMode?.enabled !== true, device: detectDevice(),
@@ -884,13 +898,13 @@
     }
     if (!changes[KEY]?.newValue || JSON.stringify(changes[KEY].newValue) === lastSaved) return;
     void serial(async () => {
-      const nickname = publicIdentity.nickname, showAccounts = publicIdentity.showAccounts;
+      const nickname = publicIdentity.nickname, avatar = publicIdentity.avatar, showAccounts = publicIdentity.showAccounts;
       applyStored((await storage.get(KEY))[KEY]);
       if (showAccounts !== publicIdentity.showAccounts && publicIdentity.showAccounts) {
         publicIdentity.accounts = await readLocalAccounts();
       }
       emit({ type: 'state', state: snapshot() });
-      return nickname !== publicIdentity.nickname || showAccounts !== publicIdentity.showAccounts;
+      return nickname !== publicIdentity.nickname || avatar !== publicIdentity.avatar || showAccounts !== publicIdentity.showAccounts;
     }).then(changed => {
       if (!changed || passiveOptions) return;
       return deliver(linkedPeers().map(peerId => ({peerId, type:'profile', payload:{}})));
@@ -1439,6 +1453,8 @@
         data.peers.push(p);
       }
       p.nickname = identity.nickname;
+      const avatar = publicAvatar(identity.avatar);
+      if (avatar) p.avatar = avatar; else delete p.avatar;
       p.background = identity.background === true;
       p.foreground = identity.foreground !== false;
       p.extensionPageOpen = identity.extensionPageOpen === true;
@@ -1688,6 +1704,7 @@
           else { delete publicIdentity.accounts; for (const p of data.peers) delete p.accounts; }
         }
         if (args.nickname !== undefined) data.settings.nickname = str(args.nickname, 40, true).trim();
+        if (args.avatar !== undefined) data.settings.avatar = validAvatar(args.avatar);
         if (args.requireFriend !== undefined) { if (typeof args.requireFriend !== 'boolean') fail('无效好友策略。'); data.settings.requireFriend = args.requireFriend; }
         for (const key of ['invitePolicyStranger', 'invitePolicyFriend']) {
           if (args[key] === undefined) continue;
@@ -1695,6 +1712,7 @@
           data.settings[key] = args[key];
         }
         publicIdentity.nickname = data.settings.nickname;
+        publicIdentity.avatar = data.settings.avatar;
         fanout(effects, linkedPeers(), 'profile', {});
         for (const p of data.peers.filter(p => p.online)) enqueue(effects, p.id, 'peer-policy', {blocked: !!p.blocked, friendRequired: data.settings.requireFriend && !p.friend});
         if (data.settings.invitePolicyStranger === 'deny') {
@@ -2029,6 +2047,8 @@
       case 'friend-delete': peer(from).friend = false; break;
       case 'profile': {
         peer(from).nickname = packet.identity.nickname;
+        const avatar = publicAvatar(packet.identity.avatar);
+        if (avatar) peer(from).avatar = avatar; else delete peer(from).avatar;
         peer(from).background = packet.identity.background === true;
         peer(from).foreground = packet.identity.foreground !== false;
         peer(from).extensionPageOpen = packet.identity.extensionPageOpen === true;

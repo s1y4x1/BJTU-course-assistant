@@ -373,6 +373,10 @@
       link.title = '长按 0.5 秒或右键打开会话菜单';
     }
     const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
+    if (entry.kind === 'private' && entry.avatar) {
+      const picture = global.BjtuChatroomAvatar?.image(entry.avatar, '');
+      if (picture) { avatar.replaceChildren(picture); avatar.classList.add('has-image'); }
+    }
     avatar.setAttribute('aria-hidden', 'true');
     if (entry.kind === 'private') {
       const presence = global.BjtuChatroomConversations.presenceInfo(entry);
@@ -514,6 +518,7 @@
   function editText(title, labelText, initial, submit, maxLength = 80, placeholder = '') {
     openEditor(title, (fields) => {
       const label = node('label', labelText), input = node('input');
+      input.dataset.editorAutosave = 'true';
       input.value = initial; input.maxLength = maxLength;
       input.placeholder = placeholder;
       label.append(input); fields.append(label);
@@ -522,6 +527,13 @@
   }
   function editSelf() {
     openEditor('个人信息', fields => {
+      const avatarEditor = globalThis.BjtuChatroomAvatar?.createEditor({
+        current: state.self.avatar || state.settings.avatar || '',
+        fallback: '👤',
+        onApply: avatar => mutate('settings', {avatar}),
+        onRemove: () => mutate('settings', {avatar: ''})
+      });
+      if (avatarEditor) fields.append(avatarEditor);
       fields.append(presenceRow(selfPresenceItem(), {self: true}));
       if (state.self.ip) fields.append(node('p', state.self.ip, 'editor-ip'));
       const accounts = node('div', undefined, 'editor-accounts');
@@ -531,6 +543,7 @@
       const label = node('label', '昵称（留空恢复默认 IP）'), input = node('input');
       input.value = state.settings.nickname || ''; input.maxLength = 40;
       input.placeholder = state.self.ip || state.self.nickname || '默认使用本机 IP';
+      input.dataset.editorAutosave = 'true';
       label.append(input); fields.append(label);
       return value => mutate('settings', {nickname: value.trim()});
     }, {autoSave:true});
@@ -551,11 +564,17 @@
       meta.append(presenceRow(peer, {peerId: peer.id}));
       if (peer.nickname && peer.nickname !== title && peer.nickname !== peer.ip) meta.append(node('p',peer.nickname,'editor-nickname'));
       if (peer.ip && peer.ip !== title) meta.append(node('p', peer.ip, 'editor-ip'));
-      if (meta.childElementCount) fields.append(meta);
+      const avatar = node('span', '👤', 'editor-avatar');
+      const picture = peer.avatar && globalThis.BjtuChatroomAvatar?.image(peer.avatar, '');
+      if (picture) { avatar.replaceChildren(picture); avatar.classList.add('has-image'); }
+      const profile = node('div', undefined, 'editor-profile');
+      profile.append(avatar, meta);
+      fields.append(profile);
       const accounts = node('div', undefined, 'editor-accounts');
       accounts.dataset.peerId = peer.id;
       updateEditorAccounts(accounts); fields.append(accounts);
       const label = node('label', '备注'), input = node('input');
+      input.dataset.editorAutosave = 'true';
       input.value = peer.remark || ''; input.maxLength = 80;
       input.placeholder = peer.nickname || peer.ip || peer.id;
       label.append(input); fields.append(label);
@@ -597,7 +616,7 @@
     $('editor-cancel').parentElement.hidden = autoSave;
     if (autoSave) {
       const submit = editorSubmit;
-      const input = $('editor-fields').querySelector('input');
+      const input = $('editor-fields').querySelector('[data-editor-autosave]') || $('editor-fields').querySelector('input:not([type="file"]):not([type="range"])');
       let saved = input?.value, queue = Promise.resolve();
       editorSubmit = () => {
         const value = input?.value;

@@ -286,6 +286,25 @@
     const peer = state.peers.find((p) => p.id === id);
     return peer?.remark || peer?.nickname || peer?.ip || String(id || '未知用户').slice(0, 80);
   }
+  function avatarOf(id) {
+    if (id === state.self.id) return state.self.avatar || state.settings?.avatar || '';
+    return state.peers.find((p) => p.id === id)?.avatar || '';
+  }
+  function authorAvatar(senderId) {
+    const value = avatarOf(senderId);
+    const picture = value && globalThis.BjtuChatroomAvatar?.image(value, '');
+    if (!picture) return null;
+    picture.classList.add('message-author-avatar');
+    return picture;
+  }
+  function syncAuthorAvatar(header, senderId) {
+    const existing = header.querySelector('.message-author-avatar');
+    const value = avatarOf(senderId);
+    if (!value) { existing?.remove(); return; }
+    if (existing) { if (existing.getAttribute('src') !== value) existing.src = value; return; }
+    const picture = authorAvatar(senderId);
+    if (picture) header.prepend(picture);
+  }
   function safeName(value) { return String(value || '未命名文件').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || '未命名文件'; }
   function uuid() { return crypto.randomUUID(); }
   function bytes(value) { return globalThis.BjtuFileSizeEmphasis?.formatBytes(value) || `${value} B`; }
@@ -927,17 +946,20 @@
         : {online: !!peer?.online, background: !!peer?.background,
           foreground: !peer?.background && peer?.foreground !== false, extensionPageOpen: !!peer?.extensionPageOpen};
       return {id, index, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
-        ip:peer?.ip || '', ...presence};
+        ip:peer?.ip || '', avatar: self ? (state.self.avatar || state.settings?.avatar || '') : (peer?.avatar || ''), ...presence};
     }).sort((a, b) => presenceRank(a) - presenceRank(b) || a.index - b.index);
     const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
       membersSignature = signature;
       $('conversation-members').replaceChildren(...members.map(member => {
-        const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
+        const el = button('', () => sidebar.editPerson(member.id), 'conversation-member');
         el.classList.toggle('group-owner',room?.ownerId === member.id);
+        const picture = member.avatar && globalThis.BjtuChatroomAvatar?.image(member.avatar, '');
+        if (picture) { picture.classList.add('conversation-member-avatar'); el.append(picture); }
         const presence = globalThis.BjtuChatroomConversations.presenceInfo(member);
         const dot = node('span', undefined, presence.className);
-        dot.title = presence.label; el.prepend(dot);
+        dot.title = presence.label; dot.setAttribute('aria-hidden', 'true');
+        el.append(dot, document.createTextNode(member.name));
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
       $('conversation-members').classList.toggle('expanded', expandedMembers.has(selected));
@@ -965,6 +987,8 @@
   function messageHeader(senderId, createdAt) {
     const date = new Date(createdAt);
     const el = node('div', undefined, 'muted message-author');
+    const picture = authorAvatar(senderId);
+    if (picture) el.append(picture);
     const name = node('strong', nameOf(senderId), 'message-author-name');
     name.tabIndex = 0; name.setAttribute('role', 'button');
     name.title = senderId === state.self.id ? '修改昵称' : '修改备注及联系人操作';
@@ -1654,6 +1678,7 @@
       else for (const task of message.sessions.values()) if (task.outgoing && task.previewSource && !message.preview) void previewFile(task, task.previewSource).catch(report);
       const header = message.card.querySelector(':scope > .message-author');
       if (header) {
+        syncAuthorAvatar(header, message.senderId);
         const name = header.querySelector('.message-author-name');
         if (name && name.textContent !== nameOf(message.senderId)) name.textContent = nameOf(message.senderId);
       }
