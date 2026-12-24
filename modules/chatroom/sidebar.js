@@ -125,6 +125,36 @@
       if(device)container.append(node('p',`设备：${device}`,'editor-info'));
       if (peer?.version) container.append(node('p', `扩展版本：${peer.version}`, 'editor-info'));
     }
+    function selfPresenceItem() {
+      return {
+        online: online && !!state.self.id,
+        background: state.self.background === true,
+        foreground: state.self.foreground !== false,
+        extensionPageOpen: state.self.extensionPageOpen === true
+      };
+    }
+    function presenceRow(item, {self = false, peerId = ''} = {}) {
+      const {className, label} = global.BjtuChatroomConversations.presenceInfo(item);
+      const row = node('p', undefined, 'editor-presence editor-info');
+      if (self) row.dataset.presenceSelf = 'true';
+      else if (peerId) row.dataset.presencePeer = peerId;
+      const dot = node('span', undefined, className);
+      dot.title = label; dot.setAttribute('aria-hidden', 'true');
+      row.append(dot, node('span', label, 'editor-presence-label'));
+      return row;
+    }
+    function updateEditorPresence() {
+      const row = $('editor-fields').querySelector('.editor-presence');
+      if (!row) return;
+      const peerId = row.dataset.presencePeer || '';
+      const peer = peerId ? state.peers.find(item => item.id === peerId) : null;
+      if (peerId && !peer) return;
+      const {className, label} = global.BjtuChatroomConversations.presenceInfo(peer || selfPresenceItem());
+      const dot = row.querySelector('.conversation-online-dot');
+      const text = row.querySelector('.editor-presence-label');
+      if (dot) { dot.className = className; dot.title = label; }
+      if (text) text.textContent = label;
+    }
     async function action(name, args = {}) {
       if (!online) throw new Error('当前页连接引擎尚未就绪，请重试。');
       if (hostMutate) return hostMutate(name, args);
@@ -313,11 +343,9 @@
     const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
     avatar.setAttribute('aria-hidden', 'true');
     if (entry.kind === 'private') {
-      const foreground = !entry.background && entry.foreground !== false;
-      const dotClass = !entry.online ? 'conversation-online-dot' : !entry.background ? `conversation-online-dot online${foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${entry.extensionPageOpen ? ' extension' : ''}`;
-      const dotTitle = !entry.online ? '离线' : !entry.background ? foreground ? '在线' : '聊天室页面已打开（非前台）' : entry.extensionPageOpen ? '扩展页面在线' : '后台在线';
-      const dot = node('span',undefined,dotClass);
-      dot.title = dotTitle; avatar.append(dot);
+      const presence = global.BjtuChatroomConversations.presenceInfo(entry);
+      const dot = node('span', undefined, presence.className);
+      dot.title = presence.label; avatar.append(dot);
     }
     else if (entry.kind==='group' && !entry.left) avatar.append(node('span', `${entry.onlineCount}/${entry.members?.length || 0}`, 'conversation-group-count'));
     const content = node('span', undefined, 'conversation-preview'), name = node('span', entry.name, 'conversation-name');
@@ -370,6 +398,7 @@
     if (getSelected) selected = getSelected();
     const editorAccounts = $('editor-fields').querySelector('.editor-accounts');
     if ($('editor').open && editorAccounts?.dataset.peerId) updateEditorAccounts(editorAccounts);
+    if ($('editor').open) updateEditorPresence();
     const {visibleConversations, hiddenConversations, presenceRank} = global.BjtuChatroomConversations;
     const assistant = global.__bjtuChatroomLlmAvailable ? (global.__bjtuLlmActivity || {}) : null;
     let entries = visibleConversations(state,{assistant}).map(decorateEntry);
@@ -461,6 +490,7 @@
   }
   function editSelf() {
     openEditor('个人信息', fields => {
+      fields.append(presenceRow(selfPresenceItem(), {self: true}));
       if (state.self.ip) fields.append(node('p', state.self.ip, 'editor-ip'));
       const accounts = node('div', undefined, 'editor-accounts');
       accounts.textContent = '正在读取本机账号…';
@@ -486,6 +516,7 @@
     const title = peer.remark || peer.nickname || peer.ip || peer.id;
     openEditor(title, fields => {
       const meta = node('div', undefined, 'editor-personal');
+      meta.append(presenceRow(peer, {peerId: peer.id}));
       if (peer.nickname && peer.nickname !== title && peer.nickname !== peer.ip) meta.append(node('p',peer.nickname,'editor-nickname'));
       if (peer.ip && peer.ip !== title) meta.append(node('p', peer.ip, 'editor-ip'));
       if (meta.childElementCount) fields.append(meta);

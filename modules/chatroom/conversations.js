@@ -55,10 +55,29 @@
     return item.extensionPageOpen === true ? 'extension' : 'background';
   }
 
+  const presenceLabels = {
+    foreground: '聊天室前台在线',
+    'non-foreground': '聊天室后台在线',
+    extension: '扩展前台在线',
+    background: '扩展后台在线',
+    offline: '离线'
+  };
+  const presenceClasses = {
+    foreground: 'conversation-online-dot online',
+    'non-foreground': 'conversation-online-dot online non-foreground',
+    extension: 'conversation-online-dot online background extension',
+    background: 'conversation-online-dot online background',
+    offline: 'conversation-online-dot'
+  };
+  function presenceInfo(item) {
+    const state = presenceState(item);
+    return {state, className: presenceClasses[state], label: presenceLabels[state]};
+  }
+
   const presenceOrder = {foreground:0, 'non-foreground':1, extension:2, background:3, offline:4};
   function presenceRank(item) {
     return presenceOrder[presenceState(item)] ?? presenceOrder.offline;
   }
 
-  global.BjtuChatroomConversations = {visibleConversations, hiddenConversations, unreadCount, unreadBadge, presenceState, presenceRank};
+  global.BjtuChatroomConversations = {visibleConversations, hiddenConversations, unreadCount, unreadBadge, presenceState, presenceInfo, presenceRank};
 })(globalThis);

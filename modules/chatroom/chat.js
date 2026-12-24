@@ -920,9 +920,14 @@
     const members = [...new Set(ids)].filter(Boolean).map((id, index) => {
       const peer = state.peers.find(p => p.id === id);
       const name = nameOf(id);
+      const self = id === state.self.id;
+      const presence = self
+        ? {online: online, background: state.self.background === true, foreground: state.self.foreground !== false,
+          extensionPageOpen: state.self.extensionPageOpen === true}
+        : {online: !!peer?.online, background: !!peer?.background,
+          foreground: !peer?.background && peer?.foreground !== false, extensionPageOpen: !!peer?.extensionPageOpen};
       return {id, index, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
-        ip:peer?.ip || '', online:id === state.self.id ? online : !!peer?.online, background:!!peer?.background,
-        foreground:id === state.self.id ? true : (!peer?.background && peer?.foreground !== false), extensionPageOpen:!!peer?.extensionPageOpen};
+        ip:peer?.ip || '', ...presence};
     }).sort((a, b) => presenceRank(a) - presenceRank(b) || a.index - b.index);
     const signature = JSON.stringify([selected, room?.ownerId, members]);
     if (signature !== membersSignature) {
@@ -930,9 +935,9 @@
       $('conversation-members').replaceChildren(...members.map(member => {
         const el = button(member.name, () => sidebar.editPerson(member.id), 'conversation-member');
         el.classList.toggle('group-owner',room?.ownerId === member.id);
-        const dotClass = !member.online ? 'conversation-online-dot' : !member.background ? `conversation-online-dot online${member.foreground ? '' : ' non-foreground'}` : `conversation-online-dot online background${member.extensionPageOpen ? ' extension' : ''}`;
-        const dotTitle = !member.online ? '离线' : !member.background ? member.foreground ? '在线' : '聊天室页面已打开（非前台）' : member.extensionPageOpen ? '扩展页面在线' : '后台在线';
-        const dot = node('span', undefined, dotClass); dot.title = dotTitle; el.prepend(dot);
+        const presence = globalThis.BjtuChatroomConversations.presenceInfo(member);
+        const dot = node('span', undefined, presence.className);
+        dot.title = presence.label; el.prepend(dot);
         el.title = member.ip || member.name; el.dataset.peerId = member.id; return el;
       }));
       $('conversation-members').classList.toggle('expanded', expandedMembers.has(selected));
