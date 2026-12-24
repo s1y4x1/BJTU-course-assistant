@@ -305,6 +305,11 @@
     const picture = authorAvatar(senderId);
     if (picture) header.prepend(picture);
   }
+  function syncMessageAuthor(header, senderId) {
+    syncAuthorAvatar(header, senderId);
+    const name = header.querySelector('.message-author-name');
+    if (name && name.textContent !== nameOf(senderId)) name.textContent = nameOf(senderId);
+  }
   function safeName(value) { return String(value || '未命名文件').split(/[\\/]/).pop().replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_').replace(/[. ]+$/, '').slice(0, 180) || '未命名文件'; }
   function uuid() { return crypto.randomUUID(); }
   function bytes(value) { return globalThis.BjtuFileSizeEmphasis?.formatBytes(value) || `${value} B`; }
@@ -1677,11 +1682,7 @@
       if (message.conversationId !== selected) for (const task of message.sessions.values()) releasePreview(task);
       else for (const task of message.sessions.values()) if (task.outgoing && task.previewSource && !message.preview) void previewFile(task, task.previewSource).catch(report);
       const header = message.card.querySelector(':scope > .message-author');
-      if (header) {
-        syncAuthorAvatar(header, message.senderId);
-        const name = header.querySelector('.message-author-name');
-        if (name && name.textContent !== nameOf(message.senderId)) name.textContent = nameOf(message.senderId);
-      }
+      if (header) syncMessageAuthor(header, message.senderId);
     }
     const container = $('messages'), changed = messageConversation !== selected;
     const savedPosition = changed ? scrollPositions.get(selected) : null;
@@ -1759,6 +1760,10 @@
       }
       return el;
     });
+    for (const {el} of messageNodes.values()) {
+      const header = el.querySelector(':scope > .message-author');
+      if (header?.dataset.senderId) syncMessageAuthor(header, header.dataset.senderId);
+    }
     if (!items.length) { const empty = node('article', undefined, 'message system'); empty.dataset.emptyMessage = ''; empty.append(node('div', '还没有消息，打个招呼吧', 'message-text bjtu-markdown')); container.append(empty); }
     syncMessageResizeObserver(container);
     if (changed) container.scrollTop = followBottom
