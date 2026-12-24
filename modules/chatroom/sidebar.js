@@ -258,6 +258,17 @@
       menu.setAttribute('aria-label',`${entry.name}的会话操作`);
       const perform = async (action, args = {}) => {
         closeConversationMenu();
+        if (action === 'conversation-block-delete' || action === 'conversation-leave-delete') {
+          const conversationId = entry.id;
+          if (action === 'conversation-block-delete') {
+            await mutate('block', {peerId: entry.peerId, blocked: true});
+          } else if (!entry.left) {
+            await mutate('group-leave', {roomId: conversationId});
+          }
+          await mutate('conversation-hide', {conversationId});
+          await mutate('conversation-delete', {conversationId});
+          return;
+        }
         if (entry.kind === 'assistant' && (action === 'conversation-hide' || action === 'conversation-delete')) {
           const result = await chrome.runtime.sendMessage(action === 'conversation-hide'
             ? {type:'LLM_SETTINGS_SET', payload:{entry:'hidden'}}
@@ -272,6 +283,21 @@
         }
         await mutate(action, {conversationId:entry.id, ...args});
       };
+      const confirmHold = (btn, label, run, message = `请长按「${label}」1 秒确认`) => {
+        const hold = bindHold(btn, {signal: uiAbort.signal, onConfirm: () => void run().catch(report)});
+        btn.addEventListener('click', () => {
+          if (!hold.consumeClick()) toast(message);
+        });
+        return btn;
+      };
+      const extraLabel = entry.kind === 'private' ? '拉黑并删除'
+        : (entry.kind === 'group' && entry.id !== 'public' ? '退群并删除' : '');
+      const extraAction = entry.kind === 'private' ? 'conversation-block-delete' : 'conversation-leave-delete';
+      const extraButton = () => extraLabel && confirmHold(
+        button(extraLabel, () => {}, 'conversation-menu-delete'),
+        extraLabel,
+        () => perform(extraAction)
+      );
       let focusTarget;
       if (hiddenRow) {
         const show = button('显示', async () => {
@@ -280,17 +306,23 @@
         }, 'conversation-menu-show');
         const del = button('删除', () => perform('conversation-delete'), 'conversation-menu-delete');
         focusTarget = show;
-        menu.append(show, del);
+        const extra = extraButton();
+        if (extra) menu.append(show, extra, del);
+        else menu.append(show, del);
       } else {
         const pin = button(entry.view.pinnedAt ? '取消置顶' : '置顶',
           () => perform('conversation-pin',{pinned:!entry.view.pinnedAt}), 'conversation-menu-pin');
         const hide = button('隐藏', () => perform('conversation-hide'), 'conversation-menu-hide');
-        const del = button('删除', () => {
-          if (!hold.consumeClick()) toast('请长按「删除」1 秒确认删除会话及本地记录');
-        }, 'conversation-menu-delete');
-        const hold = bindHold(del,{signal:uiAbort.signal,onConfirm:() => void perform('conversation-delete').catch(report)});
+        const del = confirmHold(
+          button('删除', () => {}, 'conversation-menu-delete'),
+          '删除',
+          () => perform('conversation-delete'),
+          '请长按「删除」1 秒确认删除会话及本地记录'
+        );
         focusTarget = pin;
-        menu.append(pin,hide,del);
+        menu.append(pin, hide, del);
+        const extra = extraButton();
+        if (extra) menu.append(extra);
       }
       root.append(menu);
       menu.showPopover();
