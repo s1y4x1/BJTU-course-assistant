@@ -20,7 +20,7 @@
     return entries.map(entry => {
       const view = {...views[entry.id],...(entry.kind==='assistant'?assistant:{})};
       return {...entry, view};
-    });
+    }).filter(entry => entry.view.deleted !== true);
   }
 
   function sortConversations(a,b) {

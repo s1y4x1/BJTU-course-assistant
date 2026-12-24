@@ -366,7 +366,7 @@
     // Bulk peer transitions when we join/leave are represented by our own event.
     if (!presenceConnected || (!joined && suppressedPresenceLeaves.has(p.id))) return;
     const view = data.conversations?.public;
-    if (view?.hidden) view.hidden = false;
+    if (view?.hidden && !view.deleted) view.hidden = false;
     const name = p.remark || p.nickname || p.ip || p.id;
     return {type: 'public-presence', joined, message: {
       id: crypto.randomUUID(), senderId: p.id, conversationId: 'public', system: true,
@@ -522,6 +522,7 @@
   function history(message) {
     if (message.system) message.text = message.text.replace(/[。.]$/u,'');
     const view = conversationView(message.conversationId);
+    delete view.deleted;
     view.hidden = false;
     if (!message.synced || message.createdAt >= (view.lastAt || 0)) {
       view.lastText = message.text; view.lastMessageId = message.id;
@@ -720,6 +721,7 @@
     data.rooms = data.rooms.filter(room => room.id !== r.id); data.rooms.push(r);
     const view = conversationView(r.id);
     delete view.leftGroupName;
+    delete view.deleted;
     view.hidden = false;
     data.departedRooms = data.departedRooms.filter(room => room.roomId !== r.id);
     if (proof) data.groupJoinProofs[r.id] = proof;
@@ -1232,6 +1234,7 @@
       choices:{send:true, receive:true}, createdAt:Date.now()
     });
     const view = conversationView(conversationId);
+    delete view.deleted;
     view.hidden = false;
     view.unread = Math.min(999999, (Number(view.unread) || 0) + 1);
   }
@@ -1568,7 +1571,8 @@
         return {};
       }
       case 'conversation-read': {
-        const view = conversationView(token(args.conversationId));
+        const conversationId = token(args.conversationId), view = data.conversations?.[conversationId];
+        if (!view || view.deleted) return {unread:0,lastMessageId:''};
         if (view.lastMessageId === args.lastMessageId) view.unread = 0;
         return {unread:view.unread,lastMessageId:view.lastMessageId};
       }
@@ -1578,7 +1582,9 @@
         if (!p) fail('联系人不存在。');
         const code = privateDenial(p);
         if (code) fail(rejectionText[code]);
-        conversationView(`peer:${peerId}`).hidden = false;
+        const view = conversationView(`peer:${peerId}`);
+        delete view.deleted;
+        view.hidden = false;
         return {};
       }
       case 'conversation-remark': {
@@ -1611,7 +1617,10 @@
         const id = token(args.conversationId), view = conversationView(id);
         data.messages = data.messages.filter(message => message.conversationId !== id);
         if (name === 'conversation-delete' && view.hidden === true) {
-          delete data.conversations[id];
+          if (id === 'public' || data.rooms.some(room => room.id === id)) {
+            for (const key of Object.keys(view)) delete view[key];
+            Object.assign(view, {unread:0, muted:false, hidden:true, deleted:true});
+          } else delete data.conversations[id];
           return {};
         }
         Object.assign(view, {clearedAt:Date.now(),unread: 0, lastText: '', lastAt: 0, lastMessageId: '', lastSenderId: ''});
