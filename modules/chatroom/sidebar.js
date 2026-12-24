@@ -234,7 +234,20 @@
     function renameGroup() {
       const room = state.rooms.find(r => r.id === selected);
       if (room?.ownerId !== state.self.id) return;
-      editText('修改群名','群名称',room.name,name => mutate('group-rename',{roomId:room.id,name}),60);
+      openEditor('修改信息', fields => {
+        const avatarEditor = globalThis.BjtuChatroomAvatar?.createEditor({
+          current: room.avatar || '',
+          fallback: '👥',
+          onApply: avatar => mutate('group-rename', {roomId: room.id, avatar}),
+          onRemove: () => mutate('group-rename', {roomId: room.id, avatar: ''})
+        });
+        if (avatarEditor) fields.append(avatarEditor);
+        const label = node('label', '群名称'), input = node('input');
+        input.dataset.editorAutosave = 'true';
+        input.value = room.name || ''; input.maxLength = 60;
+        label.append(input); fields.append(label);
+        return value => mutate('group-rename', {roomId: room.id, name: value.trim()});
+      }, {autoSave:true});
     }
     function leaveGroup() {
       const roomId = selected;
@@ -373,8 +386,9 @@
       link.title = '长按 0.5 秒或右键打开会话菜单';
     }
     const avatar = node('span', entry.kind === 'assistant'?'🤖':entry.kind === 'group' ? '👥' : '👤', 'conversation-avatar');
-    if (entry.kind === 'private' && entry.avatar) {
-      const picture = global.BjtuChatroomAvatar?.image(entry.avatar, '');
+    const avatarValue = entry.kind === 'private' || entry.kind === 'group' ? entry.avatar : '';
+    if (avatarValue) {
+      const picture = global.BjtuChatroomAvatar?.image(avatarValue, '');
       if (picture) { avatar.replaceChildren(picture); avatar.classList.add('has-image'); }
     }
     avatar.setAttribute('aria-hidden', 'true');

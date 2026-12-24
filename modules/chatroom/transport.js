@@ -587,7 +587,8 @@
     const ownerId = [value.ownerId, creator].find(member => members.includes(member)) || null;
     const term = Number.isSafeInteger(value.term) && value.term > 0 ? value.term : 0;
     const transfers = Array.isArray(value.transfers) ? value.transfers.slice(-64) : [];
-    return {id:value.id, ownerId, term, transfers, name:value.name, version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
+    const avatar = publicAvatar(value.avatar);
+    return {id:value.id, ownerId, term, transfers, name:value.name, ...(avatar ? {avatar} : {}), version:Math.max(value.version, ...Object.values(memberStates).map(state => state.version)), members, memberStates:states};
   }
   function earliestOnline(r, except) {
     const since = member => member === publicIdentity.id ? publicIdentity.onlineSince : peer(member)?.onlineSince;
@@ -1805,7 +1806,18 @@
         const r = room(args.roomId);
         if (r.ownerId !== publicIdentity.id) fail('仅群主可以管理群聊。');
         if (name === 'group-rename') {
-          r.name = str(args.name.trim(), 60);
+          let changed = false;
+          if (args.name !== undefined) {
+            if (typeof args.name !== 'string') fail('无效群名称。');
+            r.name = str(args.name.trim(), 60);
+            changed = true;
+          }
+          if (args.avatar !== undefined) {
+            const avatar = validAvatar(args.avatar);
+            if (avatar) r.avatar = avatar; else delete r.avatar;
+            changed = true;
+          }
+          if (!changed) fail('请提供要修改的群信息。');
           groupBroadcast(effects,r);
         } else {
           const target = id(args.peerId);
@@ -2167,9 +2179,15 @@
           break;
         }
         let changed = await acceptTransfers(old,r.transfers);
-        if (from === old.ownerId && old.name !== r.name) {
-          old.name = r.name;
-          changed = true;
+        if (from === old.ownerId) {
+          if (old.name !== r.name) {
+            old.name = r.name;
+            changed = true;
+          }
+          if ((old.avatar || '') !== (r.avatar || '')) {
+            if (r.avatar) old.avatar = r.avatar; else delete old.avatar;
+            changed = true;
+          }
         }
         for (const [member, state] of Object.entries(r.memberStates)) {
           const previous = old.memberStates[member];

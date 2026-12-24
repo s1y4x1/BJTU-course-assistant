@@ -319,16 +319,36 @@
     return conversationId === 'public' ? view.remark || '公共群聊' : conversationId.startsWith('peer:')
       ? peer?.remark || peer?.nickname || peer?.ip || '私聊' : view.remark || state.rooms?.find(room => room.id === conversationId)?.name || '群聊';
   }
+  const MAX_AVATAR = 32 * 1024;
+  const AVATAR_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+  function validAvatar(value) {
+    return typeof value === 'string' && value.length <= MAX_AVATAR && AVATAR_PATTERN.test(value) ? value : '';
+  }
+  function conversationIcon(state, conversationId, view, message) {
+    let avatar = '';
+    if (conversationId.startsWith('peer:')) {
+      avatar = validAvatar(state?.peers?.find(peer => peer.id === conversationId.slice(5))?.avatar);
+    } else if (conversationId !== 'public') {
+      avatar = validAvatar(state?.rooms?.find(room => room.id === conversationId)?.avatar);
+    }
+    if (!avatar) {
+      const senderId = message?.senderId || view?.lastSenderId;
+      avatar = senderId === state?.self?.id
+        ? validAvatar(state?.self?.avatar) || validAvatar(state?.settings?.avatar)
+        : validAvatar(state?.peers?.find(peer => peer.id === senderId)?.avatar);
+    }
+    return avatar || chrome.runtime.getURL('icons/128.png');
+  }
   async function notify(conversationId, messageId, synced = false) {
     const stored = await chrome.storage.local.get(['chatroomState','chatroomNotifyNewMessages']);
     const state = stored.chatroomState, view = state?.conversations?.[conversationId];
     if (stored.chatroomNotifyNewMessages === false || !view?.unread || view.muted || view.hidden) return;
     if (!synced && (view.lastOwn || view.lastMessageId !== messageId)) return;
-    const message = synced ? state.messages?.find(item => item.id === messageId) : null;
+    const message = state.messages?.find(item => item.id === messageId) || null;
     if (synced && !message) return;
     const create = global.BjtuSystemNotifications?.create || ((id,options)=>chrome.notifications.create(id,options));
     await create(prefix+encodeURIComponent(conversationId), {
-      type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'),
+      type:'basic', iconUrl:conversationIcon(state,conversationId,view,message),
       title:`${conversationTitle(state,conversationId,view)} · ${view.unread} 条新消息`,
       message:plain(synced ? message.text || view.lastText : view.lastText)
     },'chatroom-message',true);
