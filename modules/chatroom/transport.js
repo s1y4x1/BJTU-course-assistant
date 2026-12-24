@@ -358,6 +358,9 @@
     return p.blockedByPeer ? 'BLOCKED' : p.friendRequiredByPeer ? 'FRIEND_REQUIRED' : '';
   }
   function systemMessage(peerId, code, text, { suppressNotification = false } = {}) {
+    // A locally blocked peer's policy changes must not add notifications or
+    // resurrect a hidden/deleted conversation on our side.
+    if (peer(peerId)?.blocked) return;
     history({ id: crypto.randomUUID(), senderId: peerId, conversationId: 'peer:' + peerId,
       system: true, code, text: text || rejectionText[code] || '对方已取消拉黑。', createdAt: Date.now(),
       ...(suppressNotification ? { suppressNotification } : {}) });
