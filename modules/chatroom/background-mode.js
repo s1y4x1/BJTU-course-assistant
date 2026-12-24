@@ -67,7 +67,7 @@
     // A hidden embedded iframe inside app/options is preloaded, not an open
     // chatroom view; it must fall through to the extension-page (yellow) state.
     // A standalone page or an open embedded view stays "opened" even when its
-    // tab/window is in the background (purple non-foreground state).
+    // tab/window is in the background (cyan non-foreground state).
     return [...clients.values()].some(client => client.open === true);
   }
   function chatroomForeground() {
