@@ -552,7 +552,90 @@
     return { entries, tested: targets, cache: await readSpeedTestCache(storage) };
   }
 
+  async function raceDownloads(urls, {validate, onProgress, readError, signal, expectedSize = 0, label = '资源'}) {
+    const start = performance.now();
+    const active = urls.map(url => ({url, controller:new AbortController(), loaded:0, total:0}));
+    let last = -Infinity;
+    function update(done) {
+      const elapsed = performance.now() - start;
+      if (!done && elapsed - last < 150) return;
+      last = elapsed;
+      const live = active.filter(t => !t.controller.signal.aborted);
+      const size = Math.max(0, ...live.map(t => t.total));
+      const eta = t => t.loaded && size ? Math.max(0, (t.total || size) - t.loaded) / t.loaded : Infinity;
+      live.sort((a,b) => eta(a) - eta(b) || b.loaded - a.loaded);
+      const leader = done || live[0];
+      if (!leader) return;
+      if (!done && elapsed >= 3000 && leader.loaded && leader.loaded !== leader.total) {
+        for (const other of live.slice(1)) {
+          if (eta(other) > eta(leader) || (!size && other.loaded < leader.loaded)) other.controller.abort();
+        }
+      }
+      const loaded = leader.loaded, total = done ? loaded : leader.total;
+      Promise.resolve(onProgress?.({loaded, total, speed:loaded * 1000 / Math.max(1,elapsed),
+        percent:total ? Math.min(100, loaded * 100 / total) : null})).catch(console.warn);
+    }
+    const timer = setInterval(() => update(), 200);
+    try {
+      return await Promise.any(active.map(async task => {
+        const {url,controller} = task;
+        const requestSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
+        let timeout;
+        const reset = () => {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => controller.abort(new Error(`下载${label}超时`)), 30000);
+        };
+        reset();
+        try {
+          const response = await fetch(url, {cache:'no-store',credentials:'omit',signal:requestSignal});
+          if (!response.ok) {
+            const error = new Error(`下载${label}失败（HTTP ` + response.status + '）');
+            error.sourceResponseText = await readError?.(response);
+            throw error;
+          }
+          task.total = Number(response.headers.get('content-length')) || expectedSize;
+          const bytes = await global.BjtuStreamResponse.readResponse(response, {
+            signal:requestSignal, total:task.total, fallbackActualSize:false,
+            onProgress({loaded}) { reset(); task.loaded = loaded; update(); }
+          });
+          requestSignal.throwIfAborted();
+          const value = await validate(bytes);
+          requestSignal.throwIfAborted();
+          task.loaded = bytes.byteLength;
+          update(task);
+          return {url, bytes, value};
+        } finally {
+          clearTimeout(timeout);
+          controller.abort();
+        }
+      }));
+    } catch (error) {
+      signal?.throwIfAborted();
+      const failure = error.errors?.find(e => e.name !== 'AbortError') || error;
+      if (urls.includes('https://s1y4x1.github.io/BJTU-course-assistant-main.zip'))
+        throw new Error(failure.message + '；请将下载源切换为「开发版」后重试');
+      throw failure;
+    } finally {
+      clearInterval(timer);
+      active.forEach(task => task.controller.abort());
+    }
+  }
+
+  function downloadAsset(url, options) {
+    const cdn = /^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+)\/([^/@]+)(?:@([^/]+))?\/(.+)$/.exec(url);
+    if (!cdn && !/^https:\/\/(?:raw\.githubusercontent\.com\/|github\.com\/[^/]+\/[^/]+\/raw\/|s1y4x1\.github\.io\/assets\/)/.test(url)) return null;
+    const raw = cdn ? `https://raw.githubusercontent.com/${cdn[1]}/${cdn[2]}/${cdn[3] || 'master'}/${cdn[4]}` : url;
+    return getProxyMode().then(async mode => {
+      const urls = downloadCandidates(mode, raw, {allowedProxyIds: PROXIES.map(proxy => proxy.id)});
+      if (cdn && mode === 'auto') urls.unshift(url);
+      if (cdn && mode === 'site') urls[0] = url;
+      const winner = await raceDownloads(urls, options);
+      return winner.bytes;
+    });
+  }
+
   global.BjtuUpdaterSources = Object.freeze({
+    raceDownloads, downloadAsset,
     STORAGE_KEY,
     DEFAULT_MODE,
     MODES,

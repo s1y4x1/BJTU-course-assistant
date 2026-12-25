@@ -251,6 +251,14 @@
   }
 
   async function fetchBinary(asset, onProgress, signal) {
+    const download = global.BjtuUpdaterSources?.downloadAsset(asset.url, {
+      signal, onProgress, label: asset.name,
+      validate(bytes) {
+        if (new DataView(bytes.buffer, bytes.byteOffset, bytes.length).getUint32(0) !== 0x1a45dfa3)
+          throw new Error(asset.name + ' 不是有效的 WebM 文件');
+      }
+    });
+    if (download) return download;
     const response = await fetch(asset.url, { cache: 'no-store', redirect: 'follow', signal });
     if (!response.ok) throw new Error(`${asset.name} 下载失败：HTTP ${response.status}`);
     const bytes = await global.BjtuStreamResponse.readResponse(response, { onProgress, signal, fallbackActualSize: false });

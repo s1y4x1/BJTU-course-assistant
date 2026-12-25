@@ -71,6 +71,13 @@
     }
 
     async function fetchBytes(url, onProgress, { signal = null, expectedSize = 0 } = {}) {
+      const download = global.BjtuUpdaterSources?.downloadAsset(url, {
+        signal, expectedSize, onProgress, label: downloadLabel,
+        validate(bytes) {
+          if (!bytes.length || (expectedSize && bytes.length !== expectedSize)) throw new Error(downloadLabel + '大小不符');
+        }
+      });
+      if (download) return download;
       const response = await fetch(url, {
         cache: 'no-store', credentials: 'omit',
         headers: { Accept: 'application/octet-stream,*/*' }, signal
