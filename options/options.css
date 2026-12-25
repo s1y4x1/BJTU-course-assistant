@@ -605,8 +605,12 @@ html[data-color-scheme="dark"] .options-collapse-toggle:hover, html[data-color-s
 .updater-proxy-option { display:grid; gap:6px; }
 .updater-proxy-label { font-size:var(--bjtu-font-size-secondaryTitle,16px); font-weight:600; display:flex; align-items:center; gap:10px; }
 .updater-proxy-options { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%,230px), 1fr)); gap:6px; }
-.updater-proxy-item { display:flex; min-width:0; overflow-wrap:anywhere; align-items:center; flex-wrap:wrap; gap:4px 8px; margin:0; padding:7px 9px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; cursor:pointer; }
+.updater-proxy-item { position:relative; overflow:hidden; display:flex; min-width:0; overflow-wrap:anywhere; align-items:center; flex-wrap:wrap; gap:4px 8px; margin:0; padding:7px 9px; border:1px solid #cbd5e1; border-radius:8px; background:#fff; cursor:pointer; }
 .updater-proxy-item:has(input:checked) { border-color:#1976d2; background:#eff6ff; box-shadow:0 0 0 1px #1976d2 inset; }
+.updater-proxy-progress { display:block; position:absolute; left:0; right:0; bottom:0; margin:0; pointer-events:none; visibility:hidden; }
+.updater-proxy-progress > .option-download-progress-track { display:block; width:100%; }
+.updater-proxy-progress > .option-download-progress-track > .option-download-progress-bar { display:block; }
+.updater-proxy-item[data-proxy-testing="true"] > .updater-proxy-progress { visibility:visible; }
 .updater-proxy-item input[type="radio"] { width:auto; margin:0; flex:0 0 auto; }
 .updater-proxy-name { font-weight:600; }
 .updater-proxy-badge { padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:11px; }

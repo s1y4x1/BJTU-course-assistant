@@ -28,6 +28,21 @@
     return `${Math.round(value)} B/s`;
   }
 
+  function formatBytes(bytes) {
+    const value = Number(bytes);
+    if (!Number.isFinite(value) || value < 0) return '—';
+    if (value >= 1024 * 1024) return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+    if (value >= 1024) return `${(value / 1024).toFixed(1)} KB`;
+    return `${Math.round(value)} B`;
+  }
+
+  function progressPercent(progress) {
+    if (progress?.phase !== 'downloading') return null;
+    if (progress.percent === null || progress.percent === undefined || progress.percent === '') return null;
+    const value = Number(progress.percent);
+    return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
+  }
+
   function describeSuccess(entry) {
     return `延迟 ${formatLatency(entry.latencyMs)} · 速度 ${formatSpeed(entry.speedBps)}`;
   }
@@ -51,6 +66,46 @@
       ? [...sources.SPEED_TEST_SOURCE_IDS] : SOURCE_IDS;
     let cacheEntries = {};
     let testingIds = new Set();
+    const progressById = new Map();
+    const itemElements = new Map(
+      [...root.querySelectorAll('.updater-proxy-item[data-proxy-id]')]
+        .map((element) => [element.dataset.proxyId, element])
+    );
+    const progressElements = new Map();
+    const doc = root.ownerDocument || document;
+    for (const [id, item] of itemElements) {
+      const container = doc.createElement('span');
+      container.className = 'updater-proxy-progress option-download-progress';
+      container.setAttribute('aria-hidden', 'true');
+      const track = doc.createElement('span');
+      track.className = 'option-download-progress-track';
+      const bar = doc.createElement('span');
+      bar.className = 'option-download-progress-bar';
+      track.appendChild(bar);
+      container.appendChild(track);
+      item.appendChild(container);
+      progressElements.set(id, { container, bar });
+    }
+    const metricElements = new Map(
+      [...root.querySelectorAll('[data-proxy-metrics]')]
+        .map((element) => [element.dataset.proxyMetrics, element])
+    );
+    const setMetric = (id, state, text, detail = '') => {
+      const element = metricElements.get(id);
+      if (!element) return;
+      element.dataset.state = state;
+      element.textContent = text;
+      element.title = detail || text;
+    };
+    const describeProgress = (progress) => {
+      if (!progress || progress.phase === 'connecting') return '测速中…';
+      const percent = progressPercent(progress);
+      const loaded = Math.max(0, Number(progress.loaded) || 0);
+      const parts = [percent === null ? `已下载 ${formatBytes(loaded)}` : `下载中 ${Math.floor(percent)}%`];
+      const speed = Number(progress.speedBps);
+      if (Number.isFinite(speed) && speed > 0) parts.push(`速度 ${formatSpeed(speed)}`);
+      return parts.join(' · ');
+    };
     const testButton = root.parentElement.querySelector('#updaterProxyTest');
     let disposed = false;
 
@@ -73,29 +128,49 @@
       if (testButton) testButton.disabled = value || testingIds.size > 0;
       radios().forEach((input) => { input.disabled = value; });
     };
+    const syncItemProgress = (id, testing) => {
+      const item = itemElements.get(id);
+      const elements = progressElements.get(id);
+      if (!item || !elements) return;
+      if (!testing) {
+        delete item.dataset.proxyTesting;
+        elements.container.classList.remove('is-indeterminate');
+        elements.bar.style.width = '';
+        return;
+      }
+      const progress = progressById.get(id);
+      const percent = progressPercent(progress);
+      item.dataset.proxyTesting = 'true';
+      if (progress && progress.phase !== 'connecting' && percent !== null) {
+        elements.container.classList.remove('is-indeterminate');
+        elements.bar.style.width = `${percent}%`;
+      } else {
+        elements.container.classList.add('is-indeterminate');
+        elements.bar.style.width = '';
+      }
+    };
+    const applyTestingMetric = (id) => {
+      const progress = progressById.get(id);
+      if (progress) {
+        setMetric(id, 'testing', describeProgress(progress), '正在下载完整更新压缩包测速');
+        return;
+      }
+      const stale = cacheEntries[id];
+      if (stale?.status === 'success') {
+        setMetric(id, 'testing', `${describeSuccess(stale)} · 更新中…`, '正在重新测速');
+      } else {
+        setMetric(id, 'testing', '测速中…', '正在连接并下载完整更新压缩包测速');
+      }
+    };
     const render = () => {
       if (disposed) return;
-      const metricElements = new Map(
-        [...root.querySelectorAll('[data-proxy-metrics]')]
-          .map((element) => [element.dataset.proxyMetrics, element])
-      );
-      const setMetric = (id, state, text, detail = '') => {
-        const element = metricElements.get(id);
-        if (!element) return;
-        element.dataset.state = state;
-        element.textContent = text;
-        element.title = detail || text;
-      };
       for (const id of sourceIds) {
         if (testingIds.has(id)) {
-          const stale = cacheEntries[id];
-          if (stale?.status === 'success') {
-            setMetric(id, 'testing', `${describeSuccess(stale)} · 更新中…`, '正在重新测速');
-          } else {
-            setMetric(id, 'testing', '测速中…', '正在下载更新压缩包采样测速');
-          }
+          syncItemProgress(id, true);
+          applyTestingMetric(id);
           continue;
         }
+        syncItemProgress(id, false);
         const status = describeEntry(cacheEntries[id]);
         setMetric(id, status.state, status.text, cacheEntries[id]?.error || status.text);
       }
@@ -104,6 +179,7 @@
         .filter(({ entry }) => entry?.status === 'success')
         .sort((left, right) => Number(right.entry.speedBps) - Number(left.entry.speedBps));
       if (successes.length) {
+        syncItemProgress('auto', false);
         const best = successes[0];
         setMetric(
           'auto',
@@ -112,10 +188,13 @@
           `自动模式并行下载同版本更新包，当前最快：${labels[best.id] || best.id}`
         );
       } else if (testingIds.size) {
+        syncItemProgress('auto', true);
         setMetric('auto', 'testing', '测速中…', '正在测速可用更新源');
       } else if (sourceIds.every((id) => cacheEntries[id])) {
+        syncItemProgress('auto', false);
         setMetric('auto', 'error', '测速失败', '所有更新源测速失败');
       } else {
+        syncItemProgress('auto', false);
         const status = describeEntry(cacheEntries.auto);
         setMetric('auto', status.state, status.text);
       }
@@ -137,18 +216,29 @@
       const targets = sourceIds.filter((id) => force || !sources.isSpeedTestCacheFresh(cacheEntries[id], now));
       if (!targets.length) return;
       testingIds = new Set(targets);
+      for (const id of targets) progressById.delete(id);
       if (testButton) testButton.disabled = true;
       render();
       try {
         await Promise.all(targets.map(async id => {
-          const entry = await sources.measureSourceSpeed(id, {storage:area});
+          const entry = await sources.measureSourceSpeed(id, {
+            storage: area,
+            onProgress: (progress) => {
+              if (disposed || !testingIds.has(id)) return;
+              progressById.set(id, progress);
+              syncItemProgress(id, true);
+              applyTestingMetric(id);
+            }
+          });
           if (disposed) return;
           cacheEntries[id] = entry;
           testingIds.delete(id);
+          progressById.delete(id);
           render();
         }));
       } finally {
         testingIds.clear();
+        progressById.clear();
         if (testButton) testButton.disabled = root.classList.contains('is-disabled');
         render();
       }
@@ -171,9 +261,6 @@
           ? sources.normalizeSpeedCache(changes[cacheKey].newValue)
           : { entries: changes[cacheKey].newValue?.entries || {} };
         cacheEntries = { ...next.entries };
-        for (const id of Object.keys(cacheEntries)) {
-          if (!testingIds.has(id) || cacheEntries[id]?.status) testingIds.delete(id);
-        }
         render();
       }
     };

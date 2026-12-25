@@ -28,8 +28,6 @@
   const SPEED_FAILURE_TTL_MS = 5 * 60 * 1000;
   const RELEASE_FETCH_TIMEOUT_MS = 8000;
   const SPEED_TEST_TIMEOUT_MS = 10000;
-  const SPEED_SAMPLE_BYTES = 256 * 1024;
-  const SPEED_SAMPLE_DURATION_MS = 1800;
 
   function normalizeProxyMode(value) {
     const text = String(value ?? '').trim();
@@ -432,6 +430,10 @@
         expiresAt: testedAt + SPEED_FAILURE_TTL_MS
       });
     }
+    const notify = (progress) => {
+      try { options.onProgress?.(progress); } catch {}
+    };
+    notify({ phase: 'connecting', loaded: 0, total: 0, percent: 0 });
     const fetchImpl = options.fetchImpl || global.fetch;
     let controller = null;
     let timer = null;
@@ -447,28 +449,38 @@
       if (!/^https?:\/\//i.test(rawArchiveUrl)) throw createSpeedError('更新下载地址无效', 'invalid');
       const archiveUrl = routeReleaseUrl(id, rawArchiveUrl);
       controller = new AbortController();
-      const overallTimeout = Math.max(1, Number(options.timeoutMs) || SPEED_TEST_TIMEOUT_MS);
-      timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort();
-      }, overallTimeout);
+      const idleTimeout = Math.max(1, Number(options.timeoutMs) || SPEED_TEST_TIMEOUT_MS);
+      const armTimeout = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, idleTimeout);
+      };
+      armTimeout();
       const startedAt = currentPerfTime();
-      const maxBytes = Math.max(1, Number(options.sampleBytes) || SPEED_SAMPLE_BYTES);
-      const maxDurationMs = Math.max(1, Number(options.sampleDurationMs) || SPEED_SAMPLE_DURATION_MS);
       const response = await fetchImpl(archiveUrl, {
         cache: 'no-store',
         credentials: 'omit',
         signal: controller.signal
       });
       if (!response?.ok) throw createSpeedError(`HTTP ${response?.status || 0}`, 'http');
+      const headerLength = Number(response.headers?.get?.('content-length'));
+      const totalBytes = Number.isFinite(headerLength) && headerLength > 0 ? headerLength : 0;
+      const reportDownload = (loaded, at) => notify({
+        phase: 'downloading',
+        loaded,
+        total: totalBytes,
+        percent: totalBytes > 0 ? Math.max(0, Math.min(100, loaded * 100 / totalBytes)) : null,
+        speedBps: Math.max(1, Math.round(loaded * 1000 / Math.max(1, at - startedAt)))
+      });
       let firstByteAt = 0;
       let lastByteAt = 0;
       let received = 0;
       const prefix = [];
       if (response.body && typeof response.body.getReader === 'function') {
         reader = response.body.getReader();
-        while (received < maxBytes) {
-          if (currentPerfTime() - startedAt >= maxDurationMs) break;
+        while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           if (!value || !value.byteLength) continue;
@@ -482,7 +494,8 @@
           }
           received += chunk.byteLength;
           lastByteAt = at;
-          if (received >= maxBytes) break;
+          armTimeout();
+          reportDownload(received, at);
         }
       } else {
         const buffer = new Uint8Array(await response.arrayBuffer());
@@ -490,9 +503,10 @@
         if (buffer.byteLength) {
           firstByteAt = at;
           lastByteAt = at;
-          received = Math.min(buffer.byteLength, maxBytes);
+          received = buffer.byteLength;
           if (buffer.byteLength > 0) prefix.push(buffer[0]);
           if (buffer.byteLength > 1) prefix.push(buffer[1]);
+          reportDownload(received, at);
         }
       }
       if (!received) {
