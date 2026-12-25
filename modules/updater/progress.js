@@ -10,28 +10,38 @@
 
   function applyTheme() {
     const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+    let themeMode = '';
     const apply = (mode) => {
-      const scheme = mode === 'dark' || mode === 'light'
-        ? mode
-        : (media?.matches ? 'dark' : 'light');
+      themeMode = mode === 'dark' || mode === 'light' ? mode : '';
+      const scheme = themeMode || (media?.matches ? 'dark' : 'light');
       document.documentElement.dataset.colorScheme = scheme;
+    };
+    const refreshSizes = () => {
+      try { globalThis.BjtuFileSizeEmphasis?.refresh?.(document); } catch {}
     };
     apply('light');
     try {
       chrome.storage.local.get('themeMode').then((stored) => {
         apply(stored?.themeMode);
+        refreshSizes();
       }).catch(() => {});
     } catch {}
-    media?.addEventListener?.('change', () => apply(document.documentElement.dataset.themeMode));
+    media?.addEventListener?.('change', () => {
+      apply(themeMode);
+      refreshSizes();
+    });
   }
   applyTheme();
 
+  const missingValue = value => value === null || value === undefined || value === '';
   const clampPercent = value => {
+    if (missingValue(value)) return null;
     const number = Number(value);
     if (!Number.isFinite(number)) return null;
     return Math.max(0, Math.min(100, number));
   };
   const finiteNonNegative = value => {
+    if (missingValue(value)) return null;
     const number = Number(value);
     return Number.isFinite(number) && number >= 0 ? number : null;
   };
@@ -49,6 +59,65 @@
     const remainder = total % 60;
     if (minutes < 60) return `${minutes} 分 ${remainder} 秒`;
     return `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
+  }
+  function buildSizeStyle(bytes) {
+    try {
+      return globalThis.BjtuFileSizeEmphasis?.buildBytesStyle?.(bytes) || '';
+    } catch {
+      return '';
+    }
+  }
+  function sizeSpan(bytes, suffix = '') {
+    const value = Math.max(0, Number(bytes) || 0);
+    const span = document.createElement('span');
+    span.className = 'file-size-emphasis';
+    span.dataset.fileSizeBytes = String(value);
+    const style = buildSizeStyle(value);
+    if (style) span.setAttribute('style', style);
+    span.textContent = `${formatBytes(value)}${suffix}`;
+    return span;
+  }
+  function sizePairNode(loaded, total) {
+    const pair = document.createElement('span');
+    pair.className = 'version-download-size-pair';
+    const separator = document.createElement('span');
+    separator.className = 'version-download-status-separator';
+    separator.textContent = '/';
+    pair.append(sizeSpan(loaded), separator, sizeSpan(total));
+    return pair;
+  }
+  function percentNode(percent) {
+    const span = document.createElement('span');
+    span.className = 'version-download-percent';
+    span.textContent = `${Math.round(percent)}%`;
+    return span;
+  }
+  function speedNode(speed) {
+    const fragment = document.createDocumentFragment();
+    fragment.append(document.createTextNode('速度 '), sizeSpan(speed, '/s'));
+    return fragment;
+  }
+  function renderStatus(parts) {
+    statusEl.replaceChildren();
+    for (const part of parts) {
+      if (part === '' || part === null || part === undefined) continue;
+      statusEl.append(part);
+    }
+  }
+  function renderDetail(parts) {
+    detailEl.replaceChildren();
+    const visibleParts = parts.filter(part => part !== '' && part !== null && part !== undefined);
+    if (!visibleParts.length) {
+      detailEl.style.display = 'none';
+      return;
+    }
+    const wrapper = document.createElement('span');
+    visibleParts.forEach((part, index) => {
+      if (index) wrapper.append(document.createTextNode(' · '));
+      wrapper.append(part);
+    });
+    detailEl.append(wrapper);
+    detailEl.style.display = '';
   }
   function resolvePercent(state) {
     if (state.clearing) return null;
@@ -76,56 +145,65 @@
     const totalFiles = Math.max(0, Number(state.totalFiles) || 0);
     const percent = resolvePercent(state);
     let title;
-    let status;
-    let detail = '';
 
     if (phase === 'downloading') {
       title = '正在下载更新包';
-      const percentText = percent === null ? '' : `${Math.round(percent)}% · `;
       if (state.statusText) {
-        status = String(state.statusText);
+        renderStatus([String(state.statusText)]);
       } else if (total > 0) {
-        status = `${percentText}${formatBytes(loaded)} / ${formatBytes(total)}`;
+        renderStatus([
+          percent !== null ? percentNode(percent) : '',
+          percent !== null ? ' · ' : '',
+          sizePairNode(loaded, total)
+        ]);
       } else if (loaded > 0) {
-        status = `已下载 ${formatBytes(loaded)}`;
+        renderStatus(['已下载 ', sizeSpan(loaded)]);
       } else {
-        status = '正在连接下载源…';
+        renderStatus(['正在连接下载源…']);
       }
       const speed = finiteNonNegative(state.speed);
       const eta = finiteNonNegative(state.eta);
-      detail = [
+      const etaText = !state.statusText && total > 0 && eta !== null ? formatEta(eta) : '计算中…';
+      renderDetail([
         state.statusText ? '' : String(state.label || '').trim(),
-        speed ? `速度 ${formatBytes(speed)}/s` : '',
-        eta !== null ? `剩余 ${formatEta(eta)}` : ''
-      ].filter(Boolean).join(' · ');
+        speed ? speedNode(speed) : '',
+        `剩余: ${etaText}`
+      ]);
     } else if (state.clearing) {
       title = '正在清理更新目录';
-      status = state.statusText ? String(state.statusText) : '正在清理扩展安装目录（保留 downloads/）…';
+      renderStatus([state.statusText ? String(state.statusText) : '正在清理扩展安装目录（保留 downloads/）…']);
+      renderDetail([]);
     } else {
       title = '正在解压更新包';
-      const percentText = percent === null ? '' : `${Math.round(percent)}% · `;
+      let sizeDetail = null;
       if (state.statusText) {
-        status = String(state.statusText);
+        renderStatus([String(state.statusText)]);
       } else if (totalFiles > 0) {
-        status = `${percentText}已写入 ${completed} / ${totalFiles} 个文件`;
-        if (total > 0) detail = `${formatBytes(loaded)} / ${formatBytes(total)}`;
+        renderStatus([
+          percent !== null ? percentNode(percent) : '',
+          percent !== null ? ' · ' : '',
+          `已写入 ${completed} / ${totalFiles} 个文件`
+        ]);
+        if (total > 0) sizeDetail = sizePairNode(loaded, total);
       } else if (total > 0) {
-        status = `${percentText}${formatBytes(loaded)} / ${formatBytes(total)}`;
+        renderStatus([
+          percent !== null ? percentNode(percent) : '',
+          percent !== null ? ' · ' : '',
+          sizePairNode(loaded, total)
+        ]);
       } else {
-        status = '正在解析并解压更新压缩包…';
+        renderStatus(['正在解析并解压更新压缩包…']);
       }
       const speed = finiteNonNegative(state.speed);
       const eta = finiteNonNegative(state.eta);
-      detail = [
+      renderDetail([
         state.statusText ? '' : String(state.label || '').trim(),
-        speed ? `速度 ${formatBytes(speed)}/s` : '',
-        eta !== null ? `剩余 ${formatEta(eta)}` : ''
-      ].filter(Boolean).join(' · ');
+        sizeDetail || '',
+        speed ? speedNode(speed) : '',
+        `剩余: ${eta !== null ? formatEta(eta) : '计算中…'}`
+      ]);
     }
 
-    statusEl.textContent = status;
-    detailEl.textContent = detail;
-    detailEl.style.display = detail ? '' : 'none';
     document.title = title;
     if (percent === null || state.clearing) {
       barEl.classList.add('indeterminate');

@@ -59,6 +59,7 @@ async function requestAutomaticVersionNotice(version) {
   queueAutomaticVersionNotice(version);
 }
 let versionDownloadInProgress = false;
+let versionForegroundDownloadRunning = false;
 let versionDownloadMinimized = false;
 let versionDownloadPhase = 'downloading';
 let versionIgnoredTag = '';
@@ -1096,6 +1097,19 @@ window.addEventListener('pagehide', () => {
       useDefault: true
     }
   }).catch(() => {});
+});
+
+window.addEventListener('pagehide', () => {
+  if (!versionForegroundDownloadRunning) return;
+  versionForegroundDownloadRunning = false;
+  const closeProgressWindow = globalThis.BjtuUpdateFileSystem?.closeArchiveProgressWindow;
+  if (typeof closeProgressWindow === 'function') {
+    void Promise.resolve(closeProgressWindow()).catch(() => {});
+    return;
+  }
+  try {
+    void chrome.runtime.sendMessage({ type: 'BJTU_UPDATER_PROGRESS_WINDOW_CLOSE' }).catch(() => {});
+  } catch {}
 });
 
 async function handleBackgroundModuleSelection(status) {
@@ -2869,7 +2883,12 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
         });
       }
     } else {
-      await downloadVersionByUrlWithProgress(primaryUrl);
+      versionForegroundDownloadRunning = true;
+      try {
+        await downloadVersionByUrlWithProgress(primaryUrl);
+      } finally {
+        versionForegroundDownloadRunning = false;
+      }
     }
     // 成功 UI 已在 downloadVersionByUrlWithProgress 内部处理
   } catch (err) {
