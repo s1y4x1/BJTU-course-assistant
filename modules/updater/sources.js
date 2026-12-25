@@ -1,5 +1,6 @@
 (function (global) {
   'use strict';
+  if (global.BjtuUpdaterSources) return;
 
   const STORAGE_KEY = 'updaterProxyMode';
   const DEFAULT_MODE = 'auto';
@@ -13,15 +14,37 @@
   ]);
   const MODES = Object.freeze(['auto', 'github', 'site', ...PROXIES.map((proxy) => proxy.id)]);
   const PROXY_BY_ID = new Map(PROXIES.map((proxy) => [proxy.id, proxy]));
+  const OPTION_LABELS = Object.freeze({
+    auto: '自动',
+    github: 'Github Raw',
+    site: 's1y4x1.github.io',
+    'gh-proxy.com': 'gh-proxy.com',
+    'ghproxy.net': 'ghproxy.net',
+    'githubproxy.cc': 'githubproxy.cc'
+  });
+  const SPEED_TEST_SOURCE_IDS = Object.freeze(['github', 'site', ...PROXIES.map((proxy) => proxy.id)]);
+  const SPEED_CACHE_KEY = 'updaterProxySpeedTests';
+  const SPEED_CACHE_TTL_MS = 30 * 60 * 1000;
+  const SPEED_FAILURE_TTL_MS = 5 * 60 * 1000;
+  const RELEASE_FETCH_TIMEOUT_MS = 8000;
+  const SPEED_TEST_TIMEOUT_MS = 10000;
+  const SPEED_SAMPLE_BYTES = 256 * 1024;
+  const SPEED_SAMPLE_DURATION_MS = 1800;
 
   function normalizeProxyMode(value) {
     const text = String(value ?? '').trim();
     return MODES.includes(text) ? text : DEFAULT_MODE;
   }
 
+  function getStorageArea(storage) {
+    if (storage && typeof storage.get === 'function' && typeof storage.set === 'function') return storage;
+    const area = global.chrome?.storage?.local;
+    return area && typeof area.get === 'function' && typeof area.set === 'function' ? area : null;
+  }
+
   async function getProxyMode(storage) {
     try {
-      const area = storage || global.chrome?.storage?.local;
+      const area = getStorageArea(storage);
       if (!area) return DEFAULT_MODE;
       const stored = await area.get(STORAGE_KEY);
       return normalizeProxyMode(stored?.[STORAGE_KEY]);
@@ -121,7 +144,7 @@
     return routeReleaseUrl(normalized, raw);
   }
 
-  function downloadCandidates(mode, rawUrl) {
+  function downloadCandidates(mode, rawUrl, options = {}) {
     const raw = String(rawUrl || '').trim();
     if (!raw) return [];
     const normalized = normalizeProxyMode(mode);
@@ -144,8 +167,13 @@
         add(`${SITE_ROOT}${canonical.slice(GITHUB_RAW_ROOT.length)}`);
       }
     }
-    if (/^https?:\/\//i.test(canonical)) {
-      for (const proxy of PROXIES) add(`${proxy.prefix}${canonical}`);
+    const allowed = options && (options.allowedProxyIds ?? options.proxyIds);
+    if (allowed !== undefined && allowed !== null && /^https?:\/\//i.test(canonical)) {
+      const requested = allowed instanceof Set ? [...allowed] : (Array.isArray(allowed) ? allowed : []);
+      for (const id of requested) {
+        const proxy = PROXY_BY_ID.get(String(id || ''));
+        if (proxy) add(`${proxy.prefix}${canonical}`);
+      }
     }
     return urls;
   }
@@ -188,10 +216,380 @@
     });
   }
 
+  function normalizeMetadataText(value) {
+    return String(value ?? '')
+      .replace(/^\uFEFF/, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function normalizeMetadataUrl(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return '';
+    try {
+      return toGitHubUrl(raw).replace(/\/+$/, '');
+    } catch {
+      return raw.replace(/\/+$/, '');
+    }
+  }
+
+  function normalizeReleaseMetadata(value) {
+    let data = value;
+    if (typeof data === 'string') {
+      try {
+        data = JSON.parse(data.replace(/^\uFEFF/, ''));
+      } catch {
+        return null;
+      }
+    }
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+    return {
+      ver: normalizeMetadataText(data.ver),
+      name: normalizeMetadataText(data.name),
+      desc: normalizeMetadataText(data.desc),
+      time: normalizeMetadataText(data.time),
+      url: normalizeMetadataUrl(data.url),
+      reload: data.reload !== false,
+      force: data.force === true,
+      clean: data.clean === true
+    };
+  }
+
+  function releaseMetadataMatches(left, right) {
+    const a = normalizeReleaseMetadata(left);
+    const b = normalizeReleaseMetadata(right);
+    if (!a || !b || !a.ver || !a.url) return false;
+    return a.ver === b.ver
+      && a.name === b.name
+      && a.desc === b.desc
+      && a.time === b.time
+      && a.url === b.url
+      && a.reload === b.reload
+      && a.force === b.force
+      && a.clean === b.clean;
+  }
+
+  function createSpeedError(message, code) {
+    const error = new Error(message);
+    error.speedErrorCode = code;
+    return error;
+  }
+
+  async function fetchReleaseJson(sourceId, options = {}) {
+    const id = normalizeProxyMode(sourceId);
+    if (id === 'auto') throw createSpeedError('无法直接读取自动模式更新信息', 'invalid');
+    const fetchImpl = options.fetchImpl || global.fetch;
+    if (typeof fetchImpl !== 'function') throw createSpeedError('当前环境不支持网络请求', 'network');
+    const timeoutMs = Math.max(1, Number(options.timeoutMs) || RELEASE_FETCH_TIMEOUT_MS);
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+    try {
+      const response = await fetchImpl(sourceUrl(id, RELEASE_FILE), {
+        cache: 'no-store',
+        credentials: 'omit',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal
+      });
+      if (!response?.ok) throw createSpeedError(`HTTP ${response?.status || 0}`, 'http');
+      const text = String(await response.text()).replace(/^\uFEFF/, '');
+      let data;
+      try {
+        data = JSON.parse(text);
+      } catch {
+        throw createSpeedError('release.json 解析失败', 'invalid');
+      }
+      if (!data || typeof data !== 'object' || !String(data.ver || '').trim()) {
+        throw createSpeedError('release.json 缺少版本信息', 'invalid');
+      }
+      return { sourceId: id, url: sourceUrl(id, RELEASE_FILE), data, normalized: normalizeReleaseMetadata(data) };
+    } catch (error) {
+      if (timedOut || error?.name === 'AbortError') throw createSpeedError('请求超时', 'timeout');
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function resolveDownloadCandidates(mode, rawUrl, options = {}) {
+    const normalized = normalizeProxyMode(mode);
+    if (normalized !== 'auto') return downloadCandidates(normalized, rawUrl);
+    const fetchImpl = options.fetchImpl || global.fetch;
+    let reference = options.githubMetadata || null;
+    if (!reference) {
+      try {
+        reference = (await fetchReleaseJson('github', { fetchImpl, timeoutMs: options.metadataTimeoutMs })).data;
+      } catch {
+        reference = null;
+      }
+    }
+    if (!reference) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
+    const normalizedReference = normalizeReleaseMetadata(reference);
+    if (!normalizedReference) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
+    const proxyResults = await Promise.all(PROXIES.map(async (proxy) => {
+      try {
+        const metadata = (await fetchReleaseJson(proxy.id, { fetchImpl, timeoutMs: options.metadataTimeoutMs })).data;
+        return { id: proxy.id, matches: releaseMetadataMatches(metadata, normalizedReference) };
+      } catch {
+        return { id: proxy.id, matches: false };
+      }
+    }));
+    const matchedIds = new Set(proxyResults.filter((item) => item.matches).map((item) => item.id));
+    if (!matchedIds.size) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
+    let cache = options.speedCache || null;
+    if (!cache) cache = await readSpeedTestCache(options.storage).catch(() => null);
+    const entries = cache?.entries || {};
+    const now = Date.now();
+    const priority = new Map(PROXIES.map((proxy, index) => [proxy.id, index]));
+    const orderedIds = PROXIES.map((proxy) => proxy.id)
+      .filter((id) => matchedIds.has(id))
+      .sort((left, right) => {
+        const leftEntry = entries[left];
+        const rightEntry = entries[right];
+        const leftSpeed = leftEntry?.status === 'success' && isSpeedTestCacheFresh(leftEntry, now)
+          && Number(leftEntry.speedBps) > 0 ? Number(leftEntry.speedBps) : -1;
+        const rightSpeed = rightEntry?.status === 'success' && isSpeedTestCacheFresh(rightEntry, now)
+          && Number(rightEntry.speedBps) > 0 ? Number(rightEntry.speedBps) : -1;
+        if (leftSpeed !== rightSpeed) return rightSpeed - leftSpeed;
+        return priority.get(left) - priority.get(right);
+      });
+    return downloadCandidates('auto', rawUrl, { allowedProxyIds: orderedIds });
+  }
+
+  function normalizeSpeedEntry(entry) {
+    if (!entry || typeof entry !== 'object') return null;
+    const testedAt = Number(entry.testedAt) || 0;
+    if (!testedAt) return null;
+    if (entry.status === 'success') {
+      const speedBps = Number(entry.speedBps);
+      const latencyMs = Number(entry.latencyMs);
+      if (!(speedBps > 0) || !(latencyMs >= 0)) return null;
+      return {
+        status: 'success',
+        latencyMs,
+        speedBps,
+        bytes: Math.max(0, Number(entry.bytes) || 0),
+        testedAt,
+        expiresAt: Number(entry.expiresAt) || testedAt + SPEED_CACHE_TTL_MS
+      };
+    }
+    if (entry.status === 'error') {
+      return {
+        status: 'error',
+        errorCode: String(entry.errorCode || 'network'),
+        error: String(entry.error || '测速失败'),
+        testedAt,
+        expiresAt: Number(entry.expiresAt) || testedAt + SPEED_FAILURE_TTL_MS
+      };
+    }
+    return null;
+  }
+
+  function normalizeSpeedCache(raw) {
+    const sourceEntries = raw && typeof raw === 'object' && raw.entries && typeof raw.entries === 'object'
+      ? raw.entries : {};
+    const entries = {};
+    for (const id of SPEED_TEST_SOURCE_IDS) {
+      const entry = normalizeSpeedEntry(sourceEntries[id]);
+      if (entry) entries[id] = entry;
+    }
+    return {
+      version: 1,
+      updatedAt: Number(raw?.updatedAt) || 0,
+      entries
+    };
+  }
+
+  async function readSpeedTestCache(storage) {
+    try {
+      const area = getStorageArea(storage);
+      if (!area) return normalizeSpeedCache(null);
+      const stored = await area.get(SPEED_CACHE_KEY);
+      return normalizeSpeedCache(stored?.[SPEED_CACHE_KEY]);
+    } catch {
+      return normalizeSpeedCache(null);
+    }
+  }
+
+  let speedWriteChain = Promise.resolve();
+  function saveSpeedTestEntry(sourceId, entry, storage) {
+    const run = async () => {
+      const area = getStorageArea(storage);
+      const normalizedEntry = normalizeSpeedEntry(entry);
+      if (!area || !normalizedEntry) return null;
+      const stored = await area.get(SPEED_CACHE_KEY);
+      const cache = normalizeSpeedCache(stored?.[SPEED_CACHE_KEY]);
+      cache.entries[sourceId] = normalizedEntry;
+      cache.updatedAt = Date.now();
+      await area.set({ [SPEED_CACHE_KEY]: cache });
+      return cache;
+    };
+    const next = speedWriteChain.catch(() => {}).then(run);
+    speedWriteChain = next.catch(() => {});
+    return next;
+  }
+
+  function isSpeedTestCacheFresh(entry, now = Date.now()) {
+    const normalized = normalizeSpeedEntry(entry);
+    return !!normalized && Number(normalized.expiresAt) > Number(now);
+  }
+
+  function currentPerfTime() {
+    return typeof performance !== 'undefined' && typeof performance.now === 'function'
+      ? performance.now() : Date.now();
+  }
+
+  async function measureSourceSpeed(sourceId, options = {}) {
+    const id = normalizeProxyMode(sourceId);
+    const testedAt = Date.now();
+    const persist = options.save !== false;
+    const storage = options.storage;
+    const finish = async (entry) => {
+      if (persist) await saveSpeedTestEntry(id, entry, storage).catch(() => {});
+      return entry;
+    };
+    if (!SPEED_TEST_SOURCE_IDS.includes(id)) {
+      return finish({
+        status: 'error',
+        errorCode: 'invalid',
+        error: '不支持的测速来源',
+        testedAt,
+        expiresAt: testedAt + SPEED_FAILURE_TTL_MS
+      });
+    }
+    const fetchImpl = options.fetchImpl || global.fetch;
+    let controller = null;
+    let timer = null;
+    let reader = null;
+    let timedOut = false;
+    try {
+      if (typeof fetchImpl !== 'function') throw createSpeedError('当前环境不支持网络请求', 'network');
+      const release = await fetchReleaseJson(id, {
+        fetchImpl,
+        timeoutMs: options.metadataTimeoutMs || RELEASE_FETCH_TIMEOUT_MS
+      });
+      const rawArchiveUrl = String(release?.data?.url || '').trim();
+      if (!/^https?:\/\//i.test(rawArchiveUrl)) throw createSpeedError('更新下载地址无效', 'invalid');
+      const archiveUrl = routeReleaseUrl(id, rawArchiveUrl);
+      controller = new AbortController();
+      const overallTimeout = Math.max(1, Number(options.timeoutMs) || SPEED_TEST_TIMEOUT_MS);
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, overallTimeout);
+      const startedAt = currentPerfTime();
+      const maxBytes = Math.max(1, Number(options.sampleBytes) || SPEED_SAMPLE_BYTES);
+      const maxDurationMs = Math.max(1, Number(options.sampleDurationMs) || SPEED_SAMPLE_DURATION_MS);
+      const response = await fetchImpl(archiveUrl, {
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: controller.signal
+      });
+      if (!response?.ok) throw createSpeedError(`HTTP ${response?.status || 0}`, 'http');
+      let firstByteAt = 0;
+      let lastByteAt = 0;
+      let received = 0;
+      const prefix = [];
+      if (response.body && typeof response.body.getReader === 'function') {
+        reader = response.body.getReader();
+        while (received < maxBytes) {
+          if (currentPerfTime() - startedAt >= maxDurationMs) break;
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (!value || !value.byteLength) continue;
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+          const at = currentPerfTime();
+          if (!firstByteAt) firstByteAt = at;
+          if (prefix.length < 2) {
+            for (let index = 0; index < chunk.length && prefix.length < 2; index += 1) {
+              prefix.push(chunk[index]);
+            }
+          }
+          received += chunk.byteLength;
+          lastByteAt = at;
+          if (received >= maxBytes) break;
+        }
+      } else {
+        const buffer = new Uint8Array(await response.arrayBuffer());
+        const at = currentPerfTime();
+        if (buffer.byteLength) {
+          firstByteAt = at;
+          lastByteAt = at;
+          received = Math.min(buffer.byteLength, maxBytes);
+          if (buffer.byteLength > 0) prefix.push(buffer[0]);
+          if (buffer.byteLength > 1) prefix.push(buffer[1]);
+        }
+      }
+      if (!received) {
+        if (timedOut) throw createSpeedError('测速超时', 'timeout');
+        throw createSpeedError('未收到更新包数据', 'empty');
+      }
+      if (prefix.length < 2 || prefix[0] !== 0x50 || prefix[1] !== 0x4b) {
+        throw createSpeedError('返回内容不是有效的更新压缩包', 'invalid-archive');
+      }
+      const latencyMs = Math.max(1, Math.round(firstByteAt - startedAt));
+      const elapsedMs = Math.max(1, lastByteAt - startedAt);
+      const speedBps = Math.max(1, Math.round(received * 1000 / elapsedMs));
+      return finish({
+        status: 'success',
+        latencyMs,
+        speedBps,
+        bytes: received,
+        testedAt,
+        expiresAt: testedAt + SPEED_CACHE_TTL_MS
+      });
+    } catch (error) {
+      const code = error?.speedErrorCode
+        || ((timedOut || error?.name === 'AbortError' || error?.code === 'timeout') ? 'timeout' : 'network');
+      const message = timedOut || code === 'timeout'
+        ? '测速超时'
+        : String(error?.message || error || '测速失败');
+      return finish({
+        status: 'error',
+        errorCode: code,
+        error: message,
+        testedAt,
+        expiresAt: testedAt + SPEED_FAILURE_TTL_MS
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+      try { if (reader?.cancel) await reader.cancel(); } catch {}
+      try { controller?.abort?.(); } catch {}
+    }
+  }
+
+  async function runSpeedTests(options = {}) {
+    const storage = options.storage;
+    const ids = (Array.isArray(options.sourceIds) ? options.sourceIds : SPEED_TEST_SOURCE_IDS)
+      .map((id) => String(id))
+      .filter((id) => SPEED_TEST_SOURCE_IDS.includes(id));
+    const cache = await readSpeedTestCache(storage);
+    const now = Date.now();
+    const targets = ids.filter((id) => options.force === true || !isSpeedTestCacheFresh(cache.entries[id], now));
+    const entries = { ...cache.entries };
+    if (!targets.length) return { entries, tested: [], cache };
+    try { options.onTesting?.(targets.slice(), { ...entries }); } catch {}
+    await Promise.all(targets.map(async (id) => {
+      const entry = await measureSourceSpeed(id, { ...options, storage, save: true });
+      entries[id] = entry;
+      try { options.onResult?.(id, entry); } catch {}
+    }));
+    return { entries, tested: targets, cache: await readSpeedTestCache(storage) };
+  }
+
   global.BjtuUpdaterSources = Object.freeze({
     STORAGE_KEY,
     DEFAULT_MODE,
     MODES,
+    OPTION_LABELS,
+    PROXIES,
+    SPEED_CACHE_KEY,
+    SPEED_CACHE_TTL_MS,
+    SPEED_FAILURE_TTL_MS,
+    SPEED_TEST_SOURCE_IDS,
     normalizeProxyMode,
     getProxyMode,
     toGitHubUrl,
@@ -200,6 +598,16 @@
     routeReleaseUrl,
     resolveDownloadUrl,
     downloadCandidates,
-    firstSuccessful
+    firstSuccessful,
+    normalizeReleaseMetadata,
+    releaseMetadataMatches,
+    fetchReleaseJson,
+    resolveDownloadCandidates,
+    normalizeSpeedCache,
+    readSpeedTestCache,
+    saveSpeedTestEntry,
+    isSpeedTestCacheFresh,
+    measureSourceSpeed,
+    runSpeedTests
   });
 })(globalThis);

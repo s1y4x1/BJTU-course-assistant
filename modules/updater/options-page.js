@@ -19,14 +19,6 @@
   let initialized = false;
 
   const byId = (id) => document.getElementById(id);
-  const PROXY_STORAGE_KEY = 'updaterProxyMode';
-  const DEFAULT_PROXY_MODE = 'auto';
-  const PROXY_MODES = ['auto', 'github', 'site', 'gh-proxy.com', 'ghproxy.net', 'githubproxy.cc'];
-  const normalizeProxyMode = (value) => {
-    const text = String(value ?? '').trim();
-    if (global.BjtuUpdaterSources?.normalizeProxyMode) return global.BjtuUpdaterSources.normalizeProxyMode(text);
-    return PROXY_MODES.includes(text) ? text : DEFAULT_PROXY_MODE;
-  };
 
   function setMsg(text, ok = true, options = {}) {
     setMessage(text, ok, options);
@@ -376,19 +368,27 @@
     progressInputs.forEach((input) => {
       input.checked = progressNotificationStored[input.id] === true;
     });
-    const proxySelect = byId('updaterProxyMode');
-    const proxyStored = await chrome.storage.local.get([PROXY_STORAGE_KEY]);
-    if (proxySelect instanceof HTMLSelectElement) {
-      proxySelect.value = normalizeProxyMode(proxyStored[PROXY_STORAGE_KEY]);
-    }
+    const proxyController = global.BjtuUpdaterProxyOptions?.init?.({
+      root: byId('updaterProxyOptions'),
+      storage: chrome.storage.local,
+      sources: global.BjtuUpdaterSources,
+      setMessage: (text, ok) => setMsg(text, ok)
+    }) || null;
 
     const updateBackgroundAutoUpdateOptionsDisabled = () => {
       const parentEnabled = !!byId('backgroundAutoUpdateEnabled')?.checked;
-      for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled', 'updaterProxyMode']) {
+      for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled']) {
         const child = byId(id);
         if (!(child instanceof HTMLInputElement || child instanceof HTMLSelectElement)) continue;
         child.disabled = !parentEnabled;
         child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+      }
+      if (proxyController) {
+        proxyController.setDisabled(!parentEnabled);
+      } else {
+        const proxyRoot = byId('updaterProxyOptions');
+        proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
+        proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
       }
       const editor = byId('backgroundAutoUpdateIntervalEditor');
       editor?.classList.toggle('is-disabled', !parentEnabled);
@@ -498,13 +498,6 @@
       await chrome.storage.local.set({ backgroundAutoInstallOptionalEnabled: enabled });
       setMsg(enabled ? '已启用非强制更新自动安装' : '已关闭非强制更新自动安装');
     });
-    proxySelect?.addEventListener('change', async (event) => {
-      if (!(event.currentTarget instanceof HTMLSelectElement)) return;
-      const mode = normalizeProxyMode(event.currentTarget.value);
-      event.currentTarget.value = mode;
-      await chrome.storage.local.set({ [PROXY_STORAGE_KEY]: mode });
-      setMsg('已应用更新代理设置');
-    });
     startupCheckInput?.addEventListener('change', async (event) => {
       await chrome.storage.local.set({ updateDirectoryStartupCheckEnabled: event.currentTarget.checked === true });
       setMsg('已应用更改');
@@ -595,9 +588,6 @@
       }
       if (changes.backgroundAutoInstallOptionalEnabled && optionalInstallInput instanceof HTMLInputElement) {
         optionalInstallInput.checked = changes.backgroundAutoInstallOptionalEnabled.newValue === true;
-      }
-      if (changes[PROXY_STORAGE_KEY] && proxySelect instanceof HTMLSelectElement) {
-        proxySelect.value = normalizeProxyMode(changes[PROXY_STORAGE_KEY].newValue);
       }
       if (changes.updateDirectoryStartupCheckEnabled && startupCheckInput instanceof HTMLInputElement) {
         startupCheckInput.checked = changes.updateDirectoryStartupCheckEnabled.newValue !== false;

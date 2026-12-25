@@ -42,6 +42,8 @@ let versionButtonLocalVersion = '';
 let versionButtonLatestVersion = '';
 let versionButtonLatestDisplayVersion = '';
 let versionButtonLatestPublishedAt = '';
+let versionButtonLatestReleaseMetadata = null;
+let versionButtonLatestSourceId = '';
 let versionButtonLocalReleaseVersion = '';
 let versionButtonLocalPublishedAt = '';
 let versionButtonLatestBodyMarkdown = '';
@@ -320,7 +322,8 @@ async function loadVersionHistory() {
 function resolveVersionDownloadRelease(url, source) {
   if (source !== 'history') {
     return { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion,
-      body: versionButtonLatestBodyMarkdown, releaseNotes: versionButtonLatestReleaseNotes, force: versionButtonLatestForce };
+      body: versionButtonLatestBodyMarkdown, releaseNotes: versionButtonLatestReleaseNotes, force: versionButtonLatestForce,
+      sourceId: versionButtonLatestSourceId, releaseMetadata: versionButtonLatestReleaseMetadata };
   }
   const match = /([0-9a-f]{40})(?:\.zip)?$/i.exec(new URL(url).pathname);
   const sha = match?.[1] || '';
@@ -330,7 +333,9 @@ function resolveVersionDownloadRelease(url, source) {
     name: `历史版本 (${sha.slice(0, 7)})`,
     commit: sha,
     body: versionHistoryCommits.get(sha)?.commit.message || `历史提交：${sha}`,
-    force: false
+    force: false,
+    releaseMetadata: versionButtonLatestReleaseMetadata,
+    sourceId: versionButtonLatestSourceId
   };
 }
 
@@ -1886,9 +1891,15 @@ async function writeBytesToVersionUpdateDirectory(bytes, relativePath) {
 async function fetchUpdateArchiveWithProgress(url) {
   const updaterSources = globalThis.BjtuUpdaterSources;
   const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
-  const urls = updaterSources?.downloadCandidates
-    ? updaterSources.downloadCandidates(mode, url)
-    : [url];
+  const releaseInfo = getVersionDownloadRelease();
+  const urls = updaterSources?.resolveDownloadCandidates
+    ? await updaterSources.resolveDownloadCandidates(mode, url, {
+        githubMetadata: releaseInfo?.sourceId === 'github' ? releaseInfo.releaseMetadata : null,
+        siteMetadata: releaseInfo?.sourceId === 'site' ? releaseInfo.releaseMetadata : null
+      })
+    : (updaterSources?.downloadCandidates
+        ? updaterSources.downloadCandidates(mode, url)
+        : [url]);
   let lastError = null;
   for (const candidateUrl of urls) {
     try {
@@ -3134,7 +3145,9 @@ async function fetchLatestReleaseFromUrl(sourceUrl, sourceId = '') {
     published_at: parseUpdateSourceTime(releaseInfo?.time),
     reload: releaseInfo?.reload !== false,
     force: releaseInfo?.force === true,
-    clean: releaseInfo?.clean === true
+    clean: releaseInfo?.clean === true,
+    sourceId: sourceId || '',
+    releaseMetadata: updaterSources?.normalizeReleaseMetadata?.(releaseInfo) || null
   };
 }
 
@@ -3221,6 +3234,8 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
   try {
     const releases = [releaseOverride || await fetchFallbackLatestRelease()];
     const latestRelease = pickLatestStableRelease(releases);
+    versionButtonLatestReleaseMetadata = latestRelease?.releaseMetadata || null;
+    versionButtonLatestSourceId = String(latestRelease?.sourceId || '');
     const latestTag = getReleaseTagVersion(latestRelease);
     const latestDisplayVersion = getReleaseDisplayVersion(latestRelease) || latestTag;
     const latestReload = latestRelease?.reload !== false;

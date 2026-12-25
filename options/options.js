@@ -1431,17 +1431,12 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     progressNotificationStored.updaterDownloadProgressNotificationEnabled === true;
   document.getElementById('updaterInstallProgressNotificationEnabled').checked =
     progressNotificationStored.updaterInstallProgressNotificationEnabled === true;
-  const updaterProxySelect = document.getElementById('updaterProxyMode');
-  const normalizeUpdaterProxyMode = value => {
-    const text = String(value ?? '').trim();
-    if (globalThis.BjtuUpdaterSources?.normalizeProxyMode) return globalThis.BjtuUpdaterSources.normalizeProxyMode(text);
-    return ['auto', 'github', 'site', 'gh-proxy.com', 'ghproxy.net', 'githubproxy.cc'].includes(text)
-      ? text : 'auto';
-  };
-  const updaterProxyStored = await chrome.storage.local.get(['updaterProxyMode']);
-  if (updaterProxySelect instanceof HTMLSelectElement) {
-    updaterProxySelect.value = normalizeUpdaterProxyMode(updaterProxyStored.updaterProxyMode);
-  }
+  const updaterProxyController = globalThis.BjtuUpdaterProxyOptions?.init?.({
+    root: document.getElementById('updaterProxyOptions'),
+    storage: chrome.storage.local,
+    sources: globalThis.BjtuUpdaterSources,
+    setMessage: text => setMsg(text)
+  }) || null;
   const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
   const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
   const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
@@ -1680,11 +1675,18 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 
   const updateBackgroundAutoUpdateOptionsDisabled = () => {
     const parentEnabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
-    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled', 'updaterProxyMode']) {
+    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled']) {
       const child = document.getElementById(id);
       if (!(child instanceof HTMLInputElement || child instanceof HTMLSelectElement)) continue;
       child.disabled = !parentEnabled;
       child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+    }
+    if (updaterProxyController) {
+      updaterProxyController.setDisabled(!parentEnabled);
+    } else {
+      const proxyRoot = document.getElementById('updaterProxyOptions');
+      proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
+      proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
     }
     const editor = document.getElementById('backgroundAutoUpdateIntervalEditor');
     editor?.classList.toggle('is-disabled', !parentEnabled);
@@ -2263,9 +2265,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.backgroundAutoInstallOptionalEnabled) {
         applyBooleanUi('backgroundAutoInstallOptionalEnabled', changes.backgroundAutoInstallOptionalEnabled.newValue, DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED);
       }
-      if (changes.updaterProxyMode && updaterProxySelect instanceof HTMLSelectElement) {
-        updaterProxySelect.value = normalizeUpdaterProxyMode(changes.updaterProxyMode.newValue);
-      }
       if (changes.updateDirectoryStartupCheckEnabled) {
         applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
       }
@@ -2684,13 +2683,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     const enabled = !!event.currentTarget.checked;
     await chrome.storage.local.set({ backgroundAutoInstallOptionalEnabled: enabled });
     setMsg(enabled ? '已启用非强制更新自动安装' : '已关闭非强制更新自动安装');
-  });
-  updaterProxySelect?.addEventListener('change', async (event) => {
-    if (!(event.currentTarget instanceof HTMLSelectElement)) return;
-    const mode = normalizeUpdaterProxyMode(event.currentTarget.value);
-    event.currentTarget.value = mode;
-    await chrome.storage.local.set({ updaterProxyMode: mode });
-    setMsg('已应用更新代理设置');
   });
   document.getElementById('collapseHomeworkDetailsDownward').addEventListener('change', async (event) => {
     await chrome.storage.local.set({ collapseHomeworkDetailsDownward: event.currentTarget.checked === true });
@@ -3341,6 +3333,7 @@ function resetSettingSection(key) {
     backgroundAutoUpdateIntervalMinutes:'backgroundAutoUpdateIntervalValue',
     animationSpeed:'animationSpeedValue',dateFormatSettings:'dateSeparator',
     saveUploadedFilesEnabled:'saveUploadsEnabled',
+    updaterProxyMode:'updaterProxyOption',
     yktActivityTypes:'.ykt-activity-type',moocActivityTypes:'.mooc-activity-type',
     citelActivityTypes:'.citel-activity-type',xuetangxActivityTypes:'.xuetangx-activity-type',
     xuetangxCourseStatuses:'.xuetangx-course-status'

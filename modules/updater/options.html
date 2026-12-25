@@ -53,17 +53,43 @@
           <option value="1440">天</option>
         </select>
       </div>
-      <label id="updaterProxyOption" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding-left:22px;" title="自动模式每次优先尝试 Github Raw 与 s1y4x1.github.io，均失败后再尝试代理">
-        <span>代理</span>
-        <select id="updaterProxyMode" aria-label="更新源代理">
-          <option value="auto" selected>自动（默认）</option>
-          <option value="github">Github Raw</option>
-          <option value="site">s1y4x1.github.io</option>
-          <option value="gh-proxy.com">gh-proxy.com</option>
-          <option value="ghproxy.net">ghproxy.net</option>
-          <option value="githubproxy.cc">githubproxy.cc</option>
-        </select>
-      </label>
+      <div id="updaterProxyOption" class="updater-proxy-option" role="group" aria-labelledby="updaterProxyLabel" style="margin-top:10px; padding-left:22px;">
+        <div id="updaterProxyLabel" class="updater-proxy-label">代理</div>
+        <div id="updaterProxyOptions" class="updater-proxy-options" role="radiogroup" aria-labelledby="updaterProxyLabel">
+          <label class="updater-proxy-item" data-proxy-id="auto">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-auto" value="auto" checked>
+            <span class="updater-proxy-name">自动</span>
+            <span class="updater-proxy-badge">默认</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="auto" data-state="idle">等待测速</span>
+          </label>
+          <label class="updater-proxy-item" data-proxy-id="github">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-github" value="github">
+            <span class="updater-proxy-name">Github Raw</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="github" data-state="idle">等待测速</span>
+          </label>
+          <label class="updater-proxy-item" data-proxy-id="site">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-site" value="site">
+            <span class="updater-proxy-name">s1y4x1.github.io</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="site" data-state="idle">等待测速</span>
+          </label>
+          <label class="updater-proxy-item" data-proxy-id="gh-proxy.com">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-gh-proxy.com" value="gh-proxy.com">
+            <span class="updater-proxy-name">gh-proxy.com</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="gh-proxy.com" data-state="idle">等待测速</span>
+          </label>
+          <label class="updater-proxy-item" data-proxy-id="ghproxy.net">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-ghproxy.net" value="ghproxy.net">
+            <span class="updater-proxy-name">ghproxy.net</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="ghproxy.net" data-state="idle">等待测速</span>
+          </label>
+          <label class="updater-proxy-item" data-proxy-id="githubproxy.cc">
+            <input type="radio" name="updaterProxyMode" id="updaterProxyMode-githubproxy.cc" value="githubproxy.cc">
+            <span class="updater-proxy-name">githubproxy.cc</span>
+            <span class="updater-proxy-metrics" data-proxy-metrics="githubproxy.cc" data-state="idle">等待测速</span>
+          </label>
+        </div>
+        <div class="updater-proxy-hint">自动模式仅使用与 GitHub release.json 一致的代理，并按测速结果排序；测速通过流式下载更新压缩包采样，结果会缓存。</div>
+      </div>
       <label style="display:flex; align-items:center; gap:8px; padding-left:22px;">
         <input type="checkbox" id="backgroundAutoInstallForcedEnabled" style="width:auto;" checked />
         自动安装强制更新
@@ -115,6 +141,7 @@
 <script src="../../UI/marked.umd.js"></script>
 <script src="../../UI/markdown.js"></script>
 <script src="../../modules/updater/sources.js"></script>
+<script src="../../modules/updater/proxy-options-ui.js"></script>
 <script src="../../modules/updater/checker.js"></script>
 <script src="../../core/option-tips.js"></script>
 <script src="options-page.js"></script>

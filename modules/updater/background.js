@@ -372,7 +372,8 @@
         force: data?.force === true,
         clean: data?.clean === true,
         sourceUrl,
-        sourceId
+        sourceId,
+        releaseMetadata: source?.normalizeReleaseMetadata?.(data) || null
       };
     } finally {
       clearTimeout(timer);
@@ -742,9 +743,14 @@
     const fs = globalThis.BjtuUpdateFileSystem;
     const updaterSources = globalThis.BjtuUpdaterSources;
     const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
-    const urls = updaterSources?.downloadCandidates
-      ? updaterSources.downloadCandidates(mode, url)
-      : [url];
+    const urls = updaterSources?.resolveDownloadCandidates
+      ? await updaterSources.resolveDownloadCandidates(mode, url, {
+          githubMetadata: release.sourceId === 'github' ? release.releaseMetadata : null,
+          siteMetadata: release.sourceId === 'site' ? release.releaseMetadata : null
+        })
+      : (updaterSources?.downloadCandidates
+          ? updaterSources.downloadCandidates(mode, url)
+          : [url]);
     const files = await retryNetworkOperation(async () => {
       let lastError = null;
       for (const candidateUrl of urls) {

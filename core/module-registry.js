@@ -99,7 +99,7 @@
     updater: {
       label: '更新组件',
       styles: ['app.css'],
-      files: ['options.html', 'options-page.js', 'app.html', 'sources.js', 'checker.js', 'background.js', 'filesystem.js', 'directory-permission.html', 'directory-permission.js']
+      files: ['options.html', 'options-page.js', 'app.html', 'sources.js', 'proxy-options-ui.js', 'checker.js', 'background.js', 'filesystem.js', 'directory-permission.html', 'directory-permission.js']
     },
     api: {
       label: '扩展接口',
