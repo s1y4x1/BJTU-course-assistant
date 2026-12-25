@@ -53,6 +53,17 @@
           <option value="1440">天</option>
         </select>
       </div>
+      <label id="updaterProxyOption" style="display:flex; align-items:center; gap:8px; margin-top:8px; padding-left:22px;" title="自动模式每次优先尝试 Github Raw 与 s1y4x1.github.io，均失败后再尝试代理">
+        <span>代理</span>
+        <select id="updaterProxyMode" aria-label="更新源代理">
+          <option value="auto" selected>自动（默认）</option>
+          <option value="github">Github Raw</option>
+          <option value="site">s1y4x1.github.io</option>
+          <option value="gh-proxy.com">gh-proxy.com</option>
+          <option value="ghproxy.net">ghproxy.net</option>
+          <option value="githubproxy.cc">githubproxy.cc</option>
+        </select>
+      </label>
       <label style="display:flex; align-items:center; gap:8px; padding-left:22px;">
         <input type="checkbox" id="backgroundAutoInstallForcedEnabled" style="width:auto;" checked />
         自动安装强制更新
@@ -103,6 +114,7 @@
 <script src="../../modules/updater/directory-permission.js"></script>
 <script src="../../UI/marked.umd.js"></script>
 <script src="../../UI/markdown.js"></script>
+<script src="../../modules/updater/sources.js"></script>
 <script src="../../modules/updater/checker.js"></script>
 <script src="../../core/option-tips.js"></script>
 <script src="options-page.js"></script>

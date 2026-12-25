@@ -322,8 +322,9 @@ function resolveVersionDownloadRelease(url, source) {
     return { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion,
       body: versionButtonLatestBodyMarkdown, releaseNotes: versionButtonLatestReleaseNotes, force: versionButtonLatestForce };
   }
-  const sha = new URL(url).pathname.split('/').pop();
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error('请选择有效的历史提交');
+  const match = /([0-9a-f]{40})(?:\.zip)?$/i.exec(new URL(url).pathname);
+  const sha = match?.[1] || '';
+  if (!/^[0-9a-f]{40}$/i.test(sha)) throw new Error('请选择有效的历史提交');
   return {
     version: '',
     name: `历史版本 (${sha.slice(0, 7)})`,
@@ -1883,6 +1884,23 @@ async function writeBytesToVersionUpdateDirectory(bytes, relativePath) {
 }
 
 async function fetchUpdateArchiveWithProgress(url) {
+  const updaterSources = globalThis.BjtuUpdaterSources;
+  const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
+  const urls = updaterSources?.downloadCandidates
+    ? updaterSources.downloadCandidates(mode, url)
+    : [url];
+  let lastError = null;
+  for (const candidateUrl of urls) {
+    try {
+      return await fetchVersionArchiveFromUrl(candidateUrl);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError || new Error('没有可用的更新源');
+}
+
+async function fetchVersionArchiveFromUrl(url) {
   const { version: versionButtonLatestVersion } = getVersionDownloadRelease();
   const cached = await globalThis.BjtuUpdateFileSystem.readArchive(url, versionButtonLatestVersion);
   if (cached) {
@@ -1965,6 +1983,9 @@ async function fetchUpdateArchiveWithProgress(url) {
         });
       }
     });
+    if (!(bytes && bytes.byteLength >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b)) {
+      throw markVersionUpdateError(new Error('下载源返回的更新包无效（可能被代理拦截）'), 'source');
+    }
     setVersionDownloadBar({ visible: true, percent: 100 });
     await globalThis.BjtuUpdateFileSystem.storeArchive(url, versionButtonLatestVersion, bytes);
     setVersionDownloadTransferStatus({
@@ -2816,9 +2837,14 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
     versionDownloadClean = installOptions.clean === true;
     versionDownloadReload = installOptions.reload !== false;
   }
-  const primaryUrl = String(downloadUrl || versionButtonDownloadUrl || VERSION_DOWNLOAD_URL).trim() || VERSION_DOWNLOAD_URL;
+  const rawUrl = String(downloadUrl || versionButtonDownloadUrl || VERSION_DOWNLOAD_URL).trim() || VERSION_DOWNLOAD_URL;
   const selectedSource = String(source || versionDownloadSelectedSource || '').trim()
-    || (primaryUrl === VERSION_DOWNLOAD_URL ? 'main' : 'zipball');
+    || (rawUrl === VERSION_DOWNLOAD_URL ? 'main' : 'zipball');
+  const updaterSources = globalThis.BjtuUpdaterSources;
+  const proxyMode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
+  const primaryUrl = updaterSources
+    ? updaterSources.resolveDownloadUrl(proxyMode, rawUrl)
+    : rawUrl;
   versionDownloadSelectedSource = selectedSource;
   versionDownloadSelectedUrl = primaryUrl;
   versionDownloadMinimized = false;
@@ -3065,7 +3091,7 @@ function formatReleasePublishedAt(publishedAt) {
   return relativeText ? `${absoluteText}（${relativeText}）` : absoluteText;
 }
 
-async function fetchLatestReleaseFromUrl(sourceUrl) {
+async function fetchLatestReleaseFromUrl(sourceUrl, sourceId = '') {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 6500);
   let response;
@@ -3096,6 +3122,8 @@ async function fetchLatestReleaseFromUrl(sourceUrl) {
     throw new Error('更新源下载地址无效');
   }
   if (!/^https?:\/\//i.test(url)) throw new Error('更新源下载地址协议无效');
+  const updaterSources = globalThis.BjtuUpdaterSources;
+  if (updaterSources && sourceId) url = updaterSources.routeReleaseUrl(sourceId, url);
   return {
     tag_name: tag,
     name: String(releaseInfo?.name || tag).trim() || tag,
@@ -3118,18 +3146,25 @@ async function fetchFallbackLatestRelease() {
 }
 
 async function fetchPreferredLatestRelease() {
-  const results = await Promise.allSettled([VERSION_LATEST_URL, VERSION_LATEST_FALLBACK_URL].map(fetchLatestReleaseFromUrl));
-  const preferred = results.find(result => result.status === 'fulfilled');
-  if (preferred) {
-    const release = {...preferred.value};
-    if (results.every(result=>result.status === 'fulfilled')
-        && compareVersionText(results[0].value.tag_name,results[1].value.tag_name)>0
-        && release.zipball_url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
-      release.zipball_url = 'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/BJTU-course-assistant-main.zip';
+  const updaterSources = globalThis.BjtuUpdaterSources;
+  const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
+  const groups = updaterSources
+    ? updaterSources.releaseSourceGroups(mode)
+    : [[{ id: 'github', url: VERSION_LATEST_URL }, { id: 'site', url: VERSION_LATEST_FALLBACK_URL }]];
+  let lastError = null;
+  for (const candidates of groups) {
+    const tasks = candidates.map((candidate) => fetchLatestReleaseFromUrl(candidate.url, candidate.id));
+    try {
+      if (updaterSources) return await updaterSources.firstSuccessful(tasks);
+      const results = await Promise.allSettled(tasks);
+      const preferred = results.find((result) => result.status === 'fulfilled');
+      if (preferred) return preferred.value;
+      throw results[0].reason;
+    } catch (error) {
+      lastError = error;
     }
-    return release;
   }
-  throw results[0].reason;
+  throw lastError || new Error('没有可用的更新源');
 }
 
 function queueHigherVersionRelease(release) {

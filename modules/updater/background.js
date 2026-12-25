@@ -14,10 +14,6 @@
   const DETECTED_NOTIFICATION_PREFIX = 'bjtu-background-update-detected:';
   const COMPLETE_NOTIFICATION_PREFIX = 'bjtu-background-update-complete:';
   const ISSUE_NOTIFICATION_PREFIX = 'bjtu-background-update-issue:';
-  const SOURCE_URLS = [
-    'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/release.json',
-    'https://s1y4x1.github.io/release.json'
-  ];
   const APPLIED_WITHOUT_RELOAD_KEY = 'installedRelease.applied';
   const PENDING_RELOAD_KEY = 'updateTask.pendingReload';
   const RELOAD_HANDOFF_KEY = 'versionAutoReloadHandoff';
@@ -346,7 +342,7 @@
     await BjtuUpdateState.storage.set({ [ISSUE_NOTIFICATIONS_KEY]: notified }).catch(() => {});
   }
 
-  async function fetchRelease(sourceUrl) {
+  async function fetchRelease(sourceUrl, sourceId = '') {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 10000);
     try {
@@ -361,17 +357,22 @@
       const version = String(data?.ver || '').trim();
       const url = String(data?.url || '').trim();
       if (!version || !/^https?:\/\//i.test(url)) throw new Error('更新源数据不完整');
+      const source = globalThis.BjtuUpdaterSources;
+      const downloadUrl = source && sourceId
+        ? source.routeReleaseUrl(sourceId, url)
+        : new URL(url).href;
       return {
         version,
         name: String(data?.name || version).trim() || version,
         hasName: !!String(data?.name || '').trim(),
         description: String(data?.desc || '').trim(),
         time: String(data?.time || '').trim(),
-        url: new URL(url).href,
+        url: downloadUrl,
         reload: data?.reload !== false,
         force: data?.force === true,
         clean: data?.clean === true,
-        sourceUrl
+        sourceUrl,
+        sourceId
       };
     } finally {
       clearTimeout(timer);
@@ -379,19 +380,31 @@
   }
 
   async function fetchLatestRelease() {
-    const results = await Promise.allSettled(SOURCE_URLS.map(sourceUrl => retryNetworkOperation(() => fetchRelease(sourceUrl), 2)));
-    const preferred = results.find(result => result.status === 'fulfilled');
-    if (preferred) {
-      const release = {...preferred.value};
-      if (results.every(result=>result.status === 'fulfilled')
-          && compareVersions(results[0].value.version,results[1].value.version)>0
-          && release.url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
-        release.url = 'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/BJTU-course-assistant-main.zip';
+    const source = globalThis.BjtuUpdaterSources;
+    const mode = source ? await source.getProxyMode() : 'auto';
+    const groups = source
+      ? source.releaseSourceGroups(mode)
+      : [[
+          { id: 'github', url: 'https://github.com/s1y4x1/s1y4x1.github.io/raw/refs/heads/main/release.json' },
+          { id: 'site', url: 'https://s1y4x1.github.io/release.json' }
+        ]];
+    let lastError = null;
+    for (const candidates of groups) {
+      try {
+        const tasks = candidates.map((candidate) =>
+          retryNetworkOperation(() => fetchRelease(candidate.url, candidate.id), 2));
+        return await (source
+          ? source.firstSuccessful(tasks)
+          : Promise.allSettled(tasks).then((results) => {
+              const preferred = results.find((result) => result.status === 'fulfilled');
+              if (preferred) return preferred.value;
+              throw results[0].reason;
+            }));
+      } catch (reason) {
+        lastError = reason;
       }
-      return release;
     }
-    const reason = results[0].reason;
-    throw new Error(`无法连接更新源${reason ? `：${String(reason.message || reason)}` : ''}`);
+    throw new Error(`无法连接更新源${lastError ? `：${String(lastError.message || lastError)}` : ''}`);
   }
 
   async function readDirectoryHandle() {
@@ -727,13 +740,27 @@
   async function loadArchiveFiles(release, task) {
     const {url, version} = release;
     const fs = globalThis.BjtuUpdateFileSystem;
+    const updaterSources = globalThis.BjtuUpdaterSources;
+    const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
+    const urls = updaterSources?.downloadCandidates
+      ? updaterSources.downloadCandidates(mode, url)
+      : [url];
     const files = await retryNetworkOperation(async () => {
-      const cached = await fs.readArchive(url, version);
-      const bytes = cached || await downloadArchiveFromNetwork(url,
-        transfer => setStatus('downloading', {...task, ...transfer}));
-      const entries = parseZipEntries(bytes);
-      if (!cached) await fs.storeArchive(url, version, bytes);
-      return normalizeZipFiles(entries);
+      let lastError = null;
+      for (const candidateUrl of urls) {
+        try {
+          const cached = await fs.readArchive(candidateUrl, version);
+          const bytes = cached || await downloadArchiveFromNetwork(candidateUrl,
+            transfer => setStatus('downloading', {...task, ...transfer}));
+          const entries = parseZipEntries(bytes);
+          if (!cached) await fs.storeArchive(candidateUrl, version, bytes);
+          release.url = candidateUrl;
+          return normalizeZipFiles(entries);
+        } catch (error) {
+          lastError = error;
+        }
+      }
+      throw lastError || new Error('没有可用的更新源');
     }, 2);
     // Validate before metadata-only writes or directory cleanup as well.
     Object.assign(release, await fs.readArchiveRelease(files, inflateEntry, release));
