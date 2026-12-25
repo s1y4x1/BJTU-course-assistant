@@ -3329,29 +3329,43 @@ name: 've.teachers_of_',
     {
       module: 'appearance',
       name: 'appearance.theme',
-      summary: '获取或设置扩展主题模式（light/dark/system）',
+      summary: '获取或设置扩展主题和颜色模式',
       doc: {
-        title: '获取或设置主题模式',
+        title: '获取或设置主题和颜色模式',
         blocks: [
-          '无参数时获取当前主题模式，默认 system；传入 mode 时设置，所有扩展页面立即应用。',
-          ['parameters', '`{"mode":"可选，light / dark / system"}`'],
-          ['example', '`appearance.theme()`；`appearance.theme({"mode":"dark"})`；`appearance.theme("dark")`'],
-          ['returnExample', '`{"mode":"system"}`']
+          '无参数时获取当前主题和颜色模式，主题默认 classic，颜色模式默认 system；传入 theme、mode 或同时传入两者时设置对应项，未传入的项保持不变，所有扩展页面立即应用。主题 theme 仅支持 classic / mist / christmas / spring / sakura，也接受中文名经典 / 青岚 / 圣诞 / 新春 / 樱花；颜色模式 mode 仅支持 light / dark / system。',
+          ['parameters', '`{"theme":"可选，classic / mist / christmas / spring / sakura","mode":"可选，light / dark / system"}`'],
+          ['example', '`appearance.theme()`；`appearance.theme({"theme":"sakura","mode":"dark"})`；`appearance.theme({"theme":"青岚"})`；`appearance.theme({"mode":"light"})`'],
+          ['returnExample', '`{"theme":"classic","mode":"system"}`']
         ]
       },
       async run(args) {
-        if(typeof args==='string')args={mode:args};
-        if(args?.mode!==undefined){
-          const key=String(args.mode).trim(),aliases={light:'light',亮色:'light',浅色:'light',dark:'dark',暗色:'dark',深色:'dark',system:'system',系统:'system',auto:'system',跟随系统:'system'};
-          const mode=aliases[key]||aliases[key.toLowerCase()];
-          if(!mode)throw new Error('mode 仅支持 light / dark / system');
-          await chrome.storage.local.set({themeMode:mode});return {mode};
+        if(args!==undefined&&(args===null||typeof args!=='object'||Array.isArray(args)))
+          throw new Error('appearance.theme 参数需为对象，例如 {"theme":"sakura","mode":"dark"}');
+        const input=args||{},stored=await chrome.storage.local.get(['appearanceSkin','themeMode','mistThemeEnabled']).catch(()=>({}));
+        const themeAliases={classic:'classic',经典:'classic',mist:'mist',青岚:'mist',christmas:'christmas',圣诞:'christmas',spring:'spring',新春:'spring',sakura:'sakura',樱花:'sakura'};
+        const modeAliases={light:'light',亮色:'light',浅色:'light',dark:'dark',暗色:'dark',深色:'dark',system:'system',系统:'system',auto:'system',跟随系统:'system'};
+        const themes=['classic','mist','christmas','spring','sakura'];
+        const currentTheme=themes.includes(stored?.appearanceSkin)?stored.appearanceSkin:(stored?.mistThemeEnabled?'mist':'classic');
+        const currentMode=['light','dark','system'].includes(stored?.themeMode)?stored.themeMode:'system';
+        let theme=currentTheme,mode=currentMode;
+        const updates={};
+        if(input.theme!==undefined){
+          if(typeof input.theme!=='string')throw new Error('theme 仅支持 classic / mist / christmas / spring / sakura');
+          const key=input.theme.trim();
+          theme=themeAliases[key]||themeAliases[key.toLowerCase()];
+          if(!theme)throw new Error('theme 仅支持 classic / mist / christmas / spring / sakura');
+          updates.appearanceSkin=theme;
         }
-        const stored = await chrome.storage.local.get(['themeMode']).catch(() => ({}));
-        const mode = ['light', 'dark'].includes(String(stored?.themeMode))
-          ? String(stored.themeMode)
-          : 'system';
-        return { mode };
+        if(input.mode!==undefined){
+          if(typeof input.mode!=='string')throw new Error('mode 仅支持 light / dark / system');
+          const key=input.mode.trim();
+          mode=modeAliases[key]||modeAliases[key.toLowerCase()];
+          if(!mode)throw new Error('mode 仅支持 light / dark / system');
+          updates.themeMode=mode;
+        }
+        if(Object.keys(updates).length)await chrome.storage.local.set(updates);
+        return {theme,mode};
       }
     },
     {
