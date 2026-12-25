@@ -130,7 +130,8 @@
         online: online && !!state.self.id,
         background: state.self.background === true,
         foreground: state.self.foreground !== false,
-        extensionPageOpen: state.self.extensionPageOpen === true
+        extensionPageOpen: state.self.extensionPageOpen === true,
+        extensionPageForeground: state.self.extensionPageForeground !== false
       };
     }
     function presenceRow(item, {self = false, peerId = ''} = {}) {

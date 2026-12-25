@@ -59,10 +59,11 @@
   // The transport identity lives here even while a page is open. Track whether
   // any chatroom page is open, whether one is currently in the visible
   // foreground, and whether any extension page (app, options, side panel,
-  // popup, ...) is open. These flags let peers distinguish foreground chat
-  // online, opened-but-background chat online, extension-page online, and
-  // background-only online.
-  let presenceAttached = null, presenceForeground = null, presenceExtensionOpen = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
+  // popup, ...) is open and whether such an extension page is currently in a
+  // focused foreground window. These flags let peers distinguish foreground
+  // chat online, background chat online, foreground/background extension-page
+  // online, and background-only online.
+  let presenceAttached = null, presenceForeground = null, presenceExtensionOpen = null, presenceExtensionForeground = null, presenceSync = 0, presenceTimer = 0, presenceRefreshAt = 0;
   function chatroomAttached() {
     // A hidden embedded iframe inside app/options is preloaded, not an open
     // chatroom view; it must fall through to the extension-page (yellow) state.
@@ -83,35 +84,46 @@
   function hasOtherExtensionPage(contexts) {
     return contexts.some(context => !isChatroomPageUrl(context.documentUrl || context.url || ''));
   }
-  async function detectExtensionPageOpen() {
+  async function detectExtensionPageState() {
     if (chrome.runtime.getContexts) {
       try {
         const contexts = await chrome.runtime.getContexts({ contextTypes: ['TAB', 'POPUP', 'SIDE_PANEL'] });
-        return hasOtherExtensionPage(contexts);
+        const open = hasOtherExtensionPage(contexts);
+        if (!open) return { open: false, foreground: false };
+        // Offscreen documents only expose runtime; ask the service worker for
+        // browser focus state so background extension pages stay distinct.
+        try {
+          const reply = await chrome.runtime.sendMessage({ type: 'BJTU_CHATROOM_CONTEXT_STATUS' });
+          if (reply?.ok) return { open: reply.extensionPageOpen === true, foreground: reply.extensionPageForeground === true };
+        } catch {}
+        return { open: true, foreground: true };
       } catch {}
     }
     // Offscreen documents only expose runtime; ask the service worker when
     // getContexts is unavailable or rejected.
     try {
       const reply = await chrome.runtime.sendMessage({ type: 'BJTU_CHATROOM_CONTEXT_STATUS' });
-      return reply?.extensionPageOpen === true;
-    } catch { return false; }
+      return { open: reply?.extensionPageOpen === true, foreground: reply?.extensionPageForeground === true };
+    } catch { return { open: false, foreground: false }; }
   }
   function syncForegroundPresence(force = false) {
     if (!enabled || !ready || !globalThis.BjtuChatroomTransport) return;
     const attached = chatroomAttached();
     const foreground = attached && chatroomForeground();
     const syncId = ++presenceSync;
-    void detectExtensionPageOpen().then(extensionPageOpen => {
+    void detectExtensionPageState().then(extensionPage => {
       if (syncId !== presenceSync || !ready) return;
+      const extensionPageOpen = extensionPage.open === true;
+      const extensionPageForeground = extensionPageOpen && extensionPage.foreground === true;
       if (!force && presenceAttached === attached && presenceForeground === foreground &&
-          presenceExtensionOpen === extensionPageOpen) return;
+          presenceExtensionOpen === extensionPageOpen && presenceExtensionForeground === extensionPageForeground) return;
       presenceAttached = attached;
       presenceForeground = foreground;
       presenceExtensionOpen = extensionPageOpen;
+      presenceExtensionForeground = extensionPageForeground;
       presenceRefreshAt = Date.now();
       return globalThis.BjtuChatroomTransport.action('set-background', {
-        background: !attached, foreground, extensionPageOpen, force
+        background: !attached, foreground, extensionPageOpen, extensionPageForeground, force
       });
     }).catch(error => {
       if (syncId === presenceSync) presenceAttached = null;
@@ -292,6 +304,7 @@
     presenceAttached = null;
     presenceForeground = null;
     presenceExtensionOpen = null;
+    presenceExtensionForeground = null;
     clearInterval(presenceTimer);
     presenceTimer = setInterval(() => {
       pruneClients();

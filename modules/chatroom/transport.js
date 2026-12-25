@@ -834,7 +834,7 @@
     publicIdentity = { id: fingerprint, fingerprint, onlineSince: Date.now(), nickname: data.settings.nickname, avatar: data.settings.avatar, publicKey: data.identity.publicKey,
       version: await readLocalVersion(),
       background: G.BjtuChatroomBackgroundMode?.enabled === true, foreground: G.BjtuChatroomBackgroundMode?.enabled !== true,
-      extensionPageOpen: G.BjtuChatroomBackgroundMode?.enabled !== true, device: detectDevice(),
+      extensionPageOpen: G.BjtuChatroomBackgroundMode?.enabled !== true, extensionPageForeground: false, device: detectDevice(),
       showAccounts:data.settings.showAccounts, accounts: await readLocalAccounts().catch(()=>null) };
     removeStoredPresenceMessages();
     await importIdentity(publicIdentity);
@@ -1459,6 +1459,7 @@
       p.background = identity.background === true;
       p.foreground = identity.foreground !== false;
       p.extensionPageOpen = identity.extensionPageOpen === true;
+      p.extensionPageForeground = identity.extensionPageForeground !== false;
       p.showAccounts = identity.showAccounts !== false;
       const device = publicDevice(identity);
       if (device) p.device = device; else delete p.device;
@@ -1576,12 +1577,15 @@
         const background = args.background === true;
         const foreground = args.foreground === true;
         const extensionPageOpen = args.extensionPageOpen === true;
+        const extensionPageForeground = args.extensionPageForeground === true;
         const changed = publicIdentity.background !== background ||
           (publicIdentity.foreground !== false) !== foreground ||
-          (publicIdentity.extensionPageOpen === true) !== extensionPageOpen;
+          (publicIdentity.extensionPageOpen === true) !== extensionPageOpen ||
+          (publicIdentity.extensionPageForeground === true) !== extensionPageForeground;
         publicIdentity.background = background;
         publicIdentity.foreground = foreground;
         publicIdentity.extensionPageOpen = extensionPageOpen;
+        publicIdentity.extensionPageForeground = extensionPageForeground;
         // A peer may have captured the old identity in a handshake that was
         // still in flight. Refresh the profile periodically while a
         // foreground client or extension page is present so the flags cannot stay stale.
@@ -2064,6 +2068,7 @@
         peer(from).background = packet.identity.background === true;
         peer(from).foreground = packet.identity.foreground !== false;
         peer(from).extensionPageOpen = packet.identity.extensionPageOpen === true;
+        peer(from).extensionPageForeground = packet.identity.extensionPageForeground !== false;
         peer(from).showAccounts = packet.identity.showAccounts !== false;
         const device = publicDevice(packet.identity);
         if (device) peer(from).device = device;

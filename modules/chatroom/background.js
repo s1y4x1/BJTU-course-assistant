@@ -22,6 +22,54 @@
     },400));
   }
   const report = error => console.warn('[bjtu] chatroom background:',error);
+  function isChatroomPageUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.pathname.endsWith('/modules/chatroom/chat.html') &&
+        url.searchParams.get('background') !== '1';
+    } catch { return false; }
+  }
+  function isExtensionPageUrl(value) {
+    try {
+      const url = new URL(value);
+      return url.href.startsWith(chrome.runtime.getURL('')) && !isChatroomPageUrl(url.href);
+    } catch { return false; }
+  }
+  async function chatroomContextStatus() {
+    let contexts = [];
+    try { contexts = await chrome.runtime.getContexts({contextTypes:['TAB','POPUP','SIDE_PANEL']}); } catch {}
+    const pages = contexts.filter(context => isExtensionPageUrl(context.documentUrl || context.url || ''));
+    const extensionPageOpen = pages.length > 0;
+    let extensionPageForeground = false;
+    if (extensionPageOpen) {
+      let canInspectFocus = false;
+      try {
+        if (typeof chrome.tabs?.query === 'function' && typeof chrome.windows?.get === 'function') {
+          canInspectFocus = true;
+          const tabs = await chrome.tabs.query({active:true});
+          for (const tab of tabs || []) {
+            if (!isExtensionPageUrl(tab?.url)) continue;
+            const win = await chrome.windows.get(tab.windowId).catch(() => null);
+            if (win?.focused && win.state !== 'minimized') { extensionPageForeground = true; break; }
+          }
+        }
+      } catch {}
+      if (!extensionPageForeground && pages.some(context => context?.contextType === 'POPUP')) extensionPageForeground = true;
+      if (!extensionPageForeground) {
+        const sidePanels = pages.filter(context => context?.contextType === 'SIDE_PANEL');
+        if (sidePanels.length) {
+          try {
+            if (typeof chrome.windows?.getLastFocused === 'function') canInspectFocus = true;
+            const win = await chrome.windows?.getLastFocused?.().catch(() => null);
+            if (win?.focused && win.state !== 'minimized' &&
+                sidePanels.some(context => context?.windowId == null || context.windowId === win.id)) extensionPageForeground = true;
+          } catch {}
+        }
+      }
+      if (!canInspectFocus) extensionPageForeground = true;
+    }
+    return {extensionPageOpen, extensionPageForeground};
+  }
   function reconcile() {
     if (reconcilePromise) return reconcilePromise;
     reconcilePromise = (async () => {
@@ -56,15 +104,8 @@
       return true;
     }
     if (message?.type === 'BJTU_CHATROOM_CONTEXT_STATUS') {
-      void chrome.runtime.getContexts({contextTypes:['TAB','POPUP','SIDE_PANEL']}).then(contexts => {
-        const extensionPageOpen = contexts.some(context => {
-          try {
-            const url = new URL(context.documentUrl || context.url || '');
-            return !(url.pathname.endsWith('/modules/chatroom/chat.html') && url.searchParams.get('background') !== '1');
-          } catch { return false; }
-        });
-        respond({ok:true, extensionPageOpen});
-      }).catch(error => respond({ok:false, error:error.message}));
+      void chatroomContextStatus().then(status => respond({ok:true, ...status}))
+        .catch(error => respond({ok:false, error:error.message}));
       return true;
     }
     if (message?.type === 'BJTU_CHATROOM_OPTIONS_STATUS') {

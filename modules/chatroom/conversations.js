@@ -51,22 +51,25 @@
 
   function presenceState(item) {
     if (!item?.online) return 'offline';
-    if (!item.background) return item.foreground === false ? 'non-foreground' : 'foreground';
-    return item.extensionPageOpen === true ? 'extension' : 'background';
+    if (!item.background) return item.foreground === false ? 'chat-background' : 'chat-foreground';
+    if (item.extensionPageOpen !== true) return 'offscreen-engine';
+    return item.extensionPageForeground === false ? 'extension-background' : 'extension-foreground';
   }
 
   const presenceLabels = {
-    foreground: '聊天室前台在线',
-    'non-foreground': '聊天室后台在线',
-    extension: '扩展前台在线',
-    background: '扩展后台在线',
+    'chat-foreground': '聊天室前台在线',
+    'chat-background': '聊天室后台在线',
+    'extension-foreground': '扩展页面前台在线',
+    'extension-background': '扩展页面后台在线',
+    'offscreen-engine': '扩展后台在线',
     offline: '离线'
   };
   const presenceClasses = {
-    foreground: 'conversation-online-dot online',
-    'non-foreground': 'conversation-online-dot online non-foreground',
-    extension: 'conversation-online-dot online background extension',
-    background: 'conversation-online-dot online background',
+    'chat-foreground': 'conversation-online-dot online',
+    'chat-background': 'conversation-online-dot online non-foreground',
+    'extension-foreground': 'conversation-online-dot online background extension',
+    'extension-background': 'conversation-online-dot online background extension-background',
+    'offscreen-engine': 'conversation-online-dot online background',
     offline: 'conversation-online-dot'
   };
   function presenceInfo(item) {
@@ -74,7 +77,10 @@
     return {state, className: presenceClasses[state], label: presenceLabels[state]};
   }
 
-  const presenceOrder = {foreground:0, 'non-foreground':1, extension:2, background:3, offline:4};
+  const presenceOrder = {
+    'chat-foreground':0, 'chat-background':1, 'extension-foreground':2,
+    'extension-background':3, 'offscreen-engine':4, offline:5
+  };
   function presenceRank(item) {
     return presenceOrder[presenceState(item)] ?? presenceOrder.offline;
   }

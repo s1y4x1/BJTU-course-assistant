@@ -62,7 +62,7 @@
         const key = foreground ? '1' : '0';
         if (localPresence !== key) {
           localPresence = key;
-          void localTransport.action('set-background', { background: false, foreground, extensionPageOpen: true }).catch(report);
+          void localTransport.action('set-background', { background: false, foreground, extensionPageOpen: true, extensionPageForeground: true }).catch(report);
         }
       }
     }
@@ -947,9 +947,10 @@
       const self = id === state.self.id;
       const presence = self
         ? {online: online, background: state.self.background === true, foreground: state.self.foreground !== false,
-          extensionPageOpen: state.self.extensionPageOpen === true}
+          extensionPageOpen: state.self.extensionPageOpen === true, extensionPageForeground: state.self.extensionPageForeground !== false}
         : {online: !!peer?.online, background: !!peer?.background,
-          foreground: !peer?.background && peer?.foreground !== false, extensionPageOpen: !!peer?.extensionPageOpen};
+          foreground: !peer?.background && peer?.foreground !== false, extensionPageOpen: !!peer?.extensionPageOpen,
+          extensionPageForeground: peer?.extensionPageForeground !== false};
       return {id, index, name:name === id ? room?.memberStates?.[id]?.invitation?.targetName || '离线成员' : name,
         ip:peer?.ip || '', avatar: self ? (state.self.avatar || state.settings?.avatar || '') : (peer?.avatar || ''), ...presence};
     }).sort((a, b) => presenceRank(a) - presenceRank(b) || a.index - b.index);

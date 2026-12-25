@@ -32,6 +32,7 @@ html[data-color-scheme="dark"] .chatroom-options-card .option-action-link { colo
 .conversation-online-dot.online { background:#00e000; }
 .conversation-online-dot.online.background { background:#0022ff; }
 .conversation-online-dot.online.background.extension { background:#ffea00; }
+.conversation-online-dot.online.background.extension-background { background:#ff00ff; }
 .conversation-online-dot.online.non-foreground { background:#00f0ff; }
 .conversation-group-count { position:absolute; left:50%; bottom:-3px; transform:translateX(-50%); border-radius:4px; background:var(--chat-soft); color:var(--chat-muted); padding:0 2px; font:10px/1.25 system-ui,sans-serif; }
 .conversation-unread-badge { position:absolute; top:3px; right:3px; min-width:18px; height:18px; padding:0 4px; border-radius:10px; background:#dc2626; color:#fff; font:bold 11px/18px system-ui,sans-serif; text-align:center; }
