@@ -342,6 +342,11 @@ function resolveVersionDownloadRelease(url, source) {
 function syncVersionNoticeDownloadButton(buttonText) {
   const btn = document.getElementById('version-notice-download');
   if (!(btn instanceof HTMLButtonElement)) return;
+  if (document.getElementById('version-btn')?.dataset.checking) {
+    btn.disabled = true;
+    btn.textContent = '正在检查更新…';
+    return;
+  }
   const historySelected = document.getElementById('version-source-select')?.value === 'history';
   btn.disabled = historySelected && !versionHistoryCommits.has(document.getElementById('version-history-select')?.value);
   if (versionNoticeForceCountdownTimer) {
@@ -788,7 +793,7 @@ async function uninstallExtensionFiles(confirmBtn) {
   await openExtensionManagementAfterUninstall();
 }
 
-function openVersionNoticeModal(overrideMode) {
+function openVersionNoticeModal(overrideMode, refreshOnly = false) {
   const mode = String(overrideMode || versionButtonMode || '').trim();
   if (!['failure', 'outdated', 'latest', 'ahead'].includes(mode)) return;
   const modal = ensureVersionNoticeModal();
@@ -802,7 +807,7 @@ function openVersionNoticeModal(overrideMode) {
   const ignoreBtn = modal.querySelector('#version-notice-ignore');
   const isFailure = mode === 'failure';
   cancelVersionNoticeForceCountdown();
-  syncVersionNoticeInstallOptions();
+  if (!refreshOnly) syncVersionNoticeInstallOptions();
   if (bodyEl instanceof HTMLElement) bodyEl.style.display = isFailure ? 'none' : '';
   if (installOptionsEl instanceof HTMLElement) installOptionsEl.style.display = isFailure ? 'none' : '';
   if (footerEl instanceof HTMLElement) footerEl.style.display = isFailure ? 'none' : '';
@@ -848,6 +853,10 @@ function openVersionNoticeModal(overrideMode) {
   }
   if (bodyEl instanceof HTMLElement) {
     bodyEl.innerHTML = renderVersionReleaseNotes(versionButtonLatestReleaseNotes, versionButtonLatestBodyMarkdown);
+  }
+  if (refreshOnly) {
+    syncVersionNoticeDownloadButton();
+    return;
   }
   if (downloadBtn instanceof HTMLButtonElement) {
     downloadBtn.style.display = 'block';
@@ -3314,11 +3323,24 @@ async function checkVersionOnClick(versionBtn) {
   if (versionBtn.dataset.checking) return;
   versionBtn.dataset.checking = '1';
   const localVersion = chrome.runtime.getManifest().version;
+  const immediate = location.pathname === '/app/app.html' && ['latest','loading'].includes(versionButtonMode);
+  const modal = document.getElementById('version-notice-modal');
+  if (immediate) {
+    openVersionNoticeModal('latest');
+    if (!versionButtonLatestBodyMarkdown) {
+      void getUpdateLocal(VERSION_INSTALLED_RELEASE_DESCRIPTION_KEY).then(record => {
+        if (versionBtn.dataset.checking && record?.version === localVersion && record.desc && modal) {
+          modal.querySelector('#version-notice-body').innerHTML = renderVersionReleaseNotes([], record.desc);
+        }
+      }).catch(() => {});
+    }
+  }
   setVersionButtonState('loading', {localVersion});
   try {
     const result = await chrome.runtime.sendMessage({type:'BACKGROUND_UPDATE_CHECK_NOW',payload:{automatic:false}});
     if (!result?.ok) throw new Error(result?.message || '后台检查更新失败');
     if (result.awaitingReload || result.skipped || (result.updated && result.release?.reload)) {
+      if (immediate && modal) modal.style.display = 'none';
       const stored = await BjtuUpdateState.storage.get(VERSION_BACKGROUND_UPDATE_STATUS_KEY);
       const status = stored[VERSION_BACKGROUND_UPDATE_STATUS_KEY];
       renderBackgroundVersionButton(versionBtn, status);
@@ -3329,6 +3351,7 @@ async function checkVersionOnClick(versionBtn) {
     if (!release?.version) throw new Error('后台未返回版本信息');
     await loadVersionInfoInternal({
       tag_name:release.version, name:release.name, body:release.description,
+      sourceId:release.sourceId, releaseMetadata:release.releaseMetadata,
       published_at:parseUpdateSourceTime(release.time), zipball_url:release.url,
       reload:release.reload, force:release.force, clean:release.clean
     }, true);
@@ -3337,6 +3360,14 @@ async function checkVersionOnClick(versionBtn) {
     versionBtn.title = error.message;
   } finally {
     delete versionBtn.dataset.checking;
+  }
+  if (immediate && modal) {
+    if (modal.style.display !== 'flex') return;
+    if (versionButtonMode === 'latest') {
+      openVersionNoticeModal('latest', true);
+      return;
+    }
+    modal.style.display = 'none';
   }
   openVersionNoticeModal();
 }
@@ -3357,7 +3388,9 @@ function renderBackgroundVersionButton(versionBtn, status) {
 }
 
 function setupBackgroundVersionButton(versionBtn) {
-  const render = status => renderBackgroundVersionButton(versionBtn, status);
+  const render = status => {
+    if (!versionBtn.dataset.checking) renderBackgroundVersionButton(versionBtn, status);
+  };
   let changed=false;
   BjtuUpdateState.onChanged.addListener((changes,area)=>{
     if(area==='local'&&changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY]){changed=true;render(changes[VERSION_BACKGROUND_UPDATE_STATUS_KEY].newValue);}
