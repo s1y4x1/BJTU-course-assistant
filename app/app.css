@@ -1195,6 +1195,16 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 :is(#file-list,.saved-uploads-list) .upload-link-row .url-link {
     font-size: var(--bjtu-font-size-body, 13px);
 }
+.upload-file-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.upload-file-head-row > div:first-child { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.upload-file-head-row :is(.inline-status, .speed-display, .eta-display) {
+    font-size: var(--bjtu-font-size-body, 13px);
+    color: #6b7280;
+}
+.upload-file-head-row .inline-status.error,
+.upload-file-head-row .inline-status[data-tone="error"] { color: #c62828; }
+.upload-file-head-row .inline-status[data-tone="warning"] { color: #b45309; }
+.upload-file-head-row .inline-status[data-tone="success"] { color: #2e7d32; }
 .file-item .course-card-title > strong {
     font-size: inherit !important;
 }

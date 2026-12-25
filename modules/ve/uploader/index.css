@@ -19,11 +19,21 @@ body.ve-uploader-page #uploader-status.error, body.ve-uploader-page .inline-stat
 body.ve-uploader-page #uploader-error-actions { display: flex; gap: 8px; margin: 0 0 12px; }
 body.ve-uploader-page .file-item { overflow-wrap: anywhere; }
 body.ve-uploader-page .upload-file-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-body.ve-uploader-page .upload-file-head-row > div:first-child { min-width: 0; }
-body.ve-uploader-page .inline-status { margin-left: 8px; font-size: var(--bjtu-font-size-body, 13px); color: #6b7280; }
-body.ve-uploader-page .size-progress { margin-left: 5px; }
+body.ve-uploader-page .upload-file-head-row > div:first-child { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+body.ve-uploader-page .inline-status { font-size: var(--bjtu-font-size-body, 13px); color: #6b7280; }
+body.ve-uploader-page .inline-status[data-tone="error"] { color: #c62828; }
+body.ve-uploader-page .inline-status[data-tone="warning"] { color: #b45309; }
+body.ve-uploader-page .inline-status[data-tone="success"] { color: #2e7d32; }
+body.ve-uploader-page .speed-display, body.ve-uploader-page .eta-display { font-size: var(--bjtu-font-size-body, 13px); color: #6b7280; }
 body.ve-uploader-page .upload-link-row .btn { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 [hidden] { display: none !important; }
 html[data-color-scheme="dark"] body.ve-uploader-page { background: #0f172a; }
 html[data-color-scheme="dark"] body.ve-uploader-page #uploader-status { color: #cbd5e1; }
 html[data-color-scheme="dark"] body.ve-uploader-page #uploader-status.error { color: #f87171; }
+html[data-color-scheme="dark"] body.ve-uploader-page .inline-status,
+html[data-color-scheme="dark"] body.ve-uploader-page .speed-display,
+html[data-color-scheme="dark"] body.ve-uploader-page .eta-display { color: #cbd5e1 !important; }
+html[data-color-scheme="dark"] body.ve-uploader-page .inline-status.error,
+html[data-color-scheme="dark"] body.ve-uploader-page .inline-status[data-tone="error"] { color: #f87171 !important; }
+html[data-color-scheme="dark"] body.ve-uploader-page .inline-status[data-tone="warning"] { color: #fbbf24 !important; }
+html[data-color-scheme="dark"] body.ve-uploader-page .inline-status[data-tone="success"] { color: #4ade80 !important; }

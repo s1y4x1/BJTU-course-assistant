@@ -124,7 +124,7 @@
           setSizePair(ui.size, loaded, file.size, true);
           onProgress(loaded);
         }
-        if (event.lengthComputable && event.loaded >= event.total) ui.state.textContent = '等待服务器处理…';
+        if (event.lengthComputable && event.loaded >= event.total) ui.state.textContent = '校验中…';
       };
       xhr.onload = () => {
         if (xhr.status !== 200) {

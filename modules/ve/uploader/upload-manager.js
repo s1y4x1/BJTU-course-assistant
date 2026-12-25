@@ -356,10 +356,10 @@ function uploadFile(file, fileId, job) {
           <span class="upload-select-caption">作为作业附件</span>
         </label>
         <strong>${escapeHtml(file.name)}</strong>
-        <span class="inline-status" style="font-size:12px; margin-left:8px; color:#6b7280;">排队中…</span>
-        <span class="size-progress" style="margin-left:5px;">(${renderFileSizePair(0, file.size)})</span>
-        <span class="speed-display" style="font-size:12px; color:#666; margin-left:10px;"></span>
-        <span class="eta-display" style="font-size:12px; color:#6b7280; margin-left:10px;"></span>
+        <span class="inline-status">排队中…</span>
+        <span class="size-progress">(${renderFileSizePair(0, file.size)})</span>
+        <span class="speed-display"></span>
+        <span class="eta-display"></span>
       </div>
       <div>
         <label class="compress-upload-choice" style="display:none;align-items:center;gap:4px;margin-right:5px;"><input class="compress-upload-check" type="checkbox" style="width:auto;">压缩</label>
@@ -453,19 +453,7 @@ function uploadFile(file, fileId, job) {
   const setInlineStatus = (text = '', tone = 'normal') => {
     if (!inlineStatus) return;
     inlineStatus.textContent = String(text || '');
-    if (!text) {
-      inlineStatus.style.color = '#6b7280';
-      return;
-    }
-    if (tone === 'error') {
-      inlineStatus.style.color = '#c62828';
-    } else if (tone === 'warning') {
-      inlineStatus.style.color = '#b45309';
-    } else if (tone === 'success') {
-      inlineStatus.style.color = '#2e7d32';
-    } else {
-      inlineStatus.style.color = '#6b7280';
-    }
+    inlineStatus.dataset.tone = text ? tone : 'normal';
   };
 
   const doCancelUiAndAccounting = (statusText = '已取消') => {
@@ -703,10 +691,16 @@ function uploadFile(file, fileId, job) {
           window.filesData[fileId].uploaded = visibleLoaded;
           updateTotalProgress();
         }
-        if (percent >= 100) finishUploadTransfer();
+        if (percent >= 100) {
+          finishUploadTransfer();
+          setInlineStatus('校验中…');
+        }
       };
 
-      xhr.upload.onload = finishUploadTransfer;
+      xhr.upload.onload = () => {
+        finishUploadTransfer();
+        setInlineStatus('校验中…');
+      };
 
       xhr.onload = async () => {
         xhrRef = null;
