@@ -1198,13 +1198,13 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 .upload-file-head-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .upload-file-head-row > div:first-child { min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .upload-file-head-row :is(.inline-status, .speed-display, .eta-display) {
+    --upload-status-color: #6b7280;
     font-size: var(--bjtu-font-size-body, 13px);
-    color: #6b7280;
+    color: var(--upload-status-color);
 }
-.upload-file-head-row .inline-status.error,
-.upload-file-head-row .inline-status[data-tone="error"] { color: #c62828; }
-.upload-file-head-row .inline-status[data-tone="warning"] { color: #b45309; }
-.upload-file-head-row .inline-status[data-tone="success"] { color: #2e7d32; }
+.upload-file-head-row .inline-status:is(.error, [data-tone="error"]) { --upload-status-color: #c62828; }
+.upload-file-head-row .inline-status[data-tone="warning"] { --upload-status-color: #b45309; }
+.upload-file-head-row .inline-status[data-tone="success"] { --upload-status-color: #2e7d32; }
 .file-item .course-card-title > strong {
     font-size: inherit !important;
 }
