@@ -35,15 +35,8 @@
     return SPECS[stage] || SPECS.download;
   }
 
-  function resolveSettings(stored, stageOrSpec, fallback = DEFAULT_MODE) {
-    const spec = specFor(stageOrSpec);
-    if (!spec) return { enabled: false, mode: DEFAULT_MODE };
-    const record = stored && typeof stored === 'object' ? stored : {};
-    const enabled = record[spec.enabledKey] !== false;
-    return {
-      enabled,
-      mode: resolveMode(record[spec.modeKey], enabled, fallback)
-    };
+  function resolveSettings() {
+    return { enabled: true, mode: DEFAULT_MODE };
   }
 
   function init(options = {}) {
@@ -103,16 +96,6 @@
       applyDisabled(stage);
     };
 
-    const syncStageFromStored = (stage, stored) => {
-      const entry = entries[stage];
-      if (!entry) return;
-      const settings = resolveSettings(stored, entry.spec);
-      entry.state.enabled = settings.enabled;
-      entry.state.rawMode = stored?.[entry.spec.modeKey];
-      entry.state.mode = settings.mode;
-      render(stage);
-    };
-
     const save = async (patch, successMessage) => {
       try {
         await area.set(patch);
@@ -122,44 +105,49 @@
       }
     };
 
+    const forcedPatch = () => Object.fromEntries(Object.values(SPECS).flatMap((spec) => [
+      [spec.enabledKey, true],
+      [spec.modeKey, DEFAULT_MODE]
+    ]));
+
+    const applyForced = (stage) => {
+      const entry = entries[stage];
+      if (!entry) return;
+      entry.state.enabled = true;
+      entry.state.rawMode = DEFAULT_MODE;
+      entry.state.mode = DEFAULT_MODE;
+      render(stage);
+    };
+
     for (const entry of Object.values(entries)) {
       const { spec, checkbox, radios } = entry;
       checkbox?.addEventListener?.('change', () => {
         if (disposed) return;
-        entry.state.enabled = checkbox.checked === true;
-        entry.state.mode = resolveMode(entry.state.rawMode, entry.state.enabled);
-        render(spec.stage);
-        void save({ [spec.enabledKey]: entry.state.enabled }, '已应用更改');
+        applyForced(spec.stage);
+        void save(forcedPatch(), '已应用更改');
       });
       for (const radio of radios) {
         radio.addEventListener?.('change', () => {
-          if (disposed || radio.checked !== true) return;
-          const mode = normalizeMode(radio.value, DEFAULT_MODE);
-          entry.state.rawMode = mode;
-          entry.state.mode = mode;
-          render(spec.stage);
-          void save({ [spec.modeKey]: mode }, '已应用更改');
+          if (disposed) return;
+          applyForced(spec.stage);
+          void save(forcedPatch(), '已应用更改');
         });
       }
     }
 
     const storageListener = (changes, areaName) => {
       if (disposed || (areaName && areaName !== 'local')) return;
+      let needsNormalize = false;
       for (const entry of Object.values(entries)) {
-        const { spec, state } = entry;
-        let changed = false;
-        if (changes?.[spec.enabledKey]) {
-          state.enabled = changes[spec.enabledKey].newValue !== false;
-          changed = true;
-        }
-        if (changes?.[spec.modeKey]) {
-          state.rawMode = changes[spec.modeKey].newValue;
-          changed = true;
-        }
-        if (!changed) continue;
-        state.mode = resolveMode(state.rawMode, state.enabled);
-        render(spec.stage);
+        const { spec } = entry;
+        const enabledChanged = Boolean(changes?.[spec.enabledKey]);
+        const modeChanged = Boolean(changes?.[spec.modeKey]);
+        if (!enabledChanged && !modeChanged) continue;
+        if (enabledChanged && changes[spec.enabledKey].newValue !== true) needsNormalize = true;
+        if (modeChanged && changes[spec.modeKey].newValue !== DEFAULT_MODE) needsNormalize = true;
+        applyForced(spec.stage);
       }
+      if (needsNormalize) void save(forcedPatch());
     };
     global.chrome?.storage?.onChanged?.addListener?.(storageListener);
 
@@ -168,9 +156,13 @@
         const keys = Object.values(SPECS).flatMap((spec) => [spec.enabledKey, spec.modeKey]);
         const stored = await area.get(keys);
         if (disposed) return;
-        for (const stage of Object.keys(entries)) syncStageFromStored(stage, stored);
+        const needsNormalize = Object.values(SPECS).some((spec) => (
+          stored?.[spec.enabledKey] !== true || stored?.[spec.modeKey] !== DEFAULT_MODE
+        ));
+        for (const stage of Object.keys(entries)) applyForced(stage);
+        if (needsNormalize) void save(forcedPatch());
       } catch {
-        for (const stage of Object.keys(entries)) render(stage);
+        for (const stage of Object.keys(entries)) applyForced(stage);
       }
     })();
 

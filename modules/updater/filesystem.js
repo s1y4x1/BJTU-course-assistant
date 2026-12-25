@@ -367,14 +367,7 @@
   function resolveArchiveProgressNotificationSettings(stored, stage) {
     const shared = globalThis.BjtuUpdaterProgressOptions;
     if (typeof shared?.resolveSettings === 'function') return shared.resolveSettings(stored, stage);
-    const specs = shared?.SPECS || DEFAULT_PROGRESS_NOTIFICATION_SPECS;
-    const spec = specs[stage === 'download' ? 'download' : 'install'] || specs.download;
-    const record = stored && typeof stored === 'object' ? stored : {};
-    const enabled = record[spec.enabledKey] !== false;
-    const rawMode = record[spec.modeKey];
-    let mode = 'window';
-    if (rawMode === 'system' || rawMode === 'window') mode = rawMode;
-    return { enabled, mode };
+    return { enabled: true, mode: 'window' };
   }
 
   async function readArchiveProgressNotificationSettings(stage) {
@@ -385,7 +378,7 @@
       const stored = await global.chrome?.storage?.local?.get?.([spec.enabledKey, spec.modeKey]);
       return resolveArchiveProgressNotificationSettings(stored, stage);
     } catch {
-      return { enabled: false, mode: 'window' };
+      return { enabled: true, mode: 'window' };
     }
   }
 
@@ -418,7 +411,6 @@
 
   async function withArchiveProgressNotifications(stage, total, run) {
     const api = global.chrome?.notifications;
-    const store = global.chrome?.storage?.local;
     if (!api?.create || !api.clear) return run(() => {});
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
@@ -472,13 +464,6 @@
     };
     const onButton = (notificationId, buttonIndex) => {
       if (notificationId !== id || buttonIndex !== 0) return;
-      try {
-        const saving = store?.set?.({
-          updaterDownloadProgressNotificationEnabled: false,
-          updaterInstallProgressNotificationEnabled: false
-        });
-        if (saving?.catch) saving.catch(() => {});
-      } catch {}
       stop();
     };
     api.onButtonClicked?.addListener?.(onButton);
