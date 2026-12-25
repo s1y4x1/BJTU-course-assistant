@@ -2876,11 +2876,19 @@ function setVersionButtonState(mode, { localVersion = '', latestVersion = '', la
     versionDownloadReload = versionButtonLatestReload;
   }
 
-  versionBtn.className = `version-btn ${versionButtonMode}`;
+  versionBtn._bgVersionRenderKey = '';
+  const nextClassName = `version-btn ${versionButtonMode}`;
+  if (versionBtn.className !== nextClassName) versionBtn.className = nextClassName;
   versionBtn.disabled = !(versionButtonMode === 'failure' || versionButtonMode === 'outdated' || versionButtonMode === 'latest' || versionButtonMode === 'ahead');
 
   if (versionButtonMode === 'loading') {
-    versionBtn.innerHTML = '<span class="version-btn-spinner"></span><span>正在检查更新…</span>';
+    const spinner = versionBtn.querySelector('.version-btn-spinner');
+    const label = spinner?.nextElementSibling;
+    if (!spinner || !label) {
+      versionBtn.innerHTML = '<span class="version-btn-spinner"></span><span>正在检查更新…</span>';
+    } else if (label.textContent !== '正在检查更新…') {
+      label.textContent = '正在检查更新…';
+    }
     return;
   }
   if (versionButtonMode === 'failure') {
@@ -3371,18 +3379,26 @@ async function checkVersionOnClick(versionBtn) {
 }
 
 function renderBackgroundVersionButton(versionBtn, status) {
-    const manifest=chrome.runtime.getManifest();
     const phase=status?.status || '';
+    const renderKey=[phase,status?.ver || status?.version || '',status?.name || '',status?.error || ''].join('\u0001');
+    if(versionBtn._bgVersionRenderKey===renderKey) {
+      versionBtn.disabled=false;
+      versionBtn.title=status?.error || '点击查看更新信息';
+      return;
+    }
+    const manifest=chrome.runtime.getManifest();
     const busy=['checking','downloading','installing','reloading'].includes(phase);
     const mode=busy?'loading':phase==='error'?'failure':['optional-update-available','directory-required'].includes(phase)?'outdated':'latest';
     setVersionButtonState(mode,{localVersion:manifest.version,latestVersion:status?.ver || status?.version || manifest.version,
       latestDisplayVersion:status?.name || manifest.version_name || manifest.version});
     if(busy) {
       const label=versionBtn.querySelector('span:last-child');
-      label.textContent=({checking:'正在检查更新…',downloading:'正在下载更新…',installing:'正在覆盖解压…',reloading:'正在重新加载…'})[phase];
+      const nextLabel=({checking:'正在检查更新…',downloading:'正在下载更新…',installing:'正在覆盖解压…',reloading:'正在重新加载…'})[phase];
+      if(label&&label.textContent!==nextLabel) label.textContent=nextLabel;
     }else if(phase==='awaiting-reload')versionBtn.textContent='更新已完成，等待重新加载';
     versionBtn.disabled=false;
     versionBtn.title=status?.error || '点击查看更新信息';
+    versionBtn._bgVersionRenderKey=renderKey;
 }
 
 function setupBackgroundVersionButton(versionBtn) {
