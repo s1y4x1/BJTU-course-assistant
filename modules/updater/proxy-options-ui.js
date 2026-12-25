@@ -43,6 +43,13 @@
     return Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : null;
   }
 
+  function downloadDurationColor(durationMs) {
+    const seconds = Math.max(0, Number(durationMs) || 0) / 1000;
+    const factor = Math.max(0, Math.min(1, 1 / (seconds / 2 + 1)));
+    const hue = Math.round(120 * factor);
+    return `hsl(${hue}, 100%, 50%)`;
+  }
+
   function describeSuccess(entry) {
     return `延迟 ${formatLatency(entry.latencyMs)} · 速度 ${formatSpeed(entry.speedBps)}`;
   }
@@ -96,15 +103,20 @@
       autoBadge.textContent = text || '';
       autoBadge.hidden = !text;
     };
-    const setMetric = (id, state, text, detail = '') => {
+    const setMetric = (id, state, text, detail = '', color = '') => {
       const element = metricElements.get(id);
       if (!element) return;
       element.dataset.state = state;
       element.textContent = text;
       element.title = detail || text;
+      if (color) element.style.color = color;
+      else element.style.removeProperty('color');
     };
+    const entryColor = (entry) => (
+      entry?.status === 'success' ? downloadDurationColor(entry.durationMs) : ''
+    );
     const describeProgress = (progress) => {
-      if (!progress || progress.phase === 'connecting') return '测速中…';
+      if (!progress || progress.phase === 'connecting') return '连接中…';
       const percent = progressPercent(progress);
       const loaded = Math.max(0, Number(progress.loaded) || 0);
       const parts = [percent === null ? `已下载 ${formatBytes(loaded)}` : `下载中 ${Math.floor(percent)}%`];
@@ -155,18 +167,67 @@
         elements.bar.style.width = '';
       }
     };
+    let testingStartedAt = 0;
+    const progressColor = (progress) => {
+      if (!progress) return '';
+      if (progress.phase === 'connecting') {
+        const startedAt = Number(progress.startedAt) || Date.now();
+        return downloadDurationColor(Date.now() - startedAt);
+      }
+      if (progress.phase === 'downloading') return downloadDurationColor(progress.durationMs);
+      return '';
+    };
     const applyTestingMetric = (id) => {
       const progress = progressById.get(id);
       if (progress) {
-        setMetric(id, 'testing', describeProgress(progress), '正在下载完整更新压缩包测速');
+        setMetric(
+          id,
+          'testing',
+          describeProgress(progress),
+          '正在下载完整更新压缩包测速',
+          progressColor(progress)
+        );
         return;
       }
       const stale = cacheEntries[id];
       if (stale?.status === 'success') {
         setMetric(id, 'testing', `${describeSuccess(stale)} · 更新中…`, '正在重新测速');
       } else {
-        setMetric(id, 'testing', '测速中…', '正在连接并下载完整更新压缩包测速');
+        setMetric(id, 'testing', '连接中…', '正在连接并下载完整更新压缩包测速');
       }
+    };
+    const applyAutoTestingMetric = () => {
+      const elapsedMs = Math.max(0, Date.now() - (testingStartedAt || Date.now()));
+      setMetric(
+        'auto',
+        'testing',
+        '连接中…',
+        '正在测速可用更新源',
+        downloadDurationColor(elapsedMs)
+      );
+    };
+    let progressTicker = null;
+    const stopProgressTicker = () => {
+      if (progressTicker) {
+        clearInterval(progressTicker);
+        progressTicker = null;
+      }
+    };
+    const tickProgressMetrics = () => {
+      if (disposed) {
+        stopProgressTicker();
+        return;
+      }
+      for (const id of testingIds) {
+        if (progressById.get(id)?.phase === 'connecting') applyTestingMetric(id);
+      }
+      if (testingIds.size && !sourceIds.some((id) => cacheEntries[id]?.status === 'success')) {
+        applyAutoTestingMetric();
+      }
+    };
+    const startProgressTicker = () => {
+      stopProgressTicker();
+      progressTicker = setInterval(tickProgressMetrics, 100);
     };
     const render = () => {
       if (disposed) return;
@@ -178,7 +239,10 @@
         }
         syncItemProgress(id, false);
         const status = describeEntry(cacheEntries[id]);
-        setMetric(id, status.state, status.text, cacheEntries[id]?.error || status.text);
+        const entry = cacheEntries[id];
+        const color = entryColor(entry)
+          || (entry?.status === 'error' || entry?.errorCode === 'timeout' ? downloadDurationColor(Infinity) : '');
+        setMetric(id, status.state, status.text, entry?.error || status.text, color);
       }
       const successes = sourceIds
         .map((id) => ({ id, entry: cacheEntries[id] }))
@@ -193,12 +257,13 @@
           'auto',
           'success',
           describeSuccess(best.entry),
-          `自动模式并行下载同版本更新包；参考测速结果：${bestLabel}`
+          `自动模式并行下载同版本更新包；参考测速结果：${bestLabel}`,
+          entryColor(best.entry)
         );
       } else if (testingIds.size) {
         syncItemProgress('auto', true);
         setAutoBadge('');
-        setMetric('auto', 'testing', '测速中…', '正在测速可用更新源');
+        applyAutoTestingMetric();
       } else if (sourceIds.every((id) => cacheEntries[id])) {
         syncItemProgress('auto', false);
         setAutoBadge('');
@@ -227,8 +292,10 @@
       const targets = sourceIds.filter((id) => force || !sources.isSpeedTestCacheFresh(cacheEntries[id], now));
       if (!targets.length) return;
       testingIds = new Set(targets);
+      testingStartedAt = Date.now();
       for (const id of targets) progressById.delete(id);
       if (testButton) testButton.disabled = true;
+      startProgressTicker();
       render();
       try {
         await Promise.all(targets.map(async id => {
@@ -236,7 +303,16 @@
             storage: area,
             onProgress: (progress) => {
               if (disposed || !testingIds.has(id)) return;
-              progressById.set(id, progress);
+              const previous = progressById.get(id);
+              const nextProgress = progress.phase === 'connecting'
+                ? {
+                    ...progress,
+                    startedAt: previous?.phase === 'connecting' && previous.startedAt
+                      ? previous.startedAt
+                      : Date.now()
+                  }
+                : progress;
+              progressById.set(id, nextProgress);
               syncItemProgress(id, true);
               applyTestingMetric(id);
             }
@@ -248,6 +324,7 @@
           render();
         }));
       } finally {
+        stopProgressTicker();
         testingIds.clear();
         progressById.clear();
         if (testButton) testButton.disabled = root.classList.contains('is-disabled');
@@ -297,6 +374,7 @@
       render,
       dispose() {
         disposed = true;
+        stopProgressTicker();
         global.chrome?.storage?.onChanged?.removeListener?.(storageListener);
       }
     };

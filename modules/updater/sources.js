@@ -337,11 +337,17 @@
       const speedBps = Number(entry.speedBps);
       const latencyMs = Number(entry.latencyMs);
       if (!(speedBps > 0) || !(latencyMs >= 0)) return null;
+      const bytes = Math.max(0, Number(entry.bytes) || 0);
+      const hasDuration = entry.durationMs !== null && entry.durationMs !== undefined && entry.durationMs !== '';
+      const durationMs = hasDuration && Number.isFinite(Number(entry.durationMs)) && Number(entry.durationMs) >= 0
+        ? Number(entry.durationMs)
+        : (bytes > 0 ? bytes * 1000 / speedBps : latencyMs);
       return {
         status: 'success',
         latencyMs,
         speedBps,
-        bytes: Math.max(0, Number(entry.bytes) || 0),
+        bytes,
+        durationMs,
         testedAt,
         expiresAt: Number(entry.expiresAt) || testedAt + SPEED_CACHE_TTL_MS
       };
@@ -472,7 +478,8 @@
         loaded,
         total: totalBytes,
         percent: totalBytes > 0 ? Math.max(0, Math.min(100, loaded * 100 / totalBytes)) : null,
-        speedBps: Math.max(1, Math.round(loaded * 1000 / Math.max(1, at - startedAt)))
+        speedBps: Math.max(1, Math.round(loaded * 1000 / Math.max(1, at - startedAt))),
+        durationMs: Math.max(0, at - startedAt)
       });
       let firstByteAt = 0;
       let lastByteAt = 0;
@@ -524,6 +531,7 @@
         latencyMs,
         speedBps,
         bytes: received,
+        durationMs: elapsedMs,
         testedAt,
         expiresAt: testedAt + SPEED_CACHE_TTL_MS
       });
