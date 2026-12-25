@@ -353,20 +353,61 @@
     };
   }
 
+  const DEFAULT_PROGRESS_NOTIFICATION_SPECS = {
+    download: {
+      enabledKey: 'updaterDownloadProgressNotificationEnabled',
+      modeKey: 'updaterDownloadProgressNotificationMode'
+    },
+    install: {
+      enabledKey: 'updaterInstallProgressNotificationEnabled',
+      modeKey: 'updaterInstallProgressNotificationMode'
+    }
+  };
+
+  function resolveArchiveProgressNotificationSettings(stored, stage) {
+    const shared = globalThis.BjtuUpdaterProgressOptions;
+    if (typeof shared?.resolveSettings === 'function') return shared.resolveSettings(stored, stage);
+    const specs = shared?.SPECS || DEFAULT_PROGRESS_NOTIFICATION_SPECS;
+    const spec = specs[stage === 'download' ? 'download' : 'install'] || specs.download;
+    const record = stored && typeof stored === 'object' ? stored : {};
+    const enabled = record[spec.enabledKey] !== false;
+    const rawMode = record[spec.modeKey];
+    let mode = 'window';
+    if (rawMode === 'system' || rawMode === 'window') mode = rawMode;
+    return { enabled, mode };
+  }
+
+  async function readArchiveProgressNotificationSettings(stage) {
+    const shared = globalThis.BjtuUpdaterProgressOptions;
+    const specs = shared?.SPECS || DEFAULT_PROGRESS_NOTIFICATION_SPECS;
+    const spec = specs[stage === 'download' ? 'download' : 'install'] || specs.download;
+    try {
+      const stored = await global.chrome?.storage?.local?.get?.([spec.enabledKey, spec.modeKey]);
+      return resolveArchiveProgressNotificationSettings(stored, stage);
+    } catch {
+      return { enabled: false, mode: 'window' };
+    }
+  }
+
   // Scope notifications to actual transfers, not the lifetime of a dialog or a
   // persisted status. Concurrent tabs must not close each other's notifications.
   async function withArchiveProgress(stage, total, run, options = {}) {
-    const reporter = options?.progressWindow === false
-      ? null
-      : createArchiveProgressWindowReporter(stage, total);
+    const settings = await readArchiveProgressNotificationSettings(stage);
+    const reporter = settings.enabled && settings.mode === 'window' && options?.progressWindow !== false
+      ? createArchiveProgressWindowReporter(stage, total)
+      : null;
+    const useSystemNotification = settings.mode === 'system' && settings.enabled === true;
     let failed = false;
     try {
-      return await withArchiveProgressNotifications(stage, total, reporter
-        ? (report) => run((done, size = total, label = '') => {
-          reporter.report(done, size, label);
-          return report(done, size, label);
-        })
-        : run);
+      if (useSystemNotification) {
+        return await withArchiveProgressNotifications(stage, total, (report) => run((done, size = total, label = '') => {
+          reporter?.report(done, size, label);
+          report(done, size, label);
+        }));
+      }
+      return await run((done, size = total, label = '') => {
+        reporter?.report(done, size, label);
+      });
     } catch (error) {
       failed = true;
       throw error;
@@ -378,14 +419,7 @@
   async function withArchiveProgressNotifications(stage, total, run) {
     const api = global.chrome?.notifications;
     const store = global.chrome?.storage?.local;
-    const enabledKey = stage === 'download'
-      ? 'updaterDownloadProgressNotificationEnabled'
-      : 'updaterInstallProgressNotificationEnabled';
     if (!api?.create || !api.clear) return run(() => {});
-    try {
-      const stored = await store?.get?.(enabledKey);
-      if (stored?.[enabledKey] !== true) return run(() => {});
-    } catch {}
     const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
     const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
     const format = bytes => bytes < 1024 ? bytes + ' B'

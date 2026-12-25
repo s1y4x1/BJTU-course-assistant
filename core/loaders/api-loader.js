@@ -4,6 +4,7 @@
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.api) return false;
     await global.BjtuModuleRegistry.loadScript('modules/api/execution-history.js');
+    if(available.updater && !global.BjtuUpdaterProgressOptions)await global.BjtuModuleRegistry.loadScript('modules/updater/progress-options-ui.js');
     if(available.updater && !global.BjtuUpdateFileSystem)await global.BjtuModuleRegistry.loadScript('modules/updater/filesystem.js');
     await global.BjtuModuleRegistry.loadScript('modules/api/script-files.js');
     await global.BjtuModuleRegistry.loadScript('modules/api/script-library.js');

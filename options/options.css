@@ -625,3 +625,12 @@ html[data-color-scheme="dark"] .updater-proxy-metrics[data-state="success"] { co
 html[data-color-scheme="dark"] .updater-proxy-metrics[data-state="testing"] { color:#fbbf24; }
 html[data-color-scheme="dark"] .updater-proxy-metrics[data-state="timeout"],
 html[data-color-scheme="dark"] .updater-proxy-metrics[data-state="error"] { color:#f87171; }
+
+.updater-progress-options { display:grid; margin-top:6px; }
+.updater-progress-option { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; }
+.updater-progress-option-header { display:flex; align-items:center; gap:8px; margin:0; }
+.updater-progress-option-header input[type="checkbox"] { width:auto; margin:0; flex:0 0 auto; }
+.updater-progress-mode-options { display:flex; align-items:center; gap:12px; white-space:nowrap; line-height:1.4; }
+.updater-progress-mode-options input[type="radio"] { width:auto; height:auto; margin:0; flex:none; }
+.updater-progress-mode-options label { display:inline-flex; align-items:center; gap:4px; margin:0; }
+.updater-progress-mode-options label.is-disabled { opacity:.5; cursor:not-allowed; }

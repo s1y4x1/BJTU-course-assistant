@@ -89,6 +89,15 @@ let requestForUpdate = false;
 function initialize() {
   return initialization ??= (async () => {
     if (!globalThis.BjtuUpdateFileSystem) {
+      if (!globalThis.BjtuUpdaterProgressOptions) {
+        const progressOptionsScript = document.createElement('script');
+        progressOptionsScript.src = chrome.runtime.getURL('modules/updater/progress-options-ui.js');
+        await new Promise((resolve, reject) => {
+          progressOptionsScript.onload = resolve;
+          progressOptionsScript.onerror = () => reject(new Error('无法加载更新进度选项模块'));
+          document.head.append(progressOptionsScript);
+        }).catch(() => {});
+      }
       const script = document.createElement('script');
       script.src = chrome.runtime.getURL('modules/updater/filesystem.js');
       await new Promise((resolve, reject) => {

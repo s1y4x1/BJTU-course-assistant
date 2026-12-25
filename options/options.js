@@ -1424,13 +1424,11 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   });
   document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
   document.getElementById('updateDirectoryStartupCheckEnabled').checked = updateDirectoryStartupCheckEnabled !== false;
-  const progressNotificationStored = await chrome.storage.local.get([
-    'updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled'
-  ]);
-  document.getElementById('updaterDownloadProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterDownloadProgressNotificationEnabled === true;
-  document.getElementById('updaterInstallProgressNotificationEnabled').checked =
-    progressNotificationStored.updaterInstallProgressNotificationEnabled === true;
+  const updaterProgressController = globalThis.BjtuUpdaterProgressOptions?.init?.({
+    root: document.getElementById('updaterProgressNotificationOptions'),
+    storage: chrome.storage.local,
+    setMessage: (text, ok) => setMsg(text, ok)
+  }) || null;
   const updaterProxyController = globalThis.BjtuUpdaterProxyOptions?.init?.({
     root: document.getElementById('updaterProxyOptions'),
     storage: chrome.storage.local,
@@ -1687,6 +1685,20 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       const proxyRoot = document.getElementById('updaterProxyOptions');
       proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
       proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
+    }
+    if (updaterProgressController) {
+      updaterProgressController.setDisabled(!parentEnabled);
+    } else {
+      for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
+        const child = document.getElementById(id);
+        if (!(child instanceof HTMLInputElement)) continue;
+        child.disabled = !parentEnabled;
+        child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+      }
+      document.getElementById('updaterProgressNotificationOptions')?.querySelectorAll('input[type="radio"]').forEach((input) => {
+        input.disabled = !parentEnabled;
+        input.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+      });
     }
     const editor = document.getElementById('backgroundAutoUpdateIntervalEditor');
     editor?.classList.toggle('is-disabled', !parentEnabled);
@@ -2268,9 +2280,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.updateDirectoryStartupCheckEnabled) {
         applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
       }
-      for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
-        if (changes[id]) applyBooleanUi(id, changes[id].newValue, false);
-      }
       if (changes.backgroundAutoUpdateIntervalMinutes) {
         setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
       }
@@ -2673,12 +2682,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await chrome.storage.local.set({ updateDirectoryStartupCheckEnabled: event.currentTarget.checked === true });
     setMsg('已应用更改');
   });
-  for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
-    document.getElementById(id)?.addEventListener('change', async (event) => {
-      await chrome.storage.local.set({ [id]: event.currentTarget.checked === true });
-      setMsg('已应用更改');
-    });
-  }
   document.getElementById('backgroundAutoInstallOptionalEnabled')?.addEventListener('change', async (event) => {
     const enabled = !!event.currentTarget.checked;
     await chrome.storage.local.set({ backgroundAutoInstallOptionalEnabled: enabled });
@@ -3102,8 +3105,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       backgroundAutoUpdateEnabled: DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED,
       androidRuntimeRecommendationSeen: {},
       updateDirectoryStartupCheckEnabled: true,
-      updaterDownloadProgressNotificationEnabled: false,
-      updaterInstallProgressNotificationEnabled: false,
+      updaterDownloadProgressNotificationEnabled: true,
+      updaterInstallProgressNotificationEnabled: true,
+      updaterDownloadProgressNotificationMode: 'window',
+      updaterInstallProgressNotificationMode: 'window',
       updateFileConcurrency: null,
       backgroundAutoInstallOptionalEnabled: DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED,
       backgroundAutoInstallForcedEnabled: true,
@@ -3334,6 +3339,8 @@ function resetSettingSection(key) {
     animationSpeed:'animationSpeedValue',dateFormatSettings:'dateSeparator',
     saveUploadedFilesEnabled:'saveUploadsEnabled',
     updaterProxyMode:'updaterProxyOption',
+    updaterDownloadProgressNotificationMode:'updaterDownloadProgressNotificationEnabled',
+    updaterInstallProgressNotificationMode:'updaterInstallProgressNotificationEnabled',
     yktActivityTypes:'.ykt-activity-type',moocActivityTypes:'.mooc-activity-type',
     citelActivityTypes:'.citel-activity-type',xuetangxActivityTypes:'.xuetangx-activity-type',
     xuetangxCourseStatuses:'.xuetangx-course-status'

@@ -503,7 +503,7 @@ tryImportModuleScripts('../modules/sso/vendor/sm2.min.js', '../modules/sso/syste
 tryImportModuleScripts('../modules/mail/system.js');
 tryImportModuleScripts('../modules/campusnet/background.js');
 tryImportModuleScripts('../modules/chatroom/background.js');
-tryImportModuleScripts('../modules/updater/sources.js', '../modules/updater/filesystem.js', '../modules/updater/progress-window.js', '../modules/updater/background.js');
+tryImportModuleScripts('../modules/updater/progress-options-ui.js', '../modules/updater/sources.js', '../modules/updater/filesystem.js', '../modules/updater/progress-window.js', '../modules/updater/background.js');
 tryImportModuleScripts('../modules/jlgj/background.js');
 tryImportModuleScripts('../modules/mooc/background.js');
 tryImportModuleScripts('../modules/mrjzy/background.js');

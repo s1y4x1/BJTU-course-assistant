@@ -359,15 +359,11 @@
     if (startupCheckInput instanceof HTMLInputElement) {
       startupCheckInput.checked = updateDirectoryStartupCheckEnabled !== false;
     }
-    const progressNotificationStored = await chrome.storage.local.get([
-      'updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled'
-    ]);
-    const progressInputs = ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']
-      .map((id) => byId(id))
-      .filter((input) => input instanceof HTMLInputElement);
-    progressInputs.forEach((input) => {
-      input.checked = progressNotificationStored[input.id] === true;
-    });
+    const progressController = global.BjtuUpdaterProgressOptions?.init?.({
+      root: byId('updaterProgressNotificationOptions'),
+      storage: chrome.storage.local,
+      setMessage: (text, ok) => setMsg(text, ok)
+    }) || null;
     const proxyController = global.BjtuUpdaterProxyOptions?.init?.({
       root: byId('updaterProxyOptions'),
       storage: chrome.storage.local,
@@ -389,6 +385,20 @@
         const proxyRoot = byId('updaterProxyOptions');
         proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
         proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
+      }
+      if (progressController) {
+        progressController.setDisabled(!parentEnabled);
+      } else {
+        for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
+          const child = byId(id);
+          if (!(child instanceof HTMLInputElement)) continue;
+          child.disabled = !parentEnabled;
+          child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+        }
+        byId('updaterProgressNotificationOptions')?.querySelectorAll('input[type="radio"]').forEach((input) => {
+          input.disabled = !parentEnabled;
+          input.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+        });
       }
       const editor = byId('backgroundAutoUpdateIntervalEditor');
       editor?.classList.toggle('is-disabled', !parentEnabled);
@@ -502,13 +512,6 @@
       await chrome.storage.local.set({ updateDirectoryStartupCheckEnabled: event.currentTarget.checked === true });
       setMsg('已应用更改');
     });
-    progressInputs.forEach((input) => {
-      input.addEventListener('change', async (event) => {
-        await chrome.storage.local.set({ [input.id]: event.currentTarget.checked === true });
-        setMsg('已应用更改');
-      });
-    });
-
     const bindScheduleIntervalSetting = (prefix, key, fallback, label) => {
       const save = async () => {
         const minutes = readScheduleIntervalEditor(prefix);
@@ -591,9 +594,6 @@
       }
       if (changes.updateDirectoryStartupCheckEnabled && startupCheckInput instanceof HTMLInputElement) {
         startupCheckInput.checked = changes.updateDirectoryStartupCheckEnabled.newValue !== false;
-      }
-      for (const input of progressInputs) {
-        if (changes[input.id]) input.checked = changes[input.id].newValue === true;
       }
       if (changes.backgroundAutoUpdateIntervalMinutes) {
         setScheduleIntervalEditor(

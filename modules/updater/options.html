@@ -98,14 +98,28 @@
         <input type="checkbox" id="backgroundAutoInstallOptionalEnabled" style="width:auto;" />
         自动安装非强制更新
       </label>
-      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
-        <input type="checkbox" id="updaterDownloadProgressNotificationEnabled" style="width:auto;">
-        通知下载进度
-      </label>
-      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
-        <input type="checkbox" id="updaterInstallProgressNotificationEnabled" style="width:auto;">
-        通知安装进度
-      </label>
+      <div id="updaterProgressNotificationOptions" class="updater-progress-options" style="padding-left:22px;">
+        <div class="updater-progress-option" data-progress-notification="download">
+          <label class="updater-progress-option-header">
+            <input type="checkbox" id="updaterDownloadProgressNotificationEnabled" checked style="width:auto;">
+            <span>通知下载进度</span>
+          </label>
+          <div class="updater-progress-mode-options" role="radiogroup" aria-label="下载进度通知方式">
+            <label><input type="radio" name="updaterDownloadProgressNotificationMode" id="updaterDownloadProgressNotificationMode-system" value="system"> 系统通知</label>
+            <label><input type="radio" name="updaterDownloadProgressNotificationMode" id="updaterDownloadProgressNotificationMode-window" value="window" checked> 浏览器窗口</label>
+          </div>
+        </div>
+        <div class="updater-progress-option" data-progress-notification="install">
+          <label class="updater-progress-option-header">
+            <input type="checkbox" id="updaterInstallProgressNotificationEnabled" checked style="width:auto;">
+            <span>通知安装进度</span>
+          </label>
+          <div class="updater-progress-mode-options" role="radiogroup" aria-label="安装进度通知方式">
+            <label><input type="radio" name="updaterInstallProgressNotificationMode" id="updaterInstallProgressNotificationMode-system" value="system"> 系统通知</label>
+            <label><input type="radio" name="updaterInstallProgressNotificationMode" id="updaterInstallProgressNotificationMode-window" value="window" checked> 浏览器窗口</label>
+          </div>
+        </div>
+      </div>
       <div id="backgroundAutoUpdateStatus" class="option-status" style="margin-top:8px; margin-bottom:0;">后台自动更新未启用。</div>
       <label>「在 Android 上使用课程助手」
         <select id="androidRuntimeRecommendationMode" aria-label="Android 运行层提醒时机">
@@ -136,6 +150,7 @@
 <script src="../../modules/captcha/mis-assets.js"></script>
 <script src="../../core/android-release.js"></script>
 <script src="../../UI/file-size-emphasis.js"></script>
+<script src="../../modules/updater/progress-options-ui.js"></script>
 <script src="../../modules/updater/filesystem.js"></script>
 <script src="../../modules/updater/directory-permission.js"></script>
 <script src="../../UI/marked.umd.js"></script>
