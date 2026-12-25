@@ -1162,14 +1162,17 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
 });
 
 (async function init() {
-  // 「窗口与页面」独立初始化，其余分组等模块与各自设置加载完成后再统一显示。
+  void globalThis.BjtuOptionsModules.initAll({ setMessage: setMsg }).catch(error => {
+    console.error('[bjtu] options modules initialization failed:', error);
+    setMsg('模块选项初始化失败：' + String(error?.message || error), false);
+  });
   void initPopupSection();
   setupOptionsSectionNav();
   setupOptionsCollapse();
   void renderExtensionRuntimeInfo();
   await globalThis.__bjtuOptionsFragmentsReady;
   renderOptionsSectionNav();
-  await globalThis.__bjtuOptionsModulesReady;
+  await globalThis.__bjtuOptionsModulesReady.catch(() => {});
   renderOptionsSectionNav();
   finishOptionsSectionNavDiscovery();
   globalThis.BjtuOptionTips?.setup?.();
@@ -1178,11 +1181,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await globalThis.BjtuModuleRegistry.loadScript('modules/ve/file-preview.js');
     await globalThis.BjtuVeFilePreview.initOptions();
   }
-  // Module contexts may wait on background requests; they must not hide all settings.
-  void globalThis.BjtuOptionsModules?.initAll({ setMessage: setMsg }).catch(error => {
-    console.error('[bjtu] options modules initialization failed:', error);
-    setMsg('模块选项初始化失败：' + String(error?.message || error),false);
-  });
   await globalThis.BjtuUiOrder.ready;
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
@@ -1762,7 +1760,8 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     homeworkBackgroundRefreshStatusEl.textContent = messages[state] || '等待下一次后台作业获取。';
   };
   updateBackgroundAutoUpdateOptionsDisabled();
-  globalThis.BjtuOptionsModules?.revealSection?.('updater');
+  void Promise.all([updaterProgressController?.ready, updaterProxyController?.ready])
+    .then(() => globalThis.BjtuOptionsModules?.revealSection?.('updater'));
 
   const renderHomeworkReminderAccounts = (context) => {
     if (!(homeworkReminderAccountSelect instanceof HTMLSelectElement)) return;

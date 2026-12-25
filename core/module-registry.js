@@ -140,10 +140,15 @@
     }
   });
 
-  async function exists(id) {
+  async function exists(id, deferOptions = false) {
     if (!MODULES[id]) return false;
     try {
-      const files = ['module.json', ...(MODULES[id].styles || []), ...(MODULES[id].files || [])].map(path => `modules/${id}/${path}`);
+      const { styles = [], files: assets = [], options } = MODULES[id];
+      // The options page loads and validates each card independently.
+      const deferred = deferOptions ? ['options.html', options?.fragment, options?.style, options?.script] : [];
+      const files = ['module.json', ...styles, ...assets]
+        .filter(path => !deferred.includes(path))
+        .map(path => `modules/${id}/${path}`);
       files.push(...(MODULES[id].sharedFiles || []));
       const responses = await Promise.all(files.map((path) => fetch(
         chrome.runtime.getURL(path),
@@ -167,7 +172,8 @@
   }
 
   const installed = (async () => {
-    const entries = await Promise.all(Object.keys(MODULES).map(async (id) => [id, await exists(id)]));
+    const deferOptions = typeof document !== 'undefined' && !!document.getElementById('options-module-slots');
+    const entries = await Promise.all(Object.keys(MODULES).map(async (id) => [id, await exists(id, deferOptions)]));
     return Object.fromEntries(entries);
   })();
 

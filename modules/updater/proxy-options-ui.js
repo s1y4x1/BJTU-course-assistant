@@ -179,16 +179,19 @@
     };
     global.chrome?.storage?.onChanged?.addListener?.(storageListener);
 
-    void (async () => {
+    const ready = (async () => {
       try {
         const stored = await area.get(STORAGE_KEY);
         if (!disposed) applyMode(stored?.[STORAGE_KEY]);
       } catch {}
+    })();
+    void ready.then(async () => {
       if (!disposed) await renderCached();
       if (!disposed) await refreshSpeedTests();
-    })();
+    }).catch(error => setMessage(error.message, false));
 
     return {
+      ready,
       applyMode,
       getMode: () => radios().find((input) => input.checked)?.value || 'auto',
       setDisabled,

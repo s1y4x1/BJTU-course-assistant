@@ -769,16 +769,16 @@
         && state.moduleReady && !state.recognizerReady;
     });
     await Promise.all([modelsReady, coreCheckReady, runtimeReady]);
-    await prepareModel(selectedVersion, { interactive: false, notify: false });
+    void prepareModel(selectedVersion, { interactive: false, notify: false });
   }
 
-  function init(context) {
+  async function init(context) {
     if (initialized) return;
     initialized = true;
     setMessage = typeof context?.setMessage === 'function' ? context.setMessage : setMessage;
     const params=new URLSearchParams(location.search),embedded=params.get('embedded')==='1',feature=params.get('feature');
     if (embedded) for (const child of document.querySelector('.captcha-options-card').children) child.style.display=child.dataset.captchaSection===(feature==='sso'?'ecard':feature==='campusnet'?'ve':feature)?'':'none';
-    if (!embedded || feature==='ecard' || feature==='sso') void global.BjtuEcardCaptchaOptions.init(context).catch(error => setMessage(error.message,false));
+    if (!embedded || feature==='ecard' || feature==='sso') await global.BjtuEcardCaptchaOptions.init(context);
     if (embedded && (feature==='ecard' || feature==='sso')) return;
     const list = document.getElementById('captchaModelList');
     if (!(list instanceof HTMLElement)) return;
@@ -824,9 +824,8 @@
       void selectModel(version);
     });
     const veToggle = document.getElementById('veCaptchaRecognitionEnabled');
-    void chrome.storage.local.get('veCaptchaRecognitionEnabled').then((stored) => {
-      veToggle.checked = stored.veCaptchaRecognitionEnabled === true;
-    });
+    const stored = await chrome.storage.local.get(['veCaptchaRecognitionEnabled', 'campusnetCaptchaRecognitionEnabled']);
+    veToggle.checked = stored.veCaptchaRecognitionEnabled === true;
     veToggle.addEventListener('change', () => {
       void chrome.storage.local.set({ veCaptchaRecognitionEnabled: veToggle.checked });
       if (veToggle.checked) void prepareModel(selectedVersion);
@@ -834,7 +833,7 @@
       updateCoreDeleteButton();
     });
     const campusnetToggle=document.getElementById('campusnetCaptchaRecognitionEnabled');
-    void chrome.storage.local.get('campusnetCaptchaRecognitionEnabled').then(stored=>{campusnetToggle.checked=stored.campusnetCaptchaRecognitionEnabled===true;renderModels();updateCoreDeleteButton();});
+    campusnetToggle.checked = stored.campusnetCaptchaRecognitionEnabled === true;
     campusnetToggle.addEventListener('change',()=>{
       void chrome.storage.local.set({campusnetCaptchaRecognitionEnabled:campusnetToggle.checked});
       if(campusnetToggle.checked)void prepareModel(selectedVersion);
@@ -853,7 +852,7 @@
       }
       if(area==='local' && changes.campusnetCaptchaRecognitionEnabled){campusnetToggle.checked=changes.campusnetCaptchaRecognitionEnabled.newValue===true;renderModels();updateCoreDeleteButton();}
     });
-    void initializeMisDownloadSource();
+    await initializeMisDownloadSource();
     if (toggle instanceof HTMLInputElement) {
       toggle.addEventListener('change', () => {
         const enabled = toggle.checked === true;
@@ -899,16 +898,10 @@
         }
       });
     }
-    void initializeModelOptions().catch((error) => {
-      list.textContent = `识别模型列表加载失败：${String(error?.message || error)}`;
-      setMessage(`识别模型列表加载失败：${String(error?.message || error)}`, false);
-    });
-    void (async () => {
-      const state = await refreshMisCaptchaOptions();
-      if (state?.enabled && !state.allInstalled && !state.downloading && !misDownloading) {
-        startMisDownload();
-      }
-    })();
+    const [, state] = await Promise.all([initializeModelOptions(), refreshMisCaptchaOptions()]);
+    if (state?.enabled && !state.allInstalled && !state.downloading && !misDownloading) {
+      startMisDownload();
+    }
   }
 
   async function reset({ deleteModels = false } = {}) {

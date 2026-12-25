@@ -422,11 +422,10 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .options-page-spinner { width:22px; height:22px; box-sizing:border-box; border:3px solid #cbd5e1; border-top-color:#1976d2; border-radius:50%; animation:optionsSpin .75s linear infinite; }
 .options-page-spinner[hidden] { display:none !important; }
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
-html.options-loading #options-controlled-content { display:none; }
-html.options-loading #options-loading-placeholder { display:flex; }
-html.options-loading.options-popup-ready #options-controlled-content { display:block; }
-html.options-loading.options-popup-ready #options-loading-placeholder { display:none; }
-html.options-loading.options-popup-ready #options-controlled-content > [data-options-section]:not([data-options-section="popup"]) { display:none !important; }
+#options-controlled-content > [data-options-section][hidden],
+html.options-loading #options-controlled-content > :is([data-options-section="platforms"], [data-options-section="reminders"]),
+html.options-loading:not(.options-popup-ready) [data-options-section="popup"] { display:none !important; }
+html.options-loading:not(.options-popup-ready) body:not(:has([data-options-module]:not([hidden]))) #options-loading-placeholder { display:flex; }
 .reminder-editor { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; margin-top:8px; }
 .reminder-editor input { box-sizing:border-box; min-width:0; height:34px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; background:#fff; }
 .reminder-editor select { min-width:0; }

@@ -309,7 +309,7 @@
       });
     }
 
-    void refresh().catch((error) => setMessage(`初始化失败：${String(error?.message || error)}`, false));
+    return refresh();
   }
 
   async function reset() {
