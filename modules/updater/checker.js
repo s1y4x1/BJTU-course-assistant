@@ -1894,130 +1894,40 @@ async function fetchUpdateArchiveWithProgress(url) {
   const releaseInfo = getVersionDownloadRelease();
   const urls = updaterSources?.resolveDownloadCandidates
     ? await updaterSources.resolveDownloadCandidates(mode, url, {
+        releaseMetadata: releaseInfo?.releaseMetadata,
         githubMetadata: releaseInfo?.sourceId === 'github' ? releaseInfo.releaseMetadata : null,
         siteMetadata: releaseInfo?.sourceId === 'site' ? releaseInfo.releaseMetadata : null
       })
     : (updaterSources?.downloadCandidates
         ? updaterSources.downloadCandidates(mode, url)
         : [url]);
-  let lastError = null;
-  for (const candidateUrl of urls) {
-    try {
-      return await fetchVersionArchiveFromUrl(candidateUrl);
-    } catch (error) {
-      lastError = error;
-    }
-  }
-  throw lastError || new Error('没有可用的更新源');
-}
-
-async function fetchVersionArchiveFromUrl(url) {
-  const { version: versionButtonLatestVersion } = getVersionDownloadRelease();
-  const cached = await globalThis.BjtuUpdateFileSystem.readArchive(url, versionButtonLatestVersion);
-  if (cached) {
-    resetVersionUpdateFileTree();
-    setVersionDownloadBar({ visible: true, percent: 100 });
-    setVersionDownloadProgressUi({ visible: true, status: '已读取后台下载的更新包', title: '正在准备更新', body: '更新包已缓存，无需再次下载。', phase: 'downloading' });
-    return cached;
-  }
-  const controller = new AbortController();
-  let idleTimer = null;
-  const startedAt = Date.now();
   resetVersionUpdateFileTree();
-  setVersionDownloadBar({ visible: true, indeterminate: true });
-  const resetIdleTimeout = () => {
-    if (idleTimer) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => controller.abort('timeout'), 30000);
-  };
-  resetIdleTimeout();
-  const connectingTimer = setInterval(() => {
-    const seconds = Math.max(1, Math.floor((Date.now() - startedAt) / 1000));
-    setVersionDownloadProgressUi({
-      visible: true,
-      status: `正在连接下载源… ${seconds} 秒`,
-      title: '正在下载更新压缩包',
-      body: '正在等待更新服务器响应，连续 30 秒无响应将自动停止。',
-      phase: 'downloading'
-    });
-  }, 1000);
+  setVersionDownloadBar({ visible:true, indeterminate:true });
   try {
-    const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
-    clearInterval(connectingTimer);
-    if (!response.ok) {
-      const error = new Error(`下载更新压缩包失败（HTTP ${response.status}）`);
-      error.sourceResponseText = await readShortPlainTextResponse(response);
-      throw markVersionUpdateError(error, 'source');
-    }
-    const total = Math.max(0, Number(response.headers.get('content-length') || 0));
-    setVersionDownloadBar({ visible: true, percent: 0, indeterminate: total <= 0 });
-    setVersionDownloadTransferStatus({ loaded: 0, total, speed: 0, eta: null });
-    let received = 0;
-    let sampledAt = performance.now();
-    let sampledBytes = 0;
-    let smoothedSpeed = 0;
-    const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
-      signal: controller.signal,
-      onProgress: ({ loaded }) => {
-        resetIdleTimeout();
-        received = loaded;
-        const now = performance.now();
-        const sampleDurationMs = now - sampledAt;
-        if (sampleDurationMs >= 200) {
-          const instantaneousSpeed = Math.max(0, (received - sampledBytes) * 1000 / sampleDurationMs);
-          smoothedSpeed = smoothedSpeed > 0
-            ? (smoothedSpeed * 0.72 + instantaneousSpeed * 0.28)
-            : instantaneousSpeed;
-          sampledAt = now;
-          sampledBytes = received;
-        } else if (smoothedSpeed <= 0) {
-          smoothedSpeed = received / Math.max(0.001, (Date.now() - startedAt) / 1000);
-        }
-        const exactPercent = total > 0 ? Math.min(100, (received / total) * 100) : 0;
-        const percent = Math.floor(exactPercent);
-        setVersionDownloadBar({ visible: true, percent: exactPercent, indeterminate: total <= 0 });
+    const result = await globalThis.BjtuUpdateFileSystem.downloadArchive(urls, releaseInfo.version, async bytes => {
+      const entries = parseZipEntries(bytes);
+      const root = getZipCommonRoot(entries);
+      const archiveFiles = entries.filter(entry => !entry.directory)
+        .map(entry => ({entry, path:normalizeUpdateEntryPath(entry.name, root)})).filter(item => item.path);
+      const release = await globalThis.BjtuUpdateFileSystem.readArchiveRelease(archiveFiles, inflateZipEntry, releaseInfo);
+      return {archiveFiles, release};
+    },
+      ({loaded, total, speed, percent}) => {
+        setVersionDownloadBar({visible:true, percent:percent ?? 0, indeterminate:percent === null});
         setVersionDownloadProgressUi({
-          visible: true,
-          status: total > 0
-            ? `${percent}% · ${formatDownloadBytes(received)} / ${formatDownloadBytes(total)}`
-            : `已下载 ${formatDownloadBytes(received)}`,
-          title: '正在下载更新压缩包',
-          body: '正在下载更新文件，下载完成后将自动覆盖解压。',
-          phase: 'downloading'
+          visible:true, phase:'downloading', title:'正在下载更新压缩包',
+          status:total ? Math.floor(percent) + '% · ' + formatDownloadBytes(loaded) + ' / ' + formatDownloadBytes(total)
+            : '已下载 ' + formatDownloadBytes(loaded),
+          body:'正在下载更新文件，下载完成后将自动覆盖解压。'
         });
-        setVersionDownloadTransferStatus({
-          loaded: received,
-          total,
-          speed: smoothedSpeed,
-          eta: total > received
-            ? (smoothedSpeed > 0 ? (total - received) / smoothedSpeed : null)
-            : (total > 0 ? 0 : null)
-        });
-      }
-    });
-    if (!(bytes && bytes.byteLength >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b)) {
-      throw markVersionUpdateError(new Error('下载源返回的更新包无效（可能被代理拦截）'), 'source');
-    }
-    setVersionDownloadBar({ visible: true, percent: 100 });
-    await globalThis.BjtuUpdateFileSystem.storeArchive(url, versionButtonLatestVersion, bytes);
-    setVersionDownloadTransferStatus({
-      loaded: received,
-      total: total || received,
-      speed: smoothedSpeed,
-      eta: 0
-    });
-    return bytes;
+        setVersionDownloadTransferStatus({loaded,total,speed,eta:total && speed ? Math.max(0,total-loaded)/speed : null});
+      }, readShortPlainTextResponse);
+    setVersionDownloadBar({visible:true, percent:100});
+    if (result.cached) setVersionDownloadProgressUi({visible:true,status:'已读取后台下载的更新包',title:'正在准备更新',phase:'downloading'});
+    versionDownloadRelease = result.value.release;
+    return result.value.archiveFiles;
   } catch (error) {
-    if (url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
-      throw markVersionUpdateError(new Error(`${controller.signal.aborted ? '连接更新源超时' : String(error?.message || error)}；请将下载源切换为「开发版」后重试`), 'source');
-    }
-    if (controller.signal.aborted) {
-      throw markVersionUpdateError(new Error('连接更新源超时（连续 30 秒无响应）'), 'network');
-    }
-    if (error?.updateStage) throw error;
-    throw markVersionUpdateError(error, 'network');
-  } finally {
-    clearInterval(connectingTimer);
-    if (idleTimer) clearTimeout(idleTimer);
+    throw markVersionUpdateError(error, 'source');
   }
 }
 
@@ -2152,7 +2062,7 @@ async function getLocalOptionalModuleIds(root = null, { strict = false } = {}) {
   try {
     for await (const [name, handle] of modulesDirectory.entries()) {
       const id = String(name || '').toLowerCase();
-      if (handle?.kind === 'directory' && id && !VERSION_REQUIRED_MODULE_IDS.has(id)) ids.push(id);
+      if (handle?.kind === 'directory' && id && !VERSION_REQUIRED_MODULE_IDS.has(id) && await globalThis.BjtuUpdateFileSystem.hasModuleManifest(handle)) ids.push(id);
     }
   } catch (error) {
     if (strict) throw new Error(`无法枚举扩展安装目录中的模块：${String(error?.message || error)}`);
@@ -2352,12 +2262,8 @@ async function chooseUpdateModules(archiveFiles) {
     VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY
   ]).catch(() => ({}));
   const previousKnown = stored?.[VERSION_MODULE_KNOWN_IDS_KEY];
-  const knownIdsInitialized = stored?.[VERSION_MODULE_KNOWN_IDS_INITIALIZED_KEY] === true;
-  // Before the known-module inventory has been initialized, only directories
-  // that actually exist locally are known. Treating the whole archive as
-  // already known would leave every newly introduced module unchecked.
-  const locallyKnownIds = new Set(knownIdsInitialized && Array.isArray(previousKnown) ? previousKnown : localIds);
-  localIds.forEach((id) => locallyKnownIds.add(id));
+  const locallyKnownIds = new Set([...Object.keys(globalThis.BjtuModuleRegistry.definitions),
+    ...(Array.isArray(previousKnown) ? previousKnown : []), ...localIds]);
   const archiveNewModuleIds = new Set(packaged.filter((id) => !locallyKnownIds.has(id)));
   const initial = new Set(candidates.filter((id) => (
     localIdSet.has(id) || archiveNewModuleIds.has(id)
@@ -2496,13 +2402,14 @@ async function prepareCaptchaAssets({
 async function fetchModuleArchive(onProgress) {
   onProgress?.({ phase: 'download', loaded: 0, total: 0 });
   const release = await fetchPreferredLatestRelease();
-  const response = await fetch(pickReleaseDownloadUrl(release), { cache: 'no-store' });
-  if (!response.ok) throw new Error(`模块下载失败 (${response.status})`);
-  const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
-    progressWindow: false,
-    onProgress: ({ loaded, total }) => onProgress?.({ phase: 'download', loaded, total })
-  });
-  return { bytes, release };
+  const sources = globalThis.BjtuUpdaterSources;
+  const url = pickReleaseDownloadUrl(release);
+  const urls = sources ? await sources.resolveDownloadCandidates(await sources.getProxyMode(), url, {
+    releaseMetadata:release.releaseMetadata, [release.sourceId + 'Metadata']:release.releaseMetadata
+  }) : [url];
+  const result = await globalThis.BjtuUpdateFileSystem.downloadArchive(urls, getReleaseTagVersion(release), parseZipEntries,
+    ({loaded,total}) => onProgress?.({phase:'download',loaded,total}), readShortPlainTextResponse, false);
+  return result.value;
 }
 
 async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release, progressWindow = true } = {}) {
@@ -2549,9 +2456,7 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
   await requestModuleManagementDirectory();
   let archiveFiles = [];
   if (additions.length) {
-    const archive = await fetchModuleArchive(onProgress);
-    const bytes = archive.bytes;
-    const entries = parseZipEntries(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+    const entries = await fetchModuleArchive(onProgress);
     const root = getZipCommonRoot(entries);
     archiveFiles = entries.filter((entry) => !entry.directory)
       .map((entry) => ({ entry, path: normalizeUpdateEntryPath(entry.name, root) }))
@@ -2671,7 +2576,7 @@ async function removeUnselectedModuleDirectories(selectedModules) {
   }
 }
 
-async function extractUpdateArchiveToDirectory(archiveBytes, cleanUpdate = false) {
+async function extractUpdateArchiveToDirectory(archiveFiles, cleanUpdate = false) {
   setVersionDownloadBar({ visible: true, percent: 0 });
   setVersionDownloadProgressUi({
     visible: true,
@@ -2680,19 +2585,6 @@ async function extractUpdateArchiveToDirectory(archiveBytes, cleanUpdate = false
     body: `正在比较 ${getVersionUpdateDirectoryDisplayName()} 目录，仅写入新增或更改的文件。`,
     phase: 'extracting'
   });
-  const bytes = archiveBytes instanceof Uint8Array ? archiveBytes : new Uint8Array(archiveBytes || 0);
-  let entries;
-  try {
-    entries = parseZipEntries(bytes);
-  } catch (error) {
-    throw markVersionUpdateError(error, 'archive');
-  }
-  const commonRoot = getZipCommonRoot(entries);
-  const archiveFiles = entries
-    .filter((entry) => !entry.directory)
-    .map((entry) => ({ entry, path: normalizeUpdateEntryPath(entry.name, commonRoot) }))
-    .filter((item) => item.path);
-  versionDownloadRelease = await globalThis.BjtuUpdateFileSystem.readArchiveRelease(archiveFiles, inflateZipEntry, getVersionDownloadRelease());
   const packagedModuleIds = getArchiveModuleIds(archiveFiles);
   const selectedModules = globalThis.BjtuModuleRegistry.withDependencies(await chooseUpdateModules(archiveFiles));
   globalThis.BjtuModuleRegistry.assertDependencies(selectedModules, [
@@ -2786,9 +2678,9 @@ async function downloadVersionByUrlWithProgress(url) {
   if (!versionUpdateDirectoryHandle) throw new Error('尚未授权更新目录');
 
   versionSupplementalReloadRequired = false;
-  const archiveBytes = await fetchUpdateArchiveWithProgress(finalUrl);
+  const archiveFiles = await fetchUpdateArchiveWithProgress(finalUrl);
   const fileCount = await globalThis.BjtuUpdateFileSystem.withInstallLock(() => (
-    extractUpdateArchiveToDirectory(archiveBytes, versionDownloadClean)
+    extractUpdateArchiveToDirectory(archiveFiles, versionDownloadClean)
   ));
   const { version: versionButtonLatestVersion, name: versionButtonLatestDisplayVersion,
     body: versionButtonLatestBodyMarkdown, force: versionButtonLatestForce } = getVersionDownloadRelease();

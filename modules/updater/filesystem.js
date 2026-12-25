@@ -177,7 +177,7 @@
   function archiveCacheKey(url, version) {
     // 尝鲜分支包和历史提交包均从 codeload 下载，不占用正式修复包缓存。
     const archive = new URL(url);
-    if (!version || archive.hostname === 'codeload.github.com') return null;
+    if (!version || archive.href.includes('://codeload.github.com/')) return null;
     const key = new URL('https://bjtuca.invalid/update-archive.zip');
     key.searchParams.set('url', archive.href);
     key.searchParams.set('version', String(version || '').replace(/^v/i, ''));
@@ -539,17 +539,6 @@
     }
   }
 
-  function readArchiveResponse(response, {signal, onProgress, progressWindow = true} = {}) {
-    const total = Math.max(0, Number(response.headers.get('content-length')) || 0);
-    return withArchiveProgress('download', total, report =>
-      global.BjtuStreamResponse.readResponse(response, {
-        signal, total, fallbackActualSize: false,
-        onProgress(sample) {
-          report(sample.loaded);
-          return onProgress?.(sample);
-        }
-      }), {progressWindow});
-  }
 
   async function processFiles(files, operation, options = {}) {
     const concurrency = await resolveFileConcurrency(files,options);
@@ -647,11 +636,95 @@
     await clean(directory);
   }
 
+  async function downloadArchive(urls, version, validate, progress, readError, progressWindow = true) {
+    for (const url of urls) {
+      const bytes = await readArchive(url, version);
+      if (bytes) {
+        try { return {url, bytes, value:await validate(bytes), cached:true}; }
+        catch { /* A broken cache entry must not win. */ }
+      }
+    }
+    const winner = await withArchiveProgress('download', 0, async report => {
+      const start = performance.now();
+      const active = urls.map(url => ({url, controller:new AbortController(), loaded:0, total:0}));
+      let last = -Infinity;
+      function update(done) {
+        const elapsed = performance.now() - start;
+        if (!done && elapsed - last < 150) return;
+        last = elapsed;
+        const live = active.filter(t => !t.controller.signal.aborted);
+        const size = Math.max(0, ...live.map(t => t.total));
+        const eta = t => t.loaded && size ? Math.max(0, (t.total || size) - t.loaded) / t.loaded : Infinity;
+        live.sort((a,b) => eta(a) - eta(b) || b.loaded - a.loaded);
+        const leader = done || live[0];
+        if (!leader) return;
+        if (!done && elapsed >= 3000 && leader.loaded && leader.loaded !== leader.total) {
+          for (const other of live.slice(1)) {
+            if (eta(other) > eta(leader) || (!size && other.loaded < leader.loaded)) other.controller.abort();
+          }
+        }
+        const loaded = leader.loaded, total = done ? loaded : leader.total;
+        report(loaded, total);
+        Promise.resolve(progress({loaded, total, speed:loaded * 1000 / Math.max(1,elapsed),
+          percent:total ? Math.min(100, loaded * 100 / total) : null})).catch(console.warn);
+      }
+      const timer = setInterval(() => update(), 200);
+      try {
+        return await Promise.any(active.map(async task => {
+          const {url,controller} = task;
+          let timeout;
+          const reset = () => {
+            clearTimeout(timeout);
+            timeout = setTimeout(() => controller.abort(new Error('下载更新包超时')), 30000);
+          };
+          reset();
+          try {
+            const response = await fetch(url, {cache:'no-store',credentials:'omit',signal:controller.signal});
+            if (!response.ok) {
+              const error = new Error('下载更新包失败（HTTP ' + response.status + '）');
+              error.sourceResponseText = await readError?.(response);
+              throw error;
+            }
+            task.total = Number(response.headers.get('content-length')) || 0;
+            const bytes = await global.BjtuStreamResponse.readResponse(response, {
+              signal:controller.signal, total:task.total, fallbackActualSize:false,
+              onProgress({loaded}) { reset(); task.loaded = loaded; update(); }
+            });
+            controller.signal.throwIfAborted();
+            const value = await validate(bytes);
+            controller.signal.throwIfAborted();
+            task.loaded = bytes.byteLength;
+            update(task);
+            return {url, bytes, value};
+          } finally {
+            clearTimeout(timeout);
+            controller.abort();
+          }
+        }));
+      } catch (error) {
+        const failure = error.errors?.find(e => e.name !== 'AbortError') || error;
+        if (urls.includes('https://s1y4x1.github.io/BJTU-course-assistant-main.zip'))
+          throw new Error(failure.message + '；请将下载源切换为「开发版」后重试');
+        throw failure;
+      } finally {
+        clearInterval(timer);
+        active.forEach(task => task.controller.abort());
+      }
+    }, {progressWindow});
+    await storeArchive(winner.url, version, winner.bytes);
+    return winner;
+  }
+
+  async function hasModuleManifest(directory) {
+    try { await directory.getFileHandle('module.json'); return true; }
+    catch (error) { if (error.name === 'NotFoundError') return false; throw error; }
+  }
+
   global.BjtuUpdateFileSystem = {
+    downloadArchive, hasModuleManifest,
     withArchiveProgress,
     finishArchiveProgressWindow,
     closeArchiveProgressWindow,
-    readArchiveResponse,
     clearInstallEntry,
     removeModuleDirectory,
     applyReleaseVersionName,

@@ -317,46 +317,18 @@
   async function resolveDownloadCandidates(mode, rawUrl, options = {}) {
     const normalized = normalizeProxyMode(mode);
     if (normalized !== 'auto') return downloadCandidates(normalized, rawUrl);
-    const fetchImpl = options.fetchImpl || global.fetch;
-    let reference = options.githubMetadata || null;
-    if (!reference) {
+    const metadata = async id => {
+      if (options[id + 'Metadata']) return options[id + 'Metadata'];
       try {
-        reference = (await fetchReleaseJson('github', { fetchImpl, timeoutMs: options.metadataTimeoutMs })).data;
-      } catch {
-        reference = null;
-      }
-    }
-    if (!reference) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
-    const normalizedReference = normalizeReleaseMetadata(reference);
-    if (!normalizedReference) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
-    const proxyResults = await Promise.all(PROXIES.map(async (proxy) => {
-      try {
-        const metadata = (await fetchReleaseJson(proxy.id, { fetchImpl, timeoutMs: options.metadataTimeoutMs })).data;
-        return { id: proxy.id, matches: releaseMetadataMatches(metadata, normalizedReference) };
-      } catch {
-        return { id: proxy.id, matches: false };
-      }
-    }));
-    const matchedIds = new Set(proxyResults.filter((item) => item.matches).map((item) => item.id));
-    if (!matchedIds.size) return downloadCandidates('auto', rawUrl, { allowedProxyIds: [] });
-    let cache = options.speedCache || null;
-    if (!cache) cache = await readSpeedTestCache(options.storage).catch(() => null);
-    const entries = cache?.entries || {};
-    const now = Date.now();
-    const priority = new Map(PROXIES.map((proxy, index) => [proxy.id, index]));
-    const orderedIds = PROXIES.map((proxy) => proxy.id)
-      .filter((id) => matchedIds.has(id))
-      .sort((left, right) => {
-        const leftEntry = entries[left];
-        const rightEntry = entries[right];
-        const leftSpeed = leftEntry?.status === 'success' && isSpeedTestCacheFresh(leftEntry, now)
-          && Number(leftEntry.speedBps) > 0 ? Number(leftEntry.speedBps) : -1;
-        const rightSpeed = rightEntry?.status === 'success' && isSpeedTestCacheFresh(rightEntry, now)
-          && Number(rightEntry.speedBps) > 0 ? Number(rightEntry.speedBps) : -1;
-        if (leftSpeed !== rightSpeed) return rightSpeed - leftSpeed;
-        return priority.get(left) - priority.get(right);
-      });
-    return downloadCandidates('auto', rawUrl, { allowedProxyIds: orderedIds });
+        return (await fetchReleaseJson(id, {fetchImpl:options.fetchImpl, timeoutMs:options.metadataTimeoutMs})).data;
+      } catch { return null; }
+    };
+    const ids = ['github', 'site', ...PROXIES.map(p => p.id)];
+    const records = await Promise.all(ids.map(metadata));
+    const reference = options.releaseMetadata || records[0] || records[1];
+    const urls = ids.filter((id, i) => releaseMetadataMatches(records[i], reference))
+      .map(id => routeReleaseUrl(id, rawUrl));
+    return [...new Set(urls.length ? urls : [rawUrl])];
   }
 
   function normalizeSpeedEntry(entry) {

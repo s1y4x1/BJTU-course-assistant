@@ -685,7 +685,7 @@
     }
     for await (const [name, handle] of modulesDirectory.entries()) {
       const id = String(name || '').toLowerCase();
-      if (handle?.kind === 'directory' && id && !REQUIRED_MODULE_IDS.has(id)) installed.push(id);
+      if (handle?.kind === 'directory' && id && !REQUIRED_MODULE_IDS.has(id) && await globalThis.BjtuUpdateFileSystem.hasModuleManifest(handle)) installed.push(id);
     }
     return installed;
   }
@@ -745,6 +745,7 @@
     const mode = updaterSources ? await updaterSources.getProxyMode() : 'auto';
     const urls = updaterSources?.resolveDownloadCandidates
       ? await updaterSources.resolveDownloadCandidates(mode, url, {
+          releaseMetadata: release.releaseMetadata,
           githubMetadata: release.sourceId === 'github' ? release.releaseMetadata : null,
           siteMetadata: release.sourceId === 'site' ? release.releaseMetadata : null
         })
@@ -752,58 +753,16 @@
           ? updaterSources.downloadCandidates(mode, url)
           : [url]);
     const files = await retryNetworkOperation(async () => {
-      let lastError = null;
-      for (const candidateUrl of urls) {
-        try {
-          const cached = await fs.readArchive(candidateUrl, version);
-          const bytes = cached || await downloadArchiveFromNetwork(candidateUrl,
-            transfer => setStatus('downloading', {...task, ...transfer}));
-          const entries = parseZipEntries(bytes);
-          if (!cached) await fs.storeArchive(candidateUrl, version, bytes);
-          release.url = candidateUrl;
-          return normalizeZipFiles(entries);
-        } catch (error) {
-          lastError = error;
-        }
-      }
-      throw lastError || new Error('没有可用的更新源');
+      const result = await fs.downloadArchive(urls, version, async bytes => {
+        const entries = normalizeZipFiles(parseZipEntries(bytes));
+        return {entries, metadata:await fs.readArchiveRelease(entries, inflateEntry, release)};
+      }, transfer => setStatus('downloading', {...task, ...transfer}));
+      Object.assign(release, result.value.metadata, {url:result.url});
+      return result.value.entries;
     }, 2);
-    // Validate before metadata-only writes or directory cleanup as well.
-    Object.assign(release, await fs.readArchiveRelease(files, inflateEntry, release));
     return files;
   }
 
-  async function downloadArchiveFromNetwork(url, progress = null) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 60000);
-    try {
-      const response = await fetch(url, { cache: 'no-store', credentials: 'omit', signal: controller.signal });
-      if (!response.ok) throw new Error(`下载更新包失败（HTTP ${response.status}）`);
-      let lastReportedAt = 0;
-      const startedAt = performance.now();
-      const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
-        signal: controller.signal,
-        onProgress: async ({ loaded, total }) => {
-          const now = performance.now();
-          if (typeof progress === 'function' && (now - lastReportedAt >= 150 || (total > 0 && loaded >= total))) {
-            lastReportedAt = now;
-            await progress({
-              loaded, total, speed: loaded / Math.max(0.001, (now - startedAt) / 1000),
-              percent: total > 0 ? Math.min(100, loaded * 100 / total) : null
-            });
-          }
-        }
-      });
-      return bytes.buffer;
-    } catch (error) {
-      if (url === 'https://s1y4x1.github.io/BJTU-course-assistant-main.zip') {
-        throw new Error(`${String(error?.message || error)}；请将下载源切换为「开发版」后重试`);
-      }
-      throw error;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
 
   async function applyMetadataOnlyRelease(root, release, entries, report) {
     if (!root) return false;
@@ -883,13 +842,9 @@
         MODULE_KNOWN_IDS_INITIALIZED_KEY
       ]).catch(() => ({}));
       const previousKnown = storedKnownModules?.[MODULE_KNOWN_IDS_KEY];
-      const knownIdsInitialized = storedKnownModules?.[MODULE_KNOWN_IDS_INITIALIZED_KEY] === true;
       const installedModuleIds = await getInstalledOptionalModuleIds(root);
-      // On the first inventory pass, archive-only modules are new and should
-      // be selected automatically. Once initialized, the remembered list
-      // still prevents a module the user removed from being reselected.
-      const knownModules = new Set(knownIdsInitialized && Array.isArray(previousKnown) ? previousKnown : installedModuleIds);
-      installedModuleIds.forEach((id) => knownModules.add(id));
+      const knownModules = new Set([...Object.keys(globalThis.BjtuModuleRegistry.definitions),
+        ...(Array.isArray(previousKnown) ? previousKnown : []), ...installedModuleIds]);
       const newModules = packagedModuleIds.filter((id) => !knownModules.has(id));
       const candidates = [...new Set([...installedModuleIds, ...packagedModuleIds])]
         .filter((id) => !REQUIRED_MODULE_IDS.has(id));

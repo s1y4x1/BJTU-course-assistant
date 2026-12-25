@@ -54,7 +54,7 @@
         </select>
       </div>
       <div id="updaterProxyOption" class="updater-proxy-option" role="group" aria-labelledby="updaterProxyLabel" style="margin-top:10px; padding-left:22px;">
-        <div id="updaterProxyLabel" class="updater-proxy-label">代理</div>
+        <div id="updaterProxyLabel" class="updater-proxy-label">代理 <button type="button" class="option-action-button" id="updaterProxyTest">测速</button></div>
         <div id="updaterProxyOptions" class="updater-proxy-options" role="radiogroup" aria-labelledby="updaterProxyLabel">
           <label class="updater-proxy-item" data-proxy-id="auto">
             <input type="radio" name="updaterProxyMode" id="updaterProxyMode-auto" value="auto" checked>
@@ -88,7 +88,7 @@
             <span class="updater-proxy-metrics" data-proxy-metrics="githubproxy.cc" data-state="idle">等待测速</span>
           </label>
         </div>
-        <div class="updater-proxy-hint">自动模式仅使用与 GitHub release.json 一致的代理，并按测速结果排序；测速通过流式下载更新压缩包采样，结果会缓存。</div>
+        <div class="updater-proxy-hint">自动模式并行下载版本一致的更新包，3 秒后保留预计最先完成的下载。测速结果仅供参考。</div>
       </div>
       <label style="display:flex; align-items:center; gap:8px; padding-left:22px;">
         <input type="checkbox" id="backgroundAutoInstallForcedEnabled" style="width:auto;" checked />

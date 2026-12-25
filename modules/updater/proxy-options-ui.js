@@ -51,6 +51,7 @@
       ? [...sources.SPEED_TEST_SOURCE_IDS] : SOURCE_IDS;
     let cacheEntries = {};
     let testingIds = new Set();
+    const testButton = root.parentElement.querySelector('#updaterProxyTest');
     let disposed = false;
 
     const radios = () => [...root.querySelectorAll('input[type="radio"][name="updaterProxyMode"]')];
@@ -69,6 +70,7 @@
       const value = disabled === true;
       root.classList.toggle('is-disabled', value);
       root.setAttribute('aria-disabled', value ? 'true' : 'false');
+      if (testButton) testButton.disabled = value || testingIds.size > 0;
       radios().forEach((input) => { input.disabled = value; });
     };
     const render = () => {
@@ -107,7 +109,7 @@
           'auto',
           'success',
           `最快 ${labels[best.id] || best.id} · ${describeSuccess(best.entry)}`,
-          `自动模式按测速优先尝试，当前最快：${labels[best.id] || best.id}`
+          `自动模式并行下载同版本更新包，当前最快：${labels[best.id] || best.id}`
         );
       } else if (testingIds.size) {
         setMetric('auto', 'testing', '测速中…', '正在测速可用更新源');
@@ -135,20 +137,23 @@
       const targets = sourceIds.filter((id) => force || !sources.isSpeedTestCacheFresh(cacheEntries[id], now));
       if (!targets.length) return;
       testingIds = new Set(targets);
+      if (testButton) testButton.disabled = true;
       render();
-      await Promise.all(targets.map(async (id) => {
-        const entry = await sources.measureSourceSpeed(id, { storage: area });
-        if (disposed) return;
-        cacheEntries[id] = entry;
-        testingIds.delete(id);
-        render();
-      }));
-      if (!disposed) {
-        testingIds = new Set();
+      try {
+        await Promise.all(targets.map(async id => {
+          const entry = await sources.measureSourceSpeed(id, {storage:area});
+          if (disposed) return;
+          cacheEntries[id] = entry;
+          testingIds.delete(id);
+          render();
+        }));
+      } finally {
+        testingIds.clear();
+        if (testButton) testButton.disabled = root.classList.contains('is-disabled');
         render();
       }
     };
-
+    testButton?.addEventListener('click', () => refreshSpeedTests({force:true}).catch(error => setMessage(error.message, false)));
     root.addEventListener('change', (event) => {
       const input = event.target;
       if (!input || input.name !== 'updaterProxyMode' || input.checked !== true) return;
