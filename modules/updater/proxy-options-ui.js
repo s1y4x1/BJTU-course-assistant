@@ -90,6 +90,12 @@
       [...root.querySelectorAll('[data-proxy-metrics]')]
         .map((element) => [element.dataset.proxyMetrics, element])
     );
+    const autoBadge = itemElements.get('auto')?.querySelector('.updater-proxy-badge') || null;
+    const setAutoBadge = (text) => {
+      if (!autoBadge) return;
+      autoBadge.textContent = text || '';
+      autoBadge.hidden = !text;
+    };
     const setMetric = (id, state, text, detail = '') => {
       const element = metricElements.get(id);
       if (!element) return;
@@ -181,20 +187,25 @@
       if (successes.length) {
         syncItemProgress('auto', false);
         const best = successes[0];
+        const bestLabel = labels[best.id] || best.id;
+        setAutoBadge(bestLabel);
         setMetric(
           'auto',
           'success',
-          `最快 ${labels[best.id] || best.id} · ${describeSuccess(best.entry)}`,
-          `自动模式并行下载同版本更新包，当前最快：${labels[best.id] || best.id}`
+          describeSuccess(best.entry),
+          `自动模式并行下载同版本更新包；参考测速结果：${bestLabel}`
         );
       } else if (testingIds.size) {
         syncItemProgress('auto', true);
+        setAutoBadge('');
         setMetric('auto', 'testing', '测速中…', '正在测速可用更新源');
       } else if (sourceIds.every((id) => cacheEntries[id])) {
         syncItemProgress('auto', false);
+        setAutoBadge('');
         setMetric('auto', 'error', '测速失败', '所有更新源测速失败');
       } else {
         syncItemProgress('auto', false);
+        setAutoBadge('');
         const status = describeEntry(cacheEntries.auto);
         setMetric('auto', status.state, status.text);
       }
