@@ -342,16 +342,16 @@ function resolveVersionDownloadRelease(url, source) {
 function syncVersionNoticeDownloadButton(buttonText) {
   const btn = document.getElementById('version-notice-download');
   if (!(btn instanceof HTMLButtonElement)) return;
-  if (document.getElementById('version-btn')?.dataset.checking) {
+  const checking = document.getElementById('version-btn')?.dataset.checking;
+  const source = document.getElementById('version-source-select')?.value || 'zipball';
+  if (checking && source === 'zipball') {
     btn.disabled = true;
     btn.textContent = '正在检查更新…';
     return;
   }
-  const historySelected = document.getElementById('version-source-select')?.value === 'history';
+  const historySelected = source === 'history';
   btn.disabled = historySelected && !versionHistoryCommits.has(document.getElementById('version-history-select')?.value);
   if (versionNoticeForceCountdownTimer) {
-    const sourceSelect = document.getElementById('version-source-select');
-    const source = sourceSelect instanceof HTMLSelectElement ? sourceSelect.value : 'zipball';
     const seconds = Math.max(1, Math.ceil((versionNoticeForceCountdownAt - Date.now()) / 1000));
     btn.textContent = `${getVersionDownloadButtonLabel(versionButtonMode, source)}（${seconds} 秒）`;
     return;
@@ -362,9 +362,7 @@ function syncVersionNoticeDownloadButton(buttonText) {
   } else if (buttonText) {
     btn.textContent = buttonText;
   } else {
-    const sourceSelect = document.getElementById('version-source-select');
-    const source = sourceSelect instanceof HTMLSelectElement ? sourceSelect.value : 'zipball';
-    btn.textContent = getVersionDownloadButtonLabel(versionButtonMode, source);
+    btn.textContent = getVersionDownloadButtonLabel(checking ? 'latest' : versionButtonMode, source);
   }
 }
 
