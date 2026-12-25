@@ -827,6 +827,14 @@
     if (embedded) { try { return parent.document.hasFocus(); } catch {} }
     return false;
   }
+  function isChatroomForegroundOnline() {
+    if (background) return false;
+    const self = state.self;
+    if (self && (self.foreground === true || self.foreground === false)) {
+      return self.background !== true && self.foreground === true;
+    }
+    return isChatroomActive();
+  }
   async function markConversationRead({interactive = false} = {}) {
     if (background || !isConversationVisible()) return;
     if(selected==='llm'){
@@ -2221,12 +2229,14 @@
     return new Promise(resolve => {
       const card = node('article',undefined,'request file-offer');
       const controls = node('div',undefined,'actions');
-      const sid = background ? uuid() : null;
+      const hasBackgroundMode = typeof backgroundMode !== 'undefined' && backgroundMode;
+      const notify = !!hasBackgroundMode && (background || !isChatroomForegroundOnline());
+      const sid = notify ? uuid() : null;
       let settled = false;
       const finish = answer => {
         if (settled) return;
         settled = true;
-        if (background) {
+        if (notify) {
           if (!pendingOffers.delete(sid)) return;
           void backgroundMode.closeInvitation(peerId,sid);
         }
@@ -2235,14 +2245,17 @@
         resolve(answer ? card : null);
       };
       offer.cancel = () => { finish(false); card.remove(); };
-      if (background) {
+      if (notify) {
         pendingOffers.set(sid,{peerId,finish});
         void backgroundMode.notifyInvitation({peerId,sid,conversationId,media:'file',pending:true,
           offer:true,name:file.name,size:file.size}).then(result => {
           if (settled && result?.shown) void backgroundMode.closeInvitation(peerId,sid);
-          else if (!result?.shown) finish(false);
-        }).catch(() => finish(false));
-        return;
+          else if (!result?.shown && background) finish(false);
+        }).catch(error => {
+          report(error);
+          if (background) finish(false);
+        });
+        if (background) return;
       }
       controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)));
       card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),controls);
