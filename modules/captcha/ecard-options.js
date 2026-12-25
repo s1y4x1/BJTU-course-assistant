@@ -19,9 +19,9 @@
   }
   async function refresh() {
     const [installed, stored] = await Promise.all([api().hasModel(), chrome.storage.local.get([KEY,SSO_KEY])]);
-    const enabled = stored[KEY] === true || stored[SSO_KEY] === true;
-    el(KEY).checked = stored[KEY] === true;
-    el(SSO_KEY).checked = stored[SSO_KEY] === true;
+    const enabled = stored[KEY] !== false || stored[SSO_KEY] !== false;
+    el(KEY).checked = stored[KEY] !== false;
+    el(SSO_KEY).checked = stored[SSO_KEY] !== false;
     el('ecardCaptchaModelDownload').hidden = installed && !controller;
     el('ecardCaptchaModelDownload').textContent = controller ? '取消' : '下载';
     el('ecardCaptchaModelDownload').style.background = controller ? '#dc2626' : '';
@@ -80,7 +80,7 @@
     });
     el('ecardCaptchaModelDelete').addEventListener('click',async()=>{
       const stored=await chrome.storage.local.get([KEY,SSO_KEY]);
-      if (stored[KEY] || stored[SSO_KEY]) { message('请先停用一卡通和 SSO 验证码自动识别再删除',false); return; }
+      if (stored[KEY] !== false || stored[SSO_KEY] !== false) { message('请先停用一卡通和 SSO 验证码自动识别再删除',false); return; }
       await api().deleteModel(); await refresh();
     });
     el('ecardCaptchaModelDelete').addEventListener('pointerdown',()=>{

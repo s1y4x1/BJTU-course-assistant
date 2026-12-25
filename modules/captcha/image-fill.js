@@ -29,9 +29,9 @@
       input.dispatchEvent(new Event('change',{bubbles:true}));
     } catch (error) { console.info('[bjtu] 验证码填充失败：',error.message); }
   }
-  chrome.storage.local.get(key).then(stored=>{enabled=stored[key]===true;void fill();});
+  chrome.storage.local.get(key).then(stored=>{enabled=stored[key]!==false;void fill();});
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if (area==='local' && changes[key]) {enabled=changes[key].newValue===true;serial++;processed=new WeakMap();void fill();}
+    if (area==='local' && changes[key]) {enabled=changes[key].newValue!==false;serial++;processed=new WeakMap();void fill();}
   });
   chrome.runtime.onMessage.addListener(message=>{
     if(message?.type==='DDDD_CAPTCHA_MODEL_READY'){serial++;processed=new WeakMap();void fill();}

@@ -825,7 +825,7 @@
     });
     const veToggle = document.getElementById('veCaptchaRecognitionEnabled');
     const stored = await chrome.storage.local.get(['veCaptchaRecognitionEnabled', 'campusnetCaptchaRecognitionEnabled']);
-    veToggle.checked = stored.veCaptchaRecognitionEnabled === true;
+    veToggle.checked = stored.veCaptchaRecognitionEnabled !== false;
     veToggle.addEventListener('change', () => {
       void chrome.storage.local.set({ veCaptchaRecognitionEnabled: veToggle.checked });
       if (veToggle.checked) void prepareModel(selectedVersion);
@@ -833,7 +833,7 @@
       updateCoreDeleteButton();
     });
     const campusnetToggle=document.getElementById('campusnetCaptchaRecognitionEnabled');
-    campusnetToggle.checked = stored.campusnetCaptchaRecognitionEnabled === true;
+    campusnetToggle.checked = stored.campusnetCaptchaRecognitionEnabled !== false;
     campusnetToggle.addEventListener('change',()=>{
       void chrome.storage.local.set({campusnetCaptchaRecognitionEnabled:campusnetToggle.checked});
       if(campusnetToggle.checked)void prepareModel(selectedVersion);
@@ -846,11 +846,11 @@
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === 'local' && changes[MIS_CAPTCHA_ENABLED_KEY]) void refreshMisCaptchaOptions();
       if (area === 'local' && changes.veCaptchaRecognitionEnabled) {
-        veToggle.checked = changes.veCaptchaRecognitionEnabled.newValue === true;
+        veToggle.checked = changes.veCaptchaRecognitionEnabled.newValue !== false;
         renderModels();
         updateCoreDeleteButton();
       }
-      if(area==='local' && changes.campusnetCaptchaRecognitionEnabled){campusnetToggle.checked=changes.campusnetCaptchaRecognitionEnabled.newValue===true;renderModels();updateCoreDeleteButton();}
+      if(area==='local' && changes.campusnetCaptchaRecognitionEnabled){campusnetToggle.checked=changes.campusnetCaptchaRecognitionEnabled.newValue!== false;renderModels();updateCoreDeleteButton();}
     });
     await initializeMisDownloadSource();
     if (toggle instanceof HTMLInputElement) {

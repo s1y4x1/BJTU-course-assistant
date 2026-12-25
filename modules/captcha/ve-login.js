@@ -46,12 +46,12 @@
     void fillCaptcha();
   }
   chrome.storage.local.get(key).then((stored) => {
-    enabled = stored[key] === true;
+    enabled = stored[key] !== false;
     observeImage();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[key]) return;
-    enabled = changes[key].newValue === true;
+    enabled = changes[key].newValue !== false;
     generation += 1;
     lastImage = '';
     observeImage();
