@@ -14,8 +14,40 @@
     { subType: 2, label: '实验' }
   ];
   const STATS_CLASS = 'bjtu-course-homework-stats';
+  const LIST_FLOW_CLASS = 'bjtu-course-list-flow';
+  const STYLE_ID = 'bjtu-course-homework-stats-style';
+  const LAYOUT_STYLE = `
+.bjtu-course-list-flow {
+  display: flex !important;
+  flex-flow: row wrap !important;
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  align-content: flex-start !important;
+  columns: auto !important;
+}
+.bjtu-course-list-flow > .courseItem {
+  float: none !important;
+  clear: none !important;
+  align-self: flex-start !important;
+  break-inside: auto !important;
+  -webkit-column-break-inside: auto !important;
+  page-break-inside: auto !important;
+}
+`;
   const LOADING_TEXT = 'Loading…';
   const COURSE_CONCURRENCY = 4;
+
+  function ensureLayoutStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const style = document.createElement('style');
+    style.id = STYLE_ID;
+    style.textContent = LAYOUT_STYLE;
+    (document.head || document.documentElement).appendChild(style);
+  }
+
+  function alignCourseList(item) {
+    if (item.parentElement instanceof HTMLElement) item.parentElement.classList.add(LIST_FLOW_CLASS);
+  }
 
   let sessionIdPromise = null;
   const courseResults = new Map();
@@ -198,6 +230,7 @@
 
   function processCourseItem(item) {
     if (!(item instanceof HTMLElement)) return;
+    alignCourseList(item);
     const courseId = parseCourseId(item);
     if (!courseId) return;
     if (item.dataset.bjtuCourseHomeworkId === courseId) return;
@@ -228,6 +261,7 @@
   }
 
   function start() {
+    ensureLayoutStyle();
     scanCourseItems();
     const observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
