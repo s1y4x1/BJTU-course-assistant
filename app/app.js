@@ -1487,7 +1487,7 @@ async function loadPlatformOrderFromStorage() {
   applyPlatformOrderInApp();
 }
 
-let platformContextMenu = null;
+let appContextMenu = null;
 let platformLongPressSuppressClick = false;
 let platformLongPressSuppressTimer = 0;
 let platformLongPressSuppressReleaseTimer = 0;
@@ -1499,26 +1499,26 @@ function platformLabel(platform) {
   return text || { ve: '智慧课程平台', ykt: '雨课堂', mrjzy: '每日交作业', jlgj: '接龙管家', mooc: '中国大学MOOC', xuetangx: '学堂在线', citel: 'CITEL', phyvlab: '物理在线' }[platform] || platform;
 }
 
-function closePlatformContextMenu() {
-  if (!platformContextMenu) return;
-  platformContextMenu.element.remove();
-  platformContextMenu = null;
-  document.removeEventListener('keydown', onPlatformContextMenuKeydown, true);
-  window.removeEventListener('resize', closePlatformContextMenu);
-  window.removeEventListener('blur', closePlatformContextMenu);
+function closeAppContextMenu() {
+  if (!appContextMenu) return;
+  appContextMenu.element.remove();
+  appContextMenu = null;
+  document.removeEventListener('keydown', onAppContextMenuKeydown, true);
+  window.removeEventListener('resize', closeAppContextMenu);
+  window.removeEventListener('blur', closeAppContextMenu);
 }
 
-function onPlatformContextMenuKeydown(event) {
+function onAppContextMenuKeydown(event) {
   if (event.key === 'Escape') {
     event.preventDefault();
-    closePlatformContextMenu();
+    closeAppContextMenu();
   }
 }
 
 document.addEventListener('pointerdown', (event) => {
-  if (!platformContextMenu) return;
-  if (event.target instanceof Node && platformContextMenu.element.contains(event.target)) return;
-  closePlatformContextMenu();
+  if (!appContextMenu) return;
+  if (event.target instanceof Node && appContextMenu.element.contains(event.target)) return;
+  closeAppContextMenu();
 }, true);
 
 async function hidePlatformButton(platform) {
@@ -1547,12 +1547,24 @@ function openPlatformPage(platform) {
   });
 }
 
-async function uninstallPlatformModule(platform) {
-  if (platform === 've') {
-    showToast('智慧课程平台为核心模块，无法卸载', 'warning', 2400);
+function moduleOptionsPageUrl(moduleId) {
+  const folder = moduleId === 'llm' ? 'LLM' : moduleId;
+  return chrome.runtime.getURL(`modules/${folder}/options.html`);
+}
+
+function openModuleOptionsPage(moduleId) {
+  return chrome.tabs.create({ url: moduleOptionsPageUrl(moduleId) })
+    .then((tab) => groupBjtuOpenedTab(tab?.id))
+    .catch((error) => {
+      throw new Error(`打开设置页失败：${String(error?.message || error)}`);
+    });
+}
+
+async function uninstallModule(moduleId, label, { core = false, source = 'module-uninstall' } = {}) {
+  if (core) {
+    showToast(`${label}为核心模块，无法卸载`, 'warning', 2400);
     return;
   }
-  const label = platformLabel(platform);
   if (!confirm(`确定卸载「${label}」模块吗？\n卸载后会删除该模块文件并重新加载扩展。`)) return;
   const pendingToast = showToast(`正在卸载${label}模块…`, 'info', 0);
   try {
@@ -1561,9 +1573,9 @@ async function uninstallPlatformModule(platform) {
     if (!manager?.applyModuleSelection) throw new Error('updater 模块不可用，无法卸载模块');
     const installedMap = await globalThis.BjtuModuleRegistry.installed;
     const installed = Object.keys(installedMap).filter((id) => installedMap[id] === true);
-    const dependsOnPlatform = (id) => id !== platform
-      && (globalThis.BjtuModuleRegistry.withDependencies?.([id]) || new Set([id])).has(platform);
-    const selected = installed.filter((id) => id !== platform && !dependsOnPlatform(id));
+    const dependsOnModule = (id) => id !== moduleId
+      && (globalThis.BjtuModuleRegistry.withDependencies?.([id]) || new Set([id])).has(moduleId);
+    const selected = installed.filter((id) => id !== moduleId && !dependsOnModule(id));
     const result = await manager.applyModuleSelection({ selected, installed });
     pendingToast?.remove();
     if (result.reload === false) {
@@ -1574,7 +1586,7 @@ async function uninstallPlatformModule(platform) {
     await chrome.runtime.sendMessage({
       type: 'PREPARE_APP_RESTORE_AFTER_RELOAD',
       payload: {
-        source: 'platform-uninstall',
+        source,
         fileCount: Number(result.written || 0),
         restoreOptionsPath: ''
       }
@@ -1590,31 +1602,84 @@ async function uninstallPlatformModule(platform) {
   }
 }
 
-function openPlatformContextMenu(platform, button, point = null) {
-  closePlatformContextMenu();
-  const label = platformLabel(platform);
-  const enabled = isPlatformEnabled(platform);
+async function uninstallPlatformModule(platform) {
+  if (platform === 've') {
+    showToast('智慧课程平台为核心模块，无法卸载', 'warning', 2400);
+    return;
+  }
+  return uninstallModule(platform, platformLabel(platform), { source: 'platform-uninstall' });
+}
+
+const FULLSCREEN_MODULE_HIDE_STORAGE = Object.freeze({
+  sso: { key: 'ssoFullscreenEntry', value: 'follow' },
+  campusnet: { key: 'campusnetFullscreenEntry', value: 'follow' },
+  ecard: { key: 'ecardFullscreenEntry', value: 'follow' },
+  mail: { key: 'mailFullscreenButtonEnabled', value: false },
+  academic: { key: 'academicFullscreenButtonEnabled', value: false },
+  lepao: { key: 'lepaoFullscreenButtonEnabled', value: false },
+  chatroom: { key: 'chatroomFullscreenButtonEnabled', value: false },
+  llm: { key: 'llmEnabled', value: 'hidden' }
+});
+
+function fullscreenModuleLabel(moduleId) {
+  return FULLSCREEN_MODULE_BUTTONS[moduleId]?.label
+    || (moduleId === 'llm' ? 'AI 助手' : moduleId);
+}
+
+function fullscreenModuleButton(moduleId) {
+  if (moduleId === 'llm') return document.getElementById('llm-chat-fab');
+  const id = FULLSCREEN_MODULE_BUTTONS[moduleId]?.id;
+  return id ? document.getElementById(id) : null;
+}
+
+function fullscreenModuleIdFromButton(button) {
+  const explicit = String(button?.dataset?.module || '').trim();
+  if (explicit) return explicit;
+  const configured = Object.keys(FULLSCREEN_MODULE_BUTTONS)
+    .find((id) => FULLSCREEN_MODULE_BUTTONS[id].id === button?.id);
+  if (configured) return configured;
+  return button?.id === 'llm-chat-fab' ? 'llm' : '';
+}
+
+async function hideFullscreenModuleButton(moduleId) {
+  const config = FULLSCREEN_MODULE_HIDE_STORAGE[moduleId];
+  if (!config) throw new Error('未找到模块隐藏设置');
+  const label = fullscreenModuleLabel(moduleId);
+  const button = fullscreenModuleButton(moduleId);
+  const previousHidden = button instanceof HTMLElement ? button.hidden : null;
+  if (button instanceof HTMLElement) {
+    button.hidden = true;
+    globalThis.BjtuSyncFloatingLauncherContainer?.();
+  }
+  try {
+    await chrome.storage.local.set({ [config.key]: config.value });
+    showToast(`已隐藏${label}按钮，可在扩展选项中重新显示`, 'success', 2400);
+  } catch (error) {
+    if (button instanceof HTMLElement && previousHidden !== null) {
+      button.hidden = previousHidden;
+      globalThis.BjtuSyncFloatingLauncherContainer?.();
+    }
+    throw error;
+  }
+}
+
+function openFullscreenModule(moduleId) {
+  const button = fullscreenModuleButton(moduleId);
+  if (!(button instanceof HTMLButtonElement)) throw new Error('未找到模块按钮');
+  button.click();
+}
+
+function openAppContextMenu({ ariaLabel, items, anchor, point = null, meta = {} }) {
+  closeAppContextMenu();
   const menu = document.createElement('div');
   menu.className = 'platform-context-menu';
   menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', `${label}操作`);
-  const items = [
-    { action: 'hide', text: '隐藏' },
-    {
-      action: 'uninstall',
-      text: '卸载',
-      disabled: platform === 've',
-      title: platform === 've' ? '核心模块不可卸载' : ''
-    },
-    platformButtonTextAction === 'open'
-      ? { action: 'toggle', text: enabled ? '停用' : '启用' }
-      : { action: 'open', text: '打开' }
-  ];
+  menu.setAttribute('aria-label', ariaLabel);
   for (const item of items) {
     const entry = document.createElement('button');
     entry.type = 'button';
     entry.className = 'platform-context-menu-item';
-    entry.dataset.platformMenuAction = item.action;
+    if (item.action) entry.dataset.platformMenuAction = item.action;
     entry.setAttribute('role', 'menuitem');
     entry.textContent = item.text;
     if (item.title) entry.title = item.title;
@@ -1622,16 +1687,15 @@ function openPlatformContextMenu(platform, button, point = null) {
     entry.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
-      closePlatformContextMenu();
-      if (item.action === 'hide') void hidePlatformButton(platform).catch((error) => showToast(String(error?.message || error), 'error'));
-      else if (item.action === 'uninstall') void uninstallPlatformModule(platform).catch((error) => showToast(`卸载失败：${String(error?.message || error)}`, 'error', 3200));
-      else if (item.action === 'toggle') togglePlatformSelection(platform);
-      else if (item.action === 'open') void openPlatformPage(platform).catch((error) => showToast(String(error?.message || error), 'error', 2800));
+      closeAppContextMenu();
+      void Promise.resolve().then(() => item.run?.()).catch((error) => {
+        showToast(`${item.errorPrefix || '操作失败'}：${String(error?.message || error)}`, 'error', 3200);
+      });
     });
     menu.appendChild(entry);
   }
   document.body.appendChild(menu);
-  const rect = button.getBoundingClientRect();
+  const rect = anchor.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
   const margin = 8;
   let left;
@@ -1650,10 +1714,55 @@ function openPlatformContextMenu(platform, button, point = null) {
   top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - menuRect.height - margin));
   menu.style.left = `${Math.round(left)}px`;
   menu.style.top = `${Math.round(top)}px`;
-  platformContextMenu = { element: menu, platform };
-  document.addEventListener('keydown', onPlatformContextMenuKeydown, true);
-  window.addEventListener('resize', closePlatformContextMenu);
-  window.addEventListener('blur', closePlatformContextMenu);
+  appContextMenu = { element: menu, ...meta };
+  document.addEventListener('keydown', onAppContextMenuKeydown, true);
+  window.addEventListener('resize', closeAppContextMenu);
+  window.addEventListener('blur', closeAppContextMenu);
+  return menu;
+}
+
+function openPlatformContextMenu(platform, button, point = null) {
+  const label = platformLabel(platform);
+  return openAppContextMenu({
+    ariaLabel: `${label}操作`,
+    anchor: button,
+    point,
+    meta: { platform },
+    items: [
+      { action: 'hide', text: '隐藏', run: () => hidePlatformButton(platform), errorPrefix: '隐藏失败' },
+      {
+        action: 'uninstall',
+        text: '卸载',
+        disabled: platform === 've',
+        title: platform === 've' ? '核心模块不可卸载' : '',
+        run: () => uninstallPlatformModule(platform),
+        errorPrefix: '卸载失败'
+      },
+      { action: 'settings', text: '设置', run: () => openModuleOptionsPage(platform), errorPrefix: '打开设置失败' },
+      { action: 'open', text: '打开', run: () => openPlatformPage(platform), errorPrefix: '打开失败' }
+    ]
+  });
+}
+
+function openFullscreenModuleContextMenu(moduleId, button, point = null) {
+  const label = fullscreenModuleLabel(moduleId);
+  return openAppContextMenu({
+    ariaLabel: `${label}操作`,
+    anchor: button,
+    point,
+    meta: { moduleId },
+    items: [
+      { action: 'hide', text: '隐藏', run: () => hideFullscreenModuleButton(moduleId), errorPrefix: '隐藏失败' },
+      {
+        action: 'uninstall',
+        text: '卸载',
+        run: () => uninstallModule(moduleId, label),
+        errorPrefix: '卸载失败'
+      },
+      { action: 'settings', text: '设置', run: () => openModuleOptionsPage(moduleId), errorPrefix: '打开设置失败' },
+      { action: 'open', text: '打开', run: () => openFullscreenModule(moduleId), errorPrefix: '打开失败' }
+    ]
+  });
 }
 
 function suppressPlatformButtonClick() {
@@ -1729,16 +1838,24 @@ document.addEventListener('pointercancel', cancelPlatformLongPress);
 document.addEventListener('contextmenu', (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const platformButton = target?.closest('.platform-status-actions .platform-status-btn[data-module]');
-  if (!platformButton) return;
-  if (platformLongPressState?.opened || platformLongPressState?.pointerId != null) {
+  if (platformButton) {
+    if (platformLongPressState?.opened || platformLongPressState?.pointerId != null) {
+      event.preventDefault();
+      return;
+    }
+    const platform = String(platformButton.dataset.module || '').trim();
+    if (!PLATFORM_IDS.includes(platform)) return;
     event.preventDefault();
+    cancelPlatformLongPress();
+    openPlatformContextMenu(platform, platformButton, { x: event.clientX, y: event.clientY });
     return;
   }
-  const platform = String(platformButton.dataset.module || '').trim();
-  if (!PLATFORM_IDS.includes(platform)) return;
+  const moduleButton = target?.closest('#fullscreen-module-buttons .floating-launcher-button');
+  if (!(moduleButton instanceof HTMLElement)) return;
+  const moduleId = fullscreenModuleIdFromButton(moduleButton);
+  if (!moduleId) return;
   event.preventDefault();
-  cancelPlatformLongPress();
-  openPlatformContextMenu(platform, platformButton, { x: event.clientX, y: event.clientY });
+  openFullscreenModuleContextMenu(moduleId, moduleButton, { x: event.clientX, y: event.clientY });
 });
 
 function applyPlatformVisibility() {
