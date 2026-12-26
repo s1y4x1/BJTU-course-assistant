@@ -89,9 +89,11 @@
       const frame={type:'data',iv:b64(iv),data:b64(data)};
       // Shared per-socket pacing bounds queues and stays below the server's
       // byte budget, including simultaneous file transfers and group fanout.
+      // Server relay budget is 8388608 B / 10 s (~838.9 kB/s); 640 kB/s leaves
+      // room for control traffic while using more of the allowed bandwidth.
       const now=Date.now(),wait=Math.max(0,nextSendAt-now);
       if(wait>5000)throw new Error('中转发送队列繁忙，请稍后重试');
-      nextSendAt=Math.max(now,nextSendAt)+encoder.encode(JSON.stringify(frame)).length/512000*1000;
+      nextSendAt=Math.max(now,nextSendAt)+encoder.encode(JSON.stringify(frame)).length/640000*1000;
       if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
       wire(s,frame);
     }

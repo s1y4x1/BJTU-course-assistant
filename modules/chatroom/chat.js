@@ -75,6 +75,31 @@
   $('sidebar-host').querySelector('.chatroom-loading')?.remove();
   $('sidebar-host').removeAttribute('aria-busy');
   const LIMIT = { messages: 600, peers: 500, rooms: 100, requests: 100, sessions: 8, history: 32, chunk: 32 * 1024 };
+  // File-transfer flow control defaults. Old peers omit the offer/accept
+  // capability fields, so both sides fall back to the original 32 KiB / 256 KiB
+  // values. The larger limits are only used when both ends advertise them.
+  const FILE_FLOW = { maxChunk: 64 * 1024, window: 256 * 1024, maxWindow: 1024 * 1024, batch: 128 * 1024, bufferHigh: 256 * 1024, relayBufferHigh: 160 * 1024 };
+  const clampFileChunk = value => Number.isSafeInteger(value) && value >= LIMIT.chunk && value <= FILE_FLOW.maxChunk ? value : LIMIT.chunk;
+  const clampFileWindow = value => Number.isSafeInteger(value) && value >= FILE_FLOW.window && value <= FILE_FLOW.maxWindow ? value : FILE_FLOW.window;
+  function readFileCaps(source) {
+    return { chunk: clampFileChunk(source?.fileChunk), window: clampFileWindow(source?.fileWindow) };
+  }
+  function adoptFileFlow(s, source) {
+    const caps = readFileCaps(source);
+    s.fileChunk = caps.chunk;
+    s.fileWindow = caps.window;
+  }
+  function configureFileFlow(s) {
+    if (s.outgoing) {
+      const caps = readFileCaps(s.peerFileCaps);
+      s.fileChunk = caps.chunk;
+      s.fileWindow = caps.window;
+    } else {
+      s.fileChunk = clampFileChunk(s.fileChunk);
+      s.fileWindow = clampFileWindow(s.fileWindow);
+    }
+    if (s.relay) s.fileChunk = Math.min(s.fileChunk, LIMIT.chunk);
+  }
   const PROTOCOL = 'bjtu-chatroom-rtc-v1';
   const READ_HIGHLIGHT_NAME = 'chatroom-read-aloud';
   let state = { self: {}, peers: [], rooms: [], messages: [], requests: [], settings: {}, conversations: {}, syncSessions: [], lastOfflineAt: 0 };
@@ -2114,7 +2139,8 @@
     closeFileInvitation(s);
     if (s.type === 'screen') renderScreenMessage(s);
     if(s.type!=='file')createPC(s);
-    await signal(s, 'accept'); touch(s);
+    const acceptExtra = s.type === 'file' ? { fileChunk: FILE_FLOW.maxChunk, fileWindow: FILE_FLOW.maxWindow } : {};
+    await signal(s, 'accept', acceptExtra); touch(s);
   }
   async function pastedFileEntry(file) {
     const extension = /^粘贴内容-\d{8}T\d{9}\.(md|html|txt)$/.exec(file.name)?.[1];
@@ -2381,7 +2407,10 @@
     if(s.ended||s.pc!==pc)return;
     await pc.setLocalDescription(offer);
     if(s.ended||s.pc!==pc)return;
-    await signal(s, 'offer', { description: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } });
+    const offerExtra = s.type === 'file'
+      ? { description: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }, fileChunk: s.fileChunk, fileWindow: s.fileWindow }
+      : { description: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } };
+    await signal(s, 'offer', offerExtra);
     if(s.type==='file' && canFallbackFile(s) && !s.relayNotice) {
       const fallback=()=>{if(canFallbackFile(s))void offerFileFallback(s).catch(()=>endSession(s,'无法协商文件传输方式',true));};
       s.fileRelayTimer=setTimeout(()=>{
@@ -2411,7 +2440,7 @@
     relayFileChannel(s,directOnly);
     s.status=directOnly?'正在复用直连通道':'正在建立加密中转';
     updateTransfer(s,s.status);
-    await signal(s,'relay-open',{directOnly});
+    await signal(s,'relay-open',{directOnly,fileChunk:s.fileChunk,fileWindow:s.fileWindow});
     if(!s.ended&&s.startedAt==null)touch(s,20000);
   }
   async function offerFileFallback(s){
@@ -2533,14 +2562,18 @@
     if (kind === 'cancel' || kind === 'reject') { endSession(s, '对方已取消 / 拒绝'); return; }
     try {
       if(kind==='relay-open'&&!s.outgoing&&s.accepted&&canFallbackFile(s)){
+        adoptFileFlow(s,payload);
         const channel=relayFileChannel(s,payload.directOnly===true);await signal(s,'relay-ready');channel.open();touch(s);
       }else if(kind==='relay-request'&&s.outgoing&&s.accepted&&canFallbackFile(s)){await offerFileFallback(s);
       }else if(kind==='relay-ready'&&s.type==='file'&&s.outgoing&&s.accepted&&s.relay){s.channel.open();touch(s);
       }else if(kind==='relay-data'&&s.type==='file'&&s.accepted&&s.relay){s.channel.receive(payload);
       }else if (kind === 'accept' && s.outgoing && !s.accepted) {
-        s.accepted = true; s.status = '正在直连'; updateTransfer(s,s.status); touch(s); await startOffer(s);
+        s.accepted = true;
+        if (s.type === 'file') s.peerFileCaps = readFileCaps(payload);
+        s.status = '正在直连'; updateTransfer(s,s.status); touch(s); await startOffer(s);
       } else if (kind === 'offer' && !s.outgoing && s.accepted && !s.pc?.remoteDescription) {
         if(s.type==='file'&&typeof RTCPeerConnection!=='function'){await offerFileFallback(s);return;}
+        if(s.type==='file') adoptFileFlow(s,payload);
         createPC(s);
         if (payload.description?.type !== 'offer' || typeof payload.description.sdp !== 'string' || payload.description.sdp.length > 262144) throw new Error('无效的直连邀请。');
         await s.pc.setRemoteDescription(payload.description);
@@ -2569,11 +2602,14 @@
     for (const candidate of s.candidates.splice(0)) { if (s.ended) break; await s.pc.addIceCandidate(candidate); }
   }
 
-  // Receiver grants one bounded window at a time, after writes settle. This
-  // supplements SCTP/backpressure so a slow disk cannot accumulate a file-sized
-  // queue of pending write promises. A conforming sender never has >256 KiB
-  // unacknowledged; oversized/malicious windows are closed immediately.
+  // Receiver bounds unacknowledged data to one negotiated flow-control window
+  // and writes it in batches while credit slides forward. Old peers omit the
+  // capability fields and keep the original 32 KiB chunk / 256 KiB window.
   function bindChannel(s, channel) {
+    configureFileFlow(s);
+    const chunkLimit = s.fileChunk, windowSize = s.fileWindow;
+    s.pendingBytes = 0;
+    s.sendBufferHigh = s.relay ? FILE_FLOW.relayBufferHigh : FILE_FLOW.bufferHigh;
     s.channel = channel; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = 64 * 1024;
     channel.onopen = () => {
       clearTimeout(s.fileRelayTimer);
@@ -2581,7 +2617,7 @@
       touch(s);
       s.status = s.fileDirectOnly?'传输中（复用直连）':s.relay?'传输中（服务器中转通道）':'传输中';
       s.startedAt = performance.now(); updateTransfer(s,s.status);
-      if (!s.outgoing) { s.windowEnd = Math.min(s.size, 256 * 1024); channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd })); }
+      if (!s.outgoing) { s.windowEnd = Math.min(s.size, windowSize); channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd })); }
       else sendFile(s).catch((error) => { if (!s.ended) { report(error); endSession(s, '发送失败', true); } });
     };
     channel.onmessage = ({ data }) => {
@@ -2590,7 +2626,7 @@
         if (data.length > 1024) { endSession(s, '无效传输控制信息', true); return; }
         let control; try { control = JSON.parse(data); } catch { endSession(s, '无效传输控制信息', true); return; }
         if (s.outgoing) {
-          if (control.type === 'credit' && Number.isSafeInteger(control.end) && control.end >= (s.credit || 0) && control.end <= s.size && control.end <= s.done + 256 * 1024) { s.credit = control.end; s.wake?.(); }
+          if (control.type === 'credit' && Number.isSafeInteger(control.end) && control.end >= (s.credit || 0) && control.end <= s.size && control.end <= s.done + windowSize) { s.credit = control.end; s.wake?.(); }
           else if (control.type === 'complete' && s.done === s.size && s.sentEnd) {
             channel.send(JSON.stringify({ type: 'complete-ack' }));
             s.completed = true; s.status = '对方已完整接收'; updateTransfer(s);
@@ -2604,18 +2640,19 @@
         }
         return;
       }
-      if (s.outgoing || !(data instanceof ArrayBuffer) || data.byteLength > LIMIT.chunk || data.byteLength === 0 || s.gotEnd || (s.queued || 0) + s.done + data.byteLength > s.windowEnd) {
+      if (s.outgoing || !(data instanceof ArrayBuffer) || data.byteLength > chunkLimit || data.byteLength === 0 || s.gotEnd || (s.queued || 0) + s.done + data.byteLength > s.windowEnd) {
         endSession(s, '接收到超出约定的文件数据', true); return;
       }
       s.queued = (s.queued || 0) + data.byteLength;
+      s.pendingBytes += data.byteLength;
       (s.receiveChunks ||= []).push(data);
       touch(s);
-      if (s.done + s.queued !== s.windowEnd) return;
-      // Acknowledge each bounded credit window after one disk write, not one
-      // write per packet. Rendering runs separately from disk and credit flow.
+      if (s.pendingBytes < FILE_FLOW.batch && s.done + s.queued < s.windowEnd) return;
+      // Acknowledge credit as writes settle, rather than after a full window.
       const chunks = s.receiveChunks;
-      const length = s.queued;
+      const length = s.pendingBytes;
       s.receiveChunks = [];
+      s.pendingBytes = 0;
       s.chain = s.chain.then(async () => {
         if (s.ended) return;
         const buffer = new Uint8Array(length);
@@ -2624,8 +2661,9 @@
         await s.writer.write(buffer);
         if (s.ended) return;
         s.done += length; s.queued -= length;
-        if (s.done === s.windowEnd && s.done < s.size) {
-          s.windowEnd = Math.min(s.size, s.done + 256 * 1024);
+        const nextEnd = Math.min(s.size, s.done + windowSize);
+        if (nextEnd > s.windowEnd) {
+          s.windowEnd = nextEnd;
           channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd }));
         }
         s.transferRenderTimer ??= setTimeout(() => {
@@ -2661,17 +2699,35 @@
   }
   async function sendFile(s) {
     const channel = s.channel;
-    while (!s.ended && s.done < s.size) {
-      const end = Math.min(s.done + LIMIT.chunk, s.size);
-      await waitUntil(s, () => channel.bufferedAmount <= 128 * 1024 && (s.credit || 0) >= end);
-      const chunk = await s.file.slice(s.done, end).arrayBuffer();
+    const chunkSize = s.fileChunk || LIMIT.chunk;
+    const highWater = s.sendBufferHigh || FILE_FLOW.bufferHigh;
+    const readChunk = (from, to) => s.file.slice(from, to).arrayBuffer();
+    let pending = readChunk(0, Math.min(chunkSize, s.size));
+    pending.catch(() => {});
+    try {
+      while (!s.ended && s.done < s.size) {
+        const end = Math.min(s.done + chunkSize, s.size);
+        await waitUntil(s, () => channel.bufferedAmount <= highWater && (s.credit || 0) >= end);
+        const chunk = await pending;
+        pending = null;
+        if (s.ended) return;
+        channel.send(chunk); s.done = end; touch(s); updateTransfer(s);
+        if (s.done < s.size) {
+          // Overlap the next disk read with credit/backpressure waits; keep at
+          // most one prefetched chunk (<= 64 KiB) in memory.
+          const nextEnd = Math.min(s.done + chunkSize, s.size);
+          pending = readChunk(s.done, nextEnd);
+          pending.catch(() => {});
+        }
+      }
       if (s.ended) return;
-      channel.send(chunk); s.done = end; touch(s); updateTransfer(s);
+      await waitUntil(s, () => channel.bufferedAmount <= channel.bufferedAmountLowThreshold);
+      if (s.ended) return;
+      s.sentEnd = true; channel.send(JSON.stringify({ type: 'end' }));
+      s.status = '等待对方写入确认'; updateTransfer(s); touch(s);
+    } finally {
+      pending?.catch(() => {});
     }
-    if (s.ended) return;
-    await waitUntil(s, () => channel.bufferedAmount <= channel.bufferedAmountLowThreshold);
-    s.sentEnd = true; channel.send(JSON.stringify({ type: 'end' }));
-    s.status = '等待对方写入确认'; updateTransfer(s); touch(s);
   }
   async function finishReceive(s) {
     if (s.ended) return;
@@ -3152,6 +3208,7 @@
     dismissRelayNotice(s);
     clearTimeout(s.transferRenderTimer);
     s.receiveChunks = null;
+    s.pendingBytes = 0;
     closeFileInvitation(s);
     closedSessions.set(s.id, Date.now());
     while (closedSessions.size > 128) closedSessions.delete(closedSessions.keys().next().value);
