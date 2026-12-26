@@ -3498,24 +3498,129 @@
   listen('file-picker', 'change', () => { const files = Array.from($('file-picker').files || []); $('file-picker').value = ''; if (files.length) offerFiles(files).catch(report); });
   listen('paste-message-file', 'click', () => { offerPastedContent().catch(report); });
   const composer = $('message-form');
-  const hasDraggedFiles = event => Array.from(event.dataTransfer?.types || []).includes('Files');
+  let internalComposerDrag = false;
+  const dropKind = dataTransfer => {
+    const types = Array.from(dataTransfer?.types || []);
+    if (types.includes('Files')) return 'files';
+    if (types.includes('text/html') || types.includes('text/plain')) return 'text';
+    return '';
+  };
+  const clearComposerDrag = () => composer.classList.remove('is-dragover', 'is-dragover-text', 'is-dragover-invalid');
+  const showComposerDrag = kind => {
+    clearComposerDrag();
+    composer.classList.add(kind === 'files' ? 'is-dragover' : kind === 'text' ? 'is-dragover-text' : 'is-dragover-invalid');
+  };
+  function readDroppedEntry(entry) {
+    return new Promise(resolve => {
+      if (entry?.isFile) {
+        try { entry.file(file => resolve([{file, handle:null}]), () => resolve([])); }
+        catch { resolve([]); }
+        return;
+      }
+      if (!entry?.isDirectory) { resolve([]); return; }
+      let reader;
+      try { reader = entry.createReader(); } catch { resolve([]); return; }
+      const children = [];
+      const readBatch = () => {
+        try {
+          reader.readEntries(async batch => {
+            if (!batch.length) {
+              const nested = await Promise.all(children.map(readDroppedEntry));
+              resolve(nested.flat());
+              return;
+            }
+            children.push(...batch);
+            readBatch();
+          }, () => resolve([]));
+        } catch { resolve([]); }
+      };
+      readBatch();
+    });
+  }
+  async function readDroppedHandle(handle) {
+    if (handle?.kind === 'file') {
+      try { return [{file: await handle.getFile(), handle}]; }
+      catch { return []; }
+    }
+    if (handle?.kind !== 'directory') return [];
+    const files = [];
+    try {
+      for await (const child of handle.values()) files.push(...await readDroppedHandle(child));
+    } catch {}
+    return files;
+  }
+  async function droppedFileItems(dataTransfer) {
+    const tasks = Array.from(dataTransfer?.items || []).filter(item => item.kind === 'file').map(item => (async () => {
+      let entry = null, handlePromise = null, file = null;
+      try { entry = item.webkitGetAsEntry?.() || null; } catch {}
+      try { handlePromise = item.getAsFileSystemHandle?.() || null; } catch {}
+      try { file = item.getAsFile?.() || null; } catch {}
+      if (handlePromise) {
+        try {
+          const handle = await handlePromise;
+          const files = handle ? await readDroppedHandle(handle) : [];
+          if (files.length) return files;
+        } catch {}
+      }
+      if (entry) {
+        try {
+          const files = await readDroppedEntry(entry);
+          if (files.length) return files;
+        } catch {}
+      }
+      return file ? [{file, handle:null}] : [];
+    })());
+    const items = (await Promise.all(tasks)).flat();
+    if (items.length) return items;
+    return Array.from(dataTransfer?.files || []).map(file => ({file, handle:null}));
+  }
+  function droppedTextFile(dataTransfer) {
+    const types = Array.from(dataTransfer?.types || []);
+    const timestampedName = extension => globalThis.BjtuClipboardFiles?.timestampedTextName?.(extension)
+      || `粘贴内容-${new Date().toISOString().replace(/[-:.Z]/g, '')}.${extension}`;
+    if (types.includes('text/html')) {
+      const html = dataTransfer.getData('text/html');
+      if (html) return new File([html], timestampedName('html'), {type:'text/html;charset=utf-8'});
+    }
+    if (types.includes('text/plain')) {
+      const text = dataTransfer.getData('text/plain');
+      if (text) return new File([text], timestampedName('md'), {type:'text/markdown;charset=utf-8'});
+    }
+    return null;
+  }
+  listen('message-form', 'dragstart', event => {
+    internalComposerDrag = !!event.target?.closest?.('textarea,input,[contenteditable="true"]');
+  });
+  listen('message-form', 'dragend', () => { internalComposerDrag = false; clearComposerDrag(); });
   listen('message-form', 'dragenter', event => {
-    if (!hasDraggedFiles(event)) return;
-    event.preventDefault(); composer.classList.add('is-dragover');
+    if (internalComposerDrag) return;
+    event.preventDefault(); showComposerDrag(dropKind(event.dataTransfer));
   });
   listen('message-form', 'dragover', event => {
-    if (!hasDraggedFiles(event)) return;
-    event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; composer.classList.add('is-dragover');
+    if (internalComposerDrag) return;
+    event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; showComposerDrag(dropKind(event.dataTransfer));
   });
   listen('message-form', 'dragleave', event => {
     if (event.relatedTarget && composer.contains(event.relatedTarget)) return;
-    composer.classList.remove('is-dragover');
+    clearComposerDrag();
   });
   listen('message-form', 'drop', event => {
-    if (!event.dataTransfer?.files?.length) return;
-    event.preventDefault(); composer.classList.remove('is-dragover');
+    if (internalComposerDrag) { internalComposerDrag = false; clearComposerDrag(); return; }
+    const dataTransfer = event.dataTransfer;
+    const kind = dropKind(dataTransfer);
+    event.preventDefault(); clearComposerDrag();
+    if (!kind) return;
     if (!online || !recipients().length) { toast('当前没有可发送的对象。'); return; }
-    offerFiles(Array.from(event.dataTransfer.files)).catch(report);
+    if (kind === 'text') {
+      const file = droppedTextFile(dataTransfer);
+      if (!file) { toast('未找到可发送的文本或 HTML 内容'); return; }
+      pastedFileEntry(file).then(entry => offerFiles([entry])).catch(report);
+      return;
+    }
+    droppedFileItems(dataTransfer).then(entries => {
+      if (!entries.length) { toast('未找到可发送的文件'); return; }
+      return offerFiles(entries);
+    }).catch(report);
   });
   for (const id of ['share-screen', 'share-draft']) {
     listen(id + '-wrap', 'click', event => {
