@@ -151,7 +151,12 @@
 
   function focusProgressWindow(id) {
     if (id == null || !state?.active || dismissed) return;
-    void chrome.windows.update(id, { focused: true, drawAttention: true }).catch(() => {});
+    void chrome.windows.get(id).then((win) => {
+      // Once the user minimizes the progress popup, keep it minimized instead
+      // of restoring it when focus moves or another progress update arrives.
+      if (!win || win.state === 'minimized' || !state?.active || dismissed) return;
+      return chrome.windows.update(id, { focused: true, drawAttention: true }).catch(() => {});
+    }).catch(() => {});
   }
 
   function ensureWindow({ focus = false } = {}) {
@@ -400,7 +405,7 @@
       refocusTimer = null;
       if (!state?.active || dismissed || windowId == null) return;
       void chrome.windows.get(windowId).then((win) => {
-        if (win && state?.active && !dismissed) focusProgressWindow(windowId);
+        if (win && win.state !== 'minimized' && state?.active && !dismissed) focusProgressWindow(windowId);
       }).catch(() => {
         windowId = null;
       });
