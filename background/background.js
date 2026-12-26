@@ -592,6 +592,15 @@ const OPTIONAL_CONTENT_SCRIPTS = [
     allFrames: true
   },
   {
+    id: 'bjtu-ve-course-homework-stats',
+    module: 've',
+    enabledStorageKey: 'veInjectCourseHomeworkEnabled',
+    defaultEnabled: true,
+    matches: ['http://123.121.147.7:88/ve/back/coursePlatform/coursePlatform.shtml*'],
+    js: ['modules/ve/course-homework-stats.js'],
+    runAt: 'document_idle'
+  },
+  {
     id: 'bjtu-ve-video-native-layout',
     module: 've',
     matches: ['http://123.121.147.7:88/*', 'http://2071565063:88/*'],
@@ -1540,7 +1549,7 @@ async function refreshActionPopupFromStorage() {
 
 BjtuUpdateState.onChanged.addListener((changes, area) => {
   if (area !== 'local') return;
-  if (changes.veSupplementCourseMenuEnabled) {
+  if (changes.veSupplementCourseMenuEnabled || changes.veInjectCourseHomeworkEnabled) {
     void syncOptionalContentScripts();
   }
   if (changes.openMode) {

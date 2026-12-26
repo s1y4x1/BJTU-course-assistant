@@ -145,6 +145,7 @@
       ['veConfirmOnlineLogin', 'veConfirmOnlineLogin', false],
       ['veBlockAntiDebugEnabled', 'veBlockAntiDebugEnabled', true],
       ['veSupplementCourseMenuEnabled', 'veSupplementCourseMenuEnabled', true],
+      ['veInjectCourseHomeworkEnabled', 'veInjectCourseHomeworkEnabled', true],
       ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnLoginPage', true],
       ['injectPortalLoginOnTimeoutPage', 'injectPortalLoginOnTimeoutPage', true],
       ['veThreeScreenLayoutEnabled', 'veThreeScreenLayoutEnabled', false],

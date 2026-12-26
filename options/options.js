@@ -1230,6 +1230,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     veConfirmOnlineLogin,
     veTeacherClickSwitchEnabled,
     veSupplementCourseMenuEnabled,
+    veInjectCourseHomeworkEnabled,
     veThreeScreenLayoutEnabled,
     veStudentLiveRoleEnabled
   } = await chrome.storage.local.get([
@@ -1239,6 +1240,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     'veConfirmOnlineLogin',
     'veTeacherClickSwitchEnabled',
     'veSupplementCourseMenuEnabled',
+    'veInjectCourseHomeworkEnabled',
     'veThreeScreenLayoutEnabled',
     'veStudentLiveRoleEnabled'
   ]);
@@ -1361,6 +1363,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   document.getElementById('veConfirmOnlineLogin').checked = veConfirmOnlineLogin === true;
   document.getElementById('veTeacherClickSwitchEnabled').checked = veTeacherClickSwitchEnabled !== false;
   document.getElementById('veSupplementCourseMenuEnabled').checked = veSupplementCourseMenuEnabled !== false;
+  document.getElementById('veInjectCourseHomeworkEnabled').checked = veInjectCourseHomeworkEnabled !== false;
   document.getElementById('veStudentLiveRoleEnabled').checked = veStudentLiveRoleEnabled === true;
   document.getElementById('homeworkReminderEnabled').checked = homeworkReminderEnabled === undefined
     ? DEFAULT_HOMEWORK_REMINDER_ENABLED
@@ -2268,6 +2271,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (changes.veConfirmOnlineLogin) applyBooleanUi('veConfirmOnlineLogin', changes.veConfirmOnlineLogin.newValue, false);
       if (changes.veTeacherClickSwitchEnabled) applyBooleanUi('veTeacherClickSwitchEnabled', changes.veTeacherClickSwitchEnabled.newValue, true);
       if (changes.veSupplementCourseMenuEnabled) applyBooleanUi('veSupplementCourseMenuEnabled', changes.veSupplementCourseMenuEnabled.newValue, true);
+      if (changes.veInjectCourseHomeworkEnabled) applyBooleanUi('veInjectCourseHomeworkEnabled', changes.veInjectCourseHomeworkEnabled.newValue, true);
       if (changes.backgroundAutoUpdateEnabled) {
         applyBooleanUi('backgroundAutoUpdateEnabled', changes.backgroundAutoUpdateEnabled.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED);
         updateBackgroundAutoUpdateOptionsDisabled();
@@ -2602,7 +2606,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     setMsg('已应用更改');
   });
 
-  ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled', 'veSupplementCourseMenuEnabled', 'veConfirmOnlineLogin', 'veTeacherClickSwitchEnabled'].forEach((id) => {
+  ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled', 'veSupplementCourseMenuEnabled', 'veInjectCourseHomeworkEnabled', 'veConfirmOnlineLogin', 'veTeacherClickSwitchEnabled'].forEach((id) => {
     document.getElementById(id).addEventListener('change', async () => {
       await chrome.storage.local.set({ [id]: !!document.getElementById(id).checked });
       setMsg('已应用更改');
@@ -3146,7 +3150,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       sidePanelUseFullscreenCacheEnabled:DEFAULT_SIDE_PANEL_CACHE_ENABLED,
       injectPortalLoginOnLoginPage:true,injectPortalLoginOnTimeoutPage:true,
       veThreeScreenLayoutEnabled:false,veBlockAntiDebugEnabled:true,
-      veConfirmOnlineLogin:false,veTeacherClickSwitchEnabled:true,veSupplementCourseMenuEnabled:true,veStudentLiveRoleEnabled:false
+      veConfirmOnlineLogin:false,veTeacherClickSwitchEnabled:true,veSupplementCourseMenuEnabled:true,veInjectCourseHomeworkEnabled:true,veStudentLiveRoleEnabled:false
     });
     await storage.set(Object.fromEntries(Object.entries(defaults).filter(([key])=>selectedSections.has(resetSettingSection(key)))));
     if(selectedSections.has('platforms')) {
