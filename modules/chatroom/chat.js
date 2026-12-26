@@ -519,6 +519,7 @@
   function openSyncDraft() {
     if (background || !syncGroupActive()) { toast('请选择要同步的会话。'); return; }
     if (!online) { toast('连接引擎尚未就绪，请稍后重试。'); return; }
+    if (!syncTargets().length) { toast('当前会话没有在线成员。'); return; }
     if (!syncUi.draft || syncUi.draft.conversationId !== selected) {
       const targets = syncTargets();
       syncUi.draft = {
@@ -917,9 +918,10 @@
     const room = currentRoom(), peerId = selected.startsWith('peer:') ? selected.slice(5) : null;
     const left = isLeftGroup();
     const groupSync = syncGroupActive();
+    const hasOnlineTargets = syncTargets().length > 0;
     $('sync-history').hidden = !groupSync;
-    $('sync-history').disabled = !online || !groupSync;
-    $('sync-history').title = groupSync ? '同步聊天记录' : '';
+    $('sync-history').disabled = !online || !groupSync || !hasOnlineTargets;
+    $('sync-history').title = groupSync ? (hasOnlineTargets ? '同步聊天记录' : '当前会话没有在线成员') : '';
     $('message-form').hidden = left;
     $('left-group-status').hidden = !left;
     $('share-draft-label').textContent = peerId ? '允许对方实时观看' : '允许他人实时观看';
