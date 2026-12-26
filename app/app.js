@@ -1590,7 +1590,7 @@ async function uninstallPlatformModule(platform) {
   }
 }
 
-function openPlatformContextMenu(platform, button) {
+function openPlatformContextMenu(platform, button, point = null) {
   closePlatformContextMenu();
   const label = platformLabel(platform);
   const enabled = isPlatformEnabled(platform);
@@ -1634,9 +1634,18 @@ function openPlatformContextMenu(platform, button) {
   const rect = button.getBoundingClientRect();
   const menuRect = menu.getBoundingClientRect();
   const margin = 8;
-  let left = rect.left + rect.width / 2 - menuRect.width / 2;
-  let top = rect.bottom + 6;
-  if (top + menuRect.height > window.innerHeight - margin) top = rect.top - menuRect.height - 6;
+  let left;
+  let top;
+  if (point) {
+    left = point.x;
+    top = point.y;
+    if (left + menuRect.width > window.innerWidth - margin) left = point.x - menuRect.width;
+    if (top + menuRect.height > window.innerHeight - margin) top = point.y - menuRect.height;
+  } else {
+    left = rect.left + rect.width / 2 - menuRect.width / 2;
+    top = rect.bottom + 6;
+    if (top + menuRect.height > window.innerHeight - margin) top = rect.top - menuRect.height - 6;
+  }
   left = Math.min(Math.max(margin, left), Math.max(margin, window.innerWidth - menuRect.width - margin));
   top = Math.min(Math.max(margin, top), Math.max(margin, window.innerHeight - menuRect.height - margin));
   menu.style.left = `${Math.round(left)}px`;
@@ -1719,8 +1728,17 @@ document.addEventListener('pointerup', cancelPlatformLongPress);
 document.addEventListener('pointercancel', cancelPlatformLongPress);
 document.addEventListener('contextmenu', (event) => {
   const target = event.target instanceof Element ? event.target : null;
-  if (!target?.closest('.platform-status-btn')) return;
-  if (platformLongPressState?.opened || platformLongPressState?.pointerId != null) event.preventDefault();
+  const platformButton = target?.closest('.platform-status-actions .platform-status-btn[data-module]');
+  if (!platformButton) return;
+  if (platformLongPressState?.opened || platformLongPressState?.pointerId != null) {
+    event.preventDefault();
+    return;
+  }
+  const platform = String(platformButton.dataset.module || '').trim();
+  if (!PLATFORM_IDS.includes(platform)) return;
+  event.preventDefault();
+  cancelPlatformLongPress();
+  openPlatformContextMenu(platform, platformButton, { x: event.clientX, y: event.clientY });
 });
 
 function applyPlatformVisibility() {
