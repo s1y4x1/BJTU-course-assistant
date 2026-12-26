@@ -2088,7 +2088,7 @@
       accept.disabled = true;
       try { await acceptInvitation(s); } catch (error) { report(error); if (!s.ended) endSession(s, '接收未开始', true); }
     });
-    controls.append(accept, button('拒绝', () => endSession(s, '已拒绝', true)));
+    controls.append(accept, button('拒绝', () => endSession(s, '已拒绝', true, 'reject')));
     card.append(controls); s.inviteCard = card;
     if (s.type === 'file') s.waitingDecision = true;
     createMediaMessage(s); s.card.append(card);
@@ -2372,8 +2372,8 @@
     };
     pc.onconnectionstatechange = () => {
       if (s.ended) return;
-      if (['failed','closed'].includes(pc.connectionState) && canFallbackFile(s)) {
-        void offerFileFallback(s).catch(()=>endSession(s,'无法协商文件传输方式',true));return;
+      if (s.type === 'file' && (pc.connectionState === 'failed' || pc.connectionState === 'closed')) {
+        noteFileFailure(s, '直连失败或已关闭'); return;
       }
       if (pc.connectionState === 'failed' || pc.connectionState === 'closed') endSession(s, s.completed ? (s.completionText || '对方已完整接收') : '直连失败或已关闭', !s.completed);
       else if (pc.connectionState === 'disconnected') touch(s, 15000);
@@ -2421,6 +2421,37 @@
   }
   function canFallbackFile(s){
     return s.type==='file' && !s.ended && !s.relay && s.startedAt==null && !s.completed && s.channel?.readyState!=='open';
+  }
+  // A peer cancels by sending a signal and closing its data channel right
+  // away. The channel close can arrive before that signal, so keep the
+  // channel/PC failure provisional for a short grace period instead of ending
+  // the session with a generic error that later cancel/reject signals ignore.
+  const FILE_FAILURE_GRACE = 800;
+  function clearFileFailure(s) {
+    if (!s) return;
+    clearTimeout(s.failureTimer);
+    s.failureTimer = null; s.failureReason = null;
+  }
+  function noteFileFailure(s, reason) {
+    if (!s || s.ended) return;
+    if (s.completed) { endSession(s, s.completionText || '对方已完整接收'); return; }
+    if (s.failureTimer) return;
+    const channel = s.channel, pc = s.pc;
+    s.failureReason = reason;
+    s.failureTimer = setTimeout(() => {
+      s.failureTimer = null;
+      const failureReason = s.failureReason || reason;
+      s.failureReason = null;
+      if (s.ended) return;
+      if (s.completed) { endSession(s, s.completionText || '对方已完整接收'); return; }
+      // A relay or new channel replaced this carrier while we were waiting.
+      if (s.channel !== channel || s.pc !== pc) return;
+      if (canFallbackFile(s)) {
+        void offerFileFallback(s).catch(() => endSession(s, failureReason, true));
+        return;
+      }
+      endSession(s, failureReason, true);
+    }, FILE_FAILURE_GRACE);
   }
   function dismissRelayNotice(s){
     s.relayNotice?.remove();s.relayNotice=null;
@@ -2559,7 +2590,13 @@
       return;
     }
     if (!s || s.ended || (s.relay && ['offer','answer','ice'].includes(kind))) return;
-    if (kind === 'cancel' || kind === 'reject') { endSession(s, '对方已取消 / 拒绝'); return; }
+    if (kind === 'cancel' || kind === 'reject') {
+      clearFileFailure(s);
+      const reason = s.type === 'file'
+        ? (kind === 'reject' ? '对方已拒绝传输' : '对方已取消传输')
+        : '对方已取消 / 拒绝';
+      endSession(s, reason); return;
+    }
     try {
       if(kind==='relay-open'&&!s.outgoing&&s.accepted&&canFallbackFile(s)){
         adoptFileFlow(s,payload);
@@ -2606,19 +2643,22 @@
   // and writes it in batches while credit slides forward. Old peers omit the
   // capability fields and keep the original 32 KiB chunk / 256 KiB window.
   function bindChannel(s, channel) {
+    clearFileFailure(s);
     configureFileFlow(s);
     const chunkLimit = s.fileChunk, windowSize = s.fileWindow;
     s.pendingBytes = 0;
     s.sendBufferHigh = s.relay ? FILE_FLOW.relayBufferHigh : FILE_FLOW.bufferHigh;
     s.channel = channel; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = 64 * 1024;
     channel.onopen = () => {
+      if (s.ended || s.channel !== channel) return;
+      clearFileFailure(s);
       clearTimeout(s.fileRelayTimer);
       dismissRelayNotice(s);
       touch(s);
       s.status = s.fileDirectOnly?'传输中（复用直连）':s.relay?'传输中（服务器中转通道）':'传输中';
       s.startedAt = performance.now(); updateTransfer(s,s.status);
       if (!s.outgoing) { s.windowEnd = Math.min(s.size, windowSize); channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd })); }
-      else sendFile(s).catch((error) => { if (!s.ended) { report(error); endSession(s, '发送失败', true); } });
+      else sendFile(s).catch((error) => { if (!s.ended) { report(error); noteFileFailure(s, '发送失败'); } });
     };
     channel.onmessage = ({ data }) => {
       if (s.ended) return;
@@ -2672,15 +2712,12 @@
         },250);
       }).catch((error) => { report(error); endSession(s, '接收或写入失败', true); });
     };
-    const onChannelFailure = reason => {
-      if(s.ended)return;
-      if(canFallbackFile(s)){
-        void offerFileFallback(s).catch(()=>endSession(s,reason,true));return;
-      }
-      endSession(s,s.completed?(s.completionText||'对方已完整接收'):reason,!s.completed);
+    const onChannelFailure = () => {
+      if (s.ended || s.channel !== channel) return;
+      noteFileFailure(s, '文件通道错误');
     };
-    channel.onerror = () => onChannelFailure('文件通道错误');
-    channel.onclose = () => onChannelFailure('文件通道已关闭');
+    channel.onerror = onChannelFailure;
+    channel.onclose = onChannelFailure;
   }
   function waitUntil(s, predicate) {
     if (s.ended) return Promise.reject(new DOMException('已取消', 'AbortError'));
@@ -3196,10 +3233,10 @@
       old.card.remove(); mediaMessages.delete(old.id);
     }
   }
-  function endSession(s, reason = '已结束', notify = false) {
+  function endSession(s, reason = '已结束', notify = false, notifyKind = 'cancel') {
     if (!s || s.ended) return;
-    if (notify && online && !s.queued) signal(s, 'cancel').catch(() => {});
-    s.ended = true; s.status = reason; clearTimeout(s.timer);clearTimeout(s.fileRelayTimer);
+    if (notify && online && !s.queued) signal(s, notifyKind).catch(() => {});
+    s.ended = true; s.status = reason; clearTimeout(s.timer);clearTimeout(s.fileRelayTimer);clearFileFailure(s);
     if (s.queueItem) {
       const index = fileSendQueue.indexOf(s.queueItem);
       if (index >= 0) fileSendQueue.splice(index,1);
@@ -3727,7 +3764,7 @@
     const s = sessions.get(sid);
     if (!s || s.peerId !== peerId || s.ended || !s.waitingDecision || s.accepting || s.accepted)
       return {ok:false,error:'文件邀请已失效，请让对方重新发送。'};
-    if (!accept) { endSession(s,'已拒绝',true); return {ok:true}; }
+    if (!accept) { endSession(s,'已拒绝',true,'reject'); return {ok:true}; }
     if (globalThis.BjtuChatroomEngineLease?.draining) return {ok:false,error:'邀请正在移交前台，请在聊天室内接收。',openChat:true,conversationId:s.conversationId};
     if (background && !await backgroundMode.canReceiveFile(s.size,true)) {
       await handoffInvitations([s]);
