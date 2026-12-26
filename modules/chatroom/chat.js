@@ -2253,13 +2253,35 @@
         .catch(() => searchReply(job,peerId,'请求发送失败'));
     }
   }
-  const FILE_OFFER_TIMEOUT = 125000;
-  const FILE_OFFER_COUNTDOWN = 10000;
+  const FILE_OFFER_TIMEOUT = 120000;
+  const FILE_OFFER_CLOSE_GRACE = 3000;
   const pendingOffers = new Map();
   function syncFileOfferVisibility() {
     for (const card of document.querySelectorAll('.conversation > .file-offer[data-conversation-id]')) {
       card.hidden = card.dataset.conversationId !== selected;
     }
+  }
+  function scheduleFileOfferClose(s) {
+    const card = s.offerCard;
+    if (!card) return;
+    const closeButton = button('关闭', () => {
+      if (card.fileCloseTimer) { clearInterval(card.fileCloseTimer); card.fileCloseTimer = null; }
+      card.remove();
+    });
+    (s.controls || s.card).append(closeButton);
+    const deadline = Date.now() + FILE_OFFER_CLOSE_GRACE;
+    const tick = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        if (card.fileCloseTimer) { clearInterval(card.fileCloseTimer); card.fileCloseTimer = null; }
+        card.remove();
+        return;
+      }
+      closeButton.textContent = `关闭（${Math.ceil(remaining / 1000)}）`;
+    };
+    if (card.fileCloseTimer) clearInterval(card.fileCloseTimer);
+    tick();
+    card.fileCloseTimer = setInterval(tick, 100);
   }
   function confirmFileOffer(peerId, file, conversationId, offer) {
     return new Promise(resolve => {
@@ -2287,7 +2309,7 @@
         else card.remove();
         resolve(answer ? card : null);
       };
-      offer.cancel = () => { finish(false); card.remove(); };
+      offer.cancel = () => { finish(false); };
       if (notify) {
         pendingOffers.set(sid,{peerId,finish});
         void backgroundMode.notifyInvitation({peerId,sid,conversationId,media:'file',pending:true,
@@ -2300,8 +2322,8 @@
         });
         if (background) return;
       }
-      const closeButton = button('关闭',()=>finish(false));
-      controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)),closeButton);
+      const rejectButton = button('拒绝',()=>finish(false));
+      controls.append(button('发送',()=>finish(true)),rejectButton,button('关闭',()=>finish(false)));
       card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),controls);
       card.hidden = conversationId !== selected;
       $('messages').before(card);
@@ -2309,9 +2331,15 @@
         const tick = () => {
           if (settled) { stopCountdown(); return; }
           const remaining = offer.expiresAt - Date.now();
-          const counting = remaining > 0 && remaining <= FILE_OFFER_COUNTDOWN;
-          closeButton.textContent = counting ? `关闭（${Math.ceil(remaining / 1000)}）` : '关闭';
-          closeButton.title = counting ? '即将自动关闭' : '';
+          if (remaining <= 0) {
+            rejectButton.textContent = '拒绝';
+            rejectButton.title = '';
+            finish(false);
+            return;
+          }
+          const seconds = Math.ceil(remaining / 1000);
+          rejectButton.textContent = `拒绝（${seconds}）`;
+          rejectButton.title = `请求将在 ${seconds} 秒后过期`;
         };
         tick();
         countdownTimer = setInterval(tick, 100);
@@ -3292,7 +3320,7 @@
     if (s.card) {
       s.cancelButton?.remove();
       if (s.type === 'file' && !s.progress) s.card.append(node('p', `文件「${s.name}」 · ${reason}`, 'muted'));
-      if (s.offerCard) setTimeout(() => s.offerCard.remove(), 3000);
+      if (s.offerCard) scheduleFileOfferClose(s);
       else if (s.originalFile && !s.completed) mediaMessages.delete(s.originalFile.id);
       else archiveMediaMessage(s.message);
     }
