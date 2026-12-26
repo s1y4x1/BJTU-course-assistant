@@ -1675,16 +1675,20 @@ async function autoLoadVideoLinks(btn, courseIdInt, courseNum, fzId, xqCode) {
       return;
     }
 
+    const replayDetailOptions = {
+      hideWhenEmpty: true, expandText: '点击查看回放详情', collapseText: '点击收起回放详情',
+      baseBg: 'rgba(243,229,245,0.42)', detailKind: 'replay'
+    };
+    const renderReplayDetail = (content) => content
+      ? renderExpandableHtml(escapeHtml(content), replayDetailOptions)
+      : '';
+    const replayDetailByItem = new Map(list.map((item) => [item, renderReplayDetail(item.content)]));
+
     const replayListHtml = list.map((item, index) => {
       const rpId = String(item.rpId || '');
       const title = [item.roomName, item.rpName || '未知时间'].filter(Boolean).join(' ');
       const linkContainerId = `video-link-${courseIdInt}-${index}`;
-      const detailHtml = item.content
-        ? renderExpandableHtml(
-            escapeHtml(item.content),
-            { hideWhenEmpty: true, expandText: '点击查看回放详情', collapseText: '点击收起回放详情', baseBg: 'rgba(243,229,245,0.42)', detailKind: 'replay' }
-          )
-        : '';
+      const detailHtml = replayDetailByItem.get(item) || '';
       return `
         <div style="margin-bottom: 10px; padding: 5px; background: #e1bee733; border-radius: 4px; border-left: 3px solid #9C27B0;" data-rp-id="${rpId}">
           <div style="font-weight: bold; color: #4a148c; font-size: 15px;">${escapeHtml(title)}</div>
@@ -1705,12 +1709,7 @@ async function autoLoadVideoLinks(btn, courseIdInt, courseNum, fzId, xqCode) {
       contentLoaded: true,
       contentMap: Object.fromEntries(list.map((item) => [
         String(item.rpId || ''),
-        item.content
-          ? renderExpandableHtml(
-              escapeHtml(item.content),
-              { hideWhenEmpty: true, expandText: '点击查看回放详情', collapseText: '点击收起回放详情', baseBg: 'rgba(243,229,245,0.42)', detailKind: 'replay' }
-            )
-          : ''
+        replayDetailByItem.get(item) || ''
       ])),
       linksFetched: false,
       linksFetching: false
