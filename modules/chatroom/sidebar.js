@@ -450,7 +450,7 @@
     const editorAccounts = $('editor-fields').querySelector('.editor-accounts');
     if ($('editor').open && editorAccounts?.dataset.peerId) updateEditorAccounts(editorAccounts);
     if ($('editor').open) updateEditorPresence();
-    const {visibleConversations, hiddenConversations, presenceRank} = global.BjtuChatroomConversations;
+    const {visibleConversations, hiddenConversations} = global.BjtuChatroomConversations;
     const assistant = global.__bjtuChatroomLlmAvailable ? (global.__bjtuLlmActivity || {}) : null;
     let entries = visibleConversations(state,{assistant}).map(decorateEntry);
     const hiddenEntries = hiddenConversations(state,{assistant}).map(decorateEntry);
@@ -472,23 +472,6 @@
     if (hiddenList) reconcile(hiddenList, hiddenNodes, hiddenEntries, entry => entry.id, entry => buildConversationRow(entry,{hiddenRow:true}));
     const hiddenEmpty = $('hidden-conversations-empty');
     if (hiddenEmpty) hiddenEmpty.hidden = hiddenEntries.length > 0;
-    // Green -> purple -> yellow -> blue -> grey, stable within each pinned
-    // group; non-presence rows keep their original positions.
-    const privateSlots = new Map();
-    for (const [index, entry] of entries.entries()) {
-      if (entry.kind !== 'private') continue;
-      const pin = entry.view.pinnedAt || 0;
-      if (!privateSlots.has(pin)) privateSlots.set(pin, []);
-      privateSlots.get(pin).push({entry, index});
-    }
-    if ([...privateSlots.values()].some(items => items.length > 1)) {
-      const ordered = entries.slice();
-      for (const items of privateSlots.values()) {
-        const sorted = items.slice().sort((a, b) => presenceRank(a.entry) - presenceRank(b.entry) || a.index - b.index);
-        items.forEach((slot, index) => { ordered[slot.index] = sorted[index].entry; });
-      }
-      entries = ordered;
-    }
     // Selecting a row may mark its messages read immediately. Don't replace
     // or move the pressed button until its pointer gesture has finished.
     if (!heldConversation) reconcile($('conversations'), roomNodes, entries, r => r.id, entry => buildConversationRow(entry));
