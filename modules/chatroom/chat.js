@@ -922,6 +922,7 @@
     frame?.contentWindow?.postMessage({ type: 'BJTU_LLM_READ_RATE', readRate, readVoice }, location.origin);
   }
   function updateConversation() {
+    syncFileOfferVisibility();
     const assistant=selected==='llm' && globalThis.__bjtuChatroomLlmAvailable;
     const panel=$('messages').closest('.conversation');
     panel.classList.toggle('llm-conversation',assistant);
@@ -2252,18 +2253,32 @@
         .catch(() => searchReply(job,peerId,'请求发送失败'));
     }
   }
+  const FILE_OFFER_TIMEOUT = 125000;
+  const FILE_OFFER_COUNTDOWN = 10000;
   const pendingOffers = new Map();
+  function syncFileOfferVisibility() {
+    for (const card of document.querySelectorAll('.conversation > .file-offer[data-conversation-id]')) {
+      card.hidden = card.dataset.conversationId !== selected;
+    }
+  }
   function confirmFileOffer(peerId, file, conversationId, offer) {
     return new Promise(resolve => {
       const card = node('article',undefined,'request file-offer');
+      card.dataset.conversationId = conversationId;
       const controls = node('div',undefined,'actions');
       const hasBackgroundMode = typeof backgroundMode !== 'undefined' && backgroundMode;
       const notify = !!hasBackgroundMode && (background || !isChatroomForegroundOnline());
       const sid = notify ? uuid() : null;
-      let settled = false;
+      let settled = false, countdownTimer = null;
+      const stopCountdown = () => {
+        if (!countdownTimer) return;
+        clearInterval(countdownTimer);
+        countdownTimer = null;
+      };
       const finish = answer => {
         if (settled) return;
         settled = true;
+        stopCountdown();
         if (notify) {
           if (!pendingOffers.delete(sid)) return;
           void backgroundMode.closeInvitation(peerId,sid);
@@ -2285,9 +2300,22 @@
         });
         if (background) return;
       }
-      controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)));
+      const closeButton = button('关闭',()=>finish(false));
+      controls.append(button('发送',()=>finish(true)),button('拒绝',()=>finish(false)),closeButton);
       card.append(node('p','「'+nameOf(peerId)+'」正在寻求「'+file.name+'」 ('+bytes(file.size)+')，仅向此人发送？'),controls);
+      card.hidden = conversationId !== selected;
       $('messages').before(card);
+      if (Number.isFinite(offer.expiresAt)) {
+        const tick = () => {
+          if (settled) { stopCountdown(); return; }
+          const remaining = offer.expiresAt - Date.now();
+          const counting = remaining > 0 && remaining <= FILE_OFFER_COUNTDOWN;
+          closeButton.textContent = counting ? `关闭（${Math.ceil(remaining / 1000)}）` : '关闭';
+          closeButton.title = counting ? '即将自动关闭' : '';
+        };
+        tick();
+        countdownTimer = setInterval(tick, 100);
+      }
     });
   }
   async function fileSearchSignal(peerId,payload) {
@@ -2331,12 +2359,13 @@
     if (kind === 'file-seek') {
       if (!m.fileHandleRef && !source) return reply('file-declined','missing');
       if (fileOffers.size >= 32 || fileOffers.has(key)) return reply('file-declined','busy');
-      const offer = {id};
+      const expiresAt = Date.now() + FILE_OFFER_TIMEOUT;
+      const offer = {id,expiresAt};
       fileOffers.set(key,offer);
       offer.timer = setTimeout(() => {
         fileOffers.delete(key);
         offer.cancel?.();
-      }, 125000);
+      }, FILE_OFFER_TIMEOUT);
       return reply('file-available');
     }
     const offer = fileOffers.get(key);
