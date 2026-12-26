@@ -15,8 +15,7 @@
           action: { type: 'block' },
           condition: {
             regexFilter: '^http://(123\\.121\\.147\\.7|2071565063):88/ve/ui/jydH5Player/jyd20241210\\.min\\.js([?#].*)?$',
-            isUrlFilterCaseSensitive: true,
-            resourceTypes: ['script']
+            isUrlFilterCaseSensitive: true
           }
         }]
       });
