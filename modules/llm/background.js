@@ -332,6 +332,43 @@
     return stored.llmApiPreset || (/agnes-ai\.(com|cn)/.test(stored.llmApiBaseUrl || '')?'agnes':/api\.deepseek\.com/.test(stored.llmApiBaseUrl || '')?'deepseek':/:11434/.test(stored.llmApiBaseUrl || 'http://127.0.0.1:11434')?'ollama':'custom');
   }
 
+  const MODEL_CACHE_KEY = 'llmModelCache';
+  function modelCacheScope(settings) {
+    if (settings.provider === 'openai') {
+      return `openai:${String(settings.apiBaseUrl || '').trim().replace(/\/+$/, '')}`;
+    }
+    return settings.provider === 'local' ? 'local' : 'qwen';
+  }
+  function normalizeCachedModels(models) {
+    if (!Array.isArray(models)) return [];
+    return models.map((model) => ({
+      id: String(model?.id || ''),
+      name: String(model?.name || model?.id || '')
+    })).filter((model) => model.id).slice(0, 500);
+  }
+  async function readCachedModels(settings) {
+    const stored = await chrome.storage.local.get(MODEL_CACHE_KEY).catch(() => ({}));
+    const cache = stored?.[MODEL_CACHE_KEY];
+    const entry = cache && typeof cache === 'object' ? cache[modelCacheScope(settings)] : null;
+    return normalizeCachedModels(entry?.models);
+  }
+  async function writeCachedModels(settings, models) {
+    const normalized = normalizeCachedModels(models);
+    if (!normalized.length) return;
+    const stored = await chrome.storage.local.get(MODEL_CACHE_KEY).catch(() => ({}));
+    const cache = stored?.[MODEL_CACHE_KEY] && typeof stored[MODEL_CACHE_KEY] === 'object'
+      ? stored[MODEL_CACHE_KEY]
+      : {};
+    const scope = modelCacheScope(settings);
+    const next = { ...cache, [scope]: { models: normalized, updatedAt: Date.now() } };
+    const keys = Object.keys(next);
+    if (keys.length > 12) {
+      keys.sort((left, right) => Number(next[right]?.updatedAt || 0) - Number(next[left]?.updatedAt || 0));
+      for (const key of keys.slice(12)) delete next[key];
+    }
+    await chrome.storage.local.set({ [MODEL_CACHE_KEY]: next }).catch(() => {});
+  }
+
   async function getSettings() {
     await global.BjtuLlmDefaults?.ensure();
     const stored = await chrome.storage.local.get(SETTINGS_KEYS).catch(() => ({}));
@@ -1203,14 +1240,22 @@
       }
       if (type === 'LLM_LIST_MODELS') {
         void (async () => {
+          let settings = null;
           try {
-            const settings = await getSettings();
+            settings = await getSettings();
+            if (message?.payload?.cacheOnly === true) {
+              const cached = await readCachedModels(settings);
+              sendResponse({ ok: true, cached: true, hit: cached.length > 0, models: cached });
+              return;
+            }
             const client = settings.provider === 'local' ? global.BjtuLlmLocalClient.create() : settings.provider==='openai' ? global.BjtuLlmCompatibleClient.create() : global.BjtuQwenClient;
             if (!client) throw new Error('通义千问客户端未就绪');
             const models = await client.fetchModels();
+            await writeCachedModels(settings, models);
             sendResponse({ ok: true, models });
           } catch (error) {
-            sendResponse({ ok: false, message: String(error?.message || error), code: String(error?.code || '') });
+            const cached = settings ? await readCachedModels(settings).catch(() => []) : [];
+            sendResponse({ ok: false, message: String(error?.message || error), code: String(error?.code || ''), models: cached });
           }
         })();
         return true;

@@ -4,6 +4,7 @@
   let initialized = false;
   let refreshRevision = 0;
   let chatroomAvailable = false;
+  let modelSelectionTouched = false;
   function applyEntryChoice(entry) {
     document.getElementById('llmStandaloneToggle').hidden=chatroomAvailable;
     document.getElementById('llmEntryChoices').hidden=!chatroomAvailable;
@@ -76,12 +77,143 @@
     option?.querySelectorAll('button').forEach((button) => { button.disabled = !enabled; });
   }
 
+  function currentModelId(status) {
+    return String((status.provider === 'openai' ? status.apiModel : status.modelId) || '');
+  }
+
+  function normalizeModels(models) {
+    if (!Array.isArray(models)) return [];
+    return models.map((model) => ({
+      id: String(model?.id || ''),
+      name: String(model?.name || model?.id || '')
+    })).filter((model) => model.id);
+  }
+
+  function showModelsLoading() {
+    const select = document.getElementById('llmModelSelect');
+    if (!(select instanceof HTMLSelectElement)) return;
+    const manualRow = document.getElementById('llmApiManualModelRow');
+    if (manualRow) manualRow.hidden = true;
+    const error = document.getElementById('llmApiModelError');
+    if (error) error.textContent = '';
+    select.style.display = '';
+    select.replaceChildren();
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = '加载模型中…';
+    select.appendChild(option);
+    select.disabled = true;
+  }
+
+  function renderModelList(models, status, { selectedId = '', ensureSelected = false, error = '', emptyText = '无可用模型' } = {}) {
+    const select = document.getElementById('llmModelSelect');
+    if (!(select instanceof HTMLSelectElement)) return;
+    const list = normalizeModels(models);
+    const manualRow = document.getElementById('llmApiManualModelRow');
+    const errorElement = document.getElementById('llmApiModelError');
+    if (!list.length) {
+      const manual = status.provider === 'openai';
+      if (manualRow) manualRow.hidden = !manual;
+      if (errorElement) errorElement.textContent = manual ? String(error || '服务未返回可用模型，允许手动输入') : '';
+      select.style.display = manual ? 'none' : '';
+      select.replaceChildren();
+      if (!manual) {
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = error ? `模型加载失败：${error}` : emptyText;
+        select.appendChild(option);
+      }
+      select.disabled = true;
+      return;
+    }
+    if (manualRow) manualRow.hidden = true;
+    if (errorElement) errorElement.textContent = '';
+    select.style.display = '';
+    select.replaceChildren();
+    const ids = new Set(list.map((model) => model.id));
+    for (const model of list) {
+      const option = document.createElement('option');
+      option.value = model.id;
+      option.textContent = model.name || model.id;
+      select.appendChild(option);
+    }
+    const selected = String(selectedId || '');
+    if (selected && !ids.has(selected) && ensureSelected) {
+      const option = document.createElement('option');
+      option.value = selected;
+      option.textContent = selected;
+      select.appendChild(option);
+    }
+    if (selected && (ids.has(selected) || ensureSelected)) select.value = selected;
+    else if (list[0]) select.value = list[0].id;
+    select.disabled = status.provider === 'local';
+  }
+
+  async function applyNetworkModels(response, status, revision) {
+    const models = normalizeModels(response?.models);
+    if (!models.length) {
+      showModelsLoading();
+      renderModelList([], status, {
+        error: response?.ok === true ? '' : String(response?.message || ''),
+        emptyText: '无可用模型'
+      });
+      return;
+    }
+    const select = document.getElementById('llmModelSelect');
+    const configured = currentModelId(status);
+    const previous = select instanceof HTMLSelectElement && !select.disabled ? select.value : '';
+    if (response?.ok !== true) {
+      const selectedId = previous
+        || (configured && models.some((model) => model.id === configured) ? configured : '')
+        || models[0].id;
+      renderModelList(models, status, {
+        selectedId,
+        ensureSelected: !models.some((model) => model.id === selectedId)
+      });
+      return;
+    }
+    let selectedId = '';
+    let persist = false;
+    if (modelSelectionTouched && previous) {
+      selectedId = previous;
+    } else if (configured && models.some((model) => model.id === configured)) {
+      selectedId = configured;
+    } else {
+      const preferred = status.provider === 'openai' && status.apiPreset === 'agnes' ? 'agnes-3.0-flash' : '';
+      selectedId = (models.find((model) => model.id === preferred) || models[0]).id;
+      persist = status.provider !== 'local' && selectedId !== configured;
+    }
+    renderModelList(models, status, {
+      selectedId,
+      ensureSelected: !!selectedId && !models.some((model) => model.id === selectedId)
+    });
+    if (persist) {
+      const result = await send('LLM_SETTINGS_SET', { modelId: selectedId });
+      if (revision !== refreshRevision) return;
+      if (result?.ok === false) setMessage(result.message, false);
+    }
+  }
+
+  async function refreshModels(status, revision) {
+    const button = document.getElementById('llmRefreshModels');
+    if (button instanceof HTMLButtonElement) button.disabled = true;
+    try {
+      const response = await send('LLM_LIST_MODELS');
+      if (revision !== refreshRevision) return;
+      await applyNetworkModels(response, status, revision);
+    } finally {
+      if (revision === refreshRevision && button instanceof HTMLButtonElement) button.disabled = false;
+    }
+  }
+
   async function refresh() {
     const revision=++refreshRevision;
+    modelSelectionTouched=false;
     const [status, themeSettings] = await Promise.all([
       send('LLM_GET_STATUS'),
       chrome.storage.local.get('themeMode').catch(() => ({}))
     ]);
+    if (revision !== refreshRevision) return;
     extensionThemeMode = global.BjtuTheme?.normalizeMode(themeSettings?.themeMode) || 'system';
     chatroomAvailable=status.chatroomAvailable===true;
     document.getElementById('llmProactiveIncludeInContext').checked=status.proactiveIncludeInContext===true;
@@ -124,39 +256,19 @@
       completionNotification.value = status.completionNotificationMode || 'background';
     }
 
-    const modelsResponse = await send('LLM_LIST_MODELS');
-    if(revision!==refreshRevision)return;
-    const manual=status.provider==='openai' && (!modelsResponse.ok || !modelsResponse.models?.length);
-    document.getElementById('llmApiManualModelRow').hidden=!manual;
-    document.getElementById('llmApiModelError').textContent=manual?String(modelsResponse.message || '服务未返回可用模型，允许手动输入'):'';
-    const select = document.getElementById('llmModelSelect');
-    if (select instanceof HTMLSelectElement) {
-      select.style.display=manual?'none':'';
-      select.replaceChildren();
-      if (modelsResponse.ok && Array.isArray(modelsResponse.models) && modelsResponse.models.length) {
-        for (const model of modelsResponse.models) {
-          const option = document.createElement('option');
-          option.value = model.id;
-          option.textContent = model.name;
-          if (model.id === (status.provider==='openai'?status.apiModel:status.modelId)) option.selected = true;
-          select.appendChild(option);
-        }
-        const configured=status.provider==='openai'?status.apiModel:status.modelId;
-        if (!modelsResponse.models.some(m=>m.id===configured) && !local) {
-          const preferred=status.provider==='openai' && preset==='agnes'?'agnes-3.0-flash':'';
-          const first = modelsResponse.models.find(m=>m.id===preferred) || modelsResponse.models[0];
-          select.value=first.id;
-          await send('LLM_SETTINGS_SET', { modelId: first.id });
-        }
-        select.disabled = local;
-      } else {
-        const option = document.createElement('option');
-        option.value = '';
-        option.textContent = modelsResponse.ok ? '无可用模型' : `模型加载失败：${modelsResponse.message || ''}`;
-        select.appendChild(option);
-        select.disabled = true;
-      }
+    const cachedResponse = await send('LLM_LIST_MODELS', { cacheOnly: true });
+    if (revision !== refreshRevision) return;
+    const cachedModels = normalizeModels(cachedResponse?.models);
+    if (cachedModels.length) {
+      const configured = currentModelId(status);
+      renderModelList(cachedModels, status, {
+        selectedId: configured || cachedModels[0].id,
+        ensureSelected: !!configured && !cachedModels.some((model) => model.id === configured)
+      });
+    } else {
+      showModelsLoading();
     }
+    void refreshModels(status, revision);
   }
 
   function init(context) {
@@ -305,7 +417,11 @@
     const select = document.getElementById('llmModelSelect');
     if (select instanceof HTMLSelectElement) {
       select.addEventListener('change', () => {
-        void send('LLM_SETTINGS_SET', { modelId: select.value }).then(() => setMessage('已保存'));
+        if (!select.value) return;
+        modelSelectionTouched = true;
+        void send('LLM_SETTINGS_SET', { modelId: select.value }).then((response) => {
+          setMessage(response?.ok !== false ? '已保存' : `保存失败：${response?.message || ''}`, response?.ok !== false);
+        });
       });
     }
 
