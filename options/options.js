@@ -2268,7 +2268,7 @@ async function initPlatformOptions() {
     true
   ) ?? '');
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
-  document.getElementById('splashScreenEnabled').checked = splashScreenEnabled === true;
+  document.getElementById('splashScreenEnabled').checked = splashScreenEnabled !== false;
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
   const skinSelect = document.getElementById('appearanceSkin');
@@ -2902,7 +2902,7 @@ async function initPlatformOptions() {
         applyBooleanUiLocal('stickyCourseHeader', changes.stickyCourseHeader.newValue, true);
       }
       if (changes.splashScreenEnabled) {
-        applyBooleanUiLocal('splashScreenEnabled', changes.splashScreenEnabled.newValue, false);
+        applyBooleanUiLocal('splashScreenEnabled', changes.splashScreenEnabled.newValue, true);
       }
       if (changes.showCourseListDuringLayoutTransition) {
         applyBooleanUiLocal(
@@ -3245,7 +3245,7 @@ async function initPlatformOptions() {
       limitExpandedHeight: true,
       appearanceSkin: 'classic',
       stickyCourseHeader: true,
-      splashScreenEnabled: false,
+      splashScreenEnabled: true,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
       deadlineCountdownStyle: DEFAULT_DEADLINE_COUNTDOWN_STYLE,
       themeMode: DEFAULT_THEME_MODE,

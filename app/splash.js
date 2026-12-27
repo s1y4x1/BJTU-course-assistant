@@ -62,7 +62,7 @@
     } catch {
       stored = {};
     }
-    enabled = stored?.splashScreenEnabled === true;
+    enabled = stored?.splashScreenEnabled !== false;
     if (enabled) show();
   }
 
