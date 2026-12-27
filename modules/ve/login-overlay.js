@@ -162,7 +162,7 @@ async function openBjtuPortalLogin() {
           account.type = 'button';
           account.textContent = td.textContent.trim();
           account.title = '切换账号';
-          account.addEventListener('click', () => void submit(account.textContent, {passwordOnly:true}));
+          account.addEventListener('click', () => void submit(account.textContent));
           td.replaceChildren(account);
         }
         tr.appendChild(td);
