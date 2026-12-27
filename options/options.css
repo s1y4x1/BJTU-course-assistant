@@ -423,7 +423,9 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .options-page-spinner[hidden] { display:none !important; }
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
 #options-controlled-content > [data-options-section][hidden],
-html.options-loading #options-controlled-content > :is([data-options-section="platforms"], [data-options-section="reminders"]),
+.platform-option[hidden],
+.platform-option-detail[hidden],
+html.options-loading #options-controlled-content > :is([data-options-section="reminders"]),
 html.options-loading:not(.options-popup-ready) [data-options-section="popup"] { display:none !important; }
 html.options-loading:not(.options-popup-ready) body:not(:has([data-options-module]:not([hidden]))) #options-loading-placeholder { display:flex; }
 .reminder-editor { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:8px; align-items:center; margin-top:8px; }

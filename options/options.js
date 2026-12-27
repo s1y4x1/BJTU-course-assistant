@@ -423,6 +423,17 @@ function resolveOptionsSectionNavTarget(id) {
 }
 
 function isOptionsSectionNavEntryLoading(entry) {
+  if (entry.kind === 'section' && entry.id === 'platforms') {
+    const modules = globalThis.BjtuOptionsModules;
+    if (typeof modules?.hasPendingPlatforms === 'function') return modules.hasPendingPlatforms();
+    return optionsSectionNavLoading;
+  }
+  if (entry.kind === 'platform') {
+    const platform = entry.id.slice('platform:'.length);
+    const modules = globalThis.BjtuOptionsModules;
+    if (typeof modules?.isPlatformLoading === 'function') return modules.isPlatformLoading(platform);
+    return optionsSectionNavLoading;
+  }
   if (entry.kind === 'section' && entry.id === 'popup'
     && document.documentElement.classList.contains('options-popup-ready')) return false;
   if (entry.kind === 'section' && entry.id.startsWith('module:')) {
@@ -465,14 +476,33 @@ function renderOptionsSectionNav() {
     orderedSections.push(entry);
   });
   const platformContainer = document.getElementById('platform-options-title')?.parentElement;
+  const modules = globalThis.BjtuOptionsModules;
+  const platformIds = [];
+  const seenPlatformIds = new Set();
+  const pushPlatformId = (id) => {
+    const key = String(id || '');
+    if (!key || seenPlatformIds.has(key)) return;
+    seenPlatformIds.add(key);
+    platformIds.push(key);
+  };
+  currentPlatformOrder.forEach(pushPlatformId);
+  FALLBACK_PLATFORM_ORDER.forEach(pushPlatformId);
+  if (platformContainer) {
+    platformContainer.querySelectorAll(':scope > .platform-option[data-module]').forEach((element) => {
+      pushPlatformId(element.dataset.module);
+    });
+  }
   const platforms = platformContainer
-    ? [...platformContainer.querySelectorAll(':scope > .platform-option[data-module]')]
-      .filter((element) => !element.hidden)
-      .map((element) => {
-        const id = String(element.dataset.module || '');
-        return { id, label: PLATFORM_ORDER_LABELS[id] || id };
+    ? platformIds
+      .filter((id) => {
+        const row = platformContainer.querySelector(`:scope > .platform-option[data-module="${id}"]`);
+        if (row) return typeof modules?.isPlatformAvailable === 'function'
+          ? modules.isPlatformAvailable(id) && !row.hidden
+          : !row.hidden;
+        if (typeof modules?.isPlatformAvailable === 'function') return modules.isPlatformAvailable(id);
+        return false;
       })
-      .filter((platform) => platform.id)
+      .map((id) => ({ id, label: PLATFORM_ORDER_LABELS[id] || id }))
     : [];
   const entries = [];
   orderedSections.forEach((section) => {
@@ -1161,7 +1191,1033 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   }
 });
 
+async function initPlatformOptions() {
+  const PLATFORM_IDS = ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'];
+  const modules = globalThis.BjtuOptionsModules;
+  const platformInitialized = new Set();
+  const capOf = (platform) => platform.charAt(0).toUpperCase() + platform.slice(1);
+  const byId = (id) => document.getElementById(id);
+  const setChecked = (id, checked) => {
+    const element = byId(id);
+    if (element instanceof HTMLInputElement) element.checked = !!checked;
+  };
+  const applyBooleanUi = (id, raw, fallback = true) => {
+    const element = byId(id);
+    if (!(element instanceof HTMLInputElement)) return;
+    element.checked = raw === undefined ? fallback : !!raw;
+  };
+  const setRadioGroup = (name, selected) => {
+    document.querySelectorAll(`input[name="${name}"]`).forEach((input) => {
+      input.checked = input.value === selected;
+    });
+  };
+  const setSelectValue = (id, value, fallback) => {
+    const select = byId(id);
+    if (select instanceof HTMLSelectElement) select.value = String(value ?? fallback ?? '');
+  };
+  const setInputValue = (id, value) => {
+    const input = byId(id);
+    if (input instanceof HTMLInputElement) input.value = String(value ?? '');
+  };
+
+  let currentMrjzyAutoLoginAccount = '';
+  let currentMrjzyAutoLoginClass = '';
+  let mrjzySavedAccounts = [];
+
+  const updateMrjzyAutoLoginDisabled = () => {
+    const detail = byId('mrjzyPlatformDetail');
+    const visible = byId('showMrjzy')?.checked === true;
+    const enabled = byId('mrjzyAutoLoginEnabled')?.checked === true;
+    detail?.classList.toggle('is-disabled', !visible);
+    const autoInput = byId('mrjzyAutoLoginEnabled');
+    if (autoInput instanceof HTMLInputElement) {
+      autoInput.disabled = !visible;
+      autoInput.closest('label')?.classList.toggle('is-disabled', !visible);
+    }
+    const accountSelect = byId('mrjzyAutoLoginAccount');
+    if (accountSelect instanceof HTMLSelectElement) {
+      accountSelect.disabled = !visible || !enabled;
+    }
+    const classSelect = byId('mrjzyAutoLoginClass');
+    if (classSelect instanceof HTMLSelectElement) {
+      classSelect.disabled = !visible || !enabled || !classSelect.value;
+    }
+  };
+
+  const saveMrjzySelectedClass = async () => {
+    const [openId = '', classId = ''] = String(currentMrjzyAutoLoginClass || '').split('\u001f');
+    if (!currentMrjzyAutoLoginAccount || !openId) return;
+    await chrome.runtime.sendMessage({
+      type: 'MRJZY_SELECTED_IDENTITY',
+      payload: {
+        phone: currentMrjzyAutoLoginAccount,
+        openId,
+        classId
+      }
+    }).catch(() => null);
+  };
+
+  const renderMrjzyAutoLoginClasses = async () => {
+    const classSelect = byId('mrjzyAutoLoginClass');
+    if (!(classSelect instanceof HTMLSelectElement)) return;
+    const account = mrjzySavedAccounts.find((item) => item.phone === currentMrjzyAutoLoginAccount) || null;
+    const choices = (Array.isArray(account?.identities) ? account.identities : []).flatMap((identity) => {
+      const classes = Array.isArray(identity?.classes) && identity.classes.length ? identity.classes : [null];
+      return classes.map((classInfo) => ({
+        value: `${String(identity?.openId || '').trim()}\u001f${String(classInfo?.classId || '').trim()}`,
+        label: [classInfo?.name, identity?.schoolName].filter(Boolean).join(' · ')
+      })).filter((choice) => !choice.value.startsWith('\u001f'));
+    });
+    const previous = currentMrjzyAutoLoginClass;
+    classSelect.replaceChildren();
+    if (!choices.length) {
+      classSelect.append(new Option('暂无已保存班级', ''));
+      currentMrjzyAutoLoginClass = '';
+    } else {
+      choices.forEach((choice) => classSelect.append(new Option(choice.label || '未命名班级', choice.value)));
+      const savedIdentityValue = `${String(account?.selectedOpenId || '').trim()}\u001f${String(account?.selectedClassId || '').trim()}`;
+      currentMrjzyAutoLoginClass = choices.some((choice) => choice.value === previous)
+        ? previous
+        : choices.some((choice) => choice.value === savedIdentityValue) ? savedIdentityValue : choices[0].value;
+      classSelect.value = currentMrjzyAutoLoginClass;
+    }
+    classSelect.title = classSelect.selectedOptions[0]?.textContent || '';
+    if (currentMrjzyAutoLoginClass !== previous) {
+      await chrome.storage.local.set({ mrjzyAutoLoginClass: currentMrjzyAutoLoginClass });
+      await saveMrjzySelectedClass();
+    }
+    updateMrjzyAutoLoginDisabled();
+  };
+
+  const renderMrjzyAutoLoginAccounts = async () => {
+    const accountSelect = byId('mrjzyAutoLoginAccount');
+    if (!(accountSelect instanceof HTMLSelectElement)) return;
+    const response = await chrome.runtime.sendMessage({ type: 'MRJZY_GET_SAVED_ACCOUNTS' }).catch(() => null);
+    const saved = response?.ok && Array.isArray(response.accounts) ? response.accounts : [];
+    mrjzySavedAccounts = saved;
+    const selected = currentMrjzyAutoLoginAccount;
+    accountSelect.replaceChildren();
+    if (!saved.length) {
+      accountSelect.append(new Option('暂无已保存密码的账号', ''));
+      currentMrjzyAutoLoginAccount = '';
+    } else {
+      saved.forEach((account) => accountSelect.append(new Option(
+        [account.phone, account.userName].filter(Boolean).join(' '), account.phone
+      )));
+      currentMrjzyAutoLoginAccount = saved.some((account) => account.phone === selected)
+        ? selected : saved[0].phone;
+      accountSelect.value = currentMrjzyAutoLoginAccount;
+    }
+    accountSelect.title = accountSelect.selectedOptions[0]?.textContent || '';
+    if (currentMrjzyAutoLoginAccount !== selected) {
+      await chrome.storage.local.set({ mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount });
+    }
+    await renderMrjzyAutoLoginClasses();
+    updateMrjzyAutoLoginDisabled();
+  };
+
+  const updatePlatformDetailDisabled = () => {
+    const visibleState = {};
+    PLATFORM_IDS.forEach((key) => {
+      const showInput = byId(`show${capOf(key)}`);
+      if (!(showInput instanceof HTMLInputElement)) {
+        visibleState[key] = null;
+        return;
+      }
+      const shown = !!showInput.checked;
+      visibleState[key] = shown;
+      const enableInput = byId(`enable${capOf(key)}`);
+      if (enableInput instanceof HTMLInputElement) {
+        if (!shown) enableInput.checked = false;
+        enableInput.disabled = !shown;
+        enableInput.closest('label')?.classList.toggle('is-disabled', !shown);
+      }
+    });
+    if (visibleState.ve !== null) {
+      ['autoLoadCourseResourcesEnabled', 'linkQrEnabled', 'headerQrEnabled'].forEach((id) => {
+        const input = byId(id);
+        if (!(input instanceof HTMLInputElement)) return;
+        input.disabled = !visibleState.ve;
+        input.closest('label')?.classList.toggle('is-disabled', !visibleState.ve);
+      });
+    }
+    Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
+      const input = byId(id);
+      if (!(input instanceof HTMLInputElement) || visibleState[platform] == null) return;
+      input.disabled = !visibleState[platform];
+      input.closest('label')?.classList.toggle('is-disabled', !visibleState[platform]);
+    });
+    updateMrjzyAutoLoginDisabled();
+    if (visibleState.citel != null) {
+      document.querySelectorAll('#citelPlatformDetail input:not(#enableCitel)').forEach((input) => {
+        input.disabled = !visibleState.citel;
+      });
+    }
+    if (visibleState.phyvlab != null) {
+      document.querySelectorAll('#phyvlabPlatformDetail input:not(#enablePhyvlab)').forEach((input) => {
+        input.disabled = !visibleState.phyvlab;
+      });
+    }
+    document.querySelectorAll('.ykt-activity-type').forEach((input) => {
+      if (visibleState.ykt == null) return;
+      input.disabled = !visibleState.ykt;
+      input.closest('label')?.classList.toggle('is-disabled', !visibleState.ykt);
+    });
+    if (visibleState.xuetangx != null) {
+      document.querySelectorAll('.xuetangx-course-status, .xuetangx-activity-type').forEach((input) => {
+        input.disabled = !visibleState.xuetangx;
+        input.closest('label')?.classList.toggle('is-disabled', !visibleState.xuetangx);
+      });
+      const secondCsrfInput = byId('xuetangxSecondCsrfToken');
+      if (secondCsrfInput instanceof HTMLInputElement) secondCsrfInput.disabled = !visibleState.xuetangx;
+      const secondSessionInput = byId('xuetangxSecondSessionId');
+      if (secondSessionInput instanceof HTMLInputElement) secondSessionInput.disabled = !visibleState.xuetangx;
+      document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
+        button.disabled = !visibleState.xuetangx;
+      });
+      const useCurrentAccountButton = byId('xuetangxUseCurrentAccountAsSecondButton');
+      if (useCurrentAccountButton instanceof HTMLButtonElement) useCurrentAccountButton.disabled = !visibleState.xuetangx;
+    }
+    const jlgjDark = byId('jlgjDarkModeEnabled');
+    const alwaysDark = byId('jlgjAlwaysDarkModeEnabled');
+    if (jlgjDark instanceof HTMLInputElement) {
+      const extensionDark = document.documentElement.dataset.colorScheme === 'dark';
+      jlgjDark.disabled = !extensionDark;
+      jlgjDark.closest('label')?.classList.toggle('is-disabled', jlgjDark.disabled);
+    }
+    if (alwaysDark instanceof HTMLInputElement) {
+      alwaysDark.disabled = !(jlgjDark instanceof HTMLInputElement && jlgjDark.checked)
+        || (jlgjDark instanceof HTMLInputElement && jlgjDark.disabled);
+      alwaysDark.closest('label')?.classList.toggle('is-disabled', alwaysDark.disabled);
+    }
+  };
+
+  const applyPlatformEnabledUi = (raw) => {
+    const enabled = normalizePlatformEnabled(raw);
+    PLATFORM_IDS.forEach((platform) => {
+      if (platformInitialized.has(platform)) setChecked(`enable${capOf(platform)}`, enabled[platform]);
+    });
+  };
+
+  const applyPlatformVisibleUi = (raw) => {
+    const visible = normalizePlatformVisible(raw);
+    PLATFORM_IDS.forEach((platform) => {
+      if (platformInitialized.has(platform)) setChecked(`show${capOf(platform)}`, visible[platform]);
+    });
+    updatePlatformDetailDisabled();
+  };
+
+  const applyPlatformEnabledFor = async (platform) => {
+    const cap = capOf(platform);
+    const showChecked = byId(`show${cap}`)?.checked === true;
+    const enableChecked = byId(`enable${cap}`)?.checked === true;
+    const stored = await BjtuUpdateState.storage.get(['platformEnabled']);
+    const pe = normalizePlatformEnabled(stored.platformEnabled);
+    pe[platform] = showChecked && enableChecked;
+    await chrome.storage.local.set({ platformEnabled: pe });
+    await chrome.storage.sync.remove(['platformEnabled']).catch(() => {});
+    setMsg('已应用更改');
+  };
+
+  const applyPlatformVisibleFor = async (platform) => {
+    const cap = capOf(platform);
+    const showInput = byId(`show${cap}`);
+    const enableInput = byId(`enable${cap}`);
+    const shown = showInput instanceof HTMLInputElement && showInput.checked;
+    if (!shown && enableInput instanceof HTMLInputElement) enableInput.checked = false;
+    const stored = await BjtuUpdateState.storage.get(['platformVisible', 'platformEnabled']);
+    const visible = normalizePlatformVisible(stored.platformVisible);
+    const pe = normalizePlatformEnabled(stored.platformEnabled);
+    visible[platform] = shown;
+    pe[platform] = shown && enableInput instanceof HTMLInputElement && enableInput.checked;
+    await chrome.storage.local.set({ platformVisible: visible, platformEnabled: pe });
+    await chrome.storage.sync.remove(['platformEnabled']).catch(() => {});
+    updatePlatformDetailDisabled();
+    setMsg('已应用更改');
+  };
+
+  const bindPlatformBase = (platform) => {
+    const cap = capOf(platform);
+    byId(`enable${cap}`)?.addEventListener('change', () => applyPlatformEnabledFor(platform));
+    byId(`show${cap}`)?.addEventListener('change', () => applyPlatformVisibleFor(platform));
+    const autoLoginId = PLATFORM_AUTO_LOGIN_OPTION_IDS[platform];
+    if (!autoLoginId) return;
+    byId(autoLoginId)?.addEventListener('change', async (event) => {
+      const checked = !!event.currentTarget.checked;
+      await chrome.storage.local.set({ [autoLoginId]: checked });
+      setMsg(checked
+        ? `已启用${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`
+        : `已关闭${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`);
+    });
+  };
+
+  const applyInitialBase = (platform, state, autoLoginValue) => {
+    const cap = capOf(platform);
+    setChecked(`show${cap}`, !!state.visible[platform]);
+    setChecked(`enable${cap}`, !!state.effective[platform]);
+    const autoLoginId = PLATFORM_AUTO_LOGIN_OPTION_IDS[platform];
+    if (!autoLoginId) return;
+    const value = autoLoginValue === undefined
+      ? DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform]
+      : autoLoginValue === true;
+    setChecked(autoLoginId, value);
+  };
+
+  const platformStatePromise = (async () => {
+    const [stored] = await Promise.all([
+      BjtuUpdateState.storage.get(['platformEnabled', 'platformVisible']),
+      Promise.resolve(globalThis.BjtuModuleRegistry?.ready).catch(() => null)
+    ]);
+    try { await chrome.storage.sync.remove(['platformEnabled']); } catch {}
+    const enabled = normalizePlatformEnabled(stored.platformEnabled);
+    const visible = normalizePlatformVisible(stored.platformVisible);
+    const effective = Object.fromEntries(PLATFORM_IDS.map((key) => [key, !!enabled[key] && !!visible[key]]));
+    if (PLATFORM_IDS.some((key) => effective[key] !== enabled[key])) {
+      await chrome.storage.local.set({ platformEnabled: effective });
+    }
+    return { enabled, visible, effective };
+  })();
+
+  const initializePlatform = async (platform, task) => {
+    try {
+      let inserted;
+      if (typeof modules?.whenPlatformInserted === 'function') {
+        inserted = await modules.whenPlatformInserted(platform);
+      } else {
+        await globalThis.__bjtuOptionsFragmentsReady?.catch?.(() => {});
+        inserted = {
+          available: !!document.querySelector(`[data-options-section="platforms"] > .platform-option[data-module="${platform}"]:not([hidden])`)
+        };
+      }
+      if (inserted?.available === false) return;
+      await task();
+    } catch (error) {
+      console.error(`[bjtu] platform options initialization failed: ${platform}`, error);
+      setMsg(`${PLATFORM_ORDER_LABELS[platform] || platform}选项初始化失败：${String(error?.message || error)}`, false);
+    } finally {
+      platformInitialized.add(platform);
+      globalThis.BjtuOptionsModules?.markPlatformReady?.(platform);
+    }
+  };
+
+  const bindVeActions = () => {
+    const bindBtn = byId('bindPortalUsernameBtn');
+    if (bindBtn) {
+      bindBtn.addEventListener('click', async () => {
+        bindBtn.disabled = true;
+        setMsg('正在后台通过 MIS 绑定 username…');
+        try {
+          const { username } = await chrome.storage.local.get(['username']);
+          const resp = await chrome.runtime.sendMessage({
+            type: 'START_BIND_PORTAL_USERNAME',
+            payload: { loginName: String(username || '').trim() }
+          });
+          if (!resp?.ok) throw new Error(resp?.message || resp?.error || '后台绑定失败');
+        } catch (e) {
+          setMsg(`绑定失败：${String(e?.message || e || '后台绑定失败')}`, false);
+        } finally {
+          bindBtn.disabled = false;
+        }
+      });
+    }
+
+    byId('exportBindDataBtn')?.addEventListener('click', async () => {
+      const button = byId('exportBindDataBtn');
+      const exportModal = byId('export-bind-data-modal');
+      const exportMessage = byId('export-bind-data-message');
+      const progressModal = byId('account-init-modal');
+      const progressTitle = progressModal?.querySelector('.account-progress-title');
+      const progressStatus = byId('account-init-status');
+      const teacherRow = byId('account-init-teacher-label')?.closest('.account-init-progress-row');
+      const studentRow = byId('account-init-student-label')?.closest('.account-init-progress-row');
+      const teacherLabel = byId('account-init-teacher-label');
+      const teacherBar = byId('account-init-teacher-progress-bar');
+      if (button instanceof HTMLButtonElement) button.disabled = true;
+      if (progressTitle instanceof HTMLElement) progressTitle.textContent = '导出 MIS 绑定数据';
+      if (progressStatus instanceof HTMLElement) progressStatus.textContent = '正在读取登录历史…';
+      if (teacherLabel instanceof HTMLElement) teacherLabel.textContent = '已读取 0 个';
+      if (teacherBar instanceof HTMLElement) teacherBar.style.width = '0%';
+      if (teacherRow instanceof HTMLElement) teacherRow.style.display = '';
+      if (studentRow instanceof HTMLElement) studentRow.style.display = 'none';
+      if (progressModal instanceof HTMLElement) progressModal.style.display = 'flex';
+      try {
+        const context = await chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).catch(() => null);
+        if (!context) throw new Error('读取登录历史失败');
+        const history = Array.isArray(context?.history) ? context.history : [];
+        const historyIdSet = new Set(history
+          .map((it) => String(it?.loginName || it?.userId || '').trim())
+          .filter(Boolean));
+        const lines = [];
+        const ids = [...historyIdSet], withQuick = [];
+        const updateProgress = (read) => {
+          const percent = Number((100 * read / (ids.length + 1)).toFixed(1));
+          if (teacherLabel instanceof HTMLElement) teacherLabel.textContent = `已读取 ${read} / ${ids.length} 个 · 总进度 ${percent.toFixed(1)}%`;
+          if (teacherBar instanceof HTMLElement) teacherBar.style.width = percent + '%';
+        };
+        if (progressStatus instanceof HTMLElement) progressStatus.textContent = '正在读取并整理绑定账号…';
+        updateProgress(0);
+        for (let index = 0; index < ids.length; index += 16) {
+          const batch = await Promise.all(ids.slice(index, index + 16).map(id => globalThis.BjtuAccountStore.get(id)));
+          withQuick.push(...batch.filter(Boolean)); updateProgress(Math.min(ids.length, index + 16));
+          await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        for (const acc of withQuick) {
+          const loginName = String(acc.loginName || acc.userId || '').trim();
+          const quickUsername = String(acc.quickUsername || '').trim();
+          if (!loginName || !quickUsername) continue;
+          if (!historyIdSet.has(loginName)) continue;
+          lines.push(`${loginName}:${quickUsername}`);
+        }
+        if (!lines.length) {
+          setMsg('没有找到已绑定 MIS 的账号', false);
+          return;
+        }
+        const content = lines.join('\n');
+        if (progressStatus instanceof HTMLElement) progressStatus.textContent = lines.length > 128 ? '正在保存导出文件…' : '正在复制到剪贴板…';
+        let savedToFile = false;
+        if (lines.length > 128) {
+          const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'bjtu-mis-bindings.txt';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          savedToFile = true;
+        } else {
+          await navigator.clipboard.writeText(content);
+          savedToFile = false;
+        }
+        if (exportMessage instanceof HTMLElement) {
+          exportMessage.textContent = (savedToFile ? '已保存到本地文件。' : '已复制到剪贴板。')
+            + '我们恳请您点击下方按钮发送此内容，以帮助我们继续开发核心功能。';
+        }
+        if (exportModal instanceof HTMLElement) exportModal.style.display = 'flex';
+        if (teacherBar instanceof HTMLElement) teacherBar.style.width = '100%';
+        if (teacherLabel instanceof HTMLElement) teacherLabel.textContent = `已读取 ${ids.length} / ${ids.length} 个 · 总进度 100.0%`;
+      } catch (error) {
+        setMsg('导出失败：' + String(error?.message || error), false);
+      } finally {
+        if (progressModal instanceof HTMLElement) progressModal.style.display = 'none';
+        if (studentRow instanceof HTMLElement) studentRow.style.display = '';
+        if (teacherBar instanceof HTMLElement) teacherBar.style.width = '0%';
+        if (button instanceof HTMLButtonElement) button.disabled = false;
+      }
+    });
+
+    const exportBindDataModal = byId('export-bind-data-modal');
+    const closeExportBindDataModal = () => {
+      if (exportBindDataModal instanceof HTMLElement) exportBindDataModal.style.display = 'none';
+    };
+    byId('export-bind-data-close')?.addEventListener('click', closeExportBindDataModal);
+    exportBindDataModal?.addEventListener('click', (event) => {
+      if (event.target === exportBindDataModal) closeExportBindDataModal();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && exportBindDataModal?.style.display === 'flex') closeExportBindDataModal();
+    });
+
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type !== 'PORTAL_USERNAME_BIND_STATUS') return;
+      const st = message.payload || {};
+      if (st.status === 'done') {
+        setMsg(`已绑定极速登录 username：${st.userId || st.quickUsername || ''}`);
+        if (bindBtn) bindBtn.disabled = false;
+      } else if (st.status === 'detected') {
+        setMsg('已检测到新 username，正在匹配账号信息');
+      } else if (st.status === 'error') {
+        setMsg(`绑定失败：${st.error || '无法匹配账号信息'}`, false);
+        if (bindBtn) bindBtn.disabled = false;
+      }
+    });
+
+    const importAccountListBtn = byId('importAccountListBtn');
+    const importAccountListFile = byId('importAccountListFile');
+    const accountProgressModal = byId('account-init-modal');
+    accountProgressModal?.addEventListener('click', (event) => {
+      if (event.target === accountProgressModal) accountProgressModal.style.display = 'none';
+    });
+    const setAccountProgressTitle = (title) => {
+      const el = document.querySelector('#account-init-modal .account-progress-title');
+      if (el instanceof HTMLElement) el.textContent = String(title || '账号列表');
+    };
+    importAccountListBtn?.addEventListener('click', () => {
+      importAccountListFile.value = '';
+      importAccountListFile.click();
+    });
+    importAccountListFile?.addEventListener('change', async () => {
+      const file = importAccountListFile.files?.[0];
+      if (!file) return;
+      importAccountListBtn.disabled = true;
+      try {
+        setAccountProgressTitle('导入登录账号列表');
+        const count = await globalThis.BjtuAccountLogin.importAccountFile(await file.text(), { showProgress: true });
+        setMsg('已导入 ' + count + ' 个账号');
+      } catch (error) {
+        setMsg('导入失败：' + String(error?.message || error), false);
+      } finally {
+        const progressModal = byId('account-init-modal');
+        if (progressModal) progressModal.style.display = 'none';
+        importAccountListBtn.disabled = false;
+      }
+    });
+    const exportAccountListBtn = byId('exportAccountListBtn');
+    exportAccountListBtn?.addEventListener('click', async () => {
+      exportAccountListBtn.disabled = true;
+      setAccountProgressTitle('导出登录账号列表');
+      try {
+        const payload = await globalThis.BjtuAccountLogin.exportAccountFile({ showProgress: true });
+        const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'bjtu-account-list-' + formatShanghaiDateForFile() + '.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setMsg('已导出教职工 ' + Number(payload.summary?.teacher || 0)
+          + ' 个、学生 ' + Number(payload.summary?.student || 0) + ' 个');
+      } catch (error) {
+        setMsg('导出失败：' + String(error?.message || error), false);
+      } finally {
+        const progressModal = byId('account-init-modal');
+        if (progressModal) progressModal.style.display = 'none';
+        exportAccountListBtn.disabled = false;
+      }
+    });
+
+    const importDesDictionaryBtn = byId('importDesDictionaryBtn');
+    const exportDesDictionaryBtn = byId('exportDesDictionaryBtn');
+    const importDesDictionaryFile = byId('importDesDictionaryFile');
+    importDesDictionaryBtn?.addEventListener('click', () => {
+      importDesDictionaryFile.value = '';
+      importDesDictionaryFile.click();
+    });
+    importDesDictionaryFile?.addEventListener('change', async () => {
+      const file = importDesDictionaryFile.files?.[0];
+      if (!file) return;
+      importDesDictionaryBtn.disabled = true;
+      try {
+        if (!await globalThis.__bjtuVeOptionsReady) throw new Error('智慧课程平台模块未就绪');
+        const dictionary = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+        const count = await globalThis.BjtuAccountStore.replaceDesQuickUsernameMap(dictionary);
+        setMsg(`已导入 DES 加密字典，共 ${count} 项`);
+      } catch (error) {
+        setMsg('导入 DES 加密字典失败：' + String(error?.message || error), false);
+      } finally { importDesDictionaryBtn.disabled = false; }
+    });
+    exportDesDictionaryBtn?.addEventListener('click', async () => {
+      exportDesDictionaryBtn.disabled = true;
+      try {
+        if (!await globalThis.__bjtuVeOptionsReady) throw new Error('智慧课程平台模块未就绪');
+        const dictionary = await globalThis.BjtuAccountStore.exportDesQuickUsernameMap();
+        const keys = Object.keys(dictionary).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(dictionary, keys, 2)], { type: 'application/json;charset=utf-8' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'R005_P_DES.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setMsg(`已导出 DES 加密字典，共 ${Object.keys(dictionary).length} 项`);
+      } catch (error) {
+        setMsg('导出 DES 加密字典失败：' + String(error?.message || error), false);
+      } finally { exportDesDictionaryBtn.disabled = false; }
+    });
+  };
+
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
+    if (area !== 'local') return;
+    if (changes.platformEnabled) applyPlatformEnabledUi(changes.platformEnabled.newValue);
+    if (changes.platformVisible) applyPlatformVisibleUi(changes.platformVisible.newValue);
+    if (platformInitialized.has('ve')) {
+      if (changes.veAutoLoginOnExpiry) applyBooleanUi('veAutoLoginOnExpiry', changes.veAutoLoginOnExpiry.newValue, true);
+      if (changes.autoLoadCourseResourcesEnabled) applyBooleanUi('autoLoadCourseResourcesEnabled', changes.autoLoadCourseResourcesEnabled.newValue, DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED);
+      if (changes.saveUploadedFilesEnabled) applyBooleanUi('saveUploadsEnabled', changes.saveUploadedFilesEnabled.newValue, DEFAULT_SAVE_UPLOADS_ENABLED);
+      if (changes.downloadInExtensionEnabled) applyBooleanUi('downloadInExtensionEnabled', changes.downloadInExtensionEnabled.newValue, DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED);
+      if (changes.linkQrEnabled) applyBooleanUi('linkQrEnabled', changes.linkQrEnabled.newValue, DEFAULT_LINK_QR_ENABLED);
+      if (changes.headerQrEnabled) applyBooleanUi('headerQrEnabled', changes.headerQrEnabled.newValue, true);
+      if (changes.replayDetailCollapsedLines) setInputValue('replayDetailCollapsedLines', normalizeDetailCollapsedLines(changes.replayDetailCollapsedLines.newValue, DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES));
+      if (changes.parallelLimit) setInputValue('parallelLimit', normalizeParallelLimit(changes.parallelLimit.newValue));
+      if (changes.veHomeworkTitleLink) setRadioGroup('veHomeworkTitleLink', changes.veHomeworkTitleLink.newValue === 'course' ? 'course' : 'detail');
+      if (changes.injectPortalLoginOnLoginPage) applyBooleanUi('injectPortalLoginOnLoginPage', changes.injectPortalLoginOnLoginPage.newValue, true);
+      if (changes.injectPortalLoginOnTimeoutPage) applyBooleanUi('injectPortalLoginOnTimeoutPage', changes.injectPortalLoginOnTimeoutPage.newValue, true);
+      for (const key of ['veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled']) {
+        if (changes[key]) applyBooleanUi(key, changes[key].newValue, false);
+      }
+      if (changes.veBlockAntiDebugEnabled) applyBooleanUi('veBlockAntiDebugEnabled', changes.veBlockAntiDebugEnabled.newValue, true);
+      if (changes.veConfirmOnlineLogin) applyBooleanUi('veConfirmOnlineLogin', changes.veConfirmOnlineLogin.newValue, false);
+      if (changes.veTeacherClickSwitchEnabled) applyBooleanUi('veTeacherClickSwitchEnabled', changes.veTeacherClickSwitchEnabled.newValue, true);
+      if (changes.veSupplementCourseMenuEnabled) applyBooleanUi('veSupplementCourseMenuEnabled', changes.veSupplementCourseMenuEnabled.newValue, true);
+      if (changes.veInjectCourseHomeworkEnabled) applyBooleanUi('veInjectCourseHomeworkEnabled', changes.veInjectCourseHomeworkEnabled.newValue, true);
+    }
+    if (platformInitialized.has('ykt')) {
+      if (changes.yktAutoLoginOnExpiry) applyBooleanUi('yktAutoLoginOnExpiry', changes.yktAutoLoginOnExpiry.newValue, true);
+      if (changes.yktLoginMode) setSelectValue('yktLoginMode', changes.yktLoginMode.newValue, LOGIN_MODE_DEFAULTS.yktLoginMode);
+      if (changes.yktActivityTypes) {
+        const values = new Set(Array.isArray(changes.yktActivityTypes.newValue) ? changes.yktActivityTypes.newValue.map(Number) : DEFAULT_YKT_ACTIVITY_TYPES);
+        document.querySelectorAll('.ykt-activity-type').forEach((input) => { input.checked = values.has(Number(input.value)); });
+      }
+    }
+    if (platformInitialized.has('mrjzy')) {
+      if (changes.mrjzyAutoLoginEnabled) {
+        applyBooleanUi('mrjzyAutoLoginEnabled', changes.mrjzyAutoLoginEnabled.newValue, true);
+        updateMrjzyAutoLoginDisabled();
+      }
+      if (changes.mrjzyAccountRevision) void renderMrjzyAutoLoginAccounts();
+      if (changes.mrjzyAutoLoginAccount) {
+        currentMrjzyAutoLoginAccount = String(changes.mrjzyAutoLoginAccount.newValue || '').trim();
+        void renderMrjzyAutoLoginAccounts();
+      }
+      if (changes.mrjzyAutoLoginClass) {
+        currentMrjzyAutoLoginClass = String(changes.mrjzyAutoLoginClass.newValue || '').trim();
+        void renderMrjzyAutoLoginClasses();
+      }
+    }
+    if (platformInitialized.has('jlgj')) {
+      if (changes.jlgjAutoLoginOnExpiry) applyBooleanUi('jlgjAutoLoginOnExpiry', changes.jlgjAutoLoginOnExpiry.newValue, true);
+      if (changes.jlgjDarkModeEnabled) {
+        applyBooleanUi('jlgjDarkModeEnabled', changes.jlgjDarkModeEnabled.newValue, true);
+        updatePlatformDetailDisabled();
+      }
+      if (changes.jlgjAlwaysDarkModeEnabled) {
+        applyBooleanUi('jlgjAlwaysDarkModeEnabled', changes.jlgjAlwaysDarkModeEnabled.newValue, false);
+        updatePlatformDetailDisabled();
+      }
+    }
+    if (platformInitialized.has('mooc')) {
+      if (changes.moocAutoLoginOnExpiry) applyBooleanUi('moocAutoLoginOnExpiry', changes.moocAutoLoginOnExpiry.newValue, true);
+      if (changes.moocLoginMode) setSelectValue('moocLoginMode', changes.moocLoginMode.newValue, LOGIN_MODE_DEFAULTS.moocLoginMode);
+      if (changes.injectMoocHelperEnabled) applyBooleanUi('injectMoocHelperEnabled', changes.injectMoocHelperEnabled.newValue, true);
+      if (changes.injectMoocPeerReviewEnabled) {
+        applyBooleanUi('injectMoocPeerReviewEnabled', changes.injectMoocPeerReviewEnabled.newValue, true);
+        updateMoocPeerReviewState();
+      }
+      if (changes.moocPeerReviewCount) setInputValue('moocPeerReviewCount', normalizeMoocPeerReviewCount(changes.moocPeerReviewCount.newValue));
+      if (changes.moocActivityTypes) {
+        const values = new Set(Array.isArray(changes.moocActivityTypes.newValue) ? changes.moocActivityTypes.newValue : DEFAULT_MOOC_ACTIVITY_TYPES);
+        document.querySelectorAll('.mooc-activity-type').forEach((input) => { input.checked = values.has(input.value); });
+      }
+    }
+    if (platformInitialized.has('xuetangx')) {
+      if (changes.xuetangxAutoLoginOnExpiry) applyBooleanUi('xuetangxAutoLoginOnExpiry', changes.xuetangxAutoLoginOnExpiry.newValue, true);
+      if (changes.xuetangxLoginMode) setSelectValue('xuetangxLoginMode', changes.xuetangxLoginMode.newValue, LOGIN_MODE_DEFAULTS.xuetangxLoginMode);
+      if (changes.xuetangxCourseStatuses) {
+        const values = Array.isArray(changes.xuetangxCourseStatuses.newValue)
+          ? new Set(changes.xuetangxCourseStatuses.newValue.map(Number))
+          : new Set([1]);
+        document.querySelectorAll('.xuetangx-course-status').forEach((input) => { input.checked = values.has(Number(input.value)); });
+      }
+      if (changes.xuetangxActivityTypes) {
+        const values = Array.isArray(changes.xuetangxActivityTypes.newValue)
+          ? new Set(changes.xuetangxActivityTypes.newValue.map(Number))
+          : new Set(DEFAULT_XUETANGX_ACTIVITY_TYPES);
+        document.querySelectorAll('.xuetangx-activity-type').forEach((input) => { input.checked = values.has(Number(input.value)); });
+      }
+      if (changes.xuetangxSecondCsrfToken) {
+        const input = byId('xuetangxSecondCsrfToken');
+        if (input && document.activeElement !== input) input.value = String(changes.xuetangxSecondCsrfToken.newValue || '');
+      }
+      if (changes.xuetangxSecondSessionId) {
+        const input = byId('xuetangxSecondSessionId');
+        if (input && document.activeElement !== input) input.value = String(changes.xuetangxSecondSessionId.newValue || '');
+      }
+    }
+    if (platformInitialized.has('citel')) {
+      if (changes.citelAutoLoginOnExpiry) applyBooleanUi('citelAutoLoginOnExpiry', changes.citelAutoLoginOnExpiry.newValue, true);
+      if (changes.citelLoginUsername) {
+        const input = byId('citelUsername');
+        if (input instanceof HTMLInputElement && document.activeElement !== input) {
+          input.value = String(changes.citelLoginUsername.newValue || '');
+        }
+      }
+      if (changes.citelActivityTypes) {
+        const values = new Set(Array.isArray(changes.citelActivityTypes.newValue) ? changes.citelActivityTypes.newValue : ['workshop', 'programming']);
+        document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = values.has(input.value); });
+      }
+    }
+    if (platformInitialized.has('phyvlab')) {
+      if (changes.phyvlabAutoLoginOnExpiry) applyBooleanUi('phyvlabAutoLoginOnExpiry', changes.phyvlabAutoLoginOnExpiry.newValue, true);
+      if (changes.phyvlabLoginUsername) {
+        const input = byId('phyvlabUsername');
+        if (input instanceof HTMLInputElement && document.activeElement !== input) {
+          input.value = String(changes.phyvlabLoginUsername.newValue || '');
+        }
+      }
+    }
+  });
+  window.addEventListener('bjtu-theme-change', () => updatePlatformDetailDisabled());
+
+  initializePlatform('ve', async () => {
+    const state = await platformStatePromise;
+    const veReady = await globalThis.__bjtuVeOptionsReady;
+    if (veReady) {
+      await globalThis.BjtuModuleRegistry.loadScript('modules/ve/file-preview.js');
+      await globalThis.BjtuVeFilePreview.initOptions();
+    }
+    await globalThis.__bjtuVeExternalScriptOptionsReady?.catch?.(() => {});
+    const [specific, local] = await Promise.all([
+      BjtuUpdateState.storage.get(['veAutoLoginOnExpiry', 'veHomeworkTitleLink', 'parallelLimit', 'replayDetailCollapsedLines']),
+      chrome.storage.local.get([
+        'autoLoadCourseResourcesEnabled', 'saveUploadedFilesEnabled', 'downloadInExtensionEnabled',
+        'linkQrEnabled', 'headerQrEnabled', 'injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage',
+        'veThreeScreenLayoutEnabled', 'veBlockAntiDebugEnabled', 'veConfirmOnlineLogin',
+        'veTeacherClickSwitchEnabled', 'veSupplementCourseMenuEnabled', 'veInjectCourseHomeworkEnabled',
+        'veStudentLiveRoleEnabled'
+      ])
+    ]);
+    applyInitialBase('ve', state, specific.veAutoLoginOnExpiry);
+    setRadioGroup('veHomeworkTitleLink', specific.veHomeworkTitleLink === 'course' ? 'course' : 'detail');
+    byId('veHomeworkTitleLink')?.addEventListener('change', async (event) => {
+      if (event.target.name !== 'veHomeworkTitleLink' || !event.target.checked) return;
+      await chrome.storage.local.set({ veHomeworkTitleLink: event.target.value === 'course' ? 'course' : 'detail' });
+      setMsg('已应用更改');
+    });
+    setInputValue('parallelLimit', normalizeParallelLimit(specific.parallelLimit));
+    setInputValue('replayDetailCollapsedLines', normalizeDetailCollapsedLines(specific.replayDetailCollapsedLines, DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES));
+    applyBooleanUi('autoLoadCourseResourcesEnabled', local.autoLoadCourseResourcesEnabled, DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED);
+    applyBooleanUi('saveUploadsEnabled', local.saveUploadedFilesEnabled, DEFAULT_SAVE_UPLOADS_ENABLED);
+    applyBooleanUi('downloadInExtensionEnabled', local.downloadInExtensionEnabled, DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED);
+    applyBooleanUi('linkQrEnabled', local.linkQrEnabled, DEFAULT_LINK_QR_ENABLED);
+    applyBooleanUi('headerQrEnabled', local.headerQrEnabled, true);
+    applyBooleanUi('injectPortalLoginOnLoginPage', local.injectPortalLoginOnLoginPage, true);
+    applyBooleanUi('injectPortalLoginOnTimeoutPage', local.injectPortalLoginOnTimeoutPage, true);
+    applyBooleanUi('veThreeScreenLayoutEnabled', local.veThreeScreenLayoutEnabled, false);
+    applyBooleanUi('veBlockAntiDebugEnabled', local.veBlockAntiDebugEnabled, true);
+    applyBooleanUi('veConfirmOnlineLogin', local.veConfirmOnlineLogin, false);
+    applyBooleanUi('veTeacherClickSwitchEnabled', local.veTeacherClickSwitchEnabled, true);
+    applyBooleanUi('veSupplementCourseMenuEnabled', local.veSupplementCourseMenuEnabled, true);
+    applyBooleanUi('veInjectCourseHomeworkEnabled', local.veInjectCourseHomeworkEnabled, true);
+    applyBooleanUi('veStudentLiveRoleEnabled', local.veStudentLiveRoleEnabled, false);
+    bindPlatformBase('ve');
+    byId('autoLoadCourseResourcesEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ autoLoadCourseResourcesEnabled: !!byId('autoLoadCourseResourcesEnabled').checked });
+      setMsg('已应用更改');
+    });
+    ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled', 'veSupplementCourseMenuEnabled', 'veInjectCourseHomeworkEnabled', 'veConfirmOnlineLogin', 'veTeacherClickSwitchEnabled'].forEach((id) => {
+      byId(id)?.addEventListener('change', async () => {
+        await chrome.storage.local.set({ [id]: !!byId(id).checked });
+        setMsg('已应用更改');
+      });
+    });
+    byId('saveUploadsEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ saveUploadedFilesEnabled: !!byId('saveUploadsEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('headerQrEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ headerQrEnabled: byId('headerQrEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('linkQrEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ linkQrEnabled: !!byId('linkQrEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('downloadInExtensionEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ downloadInExtensionEnabled: !!byId('downloadInExtensionEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('replayDetailCollapsedLines')?.addEventListener('change', async (event) => {
+      const input = event.currentTarget;
+      const value = normalizeDetailCollapsedLines(input.value, DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES);
+      input.value = String(value ?? '');
+      await chrome.storage.local.set({ replayDetailCollapsedLines: value });
+      setMsg('已应用更改');
+    });
+    byId('parallelLimit')?.addEventListener('change', async (event) => {
+      const value = normalizeParallelLimit(event.currentTarget.value);
+      event.currentTarget.value = String(value);
+      await chrome.storage.local.set({ parallelLimit: value });
+      setMsg('已应用更改');
+    });
+    bindVeActions();
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('ykt', async () => {
+    const state = await platformStatePromise;
+    const [specific, local] = await Promise.all([
+      BjtuUpdateState.storage.get(['yktAutoLoginOnExpiry']),
+      chrome.storage.local.get(['yktLoginMode', 'yktActivityTypes'])
+    ]);
+    applyInitialBase('ykt', state, specific.yktAutoLoginOnExpiry);
+    setSelectValue('yktLoginMode', local.yktLoginMode, LOGIN_MODE_DEFAULTS.yktLoginMode);
+    const activityTypes = new Set(Array.isArray(local.yktActivityTypes) ? local.yktActivityTypes.map(Number) : DEFAULT_YKT_ACTIVITY_TYPES);
+    document.querySelectorAll('.ykt-activity-type').forEach((input) => { input.checked = activityTypes.has(Number(input.value)); });
+    bindPlatformBase('ykt');
+    byId('yktLoginMode')?.addEventListener('change', async (event) => {
+      await chrome.storage.local.set({ yktLoginMode: event.currentTarget.value });
+      setMsg('已应用更改');
+    });
+    document.querySelectorAll('.ykt-activity-type').forEach((input) => {
+      input.addEventListener('change', async () => {
+        const selected = [...document.querySelectorAll('.ykt-activity-type:checked')].map((item) => Number(item.value));
+        await chrome.storage.local.set({ yktActivityTypes: selected });
+        setMsg('已应用更改');
+      });
+    });
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('mrjzy', async () => {
+    const state = await platformStatePromise;
+    const specific = await BjtuUpdateState.storage.get(['mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass']);
+    currentMrjzyAutoLoginAccount = String(specific.mrjzyAutoLoginAccount || '').trim();
+    currentMrjzyAutoLoginClass = String(specific.mrjzyAutoLoginClass || '').trim();
+    applyInitialBase('mrjzy', state, undefined);
+    applyBooleanUi('mrjzyAutoLoginEnabled', specific.mrjzyAutoLoginEnabled, true);
+    await renderMrjzyAutoLoginAccounts();
+    updateMrjzyAutoLoginDisabled();
+    bindPlatformBase('mrjzy');
+    const autoLoginInput = byId('mrjzyAutoLoginEnabled');
+    autoLoginInput?.addEventListener('change', async () => {
+      const enabled = autoLoginInput.checked;
+      if (enabled && (!currentMrjzyAutoLoginAccount || !currentMrjzyAutoLoginClass)) {
+        autoLoginInput.checked = false;
+        setMsg('请先选择一个已保存密码的每日交作业账号和班级', false);
+        return;
+      }
+      await chrome.storage.local.set({
+        mrjzyAutoLoginEnabled: enabled,
+        mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount,
+        mrjzyAutoLoginClass: currentMrjzyAutoLoginClass
+      });
+      updateMrjzyAutoLoginDisabled();
+      setMsg(enabled ? '已启用每日交作业登录失效后自动登录' : '已关闭每日交作业登录失效后自动登录');
+    });
+    byId('mrjzyAutoLoginAccount')?.addEventListener('change', async (event) => {
+      currentMrjzyAutoLoginAccount = String(event.currentTarget.value || '').trim();
+      currentMrjzyAutoLoginClass = '';
+      await renderMrjzyAutoLoginClasses();
+      await chrome.storage.local.set({
+        mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount,
+        mrjzyAutoLoginClass: currentMrjzyAutoLoginClass
+      });
+      event.currentTarget.title = event.currentTarget.selectedOptions[0]?.textContent || '';
+      setMsg('已更改每日交作业登录账号');
+    });
+    byId('mrjzyAutoLoginClass')?.addEventListener('change', async (event) => {
+      currentMrjzyAutoLoginClass = String(event.currentTarget.value || '').trim();
+      await chrome.storage.local.set({ mrjzyAutoLoginClass: currentMrjzyAutoLoginClass });
+      await saveMrjzySelectedClass();
+      event.currentTarget.title = event.currentTarget.selectedOptions[0]?.textContent || '';
+      setMsg('已更改每日交作业登录班级');
+    });
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('jlgj', async () => {
+    const state = await platformStatePromise;
+    const specific = await BjtuUpdateState.storage.get([
+      'jlgjAutoLoginOnExpiry', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled'
+    ]);
+    applyInitialBase('jlgj', state, specific.jlgjAutoLoginOnExpiry);
+    applyBooleanUi('jlgjDarkModeEnabled', specific.jlgjDarkModeEnabled, true);
+    applyBooleanUi('jlgjAlwaysDarkModeEnabled', specific.jlgjAlwaysDarkModeEnabled, false);
+    bindPlatformBase('jlgj');
+    ['jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled'].forEach((id) => {
+      byId(id)?.addEventListener('change', async () => {
+        await chrome.storage.local.set({ [id]: !!byId(id).checked });
+        setMsg('已应用更改');
+        if (id === 'jlgjDarkModeEnabled') updatePlatformDetailDisabled();
+      });
+    });
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('mooc', async () => {
+    const state = await platformStatePromise;
+    const [specific, local] = await Promise.all([
+      BjtuUpdateState.storage.get(['moocAutoLoginOnExpiry', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount']),
+      chrome.storage.local.get(['moocLoginMode', 'moocActivityTypes'])
+    ]);
+    applyInitialBase('mooc', state, specific.moocAutoLoginOnExpiry);
+    applyBooleanUi('injectMoocHelperEnabled', specific.injectMoocHelperEnabled, true);
+    applyBooleanUi('injectMoocPeerReviewEnabled', specific.injectMoocPeerReviewEnabled, true);
+    setInputValue('moocPeerReviewCount', normalizeMoocPeerReviewCount(specific.moocPeerReviewCount));
+    setSelectValue('moocLoginMode', local.moocLoginMode, LOGIN_MODE_DEFAULTS.moocLoginMode);
+    const activityTypes = new Set(Array.isArray(local.moocActivityTypes) ? local.moocActivityTypes : DEFAULT_MOOC_ACTIVITY_TYPES);
+    document.querySelectorAll('.mooc-activity-type').forEach((input) => { input.checked = activityTypes.has(input.value); });
+    updateMoocPeerReviewState();
+    bindPlatformBase('mooc');
+    byId('moocLoginMode')?.addEventListener('change', async (event) => {
+      await chrome.storage.local.set({ moocLoginMode: event.currentTarget.value });
+      setMsg('已应用更改');
+    });
+    byId('injectMoocHelperEnabled')?.addEventListener('change', async () => {
+      await chrome.storage.local.set({ injectMoocHelperEnabled: !!byId('injectMoocHelperEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('injectMoocPeerReviewEnabled')?.addEventListener('change', async () => {
+      updateMoocPeerReviewState();
+      await chrome.storage.local.set({ injectMoocPeerReviewEnabled: !!byId('injectMoocPeerReviewEnabled').checked });
+      setMsg('已应用更改');
+    });
+    byId('moocPeerReviewCount')?.addEventListener('change', async (event) => {
+      const count = normalizeMoocPeerReviewCount(event.currentTarget.value);
+      event.currentTarget.value = String(count);
+      await chrome.storage.local.set({ moocPeerReviewCount: count });
+      setMsg('已应用更改');
+    });
+    document.querySelectorAll('.mooc-activity-type').forEach((input) => {
+      input.addEventListener('change', async () => {
+        const selected = [...document.querySelectorAll('.mooc-activity-type:checked')].map((item) => item.value);
+        await chrome.storage.local.set({ moocActivityTypes: selected });
+        setMsg('已应用更改');
+      });
+    });
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('xuetangx', async () => {
+    const state = await platformStatePromise;
+    const [specific, local] = await Promise.all([
+      BjtuUpdateState.storage.get(['xuetangxAutoLoginOnExpiry']),
+      chrome.storage.local.get([
+        'xuetangxSecondCsrfToken', 'xuetangxSecondSessionId', 'xuetangxLoginMode',
+        'xuetangxCourseStatuses', 'xuetangxActivityTypes'
+      ])
+    ]);
+    applyInitialBase('xuetangx', state, specific.xuetangxAutoLoginOnExpiry);
+    setInputValue('xuetangxSecondCsrfToken', local.xuetangxSecondCsrfToken || '');
+    setInputValue('xuetangxSecondSessionId', local.xuetangxSecondSessionId || '');
+    setSelectValue('xuetangxLoginMode', local.xuetangxLoginMode, LOGIN_MODE_DEFAULTS.xuetangxLoginMode);
+    const visibleStatuses = Array.isArray(local.xuetangxCourseStatuses) && local.xuetangxCourseStatuses.length
+      ? new Set(local.xuetangxCourseStatuses.map(Number))
+      : new Set([1]);
+    document.querySelectorAll('.xuetangx-course-status').forEach((input) => { input.checked = visibleStatuses.has(Number(input.value)); });
+    const visibleActivityTypes = new Set(Array.isArray(local.xuetangxActivityTypes) ? local.xuetangxActivityTypes.map(Number) : DEFAULT_XUETANGX_ACTIVITY_TYPES);
+    document.querySelectorAll('.xuetangx-activity-type').forEach((input) => { input.checked = visibleActivityTypes.has(Number(input.value)); });
+    bindPlatformBase('xuetangx');
+    const setSecretVisibility = (inputId, button, visible) => {
+      const input = byId(inputId);
+      if (!(input instanceof HTMLInputElement) || !(button instanceof HTMLButtonElement)) return;
+      input.type = visible ? 'text' : 'password';
+      button.setAttribute('aria-pressed', visible ? 'true' : 'false');
+      button.setAttribute('aria-label', `${visible ? '隐藏' : '显示'}第二账号 ${inputId === 'xuetangxSecondCsrfToken' ? 'csrftoken' : 'sessionid'}`);
+    };
+    byId('xuetangxLoginMode')?.addEventListener('change', async (event) => {
+      await chrome.storage.local.set({ xuetangxLoginMode: event.currentTarget.value });
+      setMsg('已应用更改');
+    });
+    byId('xuetangxSecondCsrfToken')?.addEventListener('change', async (event) => {
+      const value = String(event.currentTarget.value || '').trim();
+      event.currentTarget.value = value;
+      await chrome.storage.local.set({ xuetangxSecondCsrfToken: value });
+      setMsg(value ? '已保存学堂在线第二账号 csrftoken' : '已清除学堂在线第二账号 csrftoken');
+    });
+    byId('xuetangxSecondSessionId')?.addEventListener('change', async (event) => {
+      const value = String(event.currentTarget.value || '').trim();
+      event.currentTarget.value = value;
+      await chrome.storage.local.set({ xuetangxSecondSessionId: value });
+      setMsg(value ? '已保存学堂在线第二账号 sessionid' : '已清除学堂在线第二账号 sessionid');
+    });
+    document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
+      button.addEventListener('click', () => {
+        const inputId = String(button.dataset.secretInput || '');
+        const input = byId(inputId);
+        if (!(input instanceof HTMLInputElement)) return;
+        setSecretVisibility(inputId, button, input.type !== 'text');
+      });
+    });
+    byId('xuetangxUseCurrentAccountAsSecondButton')?.addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const cookies = await chrome.cookies.getAll({ url: 'https://www.xuetangx.com/' });
+        const findCookie = (name) => cookies.find((cookie) => String(cookie?.name || '').toLowerCase() === name);
+        const csrfCookie = findCookie('csrftoken');
+        const sessionCookie = findCookie('sessionid');
+        if (!csrfCookie?.value || !sessionCookie?.value) {
+          throw new Error('当前账号缺少 csrftoken 或 sessionid，请先登录学堂在线');
+        }
+        const csrf = String(csrfCookie.value);
+        const sessionId = String(sessionCookie.value);
+        await chrome.storage.local.set({
+          xuetangxSecondCsrfToken: csrf,
+          xuetangxSecondSessionId: sessionId
+        });
+        byId('xuetangxSecondCsrfToken').value = csrf;
+        byId('xuetangxSecondSessionId').value = sessionId;
+        setMsg('已将当前学堂在线账号保存为第二账号，请切换回主账号后使用查答功能');
+      } catch (error) {
+        setMsg(`读取当前学堂在线账号失败：${String(error?.message || error)}`, false);
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
+      input.addEventListener('change', async () => {
+        let selected = [...document.querySelectorAll('.xuetangx-course-status:checked')].map((item) => Number(item.value));
+        if (!selected.length) {
+          const ongoing = document.querySelector('.xuetangx-course-status[value="1"]');
+          if (ongoing) ongoing.checked = true;
+          selected = [1];
+        }
+        await chrome.storage.local.set({ xuetangxCourseStatuses: selected });
+        setMsg('已应用更改');
+      });
+    });
+    document.querySelectorAll('.xuetangx-activity-type').forEach((input) => {
+      input.addEventListener('change', async () => {
+        const selected = [...document.querySelectorAll('.xuetangx-activity-type:checked')].map((item) => Number(item.value));
+        await chrome.storage.local.set({ xuetangxActivityTypes: selected });
+        setMsg('已应用更改');
+      });
+    });
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('citel', async () => {
+    const state = await platformStatePromise;
+    const local = await chrome.storage.local.get(['citelActivityTypes', 'citelUsername', 'citelLoginUsername', 'citelAutoLoginOnExpiry']);
+    applyInitialBase('citel', state, undefined);
+    const usernameInput = byId('citelUsername');
+    if (usernameInput instanceof HTMLInputElement) usernameInput.value = String(local.citelLoginUsername || '');
+    applyBooleanUi('citelAutoLoginOnExpiry', local.citelAutoLoginOnExpiry, true);
+    const activityTypes = new Set(Array.isArray(local.citelActivityTypes) ? local.citelActivityTypes : ['workshop', 'programming']);
+    document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = activityTypes.has(input.value); });
+    bindPlatformBase('citel');
+    byId('citelUsername')?.addEventListener('change', async (event) => {
+      const value = event.target.value.trim();
+      if (value) await chrome.storage.local.set({ citelLoginUsername: value });
+      else await chrome.storage.local.remove('citelLoginUsername');
+      setMsg('已应用更改');
+    });
+    byId('citelAutoLoginOnExpiry')?.addEventListener('change', async (event) => {
+      await chrome.storage.local.set({ citelAutoLoginOnExpiry: event.target.checked });
+      setMsg('已应用更改');
+    });
+    document.querySelectorAll('.citel-activity-type').forEach((input) => input.addEventListener('change', async () => {
+      await chrome.storage.local.set({ citelActivityTypes: [...document.querySelectorAll('.citel-activity-type:checked')].map((item) => item.value) });
+      setMsg('已应用更改');
+    }));
+    updatePlatformDetailDisabled();
+  });
+
+  initializePlatform('phyvlab', async () => {
+    const state = await platformStatePromise;
+    const [specific, local] = await Promise.all([
+      BjtuUpdateState.storage.get(['phyvlabAutoLoginOnExpiry']),
+      chrome.storage.local.get(['phyvlabUsername', 'phyvlabLoginUsername'])
+    ]);
+    applyInitialBase('phyvlab', state, specific.phyvlabAutoLoginOnExpiry);
+    const usernameInput = byId('phyvlabUsername');
+    if (usernameInput instanceof HTMLInputElement) usernameInput.value = String(local.phyvlabLoginUsername || '');
+    bindPlatformBase('phyvlab');
+    byId('phyvlabUsername')?.addEventListener('change', async (event) => {
+      const value = event.target.value.trim();
+      event.target.value = value;
+      if (value) await chrome.storage.local.set({ phyvlabLoginUsername: value });
+      else await chrome.storage.local.remove('phyvlabLoginUsername');
+      setMsg('已应用更改');
+    });
+    updatePlatformDetailDisabled();
+  });
+}
+
 (async function init() {
+  void initPlatformOptions().catch(error => {
+    console.error('[bjtu] platform options initialization failed:', error);
+    setMsg('平台选项初始化失败：' + String(error?.message || error), false);
+  });
   void globalThis.BjtuOptionsModules.initAll({ setMessage: setMsg }).catch(error => {
     console.error('[bjtu] options modules initialization failed:', error);
     setMsg('模块选项初始化失败：' + String(error?.message || error), false);
@@ -1176,35 +2232,17 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   renderOptionsSectionNav();
   finishOptionsSectionNavDiscovery();
   globalThis.BjtuOptionTips?.setup?.();
-  await globalThis.__bjtuVeOptionsReady;
-  if ((await globalThis.BjtuModuleRegistry.ready).ve) {
-    await globalThis.BjtuModuleRegistry.loadScript('modules/ve/file-preview.js');
-    await globalThis.BjtuVeFilePreview.initOptions();
-  }
   await globalThis.BjtuUiOrder.ready;
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { platformEnabled, platformVisible, injectMoocHelperEnabled, injectMoocPeerReviewEnabled, moocPeerReviewCount, homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, jlgjDarkModeEnabled, jlgjAlwaysDarkModeEnabled, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, replayDetailCollapsedLines, parallelLimit, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition, mrjzyAutoLoginEnabled, mrjzyAutoLoginAccount, mrjzyAutoLoginClass, veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry } = await BjtuUpdateState.storage.get([
-    'platformEnabled', 'platformVisible', 'injectMoocHelperEnabled', 'injectMoocPeerReviewEnabled', 'moocPeerReviewCount', 'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'replayDetailCollapsedLines', 'parallelLimit', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition', 'mrjzyAutoLoginEnabled', 'mrjzyAutoLoginAccount', 'mrjzyAutoLoginClass', ...Object.values(PLATFORM_AUTO_LOGIN_OPTION_IDS)
+  const { homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition } = await BjtuUpdateState.storage.get([
+    'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition'
   ]);
-  const { xuetangxSecondCsrfToken, xuetangxSecondSessionId } = await chrome.storage.local.get([
-    'xuetangxSecondCsrfToken',
-    'xuetangxSecondSessionId'
-  ]);
-  const { yktActivityTypes, moocActivityTypes, xuetangxCourseStatuses, xuetangxActivityTypes } = await chrome.storage.local.get([
-    'moocActivityTypes',
-    'yktActivityTypes',
-    'xuetangxCourseStatuses',
-    'xuetangxActivityTypes'
-  ]);
-  try { await chrome.storage.sync.remove(['platformEnabled']); } catch {}
-  const { autoLoadCourseResourcesEnabled } = await chrome.storage.local.get(['autoLoadCourseResourcesEnabled']);
   const radioOptions = {
     courseHelperCollapsedView: value => value === 'timeline' ? 'timeline' : 'courses',
     platformButtonTextAction: (value) => value === 'open' ? 'open' : 'load',
-    deadlineCountdownStyle: normalizeDeadlineCountdownStyle,
-    veHomeworkTitleLink: (value) => value === 'course' ? 'course' : 'detail'
+    deadlineCountdownStyle: normalizeDeadlineCountdownStyle
   };
   const setRadioOption = (key, value) => {
     const selected = radioOptions[key](value);
@@ -1221,100 +2259,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       setMsg('已应用更改');
     });
   }
-  const { saveUploadedFilesEnabled, downloadInExtensionEnabled } = await chrome.storage.local.get(['saveUploadedFilesEnabled', 'downloadInExtensionEnabled']);
-  const { linkQrEnabled, headerQrEnabled } = await chrome.storage.local.get(['linkQrEnabled','headerQrEnabled']);
-  const {
-    injectPortalLoginOnLoginPage,
-    injectPortalLoginOnTimeoutPage,
-    veBlockAntiDebugEnabled,
-    veConfirmOnlineLogin,
-    veTeacherClickSwitchEnabled,
-    veSupplementCourseMenuEnabled,
-    veInjectCourseHomeworkEnabled,
-    veThreeScreenLayoutEnabled,
-    veStudentLiveRoleEnabled
-  } = await chrome.storage.local.get([
-    'injectPortalLoginOnLoginPage',
-    'injectPortalLoginOnTimeoutPage',
-    'veBlockAntiDebugEnabled',
-    'veConfirmOnlineLogin',
-    'veTeacherClickSwitchEnabled',
-    'veSupplementCourseMenuEnabled',
-    'veInjectCourseHomeworkEnabled',
-    'veThreeScreenLayoutEnabled',
-    'veStudentLiveRoleEnabled'
-  ]);
-  const enabled = normalizePlatformEnabled(platformEnabled);
-  const visible = normalizePlatformVisible(platformVisible);
-  const effectiveEnabled = Object.fromEntries(Object.keys(DEFAULT_PLATFORM_ENABLED).map((key) => [
-    key,
-    !!enabled[key] && !!visible[key]
-  ]));
-
-  document.getElementById('enableVe').checked = !!effectiveEnabled.ve;
-  setChecked('enableYkt', !!effectiveEnabled.ykt);
-  setChecked('enableMrjzy', !!effectiveEnabled.mrjzy);
-  setChecked('mrjzyAutoLoginEnabled', mrjzyAutoLoginEnabled !== false);
-  setChecked('enableJlgj', !!effectiveEnabled.jlgj);
-  setChecked('enableMooc', !!effectiveEnabled.mooc);
-  setChecked('enableXuetangx', !!effectiveEnabled.xuetangx);
-  setChecked('enableCitel', !!effectiveEnabled.citel);
-  const citelSettings = await chrome.storage.local.get(['citelActivityTypes', 'citelUsername', 'citelLoginUsername', 'citelAutoLoginOnExpiry']);
-  const citelUsernameInput = document.getElementById('citelUsername');
-  if (citelUsernameInput instanceof HTMLInputElement) citelUsernameInput.value = String(citelSettings.citelLoginUsername || '');
-  setChecked('citelAutoLoginOnExpiry', citelSettings.citelAutoLoginOnExpiry !== false);
-  const citelTypes = new Set(Array.isArray(citelSettings.citelActivityTypes) ? citelSettings.citelActivityTypes : ['workshop', 'programming']);
-  document.querySelectorAll('.citel-activity-type').forEach((input) => { input.checked = citelTypes.has(input.value); });
-  setChecked('enablePhyvlab', !!effectiveEnabled.phyvlab);
-  const phyvlabSettings = await chrome.storage.local.get(['phyvlabUsername', 'phyvlabLoginUsername']);
-  const phyvlabUsernameInput = document.getElementById('phyvlabUsername');
-  if (phyvlabUsernameInput instanceof HTMLInputElement) phyvlabUsernameInput.value = String(phyvlabSettings.phyvlabLoginUsername || '');
-  const xuetangxSecondCsrfTokenInput = document.getElementById('xuetangxSecondCsrfToken');
-  if (xuetangxSecondCsrfTokenInput instanceof HTMLInputElement) xuetangxSecondCsrfTokenInput.value = String(xuetangxSecondCsrfToken || '');
-  const xuetangxSecondSessionIdInput = document.getElementById('xuetangxSecondSessionId');
-  if (xuetangxSecondSessionIdInput instanceof HTMLInputElement) xuetangxSecondSessionIdInput.value = String(xuetangxSecondSessionId || '');
-  const platformAutoLoginValues = { veAutoLoginOnExpiry, yktAutoLoginOnExpiry, jlgjAutoLoginOnExpiry, moocAutoLoginOnExpiry, xuetangxAutoLoginOnExpiry, phyvlabAutoLoginOnExpiry };
-  Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
-    document.getElementById(id).checked = platformAutoLoginValues[id] === undefined
-      ? DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform]
-      : platformAutoLoginValues[id] === true;
-  });
-  const visibleXuetangxStatuses = Array.isArray(xuetangxCourseStatuses) && xuetangxCourseStatuses.length
-    ? new Set(xuetangxCourseStatuses.map(Number))
-    : new Set([1]);
-  document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
-    input.checked = visibleXuetangxStatuses.has(Number(input.value));
-  });
-  const visibleYktActivityTypes = new Set(
-    Array.isArray(yktActivityTypes) ? yktActivityTypes.map(Number) : DEFAULT_YKT_ACTIVITY_TYPES
-  );
-  document.querySelectorAll('.ykt-activity-type').forEach((input) => {
-    input.checked = visibleYktActivityTypes.has(Number(input.value));
-  });
-  const visibleMoocActivityTypes = new Set(Array.isArray(moocActivityTypes) ? moocActivityTypes : DEFAULT_MOOC_ACTIVITY_TYPES);
-  document.querySelectorAll('.mooc-activity-type').forEach((input) => {
-    input.checked = visibleMoocActivityTypes.has(input.value);
-  });
-  const visibleXuetangxActivityTypes = new Set(
-    Array.isArray(xuetangxActivityTypes) ? xuetangxActivityTypes.map(Number) : DEFAULT_XUETANGX_ACTIVITY_TYPES
-  );
-  document.querySelectorAll('.xuetangx-activity-type').forEach((input) => {
-    input.checked = visibleXuetangxActivityTypes.has(Number(input.value));
-  });
-  Object.entries(visible).forEach(([key, value]) => {
-    const id = 'show' + key.charAt(0).toUpperCase() + key.slice(1);
-    document.getElementById(id).checked = !!value;
-  });
-  if (Object.keys(effectiveEnabled).some((key) => effectiveEnabled[key] !== enabled[key])) {
-    await chrome.storage.local.set({ platformEnabled: effectiveEnabled });
-  }
-  setChecked('injectMoocHelperEnabled', injectMoocHelperEnabled !== false);
-  setChecked('injectMoocPeerReviewEnabled', injectMoocPeerReviewEnabled !== false);
-  const moocPeerReviewCountInput = document.getElementById('moocPeerReviewCount');
-  if (moocPeerReviewCountInput instanceof HTMLInputElement) moocPeerReviewCountInput.value = String(normalizeMoocPeerReviewCount(moocPeerReviewCount));
-  updateMoocPeerReviewState();
-  setChecked('jlgjDarkModeEnabled', jlgjDarkModeEnabled !== false);
-  setChecked('jlgjAlwaysDarkModeEnabled', jlgjAlwaysDarkModeEnabled === true);
   document.getElementById('collapseHomeworkDetailsDownward').checked = collapseHomeworkDetailsDownward !== false;
   document.getElementById('scrollExpandHomeworkLists').checked = scrollExpandHomeworkLists === true;
   document.getElementById('scrollCollapseHomeworkLists').checked = scrollCollapseHomeworkLists !== false;
@@ -1323,1161 +2267,10 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES,
     true
   ) ?? '');
-  document.getElementById('replayDetailCollapsedLines').value = String(normalizeDetailCollapsedLines(
-    replayDetailCollapsedLines,
-    DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES
-  ));
-  document.getElementById('parallelLimit').value = String(normalizeParallelLimit(parallelLimit));
-  const autoLoadResourcesVal = autoLoadCourseResourcesEnabled === undefined
-    ? DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED
-    : !!autoLoadCourseResourcesEnabled;
-  document.getElementById('autoLoadCourseResourcesEnabled').checked = autoLoadResourcesVal;
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
   const loginModes = await chrome.storage.local.get(LOGIN_MODE_DEFAULTS);
-  for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
-    document.getElementById(id).value = loginModes[id];
-  }
-  const skinSelect = document.getElementById('appearanceSkin');
-  skinSelect.value = appearance.appearanceSkin ?? (appearance.mistThemeEnabled ? 'mist' : 'classic');
-  skinSelect.addEventListener('change', () => chrome.storage.local.set({appearanceSkin:skinSelect.value}));
-  document.getElementById('swapPageColumns').checked = appearance.swapPageColumns === true;
-  document.getElementById('courseHelperIndependentPlatformScroll').checked = appearance.courseHelperIndependentPlatformScroll !== false;
-  document.getElementById('fullscreenTopBarFullWidth').checked = fullscreenTopBarFullWidth === true;
-  document.getElementById('stickyCourseHeader').checked = stickyCourseHeader !== false;
-  document.getElementById('showCourseListDuringLayoutTransition').checked = showCourseListDuringLayoutTransition === true;
-  const saveUploadsVal = saveUploadedFilesEnabled === undefined
-    ? DEFAULT_SAVE_UPLOADS_ENABLED
-    : !!saveUploadedFilesEnabled;
-  document.getElementById('saveUploadsEnabled').checked = saveUploadsVal;
-  document.getElementById('downloadInExtensionEnabled').checked = downloadInExtensionEnabled === undefined
-    ? DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED : !!downloadInExtensionEnabled;
-  document.getElementById('headerQrEnabled').checked = headerQrEnabled !== false;
-  const linkQrVal = linkQrEnabled === undefined ? DEFAULT_LINK_QR_ENABLED : !!linkQrEnabled;
-  document.getElementById('linkQrEnabled').checked = linkQrVal;
-  document.getElementById('injectPortalLoginOnLoginPage').checked = injectPortalLoginOnLoginPage !== false;
-  document.getElementById('injectPortalLoginOnTimeoutPage').checked = injectPortalLoginOnTimeoutPage !== false;
-  document.getElementById('veThreeScreenLayoutEnabled').checked = veThreeScreenLayoutEnabled === true;
-  document.getElementById('veBlockAntiDebugEnabled').checked = veBlockAntiDebugEnabled !== false;
-  document.getElementById('veConfirmOnlineLogin').checked = veConfirmOnlineLogin === true;
-  document.getElementById('veTeacherClickSwitchEnabled').checked = veTeacherClickSwitchEnabled !== false;
-  document.getElementById('veSupplementCourseMenuEnabled').checked = veSupplementCourseMenuEnabled !== false;
-  document.getElementById('veInjectCourseHomeworkEnabled').checked = veInjectCourseHomeworkEnabled !== false;
-  document.getElementById('veStudentLiveRoleEnabled').checked = veStudentLiveRoleEnabled === true;
-  document.getElementById('homeworkReminderEnabled').checked = homeworkReminderEnabled === undefined
-    ? DEFAULT_HOMEWORK_REMINDER_ENABLED
-    : !!homeworkReminderEnabled;
-  document.getElementById('homeworkBackgroundRefreshEnabled').checked = homeworkBackgroundRefreshEnabled === true;
-  document.getElementById('homeworkNewAssignmentNotificationEnabled').checked = homeworkNewAssignmentNotificationEnabled === true;
-  document.getElementById('backgroundAutoUpdateEnabled').checked = backgroundAutoUpdateEnabled === undefined
-    ? DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED
-    : backgroundAutoUpdateEnabled === true;
-  const updatePromptStored = await chrome.storage.local.get(['backgroundAutoInstallForcedEnabled']);
-  const forcedUpdateInput = document.getElementById('backgroundAutoInstallForcedEnabled');
-  const forcedUpdateModal = document.getElementById('forced-update-confirm-modal');
-  forcedUpdateInput.checked = updatePromptStored.backgroundAutoInstallForcedEnabled !== false;
-  let forcedUpdateChangeTarget = null;
-  const requestForcedUpdateChange = (input) => {
-    forcedUpdateChangeTarget = input;
-    input.checked = true;
-    forcedUpdateModal.querySelector('.reset-confirm-message').textContent = input === forcedUpdateInput
-      ? '关闭后可能错过重要更新，导致部分功能不可用。确定要关闭「自动安装强制更新」吗？'
-      : '关闭「后台自动检查并安装更新」也会停止强制更新的自动安装，可能错过重要更新，导致部分功能不可用。确定要关闭吗？';
-    forcedUpdateModal.style.display = 'flex';
-    document.getElementById('forced-update-confirm-cancel').focus();
-  };
-  const cancelForcedUpdateChange = () => {
-    forcedUpdateModal.style.display = 'none';
-    forcedUpdateChangeTarget?.focus();
-    forcedUpdateChangeTarget = null;
-  };
-  forcedUpdateInput.addEventListener('change', async () => {
-    if (!forcedUpdateInput.checked) {
-      requestForcedUpdateChange(forcedUpdateInput);
-      return;
-    }
-    await chrome.storage.local.set({ backgroundAutoInstallForcedEnabled: true });
-    setMsg('已启用强制更新自动安装');
-  });
-  document.getElementById('forced-update-confirm-cancel').addEventListener('click', cancelForcedUpdateChange);
-  forcedUpdateModal.addEventListener('click', (event) => {
-    if (event.target === forcedUpdateModal) cancelForcedUpdateChange();
-  });
-  document.getElementById('forced-update-confirm-submit').addEventListener('click', async () => {
-    if (forcedUpdateChangeTarget === forcedUpdateInput) {
-      await chrome.storage.local.set({ backgroundAutoInstallForcedEnabled: false });
-      forcedUpdateInput.checked = false;
-      setMsg('已关闭强制更新自动安装');
-    } else if (forcedUpdateChangeTarget) {
-      await applyBackgroundAutoUpdateChange(false);
-    }
-    cancelForcedUpdateChange();
-  });
-  forcedUpdateModal.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') cancelForcedUpdateChange();
-  });
-  BjtuUpdateState.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes.backgroundAutoInstallForcedEnabled) {
-      forcedUpdateInput.checked = changes.backgroundAutoInstallForcedEnabled.newValue !== false;
-      forcedUpdateModal.style.display = 'none';
-    }
-  });
-  document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
-  document.getElementById('updateDirectoryStartupCheckEnabled').checked = updateDirectoryStartupCheckEnabled !== false;
-  const updaterProgressController = globalThis.BjtuUpdaterProgressOptions?.init?.({
-    root: document.getElementById('updaterProgressNotificationOptions'),
-    storage: chrome.storage.local,
-    setMessage: (text, ok) => setMsg(text, ok)
-  }) || null;
-  const updaterProxyController = globalThis.BjtuUpdaterProxyOptions?.init?.({
-    root: document.getElementById('updaterProxyOptions'),
-    storage: chrome.storage.local,
-    sources: globalThis.BjtuUpdaterSources,
-    setMessage: text => setMsg(text)
-  }) || null;
-  const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
-  const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
-  const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
-  const renderAndroidRecommendation = value => {
-    androidRecommendationSelect.value = value?.never ? 'never' : (value?.apkVersion || value?.version) ? 'update' : 'open';
-  };
-  renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
-  androidRecommendationSelect.addEventListener('change', async () => {
-    const mode = androidRecommendationSelect.value;
-    androidRecommendationSelect.disabled = true;
-    try {
-      let preference = mode === 'never' ? { never: true } : {};
-      if (mode === 'update') {
-        const {version} = await globalThis.BjtuAndroidRelease.read();
-        if (!version) throw new Error('APK 下载链接中没有版本号');
-        preference = {apkVersion: version};
-      }
-      await chrome.storage.local.set({ [androidRecommendationKey]: preference });
-    } catch (error) {
-      renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
-      setMsg(`未能保存提醒设置：${error.message}`, false);
-    } finally {
-      androidRecommendationSelect.disabled = false;
-    }
-  });
-  BjtuUpdateState.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[androidRecommendationKey]) renderAndroidRecommendation(changes[androidRecommendationKey].newValue);
-  });
-  if (globalThis.BjtuUpdateFileSystem) {
-    const { normalizeFileConcurrency } = globalThis.BjtuUpdateFileSystem;
-    const stored = await chrome.storage.local.get('updateFileConcurrency');
-    updateFileConcurrencyInput.value = String(normalizeFileConcurrency(stored.updateFileConcurrency) ?? '');
-    updateFileConcurrencyInput.addEventListener('change', async () => {
-      const count = normalizeFileConcurrency(updateFileConcurrencyInput.value);
-      updateFileConcurrencyInput.value = String(count ?? '');
-      await chrome.storage.local.set({ updateFileConcurrency: count });
-      setMsg('已应用更改');
-    });
-    BjtuUpdateState.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.updateFileConcurrency) {
-        updateFileConcurrencyInput.value = String(normalizeFileConcurrency(changes.updateFileConcurrency.newValue) ?? '');
-      }
-    });
-  }
-  setScheduleIntervalEditor('backgroundAutoUpdateInterval', backgroundAutoUpdateIntervalMinutes, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
-  setScheduleIntervalEditor('homeworkBackgroundRefreshInterval', homeworkBackgroundRefreshIntervalMinutes, DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES);
-  updateThemeModeUi(themeMode);
-  const dateSeparator = document.getElementById('dateSeparator'), dateOrder = document.getElementById('dateOrder'), dateSeparatorCustom = document.getElementById('dateSeparatorCustom');
-  const updateDateUi = () => {
-    const value = BjtuDateTime.getSettings();
-    dateSeparator.value = ['/', '-', '.'].includes(value.separator) ? value.separator : 'custom';
-    if (document.activeElement !== dateSeparatorCustom) dateSeparatorCustom.value = value.separator;
-    dateSeparatorCustom.hidden = dateSeparator.value !== 'custom';
-    dateOrder.value = value.order;
-  };
-  updateDateUi();
-  window.addEventListener('bjtu-date-format-change', updateDateUi);
-  for (const input of [dateSeparator, dateSeparatorCustom, dateOrder]) input.addEventListener('change', () => {
-    dateSeparatorCustom.hidden = dateSeparator.value !== 'custom';
-    if (input === dateSeparator && dateSeparator.value === 'custom') { dateSeparatorCustom.focus(); return; }
-    const separator = dateSeparator.value === 'custom' ? dateSeparatorCustom.value : dateSeparator.value;
-    void chrome.storage.local.set({dateFormatSettings:BjtuDateTime.normalize({separator, order:dateOrder.value})});
-  });
-  updateAnimationUi(animationMode, animationSpeed);
-  let currentFontSizeSettings = globalThis.BjtuTypography?.normalizeSettings(fontSizeSettings)
-    || { ...DEFAULT_FONT_SIZE_SETTINGS };
-  let animationSpeedDragging = false;
-  let animationSpeedWritePromise = null;
-  let pendingAnimationSpeed = null;
-  let animationUiRefreshRevision = 0;
-  updateFontSizeUi();
-  globalThis.BjtuOptionsModules?.revealSection?.('appearance');
-  let currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(homeworkReminderMinutes);
-  let currentHomeworkReminderAccount = String(homeworkReminderAccount || '').trim();
-  let currentMrjzyAutoLoginAccount = String(mrjzyAutoLoginAccount || '').trim();
-  let currentMrjzyAutoLoginClass = String(mrjzyAutoLoginClass || '').trim();
-  let mrjzySavedAccounts = [];
-  let portalLoginContext = await chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).catch(() => null);
-  const backgroundAutoUpdateStatusEl = document.getElementById('backgroundAutoUpdateStatus');
-  const homeworkBackgroundRefreshInput = document.getElementById('homeworkBackgroundRefreshEnabled');
-  const homeworkReminderAccountSelect = document.getElementById('homeworkReminderAccount');
-  const reminderScopeSettings = await chrome.storage.local.get('homeworkReminderOnlySelectedAccount');
-  const onlySelectedAccountInput = document.getElementById('homeworkReminderOnlySelectedAccount');
-  onlySelectedAccountInput.checked = reminderScopeSettings.homeworkReminderOnlySelectedAccount !== false;
-  onlySelectedAccountInput.addEventListener('change', async () => {
-    await chrome.storage.local.set({ homeworkReminderOnlySelectedAccount: onlySelectedAccountInput.checked });
-    setMsg('已应用更改');
-  });
-  const homeworkNewAssignmentNotificationInput = document.getElementById('homeworkNewAssignmentNotificationEnabled');
-  const foregroundNewHomeworkInput = document.getElementById('homeworkForegroundNewAssignmentNotificationEnabled');
-  const foregroundNewHomeworkSettings = await chrome.storage.local.get('homeworkForegroundNewAssignmentNotificationEnabled');
-  foregroundNewHomeworkInput.checked = foregroundNewHomeworkSettings.homeworkForegroundNewAssignmentNotificationEnabled === true;
-  foregroundNewHomeworkInput.addEventListener('change', async () => {
-    void renderHomeworkBackgroundPlatforms();
-    await chrome.storage.local.set({ homeworkForegroundNewAssignmentNotificationEnabled: foregroundNewHomeworkInput.checked });
-    setMsg('已应用更改');
-  });
-  const homeworkBackgroundRefreshStatusEl = document.getElementById('homeworkBackgroundRefreshStatus');
-  const systemNotificationStatusEl = document.getElementById('systemNotificationStatus');
-  const mrjzyAutoLoginInput = document.getElementById('mrjzyAutoLoginEnabled');
-  const mrjzyAutoLoginAccountSelect = document.getElementById('mrjzyAutoLoginAccount');
-  const mrjzyAutoLoginClassSelect = document.getElementById('mrjzyAutoLoginClass');
-
-  const saveMrjzySelectedClass = async () => {
-    const [openId = '', classId = ''] = String(currentMrjzyAutoLoginClass || '').split('\u001f');
-    if (!currentMrjzyAutoLoginAccount || !openId) return;
-    await chrome.runtime.sendMessage({
-      type: 'MRJZY_SELECTED_IDENTITY',
-      payload: {
-        phone: currentMrjzyAutoLoginAccount,
-        openId,
-        classId
-      }
-    }).catch(() => null);
-  };
-
-  const updateMrjzyAutoLoginDisabled = () => {
-    const enabled = mrjzyAutoLoginInput instanceof HTMLInputElement && mrjzyAutoLoginInput.checked;
-    const visible = document.getElementById('showMrjzy')?.checked === true;
-    const detail = document.getElementById('mrjzyPlatformDetail');
-    detail?.classList.toggle('is-disabled', !visible);
-    if (mrjzyAutoLoginInput instanceof HTMLInputElement) {
-      mrjzyAutoLoginInput.disabled = !visible;
-      mrjzyAutoLoginInput.closest('label')?.classList.toggle('is-disabled', !visible);
-    }
-    if (mrjzyAutoLoginAccountSelect instanceof HTMLSelectElement) {
-      mrjzyAutoLoginAccountSelect.disabled = !visible || !enabled;
-    }
-    if (mrjzyAutoLoginClassSelect instanceof HTMLSelectElement) {
-      mrjzyAutoLoginClassSelect.disabled = !visible || !enabled || !mrjzyAutoLoginClassSelect.value;
-    }
-  };
-  const renderMrjzyAutoLoginClasses = async () => {
-    if (!(mrjzyAutoLoginClassSelect instanceof HTMLSelectElement)) return;
-    const account = mrjzySavedAccounts.find((item) => item.phone === currentMrjzyAutoLoginAccount) || null;
-    const choices = (Array.isArray(account?.identities) ? account.identities : []).flatMap((identity) => {
-      const classes = Array.isArray(identity?.classes) && identity.classes.length ? identity.classes : [null];
-      return classes.map((classInfo) => ({
-        value: `${String(identity?.openId || '').trim()}\u001f${String(classInfo?.classId || '').trim()}`,
-        label: [classInfo?.name, identity?.schoolName].filter(Boolean).join(' · ')
-      })).filter((choice) => !choice.value.startsWith('\u001f'));
-    });
-    const previous = currentMrjzyAutoLoginClass;
-    mrjzyAutoLoginClassSelect.replaceChildren();
-    if (!choices.length) {
-      mrjzyAutoLoginClassSelect.append(new Option('暂无已保存班级', ''));
-      currentMrjzyAutoLoginClass = '';
-    } else {
-      choices.forEach((choice) => mrjzyAutoLoginClassSelect.append(new Option(choice.label || '未命名班级', choice.value)));
-      const savedIdentityValue = `${String(account?.selectedOpenId || '').trim()}\u001f${String(account?.selectedClassId || '').trim()}`;
-      currentMrjzyAutoLoginClass = choices.some((choice) => choice.value === previous)
-        ? previous
-        : choices.some((choice) => choice.value === savedIdentityValue) ? savedIdentityValue : choices[0].value;
-      mrjzyAutoLoginClassSelect.value = currentMrjzyAutoLoginClass;
-    }
-    mrjzyAutoLoginClassSelect.title = mrjzyAutoLoginClassSelect.selectedOptions[0]?.textContent || '';
-    if (currentMrjzyAutoLoginClass !== previous) {
-      await chrome.storage.local.set({ mrjzyAutoLoginClass: currentMrjzyAutoLoginClass });
-      await saveMrjzySelectedClass();
-    }
-    updateMrjzyAutoLoginDisabled();
-  };
-  const renderMrjzyAutoLoginAccounts = async () => {
-    if (!(mrjzyAutoLoginAccountSelect instanceof HTMLSelectElement)) return;
-    const response = await chrome.runtime.sendMessage({ type: 'MRJZY_GET_SAVED_ACCOUNTS' }).catch(() => null);
-    const saved = response?.ok && Array.isArray(response.accounts) ? response.accounts : [];
-    mrjzySavedAccounts = saved;
-    const selected = currentMrjzyAutoLoginAccount;
-    mrjzyAutoLoginAccountSelect.replaceChildren();
-    if (!saved.length) {
-      mrjzyAutoLoginAccountSelect.append(new Option('暂无已保存密码的账号', ''));
-      currentMrjzyAutoLoginAccount = '';
-    } else {
-      saved.forEach((account) => mrjzyAutoLoginAccountSelect.append(new Option(
-        [account.phone, account.userName].filter(Boolean).join(' '), account.phone
-      )));
-      currentMrjzyAutoLoginAccount = saved.some((account) => account.phone === selected)
-        ? selected : saved[0].phone;
-      mrjzyAutoLoginAccountSelect.value = currentMrjzyAutoLoginAccount;
-    }
-    mrjzyAutoLoginAccountSelect.title = mrjzyAutoLoginAccountSelect.selectedOptions[0]?.textContent || '';
-    if (currentMrjzyAutoLoginAccount !== selected) {
-      await chrome.storage.local.set({ mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount });
-    }
-    await renderMrjzyAutoLoginClasses();
-    updateMrjzyAutoLoginDisabled();
-  };
-  await renderMrjzyAutoLoginAccounts();
-  updateMrjzyAutoLoginDisabled();
-
-  const renderSystemNotificationStatus = (status) => {
-    if (!(systemNotificationStatusEl instanceof HTMLElement)) return;
-    if (!status || typeof status !== 'object') {
-      systemNotificationStatusEl.textContent = '尚未测试系统通知。';
-      return;
-    }
-    const time = formatExtensionRuntimeTime(status.attemptedAt);
-    systemNotificationStatusEl.textContent = status.status === 'success'
-      ? `浏览器已于 ${time} 创建系统通知。`
-      : `最近创建失败：${String(status.error || '未知错误')}`;
-  };
-  renderSystemNotificationStatus(systemNotificationStatus);
-
-  let latestBackgroundAutoUpdateStatus = backgroundAutoUpdateStatus;
-  const renderBackgroundAutoUpdateStatus = (status = latestBackgroundAutoUpdateStatus) => {
-    latestBackgroundAutoUpdateStatus = status;
-    if (!(backgroundAutoUpdateStatusEl instanceof HTMLElement)) return;
-    const enabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
-    const state = String(status?.status || 'waiting');
-    const activeInstall = !!(status?.manual || status?.clean) &&
-      ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(state);
-    if (!enabled && !activeInstall) {
-      backgroundAutoUpdateStatusEl.textContent = '后台自动更新未启用。';
-      return;
-    }
-    const versionName = String(status?.name || status?.version || status?.ver || '').trim();
-    const messages = {
-      checking: '正在后台检查更新…',
-      'foreground-active': `扩展前台页面仍在使用，后台更新将在页面关闭后的例行检查中继续${versionName ? `（已检测到 ${versionName}）` : ''}。`,
-      latest: `已是最新版本${versionName ? `：${versionName}` : ''}。`,
-      'directory-required': `检测到${versionName ? ` ${versionName}` : '新版本'}，请先在全屏页面手动更新一次并授权扩展安装目录。`,
-      'optional-update-available': `检测到非强制更新${versionName ? `：${versionName}` : ''}，已按设置保留为手动更新。`,
-      downloading: `正在后台下载${versionName ? ` ${versionName}` : '更新'}…`,
-      'selecting-modules': '等待在发起更新的页面确认模块…',
-      installing: status?.clearing ? '正在清理扩展安装目录…'
-        : `正在后台写入更新文件${status?.total ? `：${Number(status.completed || 0)} / ${Number(status.total)}` : ''}。`,
-      reloading: '更新已写入，正在自动重新加载扩展…',
-      'reload-pending': `更新文件已写入${versionName ? `（${versionName}）` : ''}，正在等待扩展重新加载。`,
-      'reload-cooldown': `本地版本仍未更新${versionName ? `（目标 ${versionName}）` : ''}，将在下一轮后台检查时重新覆盖。`,
-      complete: `后台更新已完成${versionName ? `：${versionName}` : ''}${status?.reloaded ? '，扩展已自动重新加载' : ''}。`,
-      error: `后台自动更新失败：${String(status?.error || '未知错误')}`
-    };
-    backgroundAutoUpdateStatusEl.textContent = messages[state] || '等待下一次后台更新检查。';
-  };
-  renderBackgroundAutoUpdateStatus(backgroundAutoUpdateStatus);
-
-  const updateBackgroundAutoUpdateOptionsDisabled = () => {
-    const parentEnabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
-    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled']) {
-      const child = document.getElementById(id);
-      if (!(child instanceof HTMLInputElement || child instanceof HTMLSelectElement)) continue;
-      child.disabled = !parentEnabled;
-      child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
-    }
-    if (updaterProxyController) {
-      updaterProxyController.setDisabled(!parentEnabled);
-    } else {
-      const proxyRoot = document.getElementById('updaterProxyOptions');
-      proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
-      proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
-    }
-    if (updaterProgressController) {
-      updaterProgressController.setDisabled(!parentEnabled);
-    } else {
-      for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
-        const child = document.getElementById(id);
-        if (!(child instanceof HTMLInputElement)) continue;
-        child.disabled = !parentEnabled;
-        child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
-      }
-      document.getElementById('updaterProgressNotificationOptions')?.querySelectorAll('input[type="radio"]').forEach((input) => {
-        input.disabled = !parentEnabled;
-        input.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
-      });
-    }
-    const editor = document.getElementById('backgroundAutoUpdateIntervalEditor');
-    editor?.classList.toggle('is-disabled', !parentEnabled);
-    editor?.querySelectorAll('input,select').forEach((control) => { control.disabled = !parentEnabled; });
-  };
-  const renderHomeworkBackgroundPlatforms = async () => {
-    const notificationsEnabled = foregroundNewHomeworkInput.checked || homeworkNewAssignmentNotificationInput.checked;
-    const intervalEditor = document.getElementById('homeworkBackgroundRefreshIntervalEditor');
-    intervalEditor.classList.toggle('is-disabled', !notificationsEnabled);
-    intervalEditor.querySelectorAll('input,select').forEach((control) => {
-      control.disabled = !notificationsEnabled;
-    });
-    const stored = await chrome.storage.local.get(['homeworkBackgroundRefreshPlatforms', 'platformEnabled', 'popupFullscreenCourseCache']);
-    const installed = await globalThis.BjtuModuleRegistry.ready;
-    const selected = new Set(stored.homeworkBackgroundRefreshPlatforms || []);
-    const cached = stored.popupFullscreenCourseCache || {};
-    const enabled = normalizePlatformEnabled(stored.platformEnabled);
-    const labels = { ve:'智慧课程平台', ykt:'雨课堂', mooc:'中国大学MOOC', xuetangx:'学堂在线', mrjzy:'每日交作业', jlgj:'接龙管家', citel:'CITEL', phyvlab:'物理在线' };
-    const container = document.getElementById('homeworkBackgroundRefreshPlatforms');
-    container.replaceChildren();
-    for (const [id, name] of Object.entries(labels)) {
-      if (!installed[id]) continue;
-      const available = enabled[id] && cached.platformLoginState?.[id] === 'online';
-      const label = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox'; input.value = id;
-      input.checked = selected.has(id); input.disabled = !notificationsEnabled || !available;
-      label.classList.toggle('is-unavailable', !notificationsEnabled || !available);
-      input.style.pointerEvents = notificationsEnabled && available ? '' : 'none';
-      label.addEventListener('click', (event) => {
-        if (!notificationsEnabled) { event.preventDefault(); return; }
-        if (available) return;
-        event.preventDefault();
-        setMsg('请先启用该平台', false);
-      });
-      label.append(input, name); container.append(label);
-      input.addEventListener('change', async () => {
-        const latest = await chrome.storage.local.get('homeworkBackgroundRefreshPlatforms');
-        const platforms = new Set(latest.homeworkBackgroundRefreshPlatforms || []);
-        input.checked ? platforms.add(id) : platforms.delete(id);
-        await chrome.storage.local.set({ homeworkBackgroundRefreshPlatforms: [...platforms] });
-        setMsg('已应用更改');
-      });
-    }
-  };
-  const renderHomeworkBackgroundRefreshStatus = (status) => {
-    if (!(homeworkBackgroundRefreshStatusEl instanceof HTMLElement)) return;
-    if (!homeworkBackgroundRefreshInput.checked && !document.querySelector('#homeworkBackgroundRefreshPlatforms input:checked')) {
-      homeworkBackgroundRefreshStatusEl.textContent = '后台作业获取未启用。';
-      return;
-    }
-    const state = String(status?.status || 'waiting');
-    const messages = {
-      loading: homeworkBackgroundRefreshInput.checked
-        ? `正在后台维护 ${String(status?.account || '')} 的登录状态…` : '正在后台获取所选平台的作业…',
-      'login-maintained': `已维护 ${String(status?.account || '')} 的登录状态。`,
-      complete: `最近刷新完成：${Number(status?.courseCount || 0)} 门课程，${Number(status?.homeworkCount || 0)} 项未交作业。`,
-      'foreground-open': '已打开扩展课程页面，本轮不执行后台获取。',
-      error: `最近刷新失败：${String(status?.error || '未知错误')}`
-    };
-    homeworkBackgroundRefreshStatusEl.textContent = messages[state] || '等待下一次后台作业获取。';
-  };
-  updateBackgroundAutoUpdateOptionsDisabled();
-  void Promise.all([updaterProgressController?.ready, updaterProxyController?.ready])
-    .then(() => globalThis.BjtuOptionsModules?.revealSection?.('updater'));
-
-  const renderHomeworkReminderAccounts = (context) => {
-    if (!(homeworkReminderAccountSelect instanceof HTMLSelectElement)) return;
-    const history = Array.isArray(context?.history) ? context.history : [];
-    const selected = currentHomeworkReminderAccount;
-    homeworkReminderAccountSelect.replaceChildren();
-    homeworkReminderAccountSelect.append(new Option('最后登录的账号', ''));
-    history.forEach((account) => {
-      const loginName = String(account?.loginName || account?.userId || '').trim();
-      if (!loginName) return;
-      const userName = String(account?.userName || '').trim();
-      const roleName = String(account?.roleName || '').trim();
-      homeworkReminderAccountSelect.append(new Option(
-        [loginName, roleName, userName].filter(Boolean).join(' '),
-        loginName
-      ));
-    });
-    if (history.some((account) => String(account?.loginName || account?.userId || '').trim() === selected)) {
-      homeworkReminderAccountSelect.value = selected;
-    } else {
-      homeworkReminderAccountSelect.value = '';
-    }
-  };
-  renderHomeworkReminderAccounts(portalLoginContext);
-  renderHomeworkBackgroundPlatforms();
-  renderHomeworkBackgroundRefreshStatus(homeworkBackgroundRefreshStatus);
-
-  const updateHomeworkReminderDisabled = () => {
-    const disabled = !document.getElementById('homeworkReminderEnabled').checked;
-    const editor = document.getElementById('homeworkReminderEditor');
-    editor.classList.toggle('is-disabled', disabled);
-    editor.querySelectorAll('input,select,button').forEach((control) => { control.disabled = disabled; });
-  };
-  const renderHomeworkReminderNodes = () => {
-    const list = document.getElementById('homeworkReminderNodeList');
-    list.innerHTML = currentHomeworkReminderMinutes.map((minutes) => `
-      <span class="reminder-node">${formatHomeworkReminderMinutes(minutes)}<button type="button" data-remove-reminder-minutes="${minutes}" title="删除" aria-label="删除 ${formatHomeworkReminderMinutes(minutes)}">×</button></span>
-    `).join('');
-  };
-  const persistHomeworkReminderSettings = async () => {
-    await chrome.storage.local.set({
-      homeworkReminderEnabled: !!document.getElementById('homeworkReminderEnabled').checked,
-      homeworkReminderMinutes: currentHomeworkReminderMinutes
-    });
-    setMsg('已应用更改');
-  };
-  renderHomeworkReminderNodes();
-  updateHomeworkReminderDisabled();
-  updatePopupCacheDisabled();
-  // 平台、提醒等静态设置已回填，且平台选项片段与模块脚本均已加载完成。
-  finishOptionsSectionContentLoading();
-
-  // apply changes immediately when inputs change
-  const applyPlatform = async () => {
-    const pe = {
-      ve: !!document.getElementById('showVe')?.checked && !!document.getElementById('enableVe')?.checked,
-      ykt: !!document.getElementById('showYkt')?.checked && !!document.getElementById('enableYkt')?.checked,
-      mrjzy: !!document.getElementById('showMrjzy')?.checked && !!document.getElementById('enableMrjzy')?.checked,
-      jlgj: !!document.getElementById('showJlgj')?.checked && !!document.getElementById('enableJlgj')?.checked,
-      mooc: !!document.getElementById('showMooc')?.checked && !!document.getElementById('enableMooc')?.checked,
-      xuetangx: !!document.getElementById('showXuetangx')?.checked && !!document.getElementById('enableXuetangx')?.checked,
-      citel: !!document.getElementById('showCitel')?.checked && !!document.getElementById('enableCitel')?.checked,
-      phyvlab: !!document.getElementById('showPhyvlab')?.checked && !!document.getElementById('enablePhyvlab')?.checked
-    };
-    await chrome.storage.local.set({ platformEnabled: pe });
-    await chrome.storage.sync.remove(['platformEnabled']).catch(() => {});
-    setMsg('已应用更改');
-  };
-
-  function updateThemeModeUi(value) {
-    const mode = globalThis.BjtuTheme?.normalizeMode(value) || DEFAULT_THEME_MODE;
-    const container = document.getElementById('themeMode');
-    const btns = container.querySelectorAll('.theme-mode-btn');
-    btns.forEach((btn) => {
-      const isActive = btn.dataset.value === mode;
-      btn.classList.toggle('theme-mode-btn--active', isActive);
-      btn.classList.remove('theme-mode-btn--system-active');
-    });
-    if (mode === 'system') {
-      const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches;
-      const systemValue = prefersDark ? 'dark' : 'light';
-      const systemBtn = container.querySelector(`.theme-mode-btn[data-value="${systemValue}"]`);
-      if (systemBtn) systemBtn.classList.add('theme-mode-btn--system-active');
-    }
-  }
-
-  function formatAnimationSpeedValue(value) {
-    return String(Number(value));
-  }
-
-  async function syncAnimationUiFromStorage() {
-    const revision = ++animationUiRefreshRevision;
-    const data = await chrome.storage.local.get(['animationMode', 'animationSpeed']);
-    if (revision !== animationUiRefreshRevision || animationSpeedDragging || animationSpeedWritePromise) return;
-    updateAnimationUi(data.animationMode, data.animationSpeed);
-  }
-
-  function persistAnimationSpeed(value) {
-    pendingAnimationSpeed = value;
-    if (!animationSpeedWritePromise) {
-      animationSpeedWritePromise = (async () => {
-        while (pendingAnimationSpeed !== null) {
-          const speed = pendingAnimationSpeed;
-          pendingAnimationSpeed = null;
-          await chrome.storage.local.set({ animationSpeed: speed });
-        }
-      })().finally(() => {
-        animationSpeedWritePromise = null;
-        void syncAnimationUiFromStorage();
-      });
-    }
-    return animationSpeedWritePromise;
-  }
-
-  function updateAnimationUi(modeValue, speedValue) {
-    const mode = globalThis.BjtuMotion?.normalizeMode(modeValue) || DEFAULT_ANIMATION_MODE;
-    const speed = globalThis.BjtuMotion?.normalizeSpeed(speedValue) || DEFAULT_ANIMATION_SPEED;
-    const container = document.getElementById('animationMode');
-    container.querySelectorAll('.animation-mode-btn').forEach((btn) => {
-      btn.classList.toggle('animation-mode-btn--active', btn.dataset.value === mode);
-      btn.classList.remove('animation-mode-btn--system-active');
-    });
-    const systemReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
-    if (mode === 'system') {
-      container.querySelector(`.animation-mode-btn[data-value="${systemReduced ? 'off' : 'on'}"]`)
-        ?.classList.add('animation-mode-btn--system-active');
-    }
-    const enabled = mode === 'on' || (mode === 'system' && !systemReduced);
-    const speedOption = document.getElementById('animationSpeedOption');
-    const speedInput = document.getElementById('animationSpeed');
-    speedOption.hidden = !enabled;
-    speedInput.min = String(Math.min(0.25, speed));
-    speedInput.max = String(Math.max(2, speed));
-    speedInput.value = String(speed);
-    document.getElementById('animationSpeedValue').value = formatAnimationSpeedValue(speed);
-  }
-
-  function updateFontSizeUi() {
-    document.querySelectorAll('[data-font-size-category]').forEach((input) => {
-      const category = String(input.dataset.fontSizeCategory || '');
-      const defaultSize = DEFAULT_FONT_SIZE_SETTINGS[category] ?? 13;
-      const currentSize = currentFontSizeSettings[category] ?? defaultSize;
-      input.value = String(currentSize);
-      const resetButton = input.closest('.font-size-item')?.querySelector('.font-size-default');
-      if (resetButton instanceof HTMLButtonElement) resetButton.hidden = Number(currentSize) === Number(defaultSize);
-    });
-  }
-
-  const updatePlatformDetailDisabled = () => {
-    const visibleState = {};
-    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].forEach((key) => {
-      const cap = key.charAt(0).toUpperCase() + key.slice(1);
-      const shown = !!document.getElementById(`show${cap}`)?.checked;
-      visibleState[key] = shown;
-      const enableInput = document.getElementById(`enable${cap}`);
-      if (enableInput instanceof HTMLInputElement) {
-        if (!shown) enableInput.checked = false;
-        enableInput.disabled = !shown;
-        enableInput.closest('label')?.classList.toggle('is-disabled', !shown);
-      }
-    });
-    ['autoLoadCourseResourcesEnabled', 'linkQrEnabled', 'headerQrEnabled'].forEach((id) => {
-      const input = document.getElementById(id);
-      input.disabled = !visibleState.ve;
-      input.closest('label')?.classList.toggle('is-disabled', !visibleState.ve);
-    });
-    Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
-      const input = document.getElementById(id);
-      if (!(input instanceof HTMLInputElement)) return;
-      input.disabled = !visibleState[platform];
-      input.closest('label')?.classList.toggle('is-disabled', !visibleState[platform]);
-    });
-    updateMrjzyAutoLoginDisabled();
-    document.querySelectorAll('#citelPlatformDetail input:not(#enableCitel)').forEach((input) => { input.disabled = !visibleState.citel; });
-    document.querySelectorAll('#phyvlabPlatformDetail input:not(#enablePhyvlab)').forEach((input) => { input.disabled = !visibleState.phyvlab; });
-    document.querySelectorAll('.ykt-activity-type').forEach((input) => {
-      input.disabled = !visibleState.ykt;
-      input.closest('label')?.classList.toggle('is-disabled', !visibleState.ykt);
-    });
-    document.querySelectorAll('.xuetangx-course-status, .xuetangx-activity-type').forEach((input) => {
-      input.disabled = !visibleState.xuetangx;
-      input.closest('label')?.classList.toggle('is-disabled', !visibleState.xuetangx);
-    });
-    const secondCsrfInput = document.getElementById('xuetangxSecondCsrfToken');
-    if (secondCsrfInput instanceof HTMLInputElement) secondCsrfInput.disabled = !visibleState.xuetangx;
-    const secondSessionInput = document.getElementById('xuetangxSecondSessionId');
-    if (secondSessionInput instanceof HTMLInputElement) secondSessionInput.disabled = !visibleState.xuetangx;
-    document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
-      button.disabled = !visibleState.xuetangx;
-    });
-    const useCurrentAccountButton = document.getElementById('xuetangxUseCurrentAccountAsSecondButton');
-    if (useCurrentAccountButton instanceof HTMLButtonElement) useCurrentAccountButton.disabled = !visibleState.xuetangx;
-    const jlgjDark = document.getElementById('jlgjDarkModeEnabled');
-    const alwaysDark = document.getElementById('jlgjAlwaysDarkModeEnabled');
-    const extensionDark = document.documentElement.dataset.colorScheme === 'dark';
-    if (jlgjDark instanceof HTMLInputElement) {
-      jlgjDark.disabled = !extensionDark;
-      jlgjDark.closest('label')?.classList.toggle('is-disabled', jlgjDark.disabled);
-    }
-    if (alwaysDark instanceof HTMLInputElement) {
-      alwaysDark.disabled = !(jlgjDark instanceof HTMLInputElement && jlgjDark.checked) || (jlgjDark instanceof HTMLInputElement && jlgjDark.disabled);
-      alwaysDark.closest('label')?.classList.toggle('is-disabled', alwaysDark.disabled);
-    }
-  };
-
-  const enforceJlgjDarkThemeAvailability = async () => { updatePlatformDetailDisabled(); };
-
-  const applyPlatformVisible = async () => {
-    const value = {};
-    const enabledValue = {};
-    ['ve', 'ykt', 'mrjzy', 'jlgj', 'mooc', 'xuetangx', 'citel', 'phyvlab'].forEach((key) => {
-      const cap = key.charAt(0).toUpperCase() + key.slice(1);
-      const shown = !!document.getElementById(`show${cap}`)?.checked;
-      const enableInput = document.getElementById(`enable${cap}`);
-      value[key] = shown;
-      if (!shown && enableInput instanceof HTMLInputElement) enableInput.checked = false;
-      enabledValue[key] = shown && !!enableInput?.checked;
-    });
-    await chrome.storage.local.set({ platformVisible: value, platformEnabled: enabledValue });
-    await chrome.storage.sync.remove(['platformEnabled']).catch(() => {});
-    updatePlatformDetailDisabled();
-    setMsg('已应用更改');
-  };
-  void enforceJlgjDarkThemeAvailability();
-  window.addEventListener('bjtu-theme-change', () => { void enforceJlgjDarkThemeAvailability(); });
-
-  function setChecked(id, checked) {
-    const el = document.getElementById(id);
-    if (el instanceof HTMLInputElement) el.checked = !!checked;
-  }
-
-  function setXuetangxSecretVisibility(inputId, button, visible) {
-    const input = document.getElementById(inputId);
-    if (!(input instanceof HTMLInputElement) || !(button instanceof HTMLButtonElement)) return;
-    input.type = visible ? 'text' : 'password';
-    button.setAttribute('aria-pressed', visible ? 'true' : 'false');
-    button.setAttribute('aria-label', `${visible ? '隐藏' : '显示'}第二账号 ${inputId === 'xuetangxSecondCsrfToken' ? 'csrftoken' : 'sessionid'}`);
-  }
-
-  function applyPlatformUi(raw) {
-    const enabled = normalizePlatformEnabled(raw);
-    setChecked('enableVe', enabled.ve);
-    setChecked('enableYkt', enabled.ykt);
-    setChecked('enableMrjzy', enabled.mrjzy);
-    setChecked('enableJlgj', enabled.jlgj);
-    setChecked('enableMooc', enabled.mooc);
-    setChecked('enableXuetangx', enabled.xuetangx);
-    setChecked('enableCitel', enabled.citel);
-    setChecked('enablePhyvlab', enabled.phyvlab);
-  }
-
-  function applyPlatformVisibleUi(raw) {
-    const visible = normalizePlatformVisible(raw);
-    Object.entries(visible).forEach(([key, value]) => {
-      setChecked('show' + key.charAt(0).toUpperCase() + key.slice(1), value);
-    });
-    updatePlatformDetailDisabled();
-  }
-
-  function applyBooleanUi(id, raw, fallback = true) {
-    setChecked(id, raw === undefined ? fallback : !!raw);
-  }
-
-  try {
-    BjtuUpdateState.onChanged.addListener((changes, area) => {
-      if (area !== 'local') return;
-      if (changes.platformEnabled || changes.popupFullscreenCourseCache || changes.homeworkBackgroundRefreshPlatforms) {
-        void renderHomeworkBackgroundPlatforms();
-      }
-      if (changes.homeworkReminderOnlySelectedAccount) onlySelectedAccountInput.checked = changes.homeworkReminderOnlySelectedAccount.newValue !== false;
-      if (changes.homeworkForegroundNewAssignmentNotificationEnabled) foregroundNewHomeworkInput.checked = changes.homeworkForegroundNewAssignmentNotificationEnabled.newValue === true;
-      let uiOrderChanged = false;
-      if (changes.platformEnabled) applyPlatformUi(changes.platformEnabled.newValue);
-      if (changes.platformVisible) applyPlatformVisibleUi(changes.platformVisible.newValue);
-      if (changes.optionsSectionOrder) {
-        currentOptionsSectionOrder = normalizeOptionsSectionOrder(changes.optionsSectionOrder.newValue);
-        applyOptionsSectionOrder();
-        renderUiOrderEditor();
-        uiOrderChanged = true;
-      }
-      if (changes.platformOrder) {
-        currentPlatformOrder = normalizePlatformOrder(changes.platformOrder.newValue);
-        applyPlatformOrderToOptions();
-        renderUiOrderEditor();
-        uiOrderChanged = true;
-      }
-      if (uiOrderChanged) {
-        applyInstalledModuleListOrder();
-        renderOptionsSectionNav();
-      }
-      if (changes.xuetangxCourseStatuses) {
-        const values = Array.isArray(changes.xuetangxCourseStatuses.newValue)
-          ? new Set(changes.xuetangxCourseStatuses.newValue.map(Number))
-          : new Set([1]);
-        document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
-          input.checked = values.has(Number(input.value));
-        });
-      }
-      for (const key of Object.keys(radioOptions)) {
-        if (changes[key]) setRadioOption(key, changes[key].newValue);
-      }
-      if (changes.yktActivityTypes) {
-        const values = new Set(
-          Array.isArray(changes.yktActivityTypes.newValue)
-            ? changes.yktActivityTypes.newValue.map(Number)
-            : DEFAULT_YKT_ACTIVITY_TYPES
-        );
-        document.querySelectorAll('.ykt-activity-type').forEach((input) => {
-          input.checked = values.has(Number(input.value));
-        });
-      }
-      if (changes.xuetangxActivityTypes) {
-        const values = new Set(
-          Array.isArray(changes.xuetangxActivityTypes.newValue)
-            ? changes.xuetangxActivityTypes.newValue.map(Number)
-            : DEFAULT_XUETANGX_ACTIVITY_TYPES
-        );
-        document.querySelectorAll('.xuetangx-activity-type').forEach((input) => {
-          input.checked = values.has(Number(input.value));
-        });
-      }
-      if (changes.moocActivityTypes) {
-        const values = new Set(Array.isArray(changes.moocActivityTypes.newValue) ? changes.moocActivityTypes.newValue : DEFAULT_MOOC_ACTIVITY_TYPES);
-        document.querySelectorAll('.mooc-activity-type').forEach((input) => {
-          input.checked = values.has(input.value);
-        });
-      }
-      if (changes.xuetangxSecondCsrfToken) {
-        const input = document.getElementById('xuetangxSecondCsrfToken');
-        if (input && document.activeElement !== input) input.value = String(changes.xuetangxSecondCsrfToken.newValue || '');
-      }
-      if (changes.xuetangxSecondSessionId) {
-        const input = document.getElementById('xuetangxSecondSessionId');
-        if (input && document.activeElement !== input) input.value = String(changes.xuetangxSecondSessionId.newValue || '');
-      }
-      if (changes.injectMoocHelperEnabled) applyBooleanUi('injectMoocHelperEnabled', changes.injectMoocHelperEnabled.newValue, true);
-      if (changes.injectMoocPeerReviewEnabled) {
-        applyBooleanUi('injectMoocPeerReviewEnabled', changes.injectMoocPeerReviewEnabled.newValue, true);
-        updateMoocPeerReviewState();
-      }
-      if (changes.moocPeerReviewCount) {
-        const moocCountInput = document.getElementById('moocPeerReviewCount');
-        if (moocCountInput instanceof HTMLInputElement) moocCountInput.value = String(normalizeMoocPeerReviewCount(
-          changes.moocPeerReviewCount.newValue
-        ));
-      }
-      if (changes.jlgjDarkModeEnabled) {
-        applyBooleanUi('jlgjDarkModeEnabled', changes.jlgjDarkModeEnabled.newValue, true);
-        void enforceJlgjDarkThemeAvailability();
-      }
-      if (changes.jlgjAlwaysDarkModeEnabled) {
-        applyBooleanUi('jlgjAlwaysDarkModeEnabled', changes.jlgjAlwaysDarkModeEnabled.newValue, false);
-        void enforceJlgjDarkThemeAvailability();
-      }
-      if (changes.collapseHomeworkDetailsDownward) {
-        applyBooleanUi('collapseHomeworkDetailsDownward', changes.collapseHomeworkDetailsDownward.newValue, true);
-      }
-      if (changes.scrollExpandHomeworkLists) {
-        applyBooleanUi('scrollExpandHomeworkLists', changes.scrollExpandHomeworkLists.newValue, false);
-      }
-      if (changes.scrollCollapseHomeworkLists) {
-        applyBooleanUi('scrollCollapseHomeworkLists', changes.scrollCollapseHomeworkLists.newValue, true);
-      }
-      if (changes.homeworkDetailCollapsedLines) {
-        document.getElementById('homeworkDetailCollapsedLines').value = String(normalizeDetailCollapsedLines(
-          changes.homeworkDetailCollapsedLines.newValue,
-          DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES,
-          true
-        ) ?? '');
-      }
-      if (changes.replayDetailCollapsedLines) {
-        document.getElementById('replayDetailCollapsedLines').value = String(normalizeDetailCollapsedLines(
-          changes.replayDetailCollapsedLines.newValue,
-          DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES
-        ));
-      }
-      if (changes.parallelLimit) {
-        document.getElementById('parallelLimit').value = String(normalizeParallelLimit(changes.parallelLimit.newValue));
-      }
-      if (changes.courseHelperExpandedByDefault) {
-        applyBooleanUi('courseHelperExpandedByDefault', changes.courseHelperExpandedByDefault.newValue, DEFAULT_COURSE_HELPER_EXPANDED);
-      }
-      if (changes.courseHelperIndependentPlatformScroll) {
-        applyBooleanUi('courseHelperIndependentPlatformScroll', changes.courseHelperIndependentPlatformScroll.newValue, true);
-      }
-      if (changes.swapPageColumns) applyBooleanUi('swapPageColumns', changes.swapPageColumns.newValue, false);
-      if (changes.limitExpandedHeight) applyBooleanUi('limitExpandedHeight', changes.limitExpandedHeight.newValue, true);
-      for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
-        if (changes[id]) document.getElementById(id).value = changes[id].newValue ?? LOGIN_MODE_DEFAULTS[id];
-      }
-      if (changes.appearanceSkin) skinSelect.value = changes.appearanceSkin.newValue || 'classic';
-      if (changes.fullscreenTopBarFullWidth) {
-        applyBooleanUi('fullscreenTopBarFullWidth', changes.fullscreenTopBarFullWidth.newValue, false);
-      }
-      if (changes.stickyCourseHeader) {
-        applyBooleanUi('stickyCourseHeader', changes.stickyCourseHeader.newValue, true);
-      }
-      if (changes.showCourseListDuringLayoutTransition) {
-        applyBooleanUi(
-          'showCourseListDuringLayoutTransition',
-          changes.showCourseListDuringLayoutTransition.newValue,
-          DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION
-        );
-      }
-      if (changes.themeMode) {
-        updateThemeModeUi(changes.themeMode.newValue);
-        setTimeout(() => { void enforceJlgjDarkThemeAvailability(); }, 0);
-      }
-      if (changes.autoLoadCourseResourcesEnabled) applyBooleanUi('autoLoadCourseResourcesEnabled', changes.autoLoadCourseResourcesEnabled.newValue, DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED);
-      if (changes.saveUploadedFilesEnabled) applyBooleanUi('saveUploadsEnabled', changes.saveUploadedFilesEnabled.newValue, DEFAULT_SAVE_UPLOADS_ENABLED);
-      if (changes.downloadInExtensionEnabled) applyBooleanUi('downloadInExtensionEnabled', changes.downloadInExtensionEnabled.newValue, DEFAULT_DOWNLOAD_IN_EXTENSION_ENABLED);
-      if (changes.linkQrEnabled) applyBooleanUi('linkQrEnabled', changes.linkQrEnabled.newValue, DEFAULT_LINK_QR_ENABLED);
-      if (changes.headerQrEnabled) applyBooleanUi('headerQrEnabled', changes.headerQrEnabled.newValue, true);
-      if (changes.homeworkReminderEnabled) {
-        applyBooleanUi('homeworkReminderEnabled', changes.homeworkReminderEnabled.newValue, DEFAULT_HOMEWORK_REMINDER_ENABLED);
-        updateHomeworkReminderDisabled();
-      }
-      if (changes.homeworkReminderMinutes) {
-        currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(changes.homeworkReminderMinutes.newValue);
-        renderHomeworkReminderNodes();
-      }
-      if (changes.homeworkBackgroundRefreshEnabled) {
-        applyBooleanUi('homeworkBackgroundRefreshEnabled', changes.homeworkBackgroundRefreshEnabled.newValue, false);
-        renderHomeworkBackgroundPlatforms();
-        renderHomeworkBackgroundRefreshStatus(changes.homeworkBackgroundRefreshStatus?.newValue || null);
-      }
-      if (changes.homeworkBackgroundRefreshIntervalMinutes) {
-        setScheduleIntervalEditor('homeworkBackgroundRefreshInterval', changes.homeworkBackgroundRefreshIntervalMinutes.newValue, DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES);
-      }
-      if (changes.homeworkNewAssignmentNotificationEnabled) {
-        applyBooleanUi('homeworkNewAssignmentNotificationEnabled', changes.homeworkNewAssignmentNotificationEnabled.newValue, false);
-      }
-      if (changes.homeworkNewAssignmentNotificationEnabled || changes.homeworkForegroundNewAssignmentNotificationEnabled) {
-        void renderHomeworkBackgroundPlatforms();
-      }
-      if (changes.homeworkReminderAccount && homeworkReminderAccountSelect instanceof HTMLSelectElement) {
-        currentHomeworkReminderAccount = String(changes.homeworkReminderAccount.newValue || '').trim();
-        homeworkReminderAccountSelect.value = currentHomeworkReminderAccount;
-      }
-      if (changes.homeworkBackgroundRefreshStatus) {
-        renderHomeworkBackgroundRefreshStatus(changes.homeworkBackgroundRefreshStatus.newValue);
-      }
-      if (changes.systemNotificationStatus) {
-        renderSystemNotificationStatus(changes.systemNotificationStatus.newValue);
-      }
-      if (changes.loginAccountHistory) {
-        chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).then((context) => {
-          if (context?.ok) portalLoginContext = context;
-          renderHomeworkReminderAccounts(portalLoginContext);
-        }).catch(() => {});
-      }
-      if (changes.mrjzyAccountRevision) {
-        void renderMrjzyAutoLoginAccounts();
-      }
-      if (changes.mrjzyAutoLoginEnabled) {
-        applyBooleanUi('mrjzyAutoLoginEnabled', changes.mrjzyAutoLoginEnabled.newValue, true);
-        updateMrjzyAutoLoginDisabled();
-      }
-      Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
-        if (changes[id]) applyBooleanUi(id, changes[id].newValue, DEFAULT_PLATFORM_AUTO_LOGIN_ON_EXPIRY[platform]);
-      });
-      if (changes.citelAutoLoginOnExpiry) {
-        applyBooleanUi('citelAutoLoginOnExpiry', changes.citelAutoLoginOnExpiry.newValue, true);
-      }
-      if (changes.citelLoginUsername) {
-        const input = document.getElementById('citelUsername');
-        if (input instanceof HTMLInputElement && document.activeElement !== input) {
-          input.value = String(changes.citelLoginUsername.newValue || '');
-        }
-      }
-      if (changes.phyvlabLoginUsername) {
-        const input = document.getElementById('phyvlabUsername');
-        if (input instanceof HTMLInputElement && document.activeElement !== input) {
-          input.value = String(changes.phyvlabLoginUsername.newValue || '');
-        }
-      }
-      if (changes.mrjzyAutoLoginAccount) {
-        currentMrjzyAutoLoginAccount = String(changes.mrjzyAutoLoginAccount.newValue || '').trim();
-        void renderMrjzyAutoLoginAccounts();
-      }
-      if (changes.animationMode || changes.animationSpeed) {
-        // Delayed storage events must not replay the slider's earlier positions.
-        void syncAnimationUiFromStorage();
-      }
-      if (changes.fontSizeSettings) {
-        currentFontSizeSettings = globalThis.BjtuTypography?.normalizeSettings(changes.fontSizeSettings.newValue)
-          || { ...DEFAULT_FONT_SIZE_SETTINGS };
-        updateFontSizeUi();
-      }
-      if (changes.mrjzyAutoLoginClass) {
-        currentMrjzyAutoLoginClass = String(changes.mrjzyAutoLoginClass.newValue || '').trim();
-        void renderMrjzyAutoLoginClasses();
-      }
-      if (changes.injectPortalLoginOnLoginPage) {
-        applyBooleanUi('injectPortalLoginOnLoginPage', changes.injectPortalLoginOnLoginPage.newValue, true);
-      }
-      if (changes.injectPortalLoginOnTimeoutPage) {
-        applyBooleanUi('injectPortalLoginOnTimeoutPage', changes.injectPortalLoginOnTimeoutPage.newValue, true);
-      }
-      for (const key of ['veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled']) {
-        if (changes[key]) applyBooleanUi(key, changes[key].newValue, false);
-      }
-      if (changes.veBlockAntiDebugEnabled) applyBooleanUi('veBlockAntiDebugEnabled', changes.veBlockAntiDebugEnabled.newValue, true);
-      if (changes.veConfirmOnlineLogin) applyBooleanUi('veConfirmOnlineLogin', changes.veConfirmOnlineLogin.newValue, false);
-      if (changes.veTeacherClickSwitchEnabled) applyBooleanUi('veTeacherClickSwitchEnabled', changes.veTeacherClickSwitchEnabled.newValue, true);
-      if (changes.veSupplementCourseMenuEnabled) applyBooleanUi('veSupplementCourseMenuEnabled', changes.veSupplementCourseMenuEnabled.newValue, true);
-      if (changes.veInjectCourseHomeworkEnabled) applyBooleanUi('veInjectCourseHomeworkEnabled', changes.veInjectCourseHomeworkEnabled.newValue, true);
-      if (changes.backgroundAutoUpdateEnabled) {
-        applyBooleanUi('backgroundAutoUpdateEnabled', changes.backgroundAutoUpdateEnabled.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED);
-        updateBackgroundAutoUpdateOptionsDisabled();
-        if (!changes['updateTask.progress']) renderBackgroundAutoUpdateStatus();
-      }
-      if (changes.backgroundAutoInstallOptionalEnabled) {
-        applyBooleanUi('backgroundAutoInstallOptionalEnabled', changes.backgroundAutoInstallOptionalEnabled.newValue, DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED);
-      }
-      if (changes.updateDirectoryStartupCheckEnabled) {
-        applyBooleanUi('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
-      }
-      if (changes.backgroundAutoUpdateIntervalMinutes) {
-        setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
-      }
-      if (changes['updateTask.progress']) renderBackgroundAutoUpdateStatus(changes['updateTask.progress'].newValue ?? null);
-    });
-  } catch {
-    // ignore non-extension contexts
-  }
-
-  document.getElementById('enableVe').addEventListener('change', applyPlatform);
-  document.getElementById('enableYkt')?.addEventListener('change', applyPlatform);
-  document.getElementById('enableMrjzy')?.addEventListener('change', applyPlatform);
-  mrjzyAutoLoginInput?.addEventListener('change', async () => {
-    const enabled = mrjzyAutoLoginInput.checked;
-    if (enabled && (!currentMrjzyAutoLoginAccount || !currentMrjzyAutoLoginClass)) {
-      mrjzyAutoLoginInput.checked = false;
-      setMsg('请先选择一个已保存密码的每日交作业账号和班级', false);
-      return;
-    }
-    await chrome.storage.local.set({
-      mrjzyAutoLoginEnabled: enabled,
-      mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount,
-      mrjzyAutoLoginClass: currentMrjzyAutoLoginClass
-    });
-    updateMrjzyAutoLoginDisabled();
-    setMsg(enabled ? '已启用每日交作业登录失效后自动登录' : '已关闭每日交作业登录失效后自动登录');
-  });
-  mrjzyAutoLoginAccountSelect?.addEventListener('change', async () => {
-    currentMrjzyAutoLoginAccount = String(mrjzyAutoLoginAccountSelect.value || '').trim();
-    currentMrjzyAutoLoginClass = '';
-    await renderMrjzyAutoLoginClasses();
-    await chrome.storage.local.set({
-      mrjzyAutoLoginAccount: currentMrjzyAutoLoginAccount,
-      mrjzyAutoLoginClass: currentMrjzyAutoLoginClass
-    });
-    mrjzyAutoLoginAccountSelect.title = mrjzyAutoLoginAccountSelect.selectedOptions[0]?.textContent || '';
-    setMsg('已更改每日交作业登录账号');
-  });
-  mrjzyAutoLoginClassSelect?.addEventListener('change', async () => {
-    currentMrjzyAutoLoginClass = String(mrjzyAutoLoginClassSelect.value || '').trim();
-    await chrome.storage.local.set({ mrjzyAutoLoginClass: currentMrjzyAutoLoginClass });
-    await saveMrjzySelectedClass();
-    mrjzyAutoLoginClassSelect.title = mrjzyAutoLoginClassSelect.selectedOptions[0]?.textContent || '';
-    setMsg('已更改每日交作业登录班级');
-  });
-  document.getElementById('enableJlgj')?.addEventListener('change', applyPlatform);
-  document.getElementById('enableMooc')?.addEventListener('change', applyPlatform);
-  document.getElementById('enableXuetangx')?.addEventListener('change', applyPlatform);
-  document.getElementById('enableCitel')?.addEventListener('change', applyPlatform);
-  document.getElementById('enablePhyvlab')?.addEventListener('change', applyPlatform);
-  document.getElementById('phyvlabUsername')?.addEventListener('change', async (event) => {
-    const value = event.target.value.trim();
-    event.target.value = value;
-    if (value) await chrome.storage.local.set({ phyvlabLoginUsername: value });
-    else await chrome.storage.local.remove('phyvlabLoginUsername');
-    setMsg('已应用更改');
-  });
-  document.getElementById('citelUsername')?.addEventListener('change', async (event) => {
-    const value = event.target.value.trim();
-    if (value) await chrome.storage.local.set({ citelLoginUsername: value });
-    else await chrome.storage.local.remove('citelLoginUsername');
-    setMsg('已应用更改');
-  });
-  document.getElementById('citelAutoLoginOnExpiry')?.addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ citelAutoLoginOnExpiry: event.target.checked }); setMsg('已应用更改');
-  });
-  document.querySelectorAll('.citel-activity-type').forEach((input) => input.addEventListener('change', async () => {
-    await chrome.storage.local.set({ citelActivityTypes: [...document.querySelectorAll('.citel-activity-type:checked')].map((item) => item.value) });
-    setMsg('已应用更改');
-  }));
-  document.getElementById('xuetangxSecondCsrfToken')?.addEventListener('change', async (event) => {
-    const value = String(event.currentTarget.value || '').trim();
-    event.currentTarget.value = value;
-    await chrome.storage.local.set({ xuetangxSecondCsrfToken: value });
-    setMsg(value ? '已保存学堂在线第二账号 csrftoken' : '已清除学堂在线第二账号 csrftoken');
-  });
-  document.getElementById('xuetangxSecondSessionId')?.addEventListener('change', async (event) => {
-    const value = String(event.currentTarget.value || '').trim();
-    event.currentTarget.value = value;
-    await chrome.storage.local.set({ xuetangxSecondSessionId: value });
-    setMsg(value ? '已保存学堂在线第二账号 sessionid' : '已清除学堂在线第二账号 sessionid');
-  });
-  document.querySelectorAll('.xuetangx-secret-toggle').forEach((button) => {
-    button.addEventListener('click', () => {
-      const inputId = String(button.dataset.secretInput || '');
-      const input = document.getElementById(inputId);
-      if (!(input instanceof HTMLInputElement)) return;
-      setXuetangxSecretVisibility(inputId, button, input.type !== 'text');
-    });
-  });
-  document.getElementById('xuetangxUseCurrentAccountAsSecondButton')?.addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const cookies = await chrome.cookies.getAll({ url: 'https://www.xuetangx.com/' });
-      const findCookie = (name) => cookies.find((cookie) => String(cookie?.name || '').toLowerCase() === name);
-      const csrfCookie = findCookie('csrftoken');
-      const sessionCookie = findCookie('sessionid');
-      if (!csrfCookie?.value || !sessionCookie?.value) {
-        throw new Error('当前账号缺少 csrftoken 或 sessionid，请先登录学堂在线');
-      }
-      const csrf = String(csrfCookie.value);
-      const sessionId = String(sessionCookie.value);
-      await chrome.storage.local.set({
-        xuetangxSecondCsrfToken: csrf,
-        xuetangxSecondSessionId: sessionId
-      });
-      document.getElementById('xuetangxSecondCsrfToken').value = csrf;
-      document.getElementById('xuetangxSecondSessionId').value = sessionId;
-      setMsg('已将当前学堂在线账号保存为第二账号，请切换回主账号后使用查答功能');
-    } catch (error) {
-      setMsg(`读取当前学堂在线账号失败：${String(error?.message || error)}`, false);
-    } finally {
-      button.disabled = false;
-    }
-  });
-  Object.entries(PLATFORM_AUTO_LOGIN_OPTION_IDS).forEach(([platform, id]) => {
-    document.getElementById(id)?.addEventListener('change', async (event) => {
-      const checked = !!event.currentTarget.checked;
-      await chrome.storage.local.set({ [id]: checked });
-      setMsg(checked
-        ? `已启用${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`
-        : `已关闭${PLATFORM_ORDER_LABELS[platform]}登录失效后自动登录`);
-    });
-  });
-  ['showVe', 'showYkt', 'showMrjzy', 'showJlgj', 'showMooc', 'showXuetangx', 'showCitel', 'showPhyvlab'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('change', applyPlatformVisible);
-  });
-  document.getElementById('injectMoocHelperEnabled')?.addEventListener('change', async () => {
-    await chrome.storage.local.set({ injectMoocHelperEnabled: !!document.getElementById('injectMoocHelperEnabled').checked });
-    setMsg('已应用更改');
-  });
-  document.getElementById('injectMoocPeerReviewEnabled')?.addEventListener('change', async () => {
-    updateMoocPeerReviewState();
-    await chrome.storage.local.set({ injectMoocPeerReviewEnabled: !!document.getElementById('injectMoocPeerReviewEnabled').checked });
-    setMsg('已应用更改');
-  });
-  document.getElementById('moocPeerReviewCount')?.addEventListener('change', async (event) => {
-    const count = normalizeMoocPeerReviewCount(event.currentTarget.value);
-    event.currentTarget.value = String(count);
-    await chrome.storage.local.set({ moocPeerReviewCount: count });
-    setMsg('已应用更改');
-  });
-  ['jlgjDarkModeEnabled', 'jlgjAlwaysDarkModeEnabled'].forEach((id) => {
-    document.getElementById(id)?.addEventListener('change', async () => {
-      await chrome.storage.local.set({ [id]: !!document.getElementById(id).checked });
-      setMsg('已应用更改');
-      if (id === 'jlgjDarkModeEnabled') updatePlatformDetailDisabled();
-    });
-  });
-  document.querySelectorAll('.ykt-activity-type').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const selected = [...document.querySelectorAll('.ykt-activity-type:checked')]
-        .map((item) => Number(item.value));
-      await chrome.storage.local.set({ yktActivityTypes: selected });
-      setMsg('已应用更改');
-    });
-  });
-  document.querySelectorAll('.mooc-activity-type').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const selected = [...document.querySelectorAll('.mooc-activity-type:checked')].map((item) => item.value);
-      await chrome.storage.local.set({ moocActivityTypes: selected });
-      setMsg('已应用更改');
-    });
-  });
-  document.querySelectorAll('.xuetangx-course-status').forEach((input) => {
-    input.addEventListener('change', async () => {
-      let selected = [...document.querySelectorAll('.xuetangx-course-status:checked')].map((item) => Number(item.value));
-      if (!selected.length) {
-        const ongoing = document.querySelector('.xuetangx-course-status[value="1"]');
-        if (ongoing) ongoing.checked = true;
-        selected = [1];
-      }
-      await chrome.storage.local.set({ xuetangxCourseStatuses: selected });
-      setMsg('已应用更改');
-    });
-  });
-  document.querySelectorAll('.xuetangx-activity-type').forEach((input) => {
-    input.addEventListener('change', async () => {
-      const selected = [...document.querySelectorAll('.xuetangx-activity-type:checked')]
-        .map((item) => Number(item.value));
-      await chrome.storage.local.set({ xuetangxActivityTypes: selected });
-      setMsg('已应用更改');
-    });
-  });
-  document.getElementById('courseHelperExpandedByDefault').addEventListener('change', async (event) => {
-    await chrome.storage.local.set({ courseHelperExpandedByDefault: event.currentTarget.checked });
-    setMsg('已应用更改');
-  });
-  for (const id of Object.keys(LOGIN_MODE_DEFAULTS)) {
-    document.getElementById(id).addEventListener('change', async event => {
-      await chrome.storage.local.set({ [id]: event.currentTarget.value });
-      setMsg('已应用更改');
-    });
-  }
   for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
@@ -2599,39 +2392,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
   };
   if (typeof systemMotionMedia?.addEventListener === 'function') systemMotionMedia.addEventListener('change', onSystemMotionChange);
 
-  document.getElementById('autoLoadCourseResourcesEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      autoLoadCourseResourcesEnabled: !!document.getElementById('autoLoadCourseResourcesEnabled').checked
-    });
-    setMsg('已应用更改');
-  });
-
-  ['injectPortalLoginOnLoginPage', 'injectPortalLoginOnTimeoutPage', 'veThreeScreenLayoutEnabled', 'veStudentLiveRoleEnabled', 'veBlockAntiDebugEnabled', 'veSupplementCourseMenuEnabled', 'veInjectCourseHomeworkEnabled', 'veConfirmOnlineLogin', 'veTeacherClickSwitchEnabled'].forEach((id) => {
-    document.getElementById(id).addEventListener('change', async () => {
-      await chrome.storage.local.set({ [id]: !!document.getElementById(id).checked });
-      setMsg('已应用更改');
-    });
-  });
-
-  document.getElementById('saveUploadsEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      saveUploadedFilesEnabled: !!document.getElementById('saveUploadsEnabled').checked
-    });
-    setMsg('已应用更改');
-  });
-
-  document.getElementById('headerQrEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({headerQrEnabled:document.getElementById('headerQrEnabled').checked});
-    setMsg('已应用更改');
-  });
-
-  document.getElementById('linkQrEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({
-      linkQrEnabled: !!document.getElementById('linkQrEnabled').checked
-    });
-    setMsg('已应用更改');
-  });
-
   document.getElementById('homeworkReminderEnabled').addEventListener('change', async () => {
     updateHomeworkReminderDisabled();
     await persistHomeworkReminderSettings();
@@ -2677,10 +2437,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await applyBackgroundAutoUpdateChange(enabled);
   });
 
-  document.getElementById('downloadInExtensionEnabled').addEventListener('change', async () => {
-    await chrome.storage.local.set({ downloadInExtensionEnabled: !!document.getElementById('downloadInExtensionEnabled').checked });
-    setMsg('已应用更改');
-  });
   document.getElementById('updateDirectoryStartupCheckEnabled')?.addEventListener('change', async (event) => {
     await chrome.storage.local.set({ updateDirectoryStartupCheckEnabled: event.currentTarget.checked === true });
     setMsg('已应用更改');
@@ -2702,22 +2458,11 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
     await chrome.storage.local.set({ scrollCollapseHomeworkLists: event.currentTarget.checked === true });
     setMsg('已应用更改');
   });
-  ['homeworkDetailCollapsedLines', 'replayDetailCollapsedLines'].forEach((id) => {
-    document.getElementById(id).addEventListener('change', async () => {
-      const input = document.getElementById(id);
-      const fallback = id === 'homeworkDetailCollapsedLines'
-        ? DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES
-        : DEFAULT_REPLAY_DETAIL_COLLAPSED_LINES;
-      const value = normalizeDetailCollapsedLines(input.value, fallback, id === 'homeworkDetailCollapsedLines');
-      input.value = String(value ?? '');
-      await chrome.storage.local.set({ [id]: value });
-      setMsg('已应用更改');
-    });
-  });
-  document.getElementById('parallelLimit').addEventListener('change', async (event) => {
-    const value = normalizeParallelLimit(event.currentTarget.value);
-    event.currentTarget.value = String(value);
-    await chrome.storage.local.set({ parallelLimit: value });
+  document.getElementById('homeworkDetailCollapsedLines').addEventListener('change', async () => {
+    const input = document.getElementById('homeworkDetailCollapsedLines');
+    const value = normalizeDetailCollapsedLines(input.value, DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES, true);
+    input.value = String(value ?? '');
+    await chrome.storage.local.set({ homeworkDetailCollapsedLines: value });
     setMsg('已应用更改');
   });
   const bindScheduleIntervalSetting = (prefix, key, fallback, label) => {
@@ -2800,230 +2545,6 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       if (e.key === 'Enter' || e.key === ' ') go(e);
     });
   }
-
-  const bindBtn = document.getElementById('bindPortalUsernameBtn');
-  if (bindBtn) {
-    bindBtn.addEventListener('click', async () => {
-      bindBtn.disabled = true;
-      setMsg('正在后台通过 MIS 绑定 username…');
-      try {
-        const { username } = await chrome.storage.local.get(['username']);
-        const resp = await chrome.runtime.sendMessage({
-          type: 'START_BIND_PORTAL_USERNAME',
-          payload: { loginName: String(username || '').trim() }
-        });
-        if (!resp?.ok) throw new Error(resp?.message || resp?.error || '后台绑定失败');
-      } catch (e) {
-        setMsg(`绑定失败：${String(e?.message || e || '后台绑定失败')}`, false);
-      } finally {
-        bindBtn.disabled = false;
-      }
-    });
-  }
-
-  document.getElementById('exportBindDataBtn').addEventListener('click', async () => {
-    const button = document.getElementById('exportBindDataBtn');
-    const exportModal = document.getElementById('export-bind-data-modal');
-    const exportMessage = document.getElementById('export-bind-data-message');
-    const progressModal = document.getElementById('account-init-modal');
-    const progressTitle = progressModal?.querySelector('.account-progress-title');
-    const progressStatus = document.getElementById('account-init-status');
-    const teacherRow = document.getElementById('account-init-teacher-label')?.closest('.account-init-progress-row');
-    const studentRow = document.getElementById('account-init-student-label')?.closest('.account-init-progress-row');
-    const teacherLabel = document.getElementById('account-init-teacher-label');
-    const teacherBar = document.getElementById('account-init-teacher-progress-bar');
-    if (button instanceof HTMLButtonElement) button.disabled = true;
-    if (progressTitle instanceof HTMLElement) progressTitle.textContent = '导出 MIS 绑定数据';
-    if (progressStatus instanceof HTMLElement) progressStatus.textContent = '正在读取登录历史…';
-    if (teacherLabel instanceof HTMLElement) teacherLabel.textContent = '已读取 0 个';
-    if (teacherBar instanceof HTMLElement) teacherBar.style.width = '0%';
-    if (teacherRow instanceof HTMLElement) teacherRow.style.display = '';
-    if (studentRow instanceof HTMLElement) studentRow.style.display = 'none';
-    if (progressModal instanceof HTMLElement) progressModal.style.display = 'flex';
-    try {
-      const context = await chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).catch(() => null);
-      if(!context)throw new Error('读取登录历史失败');
-      const history = Array.isArray(context?.history) ? context.history : [];
-      const historyIdSet = new Set(history
-        .map((it) => String(it?.loginName || it?.userId || '').trim())
-        .filter(Boolean));
-      const lines = [];
-      const ids=[...historyIdSet],withQuick=[];
-      const updateProgress=read=>{
-        const percent=Number((100*read/(ids.length+1)).toFixed(1));
-        if(teacherLabel instanceof HTMLElement)teacherLabel.textContent=`已读取 ${read} / ${ids.length} 个 · 总进度 ${percent.toFixed(1)}%`;
-        if(teacherBar instanceof HTMLElement)teacherBar.style.width=percent+'%';
-      };
-      if(progressStatus instanceof HTMLElement)progressStatus.textContent='正在读取并整理绑定账号…';
-      updateProgress(0);
-      for(let index=0;index<ids.length;index+=16){
-        const batch=await Promise.all(ids.slice(index,index+16).map(id=>globalThis.BjtuAccountStore.get(id)));
-        withQuick.push(...batch.filter(Boolean));updateProgress(Math.min(ids.length,index+16));
-        await new Promise(resolve=>setTimeout(resolve,0));
-      }
-      for (const acc of withQuick) {
-        const loginName = String(acc.loginName || acc.userId || '').trim();
-        const quickUsername = String(acc.quickUsername || '').trim();
-        if (!loginName || !quickUsername) continue;
-        if (!historyIdSet.has(loginName)) continue;
-        lines.push(`${loginName}:${quickUsername}`);
-      }
-      if (!lines.length) {
-        setMsg('没有找到已绑定 MIS 的账号', false);
-        return;
-      }
-      const content = lines.join('\n');
-      if (progressStatus instanceof HTMLElement) progressStatus.textContent = lines.length > 128 ? '正在保存导出文件…' : '正在复制到剪贴板…';
-      let savedToFile = false;
-      if (lines.length > 128) {
-        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'bjtu-mis-bindings.txt';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
-        savedToFile = true;
-      } else {
-        await navigator.clipboard.writeText(content);
-        savedToFile = false;
-      }
-      if (exportMessage instanceof HTMLElement) {
-        exportMessage.textContent = (savedToFile ? '已保存到本地文件。' : '已复制到剪贴板。')
-          + '我们恳请您点击下方按钮发送此内容，以帮助我们继续开发核心功能。';
-      }
-      if (exportModal instanceof HTMLElement) exportModal.style.display = 'flex';
-      if (teacherBar instanceof HTMLElement) teacherBar.style.width = '100%';
-      if(teacherLabel instanceof HTMLElement)teacherLabel.textContent=`已读取 ${ids.length} / ${ids.length} 个 · 总进度 100.0%`;
-    } catch (error) {
-      setMsg('导出失败：' + String(error?.message || error), false);
-    } finally {
-      if (progressModal instanceof HTMLElement) progressModal.style.display = 'none';
-      if (studentRow instanceof HTMLElement) studentRow.style.display = '';
-      if (teacherBar instanceof HTMLElement) teacherBar.style.width = '0%';
-      if (button instanceof HTMLButtonElement) button.disabled = false;
-    }
-  });
-
-  const exportBindDataModal = document.getElementById('export-bind-data-modal');
-  const closeExportBindDataModal = () => {
-    if (exportBindDataModal instanceof HTMLElement) exportBindDataModal.style.display = 'none';
-  };
-  document.getElementById('export-bind-data-close')?.addEventListener('click', closeExportBindDataModal);
-  exportBindDataModal?.addEventListener('click', (event) => {
-    if (event.target === exportBindDataModal) closeExportBindDataModal();
-  });
-  document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && exportBindDataModal?.style.display === 'flex') closeExportBindDataModal();
-  });
-
-  chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type !== 'PORTAL_USERNAME_BIND_STATUS') return;
-    const st = message.payload || {};
-    if (st.status === 'done') {
-      setMsg(`已绑定极速登录 username：${st.userId || st.quickUsername || ''}`);
-      if (bindBtn) bindBtn.disabled = false;
-    } else if (st.status === 'detected') {
-      setMsg('已检测到新 username，正在匹配账号信息');
-    } else if (st.status === 'error') {
-      setMsg(`绑定失败：${st.error || '无法匹配账号信息'}`, false);
-      if (bindBtn) bindBtn.disabled = false;
-    }
-  });
-
-  const importAccountListBtn = document.getElementById('importAccountListBtn');
-  const importAccountListFile = document.getElementById('importAccountListFile');
-  const accountProgressModal = document.getElementById('account-init-modal');
-  accountProgressModal.addEventListener('click', (event) => {
-    if (event.target === accountProgressModal) accountProgressModal.style.display = 'none';
-  });
-  const setAccountProgressTitle = (title) => {
-    const el = document.querySelector('#account-init-modal .account-progress-title');
-    if (el instanceof HTMLElement) el.textContent = String(title || '账号列表');
-  };
-  importAccountListBtn?.addEventListener('click', () => {
-    importAccountListFile.value = '';
-    importAccountListFile.click();
-  });
-  importAccountListFile?.addEventListener('change', async () => {
-    const file = importAccountListFile.files?.[0];
-    if (!file) return;
-    importAccountListBtn.disabled = true;
-    try {
-      setAccountProgressTitle('导入登录账号列表');
-      const count = await globalThis.BjtuAccountLogin.importAccountFile(await file.text(), { showProgress: true });
-      setMsg('已导入 ' + count + ' 个账号');
-    } catch (error) {
-      setMsg('导入失败：' + String(error?.message || error), false);
-    } finally {
-      const progressModal = document.getElementById('account-init-modal');
-      if (progressModal) progressModal.style.display = 'none';
-      importAccountListBtn.disabled = false;
-    }
-  });
-  const exportAccountListBtn = document.getElementById('exportAccountListBtn');
-  exportAccountListBtn?.addEventListener('click', async () => {
-    exportAccountListBtn.disabled = true;
-    setAccountProgressTitle('导出登录账号列表');
-    try {
-      const payload = await globalThis.BjtuAccountLogin.exportAccountFile({ showProgress: true });
-      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = 'bjtu-account-list-' + formatShanghaiDateForFile() + '.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMsg('已导出教职工 ' + Number(payload.summary?.teacher || 0)
-        + ' 个、学生 ' + Number(payload.summary?.student || 0) + ' 个');
-    } catch (error) {
-      setMsg('导出失败：' + String(error?.message || error), false);
-    } finally {
-      const progressModal = document.getElementById('account-init-modal');
-      if (progressModal) progressModal.style.display = 'none';
-      exportAccountListBtn.disabled = false;
-    }
-  });
-
-  const importDesDictionaryBtn = document.getElementById('importDesDictionaryBtn');
-  const exportDesDictionaryBtn = document.getElementById('exportDesDictionaryBtn');
-  const importDesDictionaryFile = document.getElementById('importDesDictionaryFile');
-  importDesDictionaryBtn.addEventListener('click', () => {
-    importDesDictionaryFile.value = '';
-    importDesDictionaryFile.click();
-  });
-  importDesDictionaryFile.addEventListener('change', async () => {
-    const file = importDesDictionaryFile.files?.[0];
-    if (!file) return;
-    importDesDictionaryBtn.disabled = true;
-    try {
-      if (!await globalThis.__bjtuVeOptionsReady) throw new Error('智慧课程平台模块未就绪');
-      const dictionary = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
-      const count = await globalThis.BjtuAccountStore.replaceDesQuickUsernameMap(dictionary);
-      setMsg(`已导入 DES 加密字典，共 ${count} 项`);
-    } catch (error) {
-      setMsg('导入 DES 加密字典失败：' + String(error?.message || error), false);
-    } finally { importDesDictionaryBtn.disabled = false; }
-  });
-  exportDesDictionaryBtn.addEventListener('click', async () => {
-    exportDesDictionaryBtn.disabled = true;
-    try {
-      if (!await globalThis.__bjtuVeOptionsReady) throw new Error('智慧课程平台模块未就绪');
-      const dictionary = await globalThis.BjtuAccountStore.exportDesQuickUsernameMap();
-      const keys = Object.keys(dictionary).sort((a, b) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0));
-      // A replacer array preserves this order even for integer-like object keys.
-      const url = URL.createObjectURL(new Blob([JSON.stringify(dictionary, keys, 2)], { type: 'application/json;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      // 导出文件名与远端仓库的 R005_P_DES.json 保持一致，内容为 DES 系密文字典。
-      link.download = 'R005_P_DES.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setMsg(`已导出 DES 加密字典，共 ${Object.keys(dictionary).length} 项`);
-    } catch (error) {
-      setMsg('导出 DES 加密字典失败：' + String(error?.message || error), false);
-    } finally { exportDesDictionaryBtn.disabled = false; }
-  });
 
   // Reset: restore defaults. Platform display/load should only check VE.
   const restoreDefaultSettings = async (deleteOptions, selectedSections) => {

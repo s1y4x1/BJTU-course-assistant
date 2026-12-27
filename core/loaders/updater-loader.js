@@ -4,7 +4,11 @@
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.updater) return false;
     // Permission checks must start independently of the complete update UI.
-    await globalThis.__bjtuOptionsFragmentsReady;
+    if (globalThis.BjtuOptionsModules?.whenStaticFragmentsInserted) {
+      await globalThis.BjtuOptionsModules.whenStaticFragmentsInserted();
+    } else {
+      await globalThis.__bjtuOptionsFragmentsReady;
+    }
     await global.BjtuModuleRegistry.loadScript('core/stream-response.js');
     if (!global.BjtuUpdaterProgressOptions) await global.BjtuModuleRegistry.loadScript('modules/updater/progress-options-ui.js');
     await global.BjtuModuleRegistry.loadScript('modules/updater/filesystem.js');

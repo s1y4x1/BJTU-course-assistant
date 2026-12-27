@@ -1,5 +1,10 @@
-(async function () {
-  await globalThis.__bjtuOptionsFragmentsReady?.catch?.(() => {});
+globalThis.__bjtuVeExternalScriptOptionsReady = (async function () {
+  if (globalThis.BjtuOptionsModules?.whenPlatformInserted) {
+    const inserted = await globalThis.BjtuOptionsModules.whenPlatformInserted('ve').catch(() => null);
+    if (!inserted?.available) return;
+  } else {
+    await globalThis.__bjtuOptionsFragmentsReady?.catch?.(() => {});
+  }
   const root = document.getElementById('veExternalScript');
   if (!root) return;
   const ui = Object.fromEntries([...root.querySelectorAll('[data-control]')].map(el => [el.dataset.control, el]));
@@ -119,4 +124,6 @@
     catch (error) { await chrome.storage.local.set({ [key]: enabled }); throw error; }
     setMsg(next ? '已启用，请刷新平台页面' : '已停用，请刷新平台页面');
   });
-})();
+})().catch((error) => {
+  console.warn('[bjtu] VE external script options unavailable:', String(error?.message || error));
+});
