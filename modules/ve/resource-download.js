@@ -155,7 +155,10 @@ function getResourceItemSizeBytes(item) {
 }
 
 function shouldAnimateResourceProgress(item) {
-  return item?.rpSize === '0.0' || item?.rpSize === 0;
+  const rawSize = item?.sizeMbRaw ?? item?.rpSize;
+  if (rawSize == null || rawSize === '') return true;
+  const mb = Number(rawSize);
+  return !Number.isFinite(mb) || mb <= 0;
 }
 
 function getKnownResourceSizeBytes(resourceId) {
