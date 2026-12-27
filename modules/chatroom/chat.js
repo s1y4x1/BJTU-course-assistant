@@ -2076,7 +2076,7 @@
     }
     s.info.replaceChildren(...parts);
     if (s.searchRow) {
-      s.searchRow.status.textContent = s.info.textContent;
+      s.searchRow.status.replaceChildren(...[...s.info.childNodes].map(child => child.cloneNode(true)));
       s.searchRow.progress.value = s.completed ? 1 : s.done / (s.size || 1);
       s.searchRow.summary.textContent = '寻求详情 · ' + (s.completed ? '传输完成' : s.ended ? '传输已结束' : '传输中');
     }

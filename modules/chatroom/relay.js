@@ -91,9 +91,18 @@
       // byte budget, including simultaneous file transfers and group fanout.
       // Server relay budget is 8388608 B / 10 s (~838.9 kB/s); 640 kB/s leaves
       // room for control traffic while using more of the allowed bandwidth.
-      const now=Date.now(),wait=Math.max(0,nextSendAt-now);
+      const payload=encoder.encode(JSON.stringify(frame));
+      const cost=payload.length/640000*1000;
+      const now=Date.now();
+      // Hidden/background pages clamp short timers (e.g. a ~64 ms wait can
+      // wake after ~1 s). Keep a bounded amount of owed schedule so a late
+      // timer catches up instead of resetting the pacing clock to `now`,
+      // which would collapse file relay throughput to one packet per wakeup.
+      // The catch-up cap (1 s ~= 640 kB) stays well below the server budget.
+      const scheduled=Math.max(nextSendAt,now-1000);
+      const wait=Math.max(0,scheduled-now);
       if(wait>5000)throw new Error('中转发送队列繁忙，请稍后重试');
-      nextSendAt=Math.max(now,nextSendAt)+encoder.encode(JSON.stringify(frame)).length/640000*1000;
+      nextSendAt=scheduled+cost;
       if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
       wire(s,frame);
     }
