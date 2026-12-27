@@ -2019,6 +2019,7 @@
       }
       message.cancel = button('取消传输', () => { for (const task of [...message.sessions.values()]) endSession(task, '已取消', true); });
       message.actions = node('div',undefined,'actions transfer-actions'); message.actions.append(message.cancel);
+      if (s.offerCard) message.actions.append(fileOfferCloseButton(s));
       message.card.append(heading, message.progress, message.summary, message.actions);
       if (message.details) message.card.append(message.details);
     }
@@ -2261,13 +2262,19 @@
       card.hidden = card.dataset.conversationId !== selected;
     }
   }
-  function scheduleFileOfferClose(s) {
-    const card = s.offerCard;
-    if (!card) return;
-    const closeButton = button('关闭', () => {
+  function fileOfferCloseButton(s) {
+    if (!s.offerCloseButton) s.offerCloseButton = button('关闭', () => {
+      const card = s.offerCard;
+      if (!card) return;
       if (card.fileCloseTimer) { clearInterval(card.fileCloseTimer); card.fileCloseTimer = null; }
       card.remove();
     });
+    return s.offerCloseButton;
+  }
+  function scheduleFileOfferClose(s) {
+    const card = s.offerCard;
+    if (!card || !card.isConnected) return;
+    const closeButton = fileOfferCloseButton(s);
     (s.controls || s.card).append(closeButton);
     const deadline = Date.now() + FILE_OFFER_CLOSE_GRACE;
     const tick = () => {
