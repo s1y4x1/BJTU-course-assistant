@@ -1501,6 +1501,41 @@ async function fetchCoursewareRpUrl(rpId, { signal = null, onLinkExpired = null 
   }
 }
 
+function updateResolvedCoursewareLinkDom(resultArea, item, rpUrl) {
+  const url = String(rpUrl || '').trim();
+  if (!(resultArea instanceof HTMLElement) || !url || !item) return false;
+  const itemId = String(item.id || '').replace(/["\\]/g, '');
+  const linkContainer = itemId
+    ? resultArea.querySelector(`[id="courseware-rp-link-${itemId}"]`)
+    : null;
+  if (!linkContainer) return false;
+  const linkRow = linkContainer.closest('.resource-link-row');
+  const displayUrl = cleanRpUrl(url);
+  linkContainer.outerHTML = `<a class="resource-url" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayUrl)}</a>`;
+  if (linkRow && !linkRow.querySelector('button.resource-copy-btn')) {
+    const downloadBtn = linkRow.querySelector('button.resource-download-btn');
+    const newCopyBtn = document.createElement('button');
+    newCopyBtn.className = 'btn resource-copy-btn';
+    newCopyBtn.dataset.action = 'resource-copy';
+    newCopyBtn.dataset.resourceId = item.id;
+    newCopyBtn.textContent = '复制';
+    if (downloadBtn) {
+      linkRow.insertBefore(newCopyBtn, downloadBtn);
+    } else {
+      linkRow.appendChild(newCopyBtn);
+    }
+  }
+  return true;
+}
+
+function applyResolvedCoursewareLinksToDom(resultArea, items) {
+  if (!(resultArea instanceof HTMLElement) || !Array.isArray(items)) return;
+  items.forEach((item) => {
+    const rpUrl = String(item?.url || '').trim();
+    if (rpUrl) updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
+  });
+}
+
 async function startCoursewareRpLinkFetchIfNeeded(btn, courseIdInt, courseNum, fzId) {
   const card = btn?.closest('.file-item');
   const resultArea = card?.querySelector('.result-area');
@@ -1569,25 +1604,7 @@ async function startCoursewareRpLinkFetchIfNeeded(btn, courseIdInt, courseNum, f
     const rpUrl = String(result?.url || '').trim();
     if (rpUrl) {
       item.url = rpUrl;
-      const displayUrl = cleanRpUrl(rpUrl);
-      const linkContainer = resultArea.querySelector(`[id="courseware-rp-link-${item.id.replace(/["\\]/g, '')}"]`);
-      const linkRow = linkContainer?.closest('.resource-link-row');
-      if (linkContainer) {
-        linkContainer.outerHTML = `<a class="resource-url" href="${escapeHtml(rpUrl)}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayUrl)}</a>`;
-      }
-      if (linkRow && !linkRow.querySelector(`button.resource-copy-btn`)) {
-        const downloadBtn = linkRow.querySelector(`button.resource-download-btn`);
-        const newCopyBtn = document.createElement('button');
-        newCopyBtn.className = 'btn resource-copy-btn';
-        newCopyBtn.dataset.action = 'resource-copy';
-        newCopyBtn.dataset.resourceId = item.id;
-        newCopyBtn.textContent = '复制';
-        if (downloadBtn) {
-          linkRow.insertBefore(newCopyBtn, downloadBtn);
-        } else {
-          linkRow.appendChild(newCopyBtn);
-        }
-      }
+      updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
     } else if (result?.loginExpired) {
       loginExpiredSeen = true;
       try { batchAbortController.abort(); } catch { /* ignore */ }
@@ -2628,11 +2645,17 @@ async function startCourseArchiveLinkFetch(btn, courseId) {
 
   let completed = 0;
   let loginRequired = false;
+  let aborted = false;
   await Promise.all(linkItems.map(async (item) => {
     if (loginRequired) return;
     const result = await fetchCoursewareRpUrl(item.rpId);
+    const rpUrl = String(result?.url || '').trim();
     if (result?.loginExpired) loginRequired = true;
-    else item.url = String(result?.url || '').trim();
+    else if (result?.aborted) aborted = true;
+    else if (rpUrl) {
+      item.url = rpUrl;
+      updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
+    }
     completed += 1;
     btn.style.setProperty('--archive-progress', `${Math.round((completed / linkItems.length) * 100)}%`);
   }));
@@ -2648,7 +2671,7 @@ async function startCourseArchiveLinkFetch(btn, courseId) {
     return;
   }
 
-  cache.linksFetched = true;
+  cache.linksFetched = !aborted;
   cache.html = buildCourseArchiveHtml(cid, cache.items);
   syncArchiveItemsIndex(cid, cache.items);
   if (String(card.dataset.resultView || '').trim() === 'archive') resultArea.innerHTML = cache.html;
@@ -2695,6 +2718,7 @@ async function toggleCourseArchive(btn, courseId, { render = true } = {}) {
     preservePendingReplayDom();
     syncArchiveItemsIndex(cid, cache.items || []);
     resultArea.innerHTML = cache.html;
+    applyResolvedCoursewareLinksToDom(resultArea, cache.items);
     card.dataset.resultView = 'archive';
     toggleResultAreaAnimated(resultArea, true);
     syncCourseActionButtonText(card, 'archive');
