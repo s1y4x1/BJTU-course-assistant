@@ -367,10 +367,16 @@ function normalizePlatformOrder(raw) {
     || [...FALLBACK_PLATFORM_ORDER];
 }
 
-function getPresentOptionsSections() {
+function getOptionsSectionsHost() {
   const main = document.getElementById('options-controlled-content');
-  if (!main) return [];
-  return [...main.querySelectorAll(':scope > [data-options-section]')].map((element) => ({
+  if (!main) return null;
+  return main.querySelector(':scope > #options-content-columns') || main;
+}
+
+function getPresentOptionsSections() {
+  const host = getOptionsSectionsHost();
+  if (!host) return [];
+  return [...host.querySelectorAll(':scope > [data-options-section]')].map((element) => ({
     id: String(element.dataset.optionsSection || ''),
     label: String(element.dataset.optionsLabel || element.querySelector('.section-title')?.textContent || element.dataset.optionsSection || '').trim(),
     element
@@ -378,16 +384,16 @@ function getPresentOptionsSections() {
 }
 
 function applyOptionsSectionOrder(order = currentOptionsSectionOrder) {
-  const main = document.getElementById('options-controlled-content');
-  if (!main) return;
+  const host = getOptionsSectionsHost();
+  if (!host) return;
   const entries = getPresentOptionsSections();
   const byId = new Map(entries.map((item) => [item.id, item.element]));
   order.forEach((id) => {
     const element = byId.get(id);
-    if (element) main.appendChild(element);
+    if (element) host.appendChild(element);
   });
   entries.forEach(({ id, element }) => {
-    if (!order.includes(id)) main.appendChild(element);
+    if (!order.includes(id)) host.appendChild(element);
   });
 }
 
@@ -637,9 +643,9 @@ function applyOptionsCardsCollapsedState() {
     const ariaLabel = optionsCardsCollapsed ? '展开所有卡片' : '折叠所有卡片';
     if (button.getAttribute('aria-label') !== ariaLabel) button.setAttribute('aria-label', ariaLabel);
   }
-  const main = document.getElementById('options-controlled-content');
-  if (!(main instanceof HTMLElement)) return;
-  main.querySelectorAll(':scope > [data-options-section]').forEach((section) => {
+  const host = getOptionsSectionsHost();
+  if (!(host instanceof HTMLElement)) return;
+  host.querySelectorAll(':scope > [data-options-section]').forEach((section) => {
     const sectionId = String(section.dataset.optionsSection || '');
     const collapsed = optionsCardsCollapsed && !optionsExpandedSectionIds.has(sectionId);
     section.classList.toggle('options-section-collapsed', collapsed);
@@ -686,7 +692,7 @@ function setupOptionsCollapse() {
     if (!target || target.closest('.module-options-page-link')) return;
     const title = target.closest('.section-title');
     if (!title) return;
-    const section = title.closest('#options-controlled-content > [data-options-section]');
+    const section = title.closest('#options-content-columns > [data-options-section], #options-controlled-content > [data-options-section]');
     if (!(section instanceof HTMLElement)) return;
     setOptionsSectionExpanded(section, section.classList.contains('options-section-collapsed'));
   }, true);

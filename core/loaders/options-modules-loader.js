@@ -179,7 +179,7 @@
       ...entry, element: await loadStaticFragment(entry.path)
     })));
     const available = await availablePromise;
-    const host = document.getElementById('options-controlled-content');
+    const host = document.getElementById('options-content-columns') || document.getElementById('options-controlled-content');
     for (const entry of loaded) {
       if (!entry.element) continue;
       const element = entry.element;

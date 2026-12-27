@@ -686,7 +686,7 @@ html[data-color-scheme="dark"] .animation-mode-btn--system-active {
 }
 html[data-color-scheme="dark"] .animation-speed-value-wrap { color:#cbd5e1; }
 html[data-color-scheme="dark"] .font-size-default { color:#94a3b8; }
-html[data-color-scheme="dark"] :is(#options-controlled-content > div, body.module-options-standalone > [data-options-fragment]) {
+html[data-color-scheme="dark"] :is(#options-content-columns > div, #options-controlled-content > [data-options-section], body.module-options-standalone > [data-options-fragment]) {
   background:var(--bjtu-card-background) !important;
   border-color: #334155 !important;
 }
@@ -795,14 +795,14 @@ html[data-skin]:not([data-skin="classic"]) .options-page > .page-header {
   flex-wrap:wrap;
   background:var(--skin-ripple),var(--skin-wash),var(--bjtu-page-background) !important;
 }
-html[data-skin]:not([data-skin="classic"]) :is(#options-controlled-content > [data-options-section],body.module-options-standalone > [data-options-fragment]) {
+html[data-skin]:not([data-skin="classic"]) :is(#options-content-columns > [data-options-section], #options-controlled-content > [data-options-section], body.module-options-standalone > [data-options-fragment]) {
   padding:16px !important;
   border:1px solid var(--skin-line) !important;
   border-radius:18px !important;
   box-shadow:var(--skin-shadow);
   background-image:linear-gradient(160deg,color-mix(in srgb,var(--skin-primary) 5%,transparent),transparent 180px) !important;
 }
-html[data-skin]:not([data-skin="classic"]) #options-controlled-content > [data-options-module] > [data-options-fragment] {
+html[data-skin]:not([data-skin="classic"]) :is(#options-content-columns, #options-controlled-content) > [data-options-module] > [data-options-fragment] {
   margin:0 !important;
   padding:0 !important;
   border:0 !important;
