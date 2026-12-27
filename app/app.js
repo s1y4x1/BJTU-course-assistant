@@ -6689,7 +6689,7 @@ function buildCoursewareListHtml(courseId, items, toolbarEndHtml = '') {
     const sizeStyle = buildResourceSizeEmphasisStyle(item?.sizeMbRaw ?? item?.rpSize);
     const displayUrl = cleanRpUrl(url);
     const hasUrl = !!url;
-    const needsRpFetch = !hasUrl && !!rpId;
+    const needsRpFetch = !hasUrl && !!rpId && item?.rpLinkMissing !== true;
     const rpLinkContainerId = `courseware-rp-link-${id}`;
     return `
       <div class="file-item course-resource-file-item" data-resource-id="${escapeHtml(id)}" data-rp-id="${escapeHtml(rpId)}" style="margin-bottom:10px; padding:5px; border-left:3px solid #1e3a8a; background:#e8efff; border-radius:4px;">
@@ -7397,7 +7397,17 @@ async function fetchVideoLinkInternal(containerId, videoId, courseNum, fzId, tea
 
     // New/alt format: {flag:true, html:"<a...>"}
     const html = (detailData.html || '').trim();
-    if (html && (detailData.flag === true || String(detailData.STATUS) === '0')) {
+    const emptyLinkSuccess = detailData.flag === true || String(detailData.STATUS) === '0';
+    if (emptyLinkSuccess && !html) {
+      const linksDiv = getLinksDiv();
+      if (!linksDiv) return false;
+      if (isStale()) return false;
+      linksDiv.style.color = '#9C27B0';
+      linksDiv.style.fontWeight = 'bold';
+      linksDiv.innerHTML = '<span style="color:#999;">未返回链接</span>';
+      return true;
+    }
+    if (html && emptyLinkSuccess) {
       const linksDiv = getLinksDiv();
       if (!linksDiv) return false;
       if (isStale()) return false;

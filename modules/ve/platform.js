@@ -1485,8 +1485,7 @@ async function fetchCoursewareRpUrl(rpId, { signal = null, onLinkExpired = null 
     if (data.flag === true || String(data.STATUS) === '0') {
       const url = String(data.rpUrl || data.html || '').trim();
       if (url) return { url };
-      if (typeof onLinkExpired === 'function') onLinkExpired();
-      return { url: '', loginExpired: true };
+      return { url: '', noLink: true };
     }
     if (data.flag === false) {
       if (typeof onLinkExpired === 'function') onLinkExpired();
@@ -1605,6 +1604,8 @@ async function startCoursewareRpLinkFetchIfNeeded(btn, courseIdInt, courseNum, f
     if (rpUrl) {
       item.url = rpUrl;
       updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
+    } else if (result?.noLink) {
+      item.rpLinkMissing = true;
     } else if (result?.loginExpired) {
       loginExpiredSeen = true;
       try { batchAbortController.abort(); } catch { /* ignore */ }
@@ -2655,6 +2656,8 @@ async function startCourseArchiveLinkFetch(btn, courseId) {
     else if (rpUrl) {
       item.url = rpUrl;
       updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
+    } else if (result?.noLink) {
+      item.rpLinkMissing = true;
     }
     completed += 1;
     btn.style.setProperty('--archive-progress', `${Math.round((completed / linkItems.length) * 100)}%`);
