@@ -413,6 +413,34 @@ function applyPlatformOrderToOptions(order = currentPlatformOrder) {
 let optionsSectionNavLoading = true;
 let optionsSectionNavDiscoveryComplete = false;
 let optionsSectionNavObserver = null;
+let optionsSectionScrollFrame = 0;
+
+function scrollOptionsSectionIntoView(target) {
+  if (optionsSectionScrollFrame) {
+    cancelAnimationFrame(optionsSectionScrollFrame);
+    optionsSectionScrollFrame = 0;
+  }
+  if (globalThis.BjtuMotion?.isEnabled?.() === false) {
+    target.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
+    return;
+  }
+  const speed = Math.max(0.05, Number(globalThis.BjtuMotion?.getSpeed?.()) || 1);
+  const startY = window.scrollY;
+  const targetTop = startY + target.getBoundingClientRect().top;
+  const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const endY = Math.min(maxScrollY, Math.max(0, targetTop));
+  const distance = endY - startY;
+  if (Math.abs(distance) < 1) return;
+  const duration = Math.max(80, 360 / speed);
+  const startedAt = performance.now();
+  const step = (now) => {
+    const progress = Math.min(1, (now - startedAt) / duration);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    window.scrollTo({ top: startY + distance * eased, left: window.scrollX, behavior: 'auto' });
+    optionsSectionScrollFrame = progress < 1 ? requestAnimationFrame(step) : 0;
+  };
+  optionsSectionScrollFrame = requestAnimationFrame(step);
+}
 
 function resolveOptionsSectionNavTarget(id) {
   if (id.startsWith('platform:')) {
@@ -541,13 +569,7 @@ function renderOptionsSectionNav() {
     button.addEventListener('click', () => {
       const target = resolveOptionsSectionNavTarget(entry.id);
       if (!(target instanceof HTMLElement)) return;
-      const reduceMotion = typeof globalThis.matchMedia === 'function'
-        && globalThis.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      target.scrollIntoView({
-        behavior: reduceMotion ? 'auto' : 'smooth',
-        block: 'start',
-        inline: 'nearest'
-      });
+      scrollOptionsSectionIntoView(target);
     });
     nav.append(button);
   });
