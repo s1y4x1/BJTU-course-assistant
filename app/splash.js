@@ -48,8 +48,12 @@
       overlay.removeEventListener('transitionend', onTransitionEnd);
       root.classList.remove('app-splash-enabled', 'app-splash-leaving');
     };
+    if (globalThis.BjtuMotion?.isEnabled?.() === false) {
+      complete();
+      return;
+    }
     overlay.addEventListener('transitionend', onTransitionEnd);
-    hideTimer = setTimeout(complete, 650);
+    hideTimer = setTimeout(complete, (globalThis.BjtuMotion?.duration?.(450) ?? 450) + 100);
   }
 
   async function init() {

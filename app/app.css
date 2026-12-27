@@ -100,14 +100,6 @@ html.app-splash-enabled[data-animation-enabled="false"] #app-splash {
 html[data-animation-enabled="false"] .app-splash-icon {
     animation: none;
 }
-@media (prefers-reduced-motion: reduce) {
-    html.app-splash-enabled #app-splash {
-        transition: none;
-    }
-    .app-splash-icon {
-        animation: none;
-    }
-}
 
 .options-controlled-slot { display:inline-flex; align-items:center; min-height:20px; }
 .options-loading-placeholder { display:none; align-items:center; justify-content:center; min-width:24px; min-height:20px; }
