@@ -53,6 +53,7 @@
         replyClient({type: 'BJTUC_ENGINE_CLIENT_PROMOTED', clientId: next[0]});
       }
     }
+    try { window.dispatchEvent(new Event('bjtu-chatroom-media-owner-change')); } catch {}
     syncForegroundPresence();
   }
   function replyClient(message) { try { clientChannel.postMessage(message); } catch {} }

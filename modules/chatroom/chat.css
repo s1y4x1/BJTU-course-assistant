@@ -42,6 +42,12 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .chatroom-page .history-sync-row input[type="datetime-local"] { field-sizing:content; width:auto; max-width:100%; min-height:0; padding:3px 6px; border:1px solid var(--chat-line); border-radius:6px; background:var(--bjtu-card-background,#fff); color:inherit; font:inherit; }
 .chatroom-page .history-sync-row input[type="datetime-local"]:disabled { opacity:.55; }
 .history-sync-hint { line-height:1.5; }
+.history-sync-option-groups { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; }
+.history-sync-option-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
+.history-sync-option-title { color:var(--chat-muted); font-weight:600; }
+.history-sync-file { display:flex; flex-direction:column; gap:3px; padding:5px 0; }
+.history-sync-file progress { width:100%; height:8px; accent-color:var(--chat-accent); }
+.history-sync-file-meta { font-size:var(--bjtu-font-size-auxiliary,11px); }
 .history-sync-members { display:flex; flex-direction:column; gap:2px; color:var(--chat-muted); font-size:var(--bjtu-font-size-auxiliary,11px); }
 .history-sync-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .history-sync-actions button { min-height:30px; padding:4px 10px; }

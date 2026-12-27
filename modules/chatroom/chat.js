@@ -119,7 +119,7 @@
   const htmlPreviewFrames = new Set();
   let htmlPreviewMessagesObserver = null;
   const messageNodes = new Map();
-  const pendingSignals = new Map(), closedSessions = new Map();
+  const pendingSignals = new Map(), closedSessions = new Map(), pendingSyncInvites = new Map();
   let invitationHandoff;
   let pinToBottom = true;
   const BOTTOM_PIN_THRESHOLD = 1;
@@ -128,6 +128,7 @@
   const observedMessageCards = new Set();
   globalThis.BjtuChatroomEngineLease?.setCanYield(() => !invitationHandoff && !sessions.size && !fileSendQueue.length && !pendingSignals.size && !statePromise && !stateTimer);
   const uiAbort = new AbortController();
+  window.addEventListener('bjtu-chatroom-media-owner-change', () => { if (background) reconcileSyncFiles(); });
   window.addEventListener('bjtu-chatroom-engine-rolechange',event => {
     if (!background || !event.detail?.draining || invitationHandoff) return;
     invitationHandoff = handoffInvitations([...sessions.values()].filter(s => !s.outgoing && !s.accepted && !s.accepting && s.type === 'file'))
@@ -145,7 +146,7 @@
   const presenceMessages = [];
   let draftRevision = 0, sharedDraft = null, draftSendTimer, draftRenderTimer, draftStartedAt = Date.now();
   let sendInFlight = false;
-  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map(), autoClose: new Map() };
+  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map(), autoClose: new Map(), fileHandled: new Set(), fileStarting: new Set() };
   const textEncoder = new TextEncoder();
   const MESSAGE_FILE_LIMIT = 16 * 1024;
   function clearSharedDraft() {
@@ -361,7 +362,7 @@
     $('send').disabled = !ready;
     sidebar.setReady(ready);
     updateConversation();
-    if (ready) { syncWindowVisibility(); void markConversationRead(); }
+    if (ready) { syncWindowVisibility(); void markConversationRead(); reconcileSyncFiles(); }
   }
   async function action(name, args = {}) {
     if (!transport || !online) throw new Error('连接引擎尚未就绪，请稍后重新连接。');
@@ -520,6 +521,8 @@
   function renderState() {
     sidebar.render(); updateConversation(); renderMessages();
     renderSync();
+    reconcileSyncFiles();
+    retryPendingSyncInvites();
     void markConversationRead();
   }
   function syncPad(value) { return String(value).padStart(2, '0'); }
@@ -549,7 +552,7 @@
       const targets = syncTargets();
       syncUi.draft = {
         conversationId: selected, since: toLocalDateTimeInput(state.lastOfflineAt || Date.now()),
-        all: false, send: true, receive: true,
+        all: false, textSend: true, textReceive: true, fileSend: true, fileReceive: true,
         selected: new Set(targets), knownTargets: new Set(targets), targetsKey: targets.join(',')
       };
       syncUi.draftEl = null;
@@ -588,6 +591,41 @@
     label.append(input, node('span', labelText));
     return label;
   }
+  function syncChoiceHasAny(choice) {
+    return !!(choice?.textSend || choice?.textReceive || choice?.fileSend || choice?.fileReceive);
+  }
+  function syncChoiceOf(value) {
+    if (!value || typeof value !== 'object') return null;
+    const hasNew = ['textSend','textReceive','fileSend','fileReceive'].some(key => typeof value[key] === 'boolean');
+    if (hasNew) {
+      if (!['textSend','textReceive','fileSend','fileReceive'].every(key => typeof value[key] === 'boolean')) return null;
+      return {textSend:value.textSend, textReceive:value.textReceive, fileSend:value.fileSend, fileReceive:value.fileReceive};
+    }
+    if (typeof value.send !== 'boolean' || typeof value.receive !== 'boolean') return null;
+    return {textSend:value.send, textReceive:value.receive, fileSend:false, fileReceive:false};
+  }
+  function syncChoicePayload(choice) {
+    return {
+      textSend: !!choice.textSend, textReceive: !!choice.textReceive,
+      fileSend: !!choice.fileSend, fileReceive: !!choice.fileReceive,
+      send: !!(choice.textSend || choice.fileSend), receive: !!(choice.textReceive || choice.fileReceive)
+    };
+  }
+  function syncOptionGroups(choice, onChange) {
+    const wrap = node('div', undefined, 'history-sync-option-groups');
+    for (const [title, items] of [
+      ['文本', [['textSend','发送'], ['textReceive','接收']]],
+      ['文件', [['fileSend','发送'], ['fileReceive','接收']]]
+    ]) {
+      const group = node('div', undefined, 'history-sync-option-group');
+      group.append(node('span', title, 'history-sync-option-title'));
+      for (const [key, label] of items) {
+        group.append(syncCheckbox(label, !!choice[key], checked => { choice[key] = checked; onChange(); }));
+      }
+      wrap.append(group);
+    }
+    return wrap;
+  }
   function buildSyncDraftCard(draft) {
     const card = node('div', undefined, 'history-sync-card');
     card.dataset.conversationId = draft.conversationId;
@@ -602,10 +640,7 @@
       draft.all = checked; timeInput.disabled = checked;
     });
     row.append(timeLabel, all);
-    const options = node('div', undefined, 'history-sync-row');
-    const send = syncCheckbox('发送', draft.send, checked => { draft.send = checked; updateStart(); });
-    const receive = syncCheckbox('接收', draft.receive, checked => { draft.receive = checked; updateStart(); });
-    options.append(send, receive);
+    const options = syncOptionGroups(draft, () => updateStart());
     const targets = syncTargets();
     const members = node('div', undefined, 'history-sync-row history-sync-targets');
     members.append(node('span', `同步成员（${targets.length}）`, 'muted'));
@@ -618,10 +653,10 @@
         updateStart();
       }));
     }
-    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。勾选「发送」会分享本地保存的起始时间之后的会话消息，勾选「接收」会接收其他成员发来的消息。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
+    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。文本与文件可分别选择发送或接收：发送会分享起始时间之后的本地记录，文件发送会传输本地可读取的文件；接收会接收其他成员发来的对应内容。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
     const actions = node('div', undefined, 'history-sync-actions');
     const start = button('发起同步', async () => {
-      if (!draft.send && !draft.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
+      if (!syncChoiceHasAny(draft)) { toast('请至少勾选一项同步内容。'); return; }
       const peerIds = syncTargets().filter(id => !(draft.selected instanceof Set) || draft.selected.has(id));
       if (!peerIds.length) { toast('请至少选择一位在线成员。'); return; }
       let since = 0;
@@ -633,7 +668,7 @@
       }
       start.disabled = true;
       let error = null;
-      try { await action('history-sync-start', { conversationId: draft.conversationId, since, send: draft.send, receive: draft.receive, peerIds }); }
+      try { await action('history-sync-start', { conversationId: draft.conversationId, since, ...syncChoicePayload(draft), peerIds }); }
       catch (failure) { error = failure; }
       try { await refreshState(); } catch (failure) { report(failure); }
       const started = (state.syncSessions || []).some(s => s.conversationId === draft.conversationId && s.role === 'initiator' && s.status !== 'done');
@@ -648,7 +683,7 @@
     }, 'secondary');
     const updateStart = () => {
       const selectedCount = syncTargets().filter(id => !(draft.selected instanceof Set) || draft.selected.has(id)).length;
-      start.disabled = (!draft.send && !draft.receive) || !selectedCount;
+      start.disabled = !syncChoiceHasAny(draft) || !selectedCount;
     };
     updateStart();
     actions.append(start, cancel);
@@ -658,30 +693,35 @@
   function syncChoiceFor(session) {
     let choice = syncUi.choices.get(session.id);
     if (!choice) {
-      choice = { send: session.choices?.send !== false, receive: session.choices?.receive !== false };
+      choice = { textSend: true, textReceive: true, fileSend: true, fileReceive: true };
       syncUi.choices.set(session.id, choice);
     }
     return choice;
   }
   function syncChoiceText(choice) {
-    return [choice?.send ? '发送' : '', choice?.receive ? '接收' : ''].filter(Boolean).join('、') || '不发送也不接收';
+    const parts = [
+      choice?.textSend ? '文本发送' : '', choice?.textReceive ? '文本接收' : '',
+      choice?.fileSend ? '文件发送' : '', choice?.fileReceive ? '文件接收' : ''
+    ].filter(Boolean);
+    if (parts.length) return parts.join('、');
+    if (choice && typeof choice.send === 'boolean') {
+      const legacy = [choice.send ? '发送' : '', choice.receive ? '接收' : ''].filter(Boolean);
+      if (legacy.length) return legacy.join('、');
+    }
+    return '未选择同步内容';
   }
   function buildSyncPendingCard(session) {
     const card = node('div', undefined, 'history-sync-card');
     card.append(node('div', `「${nameOf(session.inviter)}」请求同步当前会话的聊天记录`, 'history-sync-title'));
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)}`, 'history-sync-row'));
     const choice = syncChoiceFor(session);
-    const options = node('div', undefined, 'history-sync-row');
-    options.append(
-      syncCheckbox('发送', choice.send, checked => { choice.send = checked; }),
-      syncCheckbox('接收', choice.receive, checked => { choice.receive = checked; })
-    );
-    card.append(options, node('div', '同步开始后，勾选「发送」的成员会把起始时间之后的本地会话消息发送给所有勾选「接收」的成员，接收端会按消息去重。', 'muted history-sync-hint'));
+    const options = syncOptionGroups(choice, () => {});
+    card.append(options, node('div', '同步开始后，勾选「文本发送」的成员会分享起始时间之后的本地文本消息，勾选「文件发送」的成员会分享本地文件消息并传输本地可读取的文件；接收端按对应勾选项接收并按消息去重。', 'muted history-sync-hint'));
     const actions = node('div', undefined, 'history-sync-actions');
     const accept = button('同步', async () => {
-      if (!choice.send && !choice.receive) { toast('请至少勾选「发送」或「接收」。'); return; }
+      if (!syncChoiceHasAny(choice)) { toast('请至少勾选一项同步内容。'); return; }
       accept.disabled = reject.disabled = true;
-      await runSyncAction('history-sync-respond', { syncId: session.id, accept: true, send: choice.send, receive: choice.receive });
+      await runSyncAction('history-sync-respond', { syncId: session.id, accept: true, ...syncChoicePayload(choice) });
       if (card.isConnected) accept.disabled = reject.disabled = false;
     });
     const reject = button('拒绝', async () => {
@@ -723,10 +763,27 @@
     card.append(actions);
     return card;
   }
+  function syncFileTaskText(task) {
+    const status = task.status === 'done' ? '已完成' : task.status === 'failed' ? `失败${task.error ? `：${task.error}` : ''}`
+      : task.status === 'skipped' ? '已跳过' : task.status === 'queued' ? '排队等待' : task.status === 'transferring' ? '传输中'
+      : '等待传输';
+    return task.direction === 'out' ? `文件发送给「${nameOf(task.peerId)}」：${task.name} · ${status}`
+      : `接收「${nameOf(task.peerId)}」的文件：${task.name} · ${status}`;
+  }
+  function syncFileProgress(task) {
+    const wrap = node('div', undefined, 'history-sync-file');
+    wrap.append(node('div', syncFileTaskText(task), 'history-sync-file-text'));
+    const bar = node('progress'); bar.className = 'transfer-total-progress'; bar.max = task.size || 1;
+    bar.value = task.size ? Math.max(0, Math.min(task.size, task.done || 0)) : (task.status === 'done' ? 1 : 0);
+    wrap.append(bar);
+    if (task.size) wrap.append(node('div', `${bytes(task.done || 0)} / ${bytes(task.size)} · ${Math.floor((task.done || 0) / task.size * 100)}%`, 'muted history-sync-file-meta'));
+    return wrap;
+  }
   function buildSyncSyncingCard(session) {
     const card = node('div', undefined, 'history-sync-card');
+    const choices = session.choices || {};
     card.append(node('div', session.role === 'initiator' ? '正在同步聊天记录（发起方）' : '正在同步聊天记录', 'history-sync-title'));
-    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · 我的选择：${syncChoiceText(session.choices)}`, 'history-sync-row'));
+    card.append(node('div', `同步起始时间：${formatSyncTime(session.since)} · 我的选择：${syncChoiceText(choices)}`, 'history-sync-row'));
     const progress = node('div', undefined, 'history-sync-members');
     const outbound = session.outbound || {};
     if (session.role === 'initiator' && session.finalized !== true && Array.isArray(session.invited)) {
@@ -735,12 +792,20 @@
         progress.append(node('div', `仍在等待回应：${pending.map(peerId => `「${nameOf(peerId)}」`).join('、')}`, 'muted'));
       }
     }
-    if (session.choices?.send) {
-      progress.append(node('div', outbound.pages ? `已发送本地记录：${outbound.pages} 页（${outbound.receivers} 名接收者）` : '已发送本地记录：无需发送的消息'));
+    if (choices.send) {
+      if (choices.textSend) progress.append(node('div', outbound.pages ? `已发送本地文本记录：${outbound.pages} 页（${outbound.receivers} 名接收者）` : '已发送本地文本记录：无需发送的消息'));
+      if (choices.fileSend) progress.append(node('div', '文件发送任务会逐个传输，完成或失败后同步才会结束。'));
+    } else if (choices.fileSend) {
+      progress.append(node('div', '文件发送任务会逐个传输，完成或失败后同步才会结束。'));
+    }
+    const tasks = Array.isArray(session.fileTasks) ? session.fileTasks : [];
+    if (choices.fileSend || choices.fileReceive) {
+      if (!tasks.length) progress.append(node('div', '当前没有需要传输的文件'));
+      for (const task of tasks) progress.append(syncFileProgress(task));
     }
     const incoming = Object.entries(session.incoming || {});
-    if (session.choices?.receive) {
-      if (!incoming.length) progress.append(node('div', '无需接收其他成员的消息'));
+    if (choices.receive) {
+      if (!incoming.length) progress.append(node('div', '无需接收其他成员的文本消息'));
       for (const [peerId, entry] of incoming) {
         let text;
         if (entry.finished) text = `已接收「${nameOf(peerId)}」的消息${entry.total ? `（${entry.received}/${entry.total} 条）` : '（无新消息）'}`;
@@ -798,7 +863,7 @@
     if (session.status === 'pending') return [session.id, session.status, session.since, session.inviter].join('|');
     if (session.status === 'collecting') return [session.id, session.status, session.since, JSON.stringify(session.choices || {}), JSON.stringify(session.responses || {})].join('|');
     if (session.status === 'waiting') return [session.id, session.status, session.since, session.inviter].join('|');
-    if (session.status === 'syncing') return [session.id, session.status, session.finalized === true, JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || []), JSON.stringify(session.responses || {})].join('|');
+    if (session.status === 'syncing') return [session.id, session.status, session.finalized === true, JSON.stringify(session.choices || {}), JSON.stringify(session.fileTasks || []), JSON.stringify(session.incoming || {}), JSON.stringify(session.outbound || {}), JSON.stringify(session.participants || []), JSON.stringify(session.responses || {})].join('|');
     return [session.id, session.status, session.outcome || '', session.completedAt || 0].join('|');
   }
   function buildSyncSessionCard(session) {
@@ -846,6 +911,149 @@
     panel.hidden = !children.length;
     const same = panel.childNodes.length === children.length && children.every((el, index) => panel.childNodes[index] === el);
     if (!same) panel.replaceChildren(...children);
+  }
+  function syncFileTaskError(text) {
+    return new Error(text);
+  }
+  function reportSyncFile(s, status, force = false, errorText = '') {
+    if (!s?.syncId || !s?.syncTaskId) return Promise.resolve();
+    const now = performance.now();
+    if (!force) {
+      if (s.syncReportedStatus === status) {
+        if (!['queued','transferring'].includes(status) || now - (s.syncReportAt || 0) < 500) return Promise.resolve();
+      } else if (s.syncReportedStatus && (s.syncReportAt || 0) && now - s.syncReportAt < 120) return Promise.resolve();
+    }
+    if (['done','failed','skipped'].includes(status) && s.syncReportFinal) return Promise.resolve();
+    s.syncReportAt = now; s.syncReportedStatus = status;
+    if (['done','failed','skipped'].includes(status)) s.syncReportFinal = true;
+    const args = {syncId:s.syncId, taskId:s.syncTaskId, status, done:Math.max(0, s.done || 0)};
+    if (errorText) args.error = String(errorText).slice(0, 120);
+    return action('history-sync-file-state', args).catch(() => {});
+  }
+  function syncInviteBinding(peerId, payload, conversationId) {
+    if (typeof payload.syncId !== 'string' || payload.syncId.length > 100 ||
+        typeof payload.syncMessageId !== 'string' || payload.syncMessageId.length > 201) return null;
+    const session = (state.syncSessions || []).find(item => item.id === payload.syncId && item.status === 'syncing' &&
+      item.conversationId === conversationId);
+    if (!session) return null;
+    const participant = (session.participants || []).find(item => item.peerId === peerId);
+    const self = (session.participants || []).find(item => item.peerId === state.self.id);
+    if (!syncChoiceOf(participant)?.fileSend || !syncChoiceOf(self)?.fileReceive) return null;
+    const task = (session.fileTasks || []).find(item => item.direction === 'in' && item.peerId === peerId &&
+      item.messageId === payload.syncMessageId);
+    if (!task || ['done','failed','skipped'].includes(task.status)) return null;
+    const name = safeName(payload.name);
+    const message = state.messages.find(item => item.id === payload.syncMessageId &&
+      item.conversationId === conversationId && item.file && item.file.size === payload.size &&
+      item.file.size === task.size && item.file.name === name);
+    if (!message) return null;
+    return {session, task, message};
+  }
+  function syncInviteConversation(peerId, raw) {
+    return raw === 'public' ? 'public'
+      : state.rooms.some(room => room.id === raw && room.members?.includes(peerId)) ? raw : `peer:${peerId}`;
+  }
+  function syncInviteQueued(peerId, payload) {
+    return payload?.media === 'file' && typeof payload.syncId === 'string' && payload.syncId.length > 0 &&
+      payload.syncId.length <= 100 && typeof payload.syncMessageId === 'string' && payload.syncMessageId.length <= 201 &&
+      typeof payload.name === 'string' && Number.isSafeInteger(payload.size) && payload.size >= 0;
+  }
+  function queuePendingSyncInvite(peerId, payload) {
+    const key = `${peerId}|${payload.sid}`;
+    if (pendingSyncInvites.has(key)) return;
+    const entry = { peerId, payload:{...payload}, timer:null, expiresAt:Date.now() + 15000 };
+    const retry = () => {
+      if (pendingSyncInvites.get(key) !== entry) return;
+      if (Date.now() > entry.expiresAt) { clearInterval(entry.timer); pendingSyncInvites.delete(key); return; }
+      const conversationId = syncInviteConversation(peerId, payload.conversationId);
+      if (!syncInviteBinding(peerId, payload, conversationId) || sessions.has(payload.sid) ||
+          closedSessions.has(payload.sid) || sessions.size >= LIMIT.sessions) return;
+      clearInterval(entry.timer); pendingSyncInvites.delete(key);
+      void handleSignal(peerId, entry.payload).catch(report);
+    };
+    entry.timer = setInterval(retry, 250);
+    pendingSyncInvites.set(key, entry);
+  }
+  function retryPendingSyncInvites() {
+    for (const [key, entry] of [...pendingSyncInvites]) {
+      if (pendingSyncInvites.get(key) !== entry) continue;
+      const { peerId, payload } = entry;
+      const conversationId = syncInviteConversation(peerId, payload.conversationId);
+      if (!syncInviteBinding(peerId, payload, conversationId) || sessions.has(payload.sid) ||
+          closedSessions.has(payload.sid) || sessions.size >= LIMIT.sessions) continue;
+      clearInterval(entry.timer); pendingSyncInvites.delete(key);
+      void handleSignal(peerId, payload).catch(report);
+    }
+  }
+  async function startSyncFileTask(session, task) {
+    const key = `${session.id}|${task.id}`;
+    const active = () => (state.syncSessions || []).some(item => item.id === session.id && item.status === 'syncing');
+    let s = null;
+    try {
+      const message = state.messages.find(item => item.id === task.messageId && item.conversationId === session.conversationId &&
+        item.file && item.file.size === task.size && item.file.name === task.name);
+      if (!message) throw syncFileTaskError('同步消息中的文件元数据已不存在');
+      const ref = message.fileHandleRef;
+      if (typeof ref !== 'string' || !ref) throw syncFileTaskError('仅元数据，本地文件不可读取');
+      // Sync files are automatic: never prompt once per file. Missing read
+      // permission is reported as a failed task while remaining files proceed.
+      const file = await globalThis.BjtuChatroomSettings.loadReceivedFile(ref, false);
+      if (!file || file.size !== task.size) throw syncFileTaskError('本地文件不可读取或大小不一致');
+      if (!active()) return;
+      s = makeSession(uuid(), task.peerId, 'file', true, {
+        messageId: task.messageId, recipientsCount: 1, file, handle: null, name:safeName(message.file.name), size:file.size,
+        conversationId: session.conversationId, originalFile: message, syncId: session.id, syncTaskId: task.id, suppressNotification: true
+      }, true);
+      const item = {session:s, invite:null, ready:false};
+      s.queueItem = item; fileSendQueue.push(item);
+      renderTransfer(s);
+      item.invite = {media:'file', name:s.name, size:s.size, conversationId:session.conversationId, messageId:uuid(),
+        syncId:session.id, syncTaskId:task.id, syncMessageId:task.messageId};
+      item.ready = true;
+      scheduleFileDrain();
+    } catch (error) {
+      if (s && !s.ended) endSession(s, error?.message || '同步文件发送未开始', true);
+      if (active()) await action('history-sync-file-state', {syncId:session.id, taskId:task.id, done:0,
+        status:'failed', error:String(error?.message || '无法发送同步文件').slice(0, 120)}).catch(() => {});
+    } finally {
+      syncUi.fileStarting.delete(key);
+    }
+  }
+  function reconcileSyncFiles() {
+    if (stopped || !online) return;
+    const sessionsById = new Map((state.syncSessions || []).map(session => [session.id, session]));
+    const active = new Map([...sessionsById.values()].filter(session => session.status === 'syncing').map(session => [session.id, session]));
+    const live = new Set([...sessions.values(), ...fileSendQueue.map(item => item.session)]);
+    for (const s of live) {
+      if (!s.syncId || s.ended) continue;
+      const session = sessionsById.get(s.syncId);
+      // Completed transfers keep their normal completion/ack grace period even
+      // after the sync card has finished and been dismissed.
+      if (!session) { if (!s.completed) endSession(s, '同步已取消或结束'); continue; }
+      if (session.status !== 'syncing' || !s.syncTaskId) continue;
+      const task = (session.fileTasks || []).find(item => item.id === s.syncTaskId);
+      const participant = (session.participants || []).find(item => item.peerId === s.peerId);
+      if (!task || !participant) endSession(s, '同步成员已退出', true);
+    }
+    for (const key of [...syncUi.fileHandled]) {
+      const syncId = key.slice(0, key.indexOf('|'));
+      if (!active.has(syncId)) { syncUi.fileHandled.delete(key); syncUi.fileStarting.delete(key); }
+    }
+    if (background && backgroundMode?.foregroundAttached) return;
+    if (engineClient && !engineClient.mediaOwner) return;
+    for (const session of active.values()) {
+      const self = (session.participants || []).find(participant => participant.peerId === state.self.id);
+      if (!syncChoiceOf(self)?.fileSend) continue;
+      for (const task of session.fileTasks || []) {
+        if (task.direction !== 'out' || task.status !== 'pending') continue;
+        const peer = (session.participants || []).find(participant => participant.peerId === task.peerId);
+        if (!syncChoiceOf(peer)?.fileReceive) continue;
+        const key = `${session.id}|${task.id}`;
+        if (syncUi.fileHandled.has(key) || syncUi.fileStarting.has(key)) continue;
+        syncUi.fileHandled.add(key); syncUi.fileStarting.add(key);
+        void startSyncFileTask(session, task).catch(report);
+      }
+    }
   }
   function isChatroomActive() {
     if (background || stopped || !embeddedVisible || document.visibilityState !== 'visible') return false;
@@ -2052,6 +2260,10 @@
       if (s.ended) s.searchRow.summary.textContent = '寻求详情 · 接收已结束';
     }
     if (!s.progress) return;
+    if (s.type === 'file' && s.syncId && s.syncTaskId && !s.ended) {
+      const status = s.completed ? 'done' : s.queued ? 'queued' : s.startedAt ? 'transferring' : null;
+      if (status) void reportSyncFile(s, status);
+    }
     if (s.type === 'file' && !s.outgoing && s.startedAt && !s.ended) {
       s.downloadProgress ||= globalThis.BjtuDownloadProgress.begin({
         name:s.name, source:'聊天室接收',
@@ -2125,6 +2337,7 @@
       } catch (error) {
         s.accepting = false;
         if (s.ended) return;
+        if (s.syncId) { endSession(s, '无法保存同步文件', true); return; }
         if (!automatic) throw error;
         if (background) {
           void backgroundMode.notifyInvitation({peerId:s.peerId,media:s.type,name:s.name,reason:error.message,sid:s.id}).catch(report);
@@ -2589,10 +2802,24 @@
       // An attached foreground page owns media invitations while it is open;
       // the background keeps the transport and its existing sessions only.
       if (background && backgroundMode?.foregroundAttached) return;
+      if (payload.syncId) {
+        // A sync page carrying the message/file task may arrive after the
+        // sender's WebRTC invite. Keep the invite briefly until both exist.
+        const conversationId = syncInviteConversation(peerId, payload.conversationId);
+        const ready = !s && !closedSessions.has(sid) && !sessions.has(sid) && sessions.size < LIMIT.sessions &&
+          payload.media === 'file' && typeof payload.messageId === 'string' && payload.messageId &&
+          payload.messageId.length <= 80 && syncInviteQueued(peerId, payload) &&
+          syncInviteBinding(peerId, payload, conversationId);
+        if (!ready) {
+          if (!s && !closedSessions.has(sid) && syncInviteQueued(peerId, payload))
+            queuePendingSyncInvite(peerId, payload);
+          return;
+        }
+      }
       if (s || closedSessions.has(sid) || !['file', 'screen'].includes(payload.media) || sessions.size >= LIMIT.sessions) return;
       if (typeof payload.messageId !== 'string' || !payload.messageId || payload.messageId.length > 80) return;
       const previous = mediaMessages.get(`${peerId}:${payload.messageId}`);
-      if (previous) {
+      if (previous && !payload.syncId) {
         if (payload.media !== 'screen' || previous.type !== 'screen' || !previous.archived ||
             previous.conversationId !== payload.conversationId || previous.dismissed) return;
         removeLocalMedia(previous);
@@ -2600,13 +2827,18 @@
       if (payload.media === 'file' && (!Number.isSafeInteger(payload.size) || payload.size < 0)) return;
       const conversationId = payload.conversationId === 'public' ? 'public'
         : state.rooms.some(room => room.id === payload.conversationId && room.members?.includes(peerId)) ? payload.conversationId : `peer:${peerId}`;
-      const search = payload.media === 'file' && payload.searchId ? fileSearches.get(payload.searchId) : null;
+      const sync = payload.syncId ? syncInviteBinding(peerId, payload, conversationId) : null;
+      if (payload.syncId && !sync) return;
+      const search = !sync && payload.media === 'file' && payload.searchId ? fileSearches.get(payload.searchId) : null;
       const originalFile = search && state.messages.find(m => m.id === search.id && m.conversationId === conversationId && m.file && m.fileHandleRef === search.fileHandleRef);
       const previousTransfer = search && mediaMessages.get(search.id);
       const provider = search?.rows.get(peerId);
       if (payload.searchId && (!originalFile || (previousTransfer && !previousTransfer.archived) || !provider?.requested || provider.done || search.conversationId !== conversationId ||
           search.file.size !== payload.size || search.file.name !== safeName(payload.name))) return signal({peerId,id:sid},'reject');
       s = makeSession(sid, peerId, payload.media, false, { messageId: payload.messageId, name: safeName(payload.name), size: payload.size || 0, conversationId });
+      if (sync) {
+        s.originalFile = sync.message; s.syncId = sync.session.id; s.syncTaskId = sync.task.id; s.suppressNotification = true;
+      }
       if (search) {
         if (previousTransfer) removeLocalMedia(previousTransfer);
         const oldPreview = savedPreviews.get(search.id);
@@ -2628,6 +2860,10 @@
       try {
         if (background) {
           if (globalThis.BjtuChatroomEngineLease?.draining) { endSession(s,'正在切换至前台，请重新发送',true); return; }
+          if (s.syncId && s.type === 'file' && !await backgroundMode.canReceiveFile(s.size)) {
+            if (!s.ended) endSession(s, '后台无法自动保存同步文件', true);
+            return;
+          }
           if (s.type !== 'file' || !await backgroundMode.canReceiveFile(s.size)) {
             if (s.ended) return;
             if (s.type === 'file') {
@@ -2642,6 +2878,8 @@
         }
         if (s.type === 'screen') {
           await acceptInvitation(s);
+        } else if (s.syncId) {
+          await acceptInvitation(s, true);
         } else {
           const {defaults,shouldAutoReceiveFile} = globalThis.BjtuChatroomSettings;
           const settings = await chrome.storage.local.get(defaults);
@@ -2859,6 +3097,7 @@
     s.completed = true;
     s.completionText = s.savedPath ? `已保存到 ${s.savedPath}` : '已保存到聊天室，可从会话中打开';
     s.status = s.completionText; updateTransfer(s);
+    if (s.syncId) void reportSyncFile(s, 'done', true);
     s.downloadProgress?.finish({completed:true});
     void previewFile(s, file).catch(report);
     try { s.channel.send(JSON.stringify({ type: 'complete' })); } catch {}
@@ -3299,8 +3538,10 @@
   }
   function endSession(s, reason = '已结束', notify = false, notifyKind = 'cancel') {
     if (!s || s.ended) return;
+    const syncStatus = s.syncId && s.syncTaskId ? (s.completed ? 'done' : 'failed') : null;
     if (notify && online && !s.queued) signal(s, notifyKind).catch(() => {});
     s.ended = true; s.status = reason; clearTimeout(s.timer);clearTimeout(s.fileRelayTimer);clearFileFailure(s);
+    if (syncStatus) void reportSyncFile(s, syncStatus, true, syncStatus === 'failed' ? reason : '');
     if (s.queueItem) {
       const index = fileSendQueue.indexOf(s.queueItem);
       if (index >= 0) fileSendQueue.splice(index,1);
@@ -3795,6 +4036,8 @@
     for (const task of savedPreviews.values()) releaseResources(task);
     savedPreviews.clear();
     pendingSignals.clear(); closedSessions.clear(); drafts.clear(); scrollPositions.clear(); mediaMessages.clear();
+    for (const entry of pendingSyncInvites.values()) clearInterval(entry.timer);
+    pendingSyncInvites.clear();
     messagesResizeObserver?.disconnect(); messagesResizeObserver = null;
     messagesMutationObserver?.disconnect(); messagesMutationObserver = null;
     observedMessageCards.clear();
