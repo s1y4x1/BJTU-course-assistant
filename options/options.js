@@ -420,23 +420,28 @@ function scrollOptionsSectionIntoView(target) {
     cancelAnimationFrame(optionsSectionScrollFrame);
     optionsSectionScrollFrame = 0;
   }
-  if (globalThis.BjtuMotion?.isEnabled?.() === false) {
+  const scroller = document.getElementById('options-controlled-content');
+  if (!(scroller instanceof HTMLElement)) {
     target.scrollIntoView({ behavior: 'auto', block: 'start', inline: 'nearest' });
     return;
   }
-  const speed = Math.max(0.05, Number(globalThis.BjtuMotion?.getSpeed?.()) || 1);
-  const startY = window.scrollY;
-  const targetTop = startY + target.getBoundingClientRect().top;
-  const maxScrollY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  const startY = scroller.scrollTop;
+  const targetTop = startY + target.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+  const maxScrollY = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
   const endY = Math.min(maxScrollY, Math.max(0, targetTop));
   const distance = endY - startY;
   if (Math.abs(distance) < 1) return;
+  if (globalThis.BjtuMotion?.isEnabled?.() === false) {
+    scroller.scrollTo({ top: endY, behavior: 'auto' });
+    return;
+  }
+  const speed = Math.max(0.05, Number(globalThis.BjtuMotion?.getSpeed?.()) || 1);
   const duration = Math.max(80, 360 / speed);
   const startedAt = performance.now();
   const step = (now) => {
     const progress = Math.min(1, (now - startedAt) / duration);
     const eased = 1 - Math.pow(1 - progress, 3);
-    window.scrollTo({ top: startY + distance * eased, left: window.scrollX, behavior: 'auto' });
+    scroller.scrollTo({ top: startY + distance * eased, behavior: 'auto' });
     optionsSectionScrollFrame = progress < 1 ? requestAnimationFrame(step) : 0;
   };
   optionsSectionScrollFrame = requestAnimationFrame(step);

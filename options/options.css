@@ -2,6 +2,17 @@
 @import url("../UI/markdown-vendor-editor.css");
 
 body { font-family: Segoe UI, sans-serif; max-width: min(1180px, calc(100vw - 32px)); margin: 24px auto 4px; padding: 0 16px; }
+body.options-page:not(.uninstall-settings-view):not(.module-options-standalone) {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  max-width: min(1212px, 100vw);
+  margin-top: 0;
+  margin-bottom: 0;
+  padding-top: 16px;
+  overflow: hidden;
+}
 body.module-options-standalone {
   max-width: min(1120px, calc(100vw - 32px));
   margin: 24px auto;
@@ -295,6 +306,11 @@ html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:foc
 .page-header #resetBtn:hover { background:#b91c1c; }
 .section-title { font-weight: 600; margin-bottom: 8px; font-size: var(--bjtu-font-size-primaryTitle, 20px); }
 #options-controlled-content {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
   margin-top: 14px;
   display: block;
 }
