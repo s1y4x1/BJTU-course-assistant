@@ -6,6 +6,7 @@
   const DEFAULT_ANIMATION_SPEED = 1;
   const DEFAULT_COURSE_HELPER_EXPANDED = false;
   const DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION = false;
+  const DEFAULT_SPLASH_SCREEN_ENABLED = false;
   const DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES = 3;
   const DEFAULT_FONT_SIZE_SETTINGS = Object.freeze({
     zeroTitle: 24,
@@ -360,6 +361,7 @@
       'showCourseListDuringLayoutTransition',
       'fullscreenTopBarFullWidth',
       'stickyCourseHeader',
+      'splashScreenEnabled',
       'swapPageColumns',
       'limitExpandedHeight',
       'appearanceSkin',
@@ -390,6 +392,7 @@
     applyBooleanUi('showCourseListDuringLayoutTransition', stored.showCourseListDuringLayoutTransition, DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION);
     applyBooleanUi('fullscreenTopBarFullWidth', stored.fullscreenTopBarFullWidth, false);
     applyBooleanUi('stickyCourseHeader', stored.stickyCourseHeader, true);
+    applyBooleanUi('splashScreenEnabled', stored.splashScreenEnabled, DEFAULT_SPLASH_SCREEN_ENABLED);
     applyBooleanUi('swapPageColumns', stored.swapPageColumns, false);
     applyBooleanUi('limitExpandedHeight', stored.limitExpandedHeight, true);
 
@@ -421,6 +424,7 @@
       'courseHelperExpandedByDefault',
       'fullscreenTopBarFullWidth',
       'stickyCourseHeader',
+      'splashScreenEnabled',
       'courseHelperIndependentPlatformScroll',
       'swapPageColumns',
       'limitExpandedHeight',
@@ -592,6 +596,7 @@
         showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
         fullscreenTopBarFullWidth: false,
         stickyCourseHeader: true,
+        splashScreenEnabled: DEFAULT_SPLASH_SCREEN_ENABLED,
         swapPageColumns: false,
         limitExpandedHeight: true
       };

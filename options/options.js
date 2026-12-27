@@ -2236,8 +2236,8 @@ async function initPlatformOptions() {
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
   setupUiOrderEditor(storedUiOrder.optionsSectionOrder, storedUiOrder.platformOrder);
-  const { homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, showCourseListDuringLayoutTransition } = await BjtuUpdateState.storage.get([
-    'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'showCourseListDuringLayoutTransition'
+  const { homeworkReminderEnabled, homeworkReminderMinutes, homeworkBackgroundRefreshEnabled, homeworkReminderAccount, homeworkBackgroundRefreshIntervalMinutes, homeworkNewAssignmentNotificationEnabled, homeworkBackgroundRefreshStatus, systemNotificationStatus, themeMode, animationMode, animationSpeed, fontSizeSettings, collapseHomeworkDetailsDownward, scrollExpandHomeworkLists, scrollCollapseHomeworkLists, homeworkDetailCollapsedLines, backgroundAutoUpdateEnabled, backgroundAutoInstallOptionalEnabled, updateDirectoryStartupCheckEnabled, ['updateTask.progress']: backgroundAutoUpdateStatus, backgroundAutoUpdateIntervalMinutes, courseHelperExpandedByDefault, fullscreenTopBarFullWidth, stickyCourseHeader, splashScreenEnabled, showCourseListDuringLayoutTransition } = await BjtuUpdateState.storage.get([
+    'homeworkReminderEnabled', 'homeworkReminderMinutes', 'homeworkBackgroundRefreshEnabled', 'homeworkReminderAccount', 'homeworkBackgroundRefreshIntervalMinutes', 'homeworkNewAssignmentNotificationEnabled', 'homeworkBackgroundRefreshStatus', 'systemNotificationStatus', 'themeMode', 'animationMode', 'animationSpeed', 'fontSizeSettings', 'collapseHomeworkDetailsDownward', 'scrollExpandHomeworkLists', 'scrollCollapseHomeworkLists', 'homeworkDetailCollapsedLines', 'backgroundAutoUpdateEnabled', 'backgroundAutoInstallOptionalEnabled', 'updateDirectoryStartupCheckEnabled', 'updateTask.progress', 'backgroundAutoUpdateIntervalMinutes', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'splashScreenEnabled', 'showCourseListDuringLayoutTransition'
   ]);
   const radioOptions = {
     courseHelperCollapsedView: value => value === 'timeline' ? 'timeline' : 'courses',
@@ -2268,10 +2268,11 @@ async function initPlatformOptions() {
     true
   ) ?? '');
   document.getElementById('courseHelperExpandedByDefault').checked = courseHelperExpandedByDefault === true;
+  document.getElementById('splashScreenEnabled').checked = splashScreenEnabled === true;
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
   const loginModes = await chrome.storage.local.get(LOGIN_MODE_DEFAULTS);
-  for (const id of ['fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
+  for (const id of ['splashScreenEnabled', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
       setMsg('已应用更改');
@@ -2653,6 +2654,7 @@ async function initPlatformOptions() {
       limitExpandedHeight: true,
       appearanceSkin: 'classic',
       stickyCourseHeader: true,
+      splashScreenEnabled: false,
       showCourseListDuringLayoutTransition: DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION,
       deadlineCountdownStyle: DEFAULT_DEADLINE_COUNTDOWN_STYLE,
       themeMode: DEFAULT_THEME_MODE,

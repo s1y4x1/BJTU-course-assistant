@@ -23,6 +23,92 @@ body.page-top-config-in-left-column:not(.course-helper-focus) {
 
 .platform-qr-login-mask { z-index: 10010 !important; }
 
+.app-splash { display: none; }
+html.app-splash-enabled #app-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 24px;
+    box-sizing: border-box;
+    background: radial-gradient(circle at 50% 30%, #ffffff 0%, #f1f5f9 55%, #e2e8f0 100%);
+    color: #0f172a;
+    opacity: 1;
+    transform: none;
+    transition: opacity .45s ease, transform .45s ease;
+}
+html.app-splash-enabled.app-splash-leaving #app-splash {
+    opacity: 0;
+    transform: scale(1.02);
+    pointer-events: none;
+}
+html[data-color-scheme="dark"].app-splash-enabled #app-splash {
+    background: radial-gradient(circle at 50% 30%, #1e293b 0%, #0f172a 55%, #020617 100%);
+    color: #e2e8f0;
+}
+.app-splash-icon {
+    width: 96px;
+    height: 96px;
+    object-fit: contain;
+    border-radius: 22px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, .18);
+    animation: appSplashIconIn .5s cubic-bezier(.2, .8, .2, 1) both;
+}
+html[data-color-scheme="dark"] .app-splash-icon {
+    box-shadow: 0 12px 30px rgba(0, 0, 0, .45);
+}
+.app-splash-name {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: .02em;
+    text-align: center;
+}
+.app-splash-version {
+    font-size: 12px;
+    line-height: 1.2;
+    color: #64748b;
+}
+html[data-color-scheme="dark"] .app-splash-version {
+    color: #94a3b8;
+}
+.app-splash-spinner {
+    width: 26px;
+    height: 26px;
+    margin-top: 10px;
+    box-sizing: border-box;
+    border: 3px solid rgba(100, 116, 139, .28);
+    border-top-color: #1976d2;
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+}
+html[data-color-scheme="dark"] .app-splash-spinner {
+    border-color: rgba(148, 163, 184, .28);
+    border-top-color: #60a5fa;
+}
+@keyframes appSplashIconIn {
+    from { opacity: 0; transform: scale(.88); }
+    to { opacity: 1; transform: scale(1); }
+}
+html.app-splash-enabled[data-animation-enabled="false"] #app-splash {
+    transition: none;
+}
+html[data-animation-enabled="false"] .app-splash-icon {
+    animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+    html.app-splash-enabled #app-splash {
+        transition: none;
+    }
+    .app-splash-icon {
+        animation: none;
+    }
+}
+
 .options-controlled-slot { display:inline-flex; align-items:center; min-height:20px; }
 .options-loading-placeholder { display:none; align-items:center; justify-content:center; min-width:24px; min-height:20px; }
 .options-loading-spinner {

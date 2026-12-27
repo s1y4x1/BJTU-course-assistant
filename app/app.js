@@ -8518,6 +8518,7 @@ const appInitializationPromise = (async function init() {
   updateCourseListEmptyPlaceholder();
 });
 void appInitializationPromise.then(() => consumePendingHomeworkReminder());
+void appInitializationPromise.then(() => globalThis.BjtuAppSplash?.finish?.());
 globalThis.__bjtuAppInitialization=appInitializationPromise;
 globalThis.__bjtuLlmPageSnapshot=()=>{
   const pending=collectPendingHomeworkItems();
