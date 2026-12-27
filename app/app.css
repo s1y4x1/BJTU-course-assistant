@@ -998,6 +998,7 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 #resource-download-total-speed {
     color: #000;
     font-weight: 700;
+    font-size: 10px;
 }
 .resource-row-title {
     display: block;
@@ -1378,6 +1379,7 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
 #total-speed {
     color: #000;
     font-weight: 700;
+    font-size: 10px;
 }
 #copy-all-btn,
 #download-selected-uploads-btn {
