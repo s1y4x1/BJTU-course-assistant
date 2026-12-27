@@ -9,6 +9,7 @@
   <script src="../UI/theme.js"></script>
   <script src="../UI/colors.js"></script>
   <script src="../core/settings-transfer.js"></script>
+  <script src="../core/reset-data-cleanup.js"></script>
   <script src="../UI/file-size-emphasis.js"></script>
   <link rel="stylesheet" href="options.css" />
   <link rel="stylesheet" href="../UI/theme.css" />
@@ -231,6 +232,9 @@
         <label title="删除本扩展保存的账号，不退出网站当前会话"><input type="checkbox" value="accounts">账号列表</label>
         <label><input type="checkbox" value="models">已下载的模型</label>
         <label title="只删除记录，不删除平台上的文件"><input type="checkbox" value="uploads">已上传文件链接</label>
+        <label title="删除本扩展保存的 AI 与聊天室聊天记录，保留聊天室身份、好友和群组"><input type="checkbox" value="chatHistory">聊天记录</label>
+        <label title="删除扩展下载目录与聊天室私有存储中的文件，不删除平台上的文件"><input type="checkbox" value="extensionDownloads">扩展下载</label>
+        <label title="删除已下载到扩展安装目录的外部脚本及 MJ 有声视频素材，并停用相关脚本"><input type="checkbox" value="externalScripts">外部脚本</label>
         <label><input type="checkbox" value="executionHistory">AI 执行历史</label>
       </div>
       <div class="reset-confirm-actions">

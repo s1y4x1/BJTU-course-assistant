@@ -3056,8 +3056,11 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       ]);
     }
     if (deleteOptions.has('uploads')) await storage.remove(['savedUploads', 'savedUploadedFiles']);
+    if (deleteOptions.has('chatHistory')) await globalThis.BjtuDataCleanup.clearChatHistory(storage);
+    if (deleteOptions.has('extensionDownloads')) await globalThis.BjtuDataCleanup.clearExtensionDownloads(storage);
     if (deleteOptions.has('executionHistory')) await storage.remove('llmExecutionHistory');
     if (!selectedSections.size) {
+      if (deleteOptions.has('externalScripts')) await globalThis.BjtuDataCleanup.clearExternalScripts(storage);
       setMsg('已删除所选数据');
       location.reload();
       return;
@@ -3157,6 +3160,7 @@ BjtuUpdateState.onChanged.addListener((changes, areaName) => {
       await chrome.storage.sync.remove('platformEnabled');
       await globalThis.BjtuVeFilePreview?.resetOptions();
     }
+    if (deleteOptions.has('externalScripts')) await globalThis.BjtuDataCleanup.clearExternalScripts(storage);
     setMsg('已恢复所选模块的默认配置');
     location.reload();
   };
