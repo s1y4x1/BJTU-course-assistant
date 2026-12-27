@@ -17,9 +17,11 @@
   const CORE_SHA256 = '63F232C4F7A97B04E52EB940202700B2C6239783A75D0FF0553274FAC530CD5C';
   const MODEL_PACKAGE = '@tesseract.js-data/eng';
   const MODEL_SOURCE_API = `https://data.jsdelivr.com/v1/package/npm/${MODEL_PACKAGE}`;
+  const MODEL_CATALOG_CACHE_KEY = 'captchaModelCatalog';
   const modelDownloadPromises = new Map();
   const modelDownloadControllers = new Map();
-  let modelCatalogPromise = null;
+  let modelCatalogLoadPromise = null;
+  let modelCatalogRefreshPromise = null;
 
   const FALLBACK_MODEL_VERSIONS = Object.freeze({
     '4.0.0_fast': Object.freeze({
@@ -62,6 +64,42 @@
       .toUpperCase();
   }
 
+  function orderModelVersions(definitions) {
+    const combined = {
+      [DEFAULT_MODEL_VERSION]: FALLBACK_MODEL_VERSIONS[DEFAULT_MODEL_VERSION],
+      ...definitions
+    };
+    return Object.freeze(Object.fromEntries(Object.entries(combined).sort(([left], [right]) => {
+      if (left === DEFAULT_MODEL_VERSION) return -1;
+      if (right === DEFAULT_MODEL_VERSION) return 1;
+      return right.localeCompare(left, undefined, { numeric: true });
+    })));
+  }
+
+  function normalizeCachedModelVersions(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const definitions = {};
+    for (const [version, definition] of Object.entries(raw)) {
+      if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(version)
+          || !definition || typeof definition !== 'object') continue;
+      const url = String(definition.url || '');
+      const size = Number(definition.size);
+      const sha256 = String(definition.sha256 || '').toUpperCase();
+      if (!/^https:\/\//.test(url) || !Number.isFinite(size) || size <= 0
+          || !/^[0-9A-F]{64}$/.test(sha256)) continue;
+      definitions[version] = Object.freeze({
+        label: String(definition.label || sourceLabel(version)),
+        url,
+        size,
+        sha256,
+        ...(typeof definition.packageVersion === 'string' && definition.packageVersion
+          ? { packageVersion: definition.packageVersion }
+          : {})
+      });
+    }
+    return Object.keys(definitions).length ? orderModelVersions(definitions) : null;
+  }
+
   async function fetchModelVersions() {
     const metadataResponse = await fetch(MODEL_SOURCE_API, { cache: 'no-store', credentials: 'omit' });
     if (!metadataResponse.ok) throw new Error(`识别模型源 HTTP ${metadataResponse.status}`);
@@ -89,27 +127,45 @@
       });
     }
     if (!Object.keys(definitions).length) throw new Error('识别模型源中没有可用模型');
-    const combined = {
-      [DEFAULT_MODEL_VERSION]: FALLBACK_MODEL_VERSIONS[DEFAULT_MODEL_VERSION],
-      ...definitions
-    };
-    const ordered = Object.fromEntries(Object.entries(combined).sort(([left], [right]) => {
-      if (left === DEFAULT_MODEL_VERSION) return -1;
-      if (right === DEFAULT_MODEL_VERSION) return 1;
-      return right.localeCompare(left, undefined, { numeric: true });
-    }));
-    modelVersions = Object.freeze(ordered);
+    return orderModelVersions(definitions);
+  }
+
+  async function loadCachedModelVersions() {
+    try {
+      const stored = await chrome.storage.local.get(MODEL_CATALOG_CACHE_KEY);
+      const cached = normalizeCachedModelVersions(stored?.[MODEL_CATALOG_CACHE_KEY]);
+      if (cached) modelVersions = cached;
+    } catch {}
     return modelVersions;
   }
 
-  async function getModelVersions() {
-    if (!modelCatalogPromise) {
-      modelCatalogPromise = fetchModelVersions().catch((error) => {
-        console.info('[bjtu] captcha model source unavailable, using fallback catalog:', String(error?.message || error));
+  function refreshModelVersions() {
+    if (!modelCatalogRefreshPromise) {
+      modelCatalogRefreshPromise = fetchModelVersions().then(async (fresh) => {
+        modelVersions = fresh;
+        try {
+          await chrome.storage.local.set({ [MODEL_CATALOG_CACHE_KEY]: fresh });
+        } catch {}
+        return fresh;
+      }).catch((error) => {
+        console.info('[bjtu] captcha model source unavailable, using cached catalog:', String(error?.message || error));
         return modelVersions;
       });
     }
-    return modelCatalogPromise;
+    return modelCatalogRefreshPromise;
+  }
+
+  function getModelVersions() {
+    if (!modelCatalogLoadPromise) {
+      modelCatalogLoadPromise = (async () => {
+        await loadCachedModelVersions();
+        // Return the cached/fallback catalog immediately; refresh the remote
+        // catalog in the background so UI and recognition need not wait on network.
+        void refreshModelVersions();
+        return modelVersions;
+      })();
+    }
+    return modelCatalogLoadPromise;
   }
 
   function modelStorageKey(version) {
@@ -261,6 +317,7 @@
 
   global.BjtuCaptchaAssets = Object.freeze({
     MODEL_VERSION_KEY,
+    MODEL_CATALOG_CACHE_KEY,
     DEFAULT_MODEL_VERSION,
     get MODEL_VERSIONS() { return modelVersions; },
     MODEL_SOURCE_API,
@@ -269,6 +326,7 @@
     CORE_SIZE,
     normalizeVersion,
     getModelVersions,
+    refreshModelVersions,
     getSelectedModelVersion,
     setSelectedModelVersion,
     getCachedModel,

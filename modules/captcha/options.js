@@ -451,6 +451,20 @@
     cachedVersions = new Set(entries.filter(([, cached]) => cached).map(([version]) => version));
   }
 
+  function modelCatalogSignature(catalog) {
+    return Object.entries(catalog || {}).map(([version, definition]) => (
+      `${version}:${definition?.url || ''}:${definition?.size || ''}:${definition?.sha256 || ''}`
+    )).join('|');
+  }
+
+  async function applyRefreshedModelCatalog(next) {
+    if (!next || typeof next !== 'object') return;
+    if (modelCatalogSignature(next) === modelCatalogSignature(versions)) return;
+    versions = next;
+    await refreshCachedVersions();
+    renderModels();
+  }
+
   function createActionButton(text, action, version, className = '') {
     const button = document.createElement('button');
     button.type = 'button';
@@ -760,6 +774,9 @@
       await selectionReady;
       await refreshCachedVersions();
       renderModels();
+      // The cached/fallback catalog is shown immediately; apply a completed
+      // background catalog refresh later without blocking module init.
+      void assets.refreshModelVersions?.().then(applyRefreshedModelCatalog).catch(() => {});
     })();
     const coreCheckReady = refreshCoreStatus().catch((error) => {
       setCoreStatus(`检查失败：${String(error?.message || error)}`, true);
