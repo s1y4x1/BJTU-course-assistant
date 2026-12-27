@@ -2271,13 +2271,246 @@ async function initPlatformOptions() {
   document.getElementById('splashScreenEnabled').checked = splashScreenEnabled === true;
   const appearance = await chrome.storage.local.get(['courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight', 'appearanceSkin', 'mistThemeEnabled']);
   document.getElementById('limitExpandedHeight').checked = appearance.limitExpandedHeight !== false;
-  const loginModes = await chrome.storage.local.get(LOGIN_MODE_DEFAULTS);
-  for (const id of ['splashScreenEnabled', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
+  const skinSelect = document.getElementById('appearanceSkin');
+  skinSelect.value = appearance.appearanceSkin ?? (appearance.mistThemeEnabled ? 'mist' : 'classic');
+  skinSelect.addEventListener('change', () => chrome.storage.local.set({ appearanceSkin: skinSelect.value }));
+  document.getElementById('swapPageColumns').checked = appearance.swapPageColumns === true;
+  document.getElementById('courseHelperIndependentPlatformScroll').checked = appearance.courseHelperIndependentPlatformScroll !== false;
+  document.getElementById('fullscreenTopBarFullWidth').checked = fullscreenTopBarFullWidth === true;
+  document.getElementById('stickyCourseHeader').checked = stickyCourseHeader !== false;
+  document.getElementById('showCourseListDuringLayoutTransition').checked = showCourseListDuringLayoutTransition === true;
+  document.getElementById('homeworkReminderEnabled').checked = homeworkReminderEnabled === undefined
+    ? DEFAULT_HOMEWORK_REMINDER_ENABLED
+    : !!homeworkReminderEnabled;
+  document.getElementById('homeworkBackgroundRefreshEnabled').checked = homeworkBackgroundRefreshEnabled === true;
+  document.getElementById('homeworkNewAssignmentNotificationEnabled').checked = homeworkNewAssignmentNotificationEnabled === true;
+  document.getElementById('backgroundAutoUpdateEnabled').checked = backgroundAutoUpdateEnabled === undefined
+    ? DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED
+    : backgroundAutoUpdateEnabled === true;
+  const updatePromptStored = await chrome.storage.local.get(['backgroundAutoInstallForcedEnabled']);
+  const forcedUpdateInput = document.getElementById('backgroundAutoInstallForcedEnabled');
+  const forcedUpdateModal = document.getElementById('forced-update-confirm-modal');
+  forcedUpdateInput.checked = updatePromptStored.backgroundAutoInstallForcedEnabled !== false;
+  let forcedUpdateChangeTarget = null;
+  const requestForcedUpdateChange = (input) => {
+    forcedUpdateChangeTarget = input;
+    input.checked = true;
+    forcedUpdateModal.querySelector('.reset-confirm-message').textContent = input === forcedUpdateInput
+      ? '关闭后可能错过重要更新，导致部分功能不可用。确定要关闭「自动安装强制更新」吗？'
+      : '关闭「后台自动检查并安装更新」也会停止强制更新的自动安装，可能错过重要更新，导致部分功能不可用。确定要关闭吗？';
+    forcedUpdateModal.style.display = 'flex';
+    document.getElementById('forced-update-confirm-cancel').focus();
+  };
+  const cancelForcedUpdateChange = () => {
+    forcedUpdateModal.style.display = 'none';
+    forcedUpdateChangeTarget?.focus();
+    forcedUpdateChangeTarget = null;
+  };
+  forcedUpdateInput.addEventListener('change', async () => {
+    if (!forcedUpdateInput.checked) {
+      requestForcedUpdateChange(forcedUpdateInput);
+      return;
+    }
+    await chrome.storage.local.set({ backgroundAutoInstallForcedEnabled: true });
+    setMsg('已启用强制更新自动安装');
+  });
+  document.getElementById('forced-update-confirm-cancel').addEventListener('click', cancelForcedUpdateChange);
+  forcedUpdateModal.addEventListener('click', (event) => {
+    if (event.target === forcedUpdateModal) cancelForcedUpdateChange();
+  });
+  document.getElementById('forced-update-confirm-submit').addEventListener('click', async () => {
+    if (forcedUpdateChangeTarget === forcedUpdateInput) {
+      await chrome.storage.local.set({ backgroundAutoInstallForcedEnabled: false });
+      forcedUpdateInput.checked = false;
+      setMsg('已关闭强制更新自动安装');
+    } else if (forcedUpdateChangeTarget) {
+      await applyBackgroundAutoUpdateChange(false);
+    }
+    cancelForcedUpdateChange();
+  });
+  forcedUpdateModal.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') cancelForcedUpdateChange();
+  });
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.backgroundAutoInstallForcedEnabled) {
+      forcedUpdateInput.checked = changes.backgroundAutoInstallForcedEnabled.newValue !== false;
+      forcedUpdateModal.style.display = 'none';
+    }
+  });
+  document.getElementById('backgroundAutoInstallOptionalEnabled').checked = backgroundAutoInstallOptionalEnabled === true;
+  document.getElementById('updateDirectoryStartupCheckEnabled').checked = updateDirectoryStartupCheckEnabled !== false;
+  for (const id of ['splashScreenEnabled', 'courseHelperExpandedByDefault', 'fullscreenTopBarFullWidth', 'stickyCourseHeader', 'courseHelperIndependentPlatformScroll', 'swapPageColumns', 'limitExpandedHeight']) {
     document.getElementById(id).addEventListener('change', async (event) => {
       await chrome.storage.local.set({ [id]: event.currentTarget.checked });
       setMsg('已应用更改');
     });
   }
+  const updaterProgressController = globalThis.BjtuUpdaterProgressOptions?.init?.({
+    root: document.getElementById('updaterProgressNotificationOptions'),
+    storage: chrome.storage.local,
+    setMessage: (text, ok) => setMsg(text, ok)
+  }) || null;
+  const updaterProxyController = globalThis.BjtuUpdaterProxyOptions?.init?.({
+    root: document.getElementById('updaterProxyOptions'),
+    storage: chrome.storage.local,
+    sources: globalThis.BjtuUpdaterSources,
+    setMessage: text => setMsg(text)
+  }) || null;
+  const updateFileConcurrencyInput = document.getElementById('updateFileConcurrency');
+  const androidRecommendationSelect = document.getElementById('androidRuntimeRecommendationMode');
+  const androidRecommendationKey = 'androidRuntimeRecommendationSeen';
+  const renderAndroidRecommendation = value => {
+    androidRecommendationSelect.value = value?.never ? 'never' : (value?.apkVersion || value?.version) ? 'update' : 'open';
+  };
+  renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
+  androidRecommendationSelect.addEventListener('change', async () => {
+    const mode = androidRecommendationSelect.value;
+    androidRecommendationSelect.disabled = true;
+    try {
+      let preference = mode === 'never' ? { never: true } : {};
+      if (mode === 'update') {
+        const { version } = await globalThis.BjtuAndroidRelease.read();
+        if (!version) throw new Error('APK 下载链接中没有版本号');
+        preference = { apkVersion: version };
+      }
+      await chrome.storage.local.set({ [androidRecommendationKey]: preference });
+    } catch (error) {
+      renderAndroidRecommendation((await chrome.storage.local.get(androidRecommendationKey))[androidRecommendationKey]);
+      setMsg(`未能保存提醒设置：${error.message}`, false);
+    } finally {
+      androidRecommendationSelect.disabled = false;
+    }
+  });
+  BjtuUpdateState.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[androidRecommendationKey]) {
+      renderAndroidRecommendation(changes[androidRecommendationKey].newValue);
+    }
+  });
+  if (globalThis.BjtuUpdateFileSystem) {
+    const { normalizeFileConcurrency } = globalThis.BjtuUpdateFileSystem;
+    const stored = await chrome.storage.local.get('updateFileConcurrency');
+    updateFileConcurrencyInput.value = String(normalizeFileConcurrency(stored.updateFileConcurrency) ?? '');
+    updateFileConcurrencyInput.addEventListener('change', async () => {
+      const count = normalizeFileConcurrency(updateFileConcurrencyInput.value);
+      updateFileConcurrencyInput.value = String(count ?? '');
+      await chrome.storage.local.set({ updateFileConcurrency: count });
+      setMsg('已应用更改');
+    });
+    BjtuUpdateState.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.updateFileConcurrency) {
+        updateFileConcurrencyInput.value = String(normalizeFileConcurrency(changes.updateFileConcurrency.newValue) ?? '');
+      }
+    });
+  }
+  setScheduleIntervalEditor('backgroundAutoUpdateInterval', backgroundAutoUpdateIntervalMinutes, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
+  setScheduleIntervalEditor('homeworkBackgroundRefreshInterval', homeworkBackgroundRefreshIntervalMinutes, DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES);
+  updateThemeModeUi(themeMode);
+  const dateSeparator = document.getElementById('dateSeparator');
+  const dateOrder = document.getElementById('dateOrder');
+  const dateSeparatorCustom = document.getElementById('dateSeparatorCustom');
+  const updateDateUi = () => {
+    const value = BjtuDateTime.getSettings();
+    dateSeparator.value = ['/', '-', '.'].includes(value.separator) ? value.separator : 'custom';
+    if (document.activeElement !== dateSeparatorCustom) dateSeparatorCustom.value = value.separator;
+    dateSeparatorCustom.hidden = dateSeparator.value !== 'custom';
+    dateOrder.value = value.order;
+  };
+  updateDateUi();
+  window.addEventListener('bjtu-date-format-change', updateDateUi);
+  for (const input of [dateSeparator, dateSeparatorCustom, dateOrder]) input.addEventListener('change', () => {
+    dateSeparatorCustom.hidden = dateSeparator.value !== 'custom';
+    if (input === dateSeparator && dateSeparator.value === 'custom') { dateSeparatorCustom.focus(); return; }
+    const separator = dateSeparator.value === 'custom' ? dateSeparatorCustom.value : dateSeparator.value;
+    void chrome.storage.local.set({ dateFormatSettings: BjtuDateTime.normalize({ separator, order: dateOrder.value }) });
+  });
+  let currentFontSizeSettings = globalThis.BjtuTypography?.normalizeSettings(fontSizeSettings)
+    || { ...DEFAULT_FONT_SIZE_SETTINGS };
+  let animationSpeedDragging = false;
+  let animationSpeedWritePromise = null;
+  let pendingAnimationSpeed = null;
+  let animationUiRefreshRevision = 0;
+  updateAnimationUi(animationMode, animationSpeed);
+  updateFontSizeUi();
+  globalThis.BjtuOptionsModules?.revealSection?.('appearance');
+  function updateThemeModeUi(value) {
+    const mode = globalThis.BjtuTheme?.normalizeMode(value) || DEFAULT_THEME_MODE;
+    const container = document.getElementById('themeMode');
+    const btns = container.querySelectorAll('.theme-mode-btn');
+    btns.forEach((btn) => {
+      const isActive = btn.dataset.value === mode;
+      btn.classList.toggle('theme-mode-btn--active', isActive);
+      btn.classList.remove('theme-mode-btn--system-active');
+    });
+    if (mode === 'system') {
+      const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)')?.matches;
+      const systemValue = prefersDark ? 'dark' : 'light';
+      const systemBtn = container.querySelector(`.theme-mode-btn[data-value="${systemValue}"]`);
+      if (systemBtn) systemBtn.classList.add('theme-mode-btn--system-active');
+    }
+  }
+
+  function formatAnimationSpeedValue(value) {
+    return String(Number(value));
+  }
+
+  async function syncAnimationUiFromStorage() {
+    const revision = ++animationUiRefreshRevision;
+    const data = await chrome.storage.local.get(['animationMode', 'animationSpeed']);
+    if (revision !== animationUiRefreshRevision || animationSpeedDragging || animationSpeedWritePromise) return;
+    updateAnimationUi(data.animationMode, data.animationSpeed);
+  }
+
+  function persistAnimationSpeed(value) {
+    pendingAnimationSpeed = value;
+    if (!animationSpeedWritePromise) {
+      animationSpeedWritePromise = (async () => {
+        while (pendingAnimationSpeed !== null) {
+          const speed = pendingAnimationSpeed;
+          pendingAnimationSpeed = null;
+          await chrome.storage.local.set({ animationSpeed: speed });
+        }
+      })().finally(() => {
+        animationSpeedWritePromise = null;
+        void syncAnimationUiFromStorage();
+      });
+    }
+    return animationSpeedWritePromise;
+  }
+
+  function updateAnimationUi(modeValue, speedValue) {
+    const mode = globalThis.BjtuMotion?.normalizeMode(modeValue) || DEFAULT_ANIMATION_MODE;
+    const speed = globalThis.BjtuMotion?.normalizeSpeed(speedValue) || DEFAULT_ANIMATION_SPEED;
+    const container = document.getElementById('animationMode');
+    container.querySelectorAll('.animation-mode-btn').forEach((btn) => {
+      btn.classList.toggle('animation-mode-btn--active', btn.dataset.value === mode);
+      btn.classList.remove('animation-mode-btn--system-active');
+    });
+    const systemReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true;
+    if (mode === 'system') {
+      container.querySelector(`.animation-mode-btn[data-value="${systemReduced ? 'off' : 'on'}"]`)
+        ?.classList.add('animation-mode-btn--system-active');
+    }
+    const enabled = mode === 'on' || (mode === 'system' && !systemReduced);
+    const speedOption = document.getElementById('animationSpeedOption');
+    const speedInput = document.getElementById('animationSpeed');
+    speedOption.hidden = !enabled;
+    speedInput.min = String(Math.min(0.25, speed));
+    speedInput.max = String(Math.max(2, speed));
+    speedInput.value = String(speed);
+    document.getElementById('animationSpeedValue').value = formatAnimationSpeedValue(speed);
+  }
+
+  function updateFontSizeUi() {
+    document.querySelectorAll('[data-font-size-category]').forEach((input) => {
+      const category = String(input.dataset.fontSizeCategory || '');
+      const defaultSize = DEFAULT_FONT_SIZE_SETTINGS[category] ?? 13;
+      const currentSize = currentFontSizeSettings[category] ?? defaultSize;
+      input.value = String(currentSize);
+      const resetButton = input.closest('.font-size-item')?.querySelector('.font-size-default');
+      if (resetButton instanceof HTMLButtonElement) resetButton.hidden = Number(currentSize) === Number(defaultSize);
+    });
+  }
+
   document.getElementById('themeMode').addEventListener('click', async (e) => {
     const btn = e.target.closest('.theme-mode-btn');
     if (!btn) return;
@@ -2392,6 +2625,364 @@ async function initPlatformOptions() {
     updateAnimationUi(globalThis.BjtuMotion?.getMode(), globalThis.BjtuMotion?.getSpeed());
   };
   if (typeof systemMotionMedia?.addEventListener === 'function') systemMotionMedia.addEventListener('change', onSystemMotionChange);
+
+  const backgroundAutoUpdateStatusEl = document.getElementById('backgroundAutoUpdateStatus');
+  const homeworkBackgroundRefreshInput = document.getElementById('homeworkBackgroundRefreshEnabled');
+  const homeworkReminderAccountSelect = document.getElementById('homeworkReminderAccount');
+  const reminderScopeSettings = await chrome.storage.local.get('homeworkReminderOnlySelectedAccount');
+  const onlySelectedAccountInput = document.getElementById('homeworkReminderOnlySelectedAccount');
+  onlySelectedAccountInput.checked = reminderScopeSettings.homeworkReminderOnlySelectedAccount !== false;
+  onlySelectedAccountInput.addEventListener('change', async () => {
+    await chrome.storage.local.set({ homeworkReminderOnlySelectedAccount: onlySelectedAccountInput.checked });
+    setMsg('已应用更改');
+  });
+  const homeworkNewAssignmentNotificationInput = document.getElementById('homeworkNewAssignmentNotificationEnabled');
+  const foregroundNewHomeworkInput = document.getElementById('homeworkForegroundNewAssignmentNotificationEnabled');
+  const foregroundNewHomeworkSettings = await chrome.storage.local.get('homeworkForegroundNewAssignmentNotificationEnabled');
+  foregroundNewHomeworkInput.checked = foregroundNewHomeworkSettings.homeworkForegroundNewAssignmentNotificationEnabled === true;
+  foregroundNewHomeworkInput.addEventListener('change', async () => {
+    void renderHomeworkBackgroundPlatforms();
+    await chrome.storage.local.set({ homeworkForegroundNewAssignmentNotificationEnabled: foregroundNewHomeworkInput.checked });
+    setMsg('已应用更改');
+  });
+  const homeworkBackgroundRefreshStatusEl = document.getElementById('homeworkBackgroundRefreshStatus');
+  const systemNotificationStatusEl = document.getElementById('systemNotificationStatus');
+  let currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(homeworkReminderMinutes);
+  let currentHomeworkReminderAccount = String(homeworkReminderAccount || '').trim();
+  let portalLoginContext = await chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).catch(() => null);
+
+  const renderSystemNotificationStatus = (status) => {
+    if (!(systemNotificationStatusEl instanceof HTMLElement)) return;
+    if (!status || typeof status !== 'object') {
+      systemNotificationStatusEl.textContent = '尚未测试系统通知。';
+      return;
+    }
+    const time = formatExtensionRuntimeTime(status.attemptedAt);
+    systemNotificationStatusEl.textContent = status.status === 'success'
+      ? `浏览器已于 ${time} 创建系统通知。`
+      : `最近创建失败：${String(status.error || '未知错误')}`;
+  };
+  renderSystemNotificationStatus(systemNotificationStatus);
+
+  let latestBackgroundAutoUpdateStatus = backgroundAutoUpdateStatus;
+  const renderBackgroundAutoUpdateStatus = (status = latestBackgroundAutoUpdateStatus) => {
+    latestBackgroundAutoUpdateStatus = status;
+    if (!(backgroundAutoUpdateStatusEl instanceof HTMLElement)) return;
+    const enabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
+    const state = String(status?.status || 'waiting');
+    const activeInstall = !!(status?.manual || status?.clean) &&
+      ['downloading', 'selecting-modules', 'installing', 'reloading'].includes(state);
+    if (!enabled && !activeInstall) {
+      backgroundAutoUpdateStatusEl.textContent = '后台自动更新未启用。';
+      return;
+    }
+    const versionName = String(status?.name || status?.version || status?.ver || '').trim();
+    const messages = {
+      checking: '正在后台检查更新…',
+      'foreground-active': `扩展前台页面仍在使用，后台更新将在页面关闭后的例行检查中继续${versionName ? `（已检测到 ${versionName}）` : ''}。`,
+      latest: `已是最新版本${versionName ? `：${versionName}` : ''}。`,
+      'directory-required': `检测到${versionName ? ` ${versionName}` : '新版本'}，请先在全屏页面手动更新一次并授权扩展安装目录。`,
+      'optional-update-available': `检测到非强制更新${versionName ? `：${versionName}` : ''}，已按设置保留为手动更新。`,
+      downloading: `正在后台下载${versionName ? ` ${versionName}` : '更新'}…`,
+      'selecting-modules': '等待在发起更新的页面确认模块…',
+      installing: status?.clearing ? '正在清理扩展安装目录…'
+        : `正在后台写入更新文件${status?.total ? `：${Number(status.completed || 0)} / ${Number(status.total)}` : ''}。`,
+      reloading: '更新已写入，正在自动重新加载扩展…',
+      'reload-pending': `更新文件已写入${versionName ? `（${versionName}）` : ''}，正在等待扩展重新加载。`,
+      'reload-cooldown': `本地版本仍未更新${versionName ? `（目标 ${versionName}）` : ''}，将在下一轮后台检查时重新覆盖。`,
+      complete: `后台更新已完成${versionName ? `：${versionName}` : ''}${status?.reloaded ? '，扩展已自动重新加载' : ''}。`,
+      error: `后台自动更新失败：${String(status?.error || '未知错误')}`
+    };
+    backgroundAutoUpdateStatusEl.textContent = messages[state] || '等待下一次后台更新检查。';
+  };
+  renderBackgroundAutoUpdateStatus(backgroundAutoUpdateStatus);
+
+  const updateBackgroundAutoUpdateOptionsDisabled = () => {
+    const parentEnabled = !!document.getElementById('backgroundAutoUpdateEnabled')?.checked;
+    for (const id of ['backgroundAutoInstallOptionalEnabled', 'backgroundAutoInstallForcedEnabled']) {
+      const child = document.getElementById(id);
+      if (!(child instanceof HTMLInputElement || child instanceof HTMLSelectElement)) continue;
+      child.disabled = !parentEnabled;
+      child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+    }
+    if (updaterProxyController) {
+      updaterProxyController.setDisabled(!parentEnabled);
+    } else {
+      const proxyRoot = document.getElementById('updaterProxyOptions');
+      proxyRoot?.classList.toggle('is-disabled', !parentEnabled);
+      proxyRoot?.querySelectorAll('input[name="updaterProxyMode"]').forEach((input) => { input.disabled = !parentEnabled; });
+    }
+    if (updaterProgressController) {
+      updaterProgressController.setDisabled(!parentEnabled);
+    } else {
+      for (const id of ['updaterDownloadProgressNotificationEnabled', 'updaterInstallProgressNotificationEnabled']) {
+        const child = document.getElementById(id);
+        if (!(child instanceof HTMLInputElement)) continue;
+        child.disabled = !parentEnabled;
+        child.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+      }
+      document.getElementById('updaterProgressNotificationOptions')?.querySelectorAll('input[type="radio"]').forEach((input) => {
+        input.disabled = !parentEnabled;
+        input.closest('label')?.classList.toggle('is-disabled', !parentEnabled);
+      });
+    }
+    const editor = document.getElementById('backgroundAutoUpdateIntervalEditor');
+    editor?.classList.toggle('is-disabled', !parentEnabled);
+    editor?.querySelectorAll('input,select').forEach((control) => { control.disabled = !parentEnabled; });
+  };
+
+  const renderHomeworkBackgroundPlatforms = async () => {
+    const notificationsEnabled = foregroundNewHomeworkInput.checked || homeworkNewAssignmentNotificationInput.checked;
+    const intervalEditor = document.getElementById('homeworkBackgroundRefreshIntervalEditor');
+    intervalEditor.classList.toggle('is-disabled', !notificationsEnabled);
+    intervalEditor.querySelectorAll('input,select').forEach((control) => {
+      control.disabled = !notificationsEnabled;
+    });
+    const stored = await chrome.storage.local.get(['homeworkBackgroundRefreshPlatforms', 'platformEnabled', 'popupFullscreenCourseCache']);
+    const installed = await globalThis.BjtuModuleRegistry.ready;
+    const selected = new Set(stored.homeworkBackgroundRefreshPlatforms || []);
+    const cached = stored.popupFullscreenCourseCache || {};
+    const enabled = normalizePlatformEnabled(stored.platformEnabled);
+    const labels = { ve: '智慧课程平台', ykt: '雨课堂', mooc: '中国大学MOOC', xuetangx: '学堂在线', mrjzy: '每日交作业', jlgj: '接龙管家', citel: 'CITEL', phyvlab: '物理在线' };
+    const container = document.getElementById('homeworkBackgroundRefreshPlatforms');
+    container.replaceChildren();
+    for (const [id, name] of Object.entries(labels)) {
+      if (!installed[id]) continue;
+      const available = enabled[id] && cached.platformLoginState?.[id] === 'online';
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'checkbox'; input.value = id;
+      input.checked = selected.has(id); input.disabled = !notificationsEnabled || !available;
+      label.classList.toggle('is-unavailable', !notificationsEnabled || !available);
+      input.style.pointerEvents = notificationsEnabled && available ? '' : 'none';
+      label.addEventListener('click', (event) => {
+        if (!notificationsEnabled) { event.preventDefault(); return; }
+        if (available) return;
+        event.preventDefault();
+        setMsg('请先启用该平台', false);
+      });
+      label.append(input, name); container.append(label);
+      input.addEventListener('change', async () => {
+        const latest = await chrome.storage.local.get('homeworkBackgroundRefreshPlatforms');
+        const platforms = new Set(latest.homeworkBackgroundRefreshPlatforms || []);
+        input.checked ? platforms.add(id) : platforms.delete(id);
+        await chrome.storage.local.set({ homeworkBackgroundRefreshPlatforms: [...platforms] });
+        setMsg('已应用更改');
+      });
+    }
+  };
+  const renderHomeworkBackgroundRefreshStatus = (status) => {
+    if (!(homeworkBackgroundRefreshStatusEl instanceof HTMLElement)) return;
+    if (!homeworkBackgroundRefreshInput.checked && !document.querySelector('#homeworkBackgroundRefreshPlatforms input:checked')) {
+      homeworkBackgroundRefreshStatusEl.textContent = '后台作业获取未启用。';
+      return;
+    }
+    const state = String(status?.status || 'waiting');
+    const messages = {
+      loading: homeworkBackgroundRefreshInput.checked
+        ? `正在后台维护 ${String(status?.account || '')} 的登录状态…` : '正在后台获取所选平台的作业…',
+      'login-maintained': `已维护 ${String(status?.account || '')} 的登录状态。`,
+      complete: `最近刷新完成：${Number(status?.courseCount || 0)} 门课程，${Number(status?.homeworkCount || 0)} 项未交作业。`,
+      'foreground-open': '已打开扩展课程页面，本轮不执行后台获取。',
+      error: `最近刷新失败：${String(status?.error || '未知错误')}`
+    };
+    homeworkBackgroundRefreshStatusEl.textContent = messages[state] || '等待下一次后台作业获取。';
+  };
+  updateBackgroundAutoUpdateOptionsDisabled();
+  void Promise.all([updaterProgressController?.ready, updaterProxyController?.ready])
+    .then(() => globalThis.BjtuOptionsModules?.revealSection?.('updater'));
+
+  const renderHomeworkReminderAccounts = (context) => {
+    if (!(homeworkReminderAccountSelect instanceof HTMLSelectElement)) return;
+    const history = Array.isArray(context?.history) ? context.history : [];
+    const selected = currentHomeworkReminderAccount;
+    homeworkReminderAccountSelect.replaceChildren();
+    homeworkReminderAccountSelect.append(new Option('最后登录的账号', ''));
+    history.forEach((account) => {
+      const loginName = String(account?.loginName || account?.userId || '').trim();
+      if (!loginName) return;
+      const userName = String(account?.userName || '').trim();
+      const roleName = String(account?.roleName || '').trim();
+      homeworkReminderAccountSelect.append(new Option(
+        [loginName, roleName, userName].filter(Boolean).join(' '),
+        loginName
+      ));
+    });
+    if (history.some((account) => String(account?.loginName || account?.userId || '').trim() === selected)) {
+      homeworkReminderAccountSelect.value = selected;
+    } else {
+      homeworkReminderAccountSelect.value = '';
+    }
+  };
+  renderHomeworkReminderAccounts(portalLoginContext);
+  void renderHomeworkBackgroundPlatforms();
+  renderHomeworkBackgroundRefreshStatus(homeworkBackgroundRefreshStatus);
+
+  const updateHomeworkReminderDisabled = () => {
+    const disabled = !document.getElementById('homeworkReminderEnabled').checked;
+    const editor = document.getElementById('homeworkReminderEditor');
+    editor.classList.toggle('is-disabled', disabled);
+    editor.querySelectorAll('input,select,button').forEach((control) => { control.disabled = disabled; });
+  };
+  const renderHomeworkReminderNodes = () => {
+    const list = document.getElementById('homeworkReminderNodeList');
+    list.innerHTML = currentHomeworkReminderMinutes.map((minutes) => `
+      <span class="reminder-node">${formatHomeworkReminderMinutes(minutes)}<button type="button" data-remove-reminder-minutes="${minutes}" title="删除" aria-label="删除 ${formatHomeworkReminderMinutes(minutes)}">×</button></span>
+    `).join('');
+  };
+  const persistHomeworkReminderSettings = async () => {
+    await chrome.storage.local.set({
+      homeworkReminderEnabled: !!document.getElementById('homeworkReminderEnabled').checked,
+      homeworkReminderMinutes: currentHomeworkReminderMinutes
+    });
+    setMsg('已应用更改');
+  };
+  renderHomeworkReminderNodes();
+  updateHomeworkReminderDisabled();
+  updatePopupCacheDisabled();
+  finishOptionsSectionContentLoading();
+
+  try {
+    BjtuUpdateState.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (changes.platformEnabled || changes.popupFullscreenCourseCache || changes.homeworkBackgroundRefreshPlatforms) {
+        void renderHomeworkBackgroundPlatforms();
+      }
+      if (changes.homeworkReminderOnlySelectedAccount) onlySelectedAccountInput.checked = changes.homeworkReminderOnlySelectedAccount.newValue !== false;
+      if (changes.homeworkForegroundNewAssignmentNotificationEnabled) foregroundNewHomeworkInput.checked = changes.homeworkForegroundNewAssignmentNotificationEnabled.newValue === true;
+      let uiOrderChanged = false;
+      if (changes.optionsSectionOrder) {
+        currentOptionsSectionOrder = normalizeOptionsSectionOrder(changes.optionsSectionOrder.newValue);
+        applyOptionsSectionOrder();
+        renderUiOrderEditor();
+        uiOrderChanged = true;
+      }
+      if (changes.platformOrder) {
+        currentPlatformOrder = normalizePlatformOrder(changes.platformOrder.newValue);
+        applyPlatformOrderToOptions();
+        renderUiOrderEditor();
+        uiOrderChanged = true;
+      }
+      if (uiOrderChanged) {
+        applyInstalledModuleListOrder();
+        renderOptionsSectionNav();
+      }
+      for (const key of Object.keys(radioOptions)) {
+        if (changes[key]) setRadioOption(key, changes[key].newValue);
+      }
+      if (changes.collapseHomeworkDetailsDownward) {
+        applyBooleanUiLocal('collapseHomeworkDetailsDownward', changes.collapseHomeworkDetailsDownward.newValue, true);
+      }
+      if (changes.scrollExpandHomeworkLists) {
+        applyBooleanUiLocal('scrollExpandHomeworkLists', changes.scrollExpandHomeworkLists.newValue, false);
+      }
+      if (changes.scrollCollapseHomeworkLists) {
+        applyBooleanUiLocal('scrollCollapseHomeworkLists', changes.scrollCollapseHomeworkLists.newValue, true);
+      }
+      if (changes.homeworkDetailCollapsedLines) {
+        document.getElementById('homeworkDetailCollapsedLines').value = String(normalizeDetailCollapsedLines(
+          changes.homeworkDetailCollapsedLines.newValue,
+          DEFAULT_HOMEWORK_DETAIL_COLLAPSED_LINES,
+          true
+        ) ?? '');
+      }
+      if (changes.courseHelperExpandedByDefault) {
+        applyBooleanUiLocal('courseHelperExpandedByDefault', changes.courseHelperExpandedByDefault.newValue, DEFAULT_COURSE_HELPER_EXPANDED);
+      }
+      if (changes.courseHelperIndependentPlatformScroll) {
+        applyBooleanUiLocal('courseHelperIndependentPlatformScroll', changes.courseHelperIndependentPlatformScroll.newValue, true);
+      }
+      if (changes.swapPageColumns) applyBooleanUiLocal('swapPageColumns', changes.swapPageColumns.newValue, false);
+      if (changes.limitExpandedHeight) applyBooleanUiLocal('limitExpandedHeight', changes.limitExpandedHeight.newValue, true);
+      if (changes.appearanceSkin) skinSelect.value = changes.appearanceSkin.newValue || 'classic';
+      if (changes.fullscreenTopBarFullWidth) {
+        applyBooleanUiLocal('fullscreenTopBarFullWidth', changes.fullscreenTopBarFullWidth.newValue, false);
+      }
+      if (changes.stickyCourseHeader) {
+        applyBooleanUiLocal('stickyCourseHeader', changes.stickyCourseHeader.newValue, true);
+      }
+      if (changes.splashScreenEnabled) {
+        applyBooleanUiLocal('splashScreenEnabled', changes.splashScreenEnabled.newValue, false);
+      }
+      if (changes.showCourseListDuringLayoutTransition) {
+        applyBooleanUiLocal(
+          'showCourseListDuringLayoutTransition',
+          changes.showCourseListDuringLayoutTransition.newValue,
+          DEFAULT_SHOW_COURSE_LIST_DURING_LAYOUT_TRANSITION
+        );
+      }
+      if (changes.themeMode) updateThemeModeUi(changes.themeMode.newValue);
+      if (changes.homeworkReminderEnabled) {
+        applyBooleanUiLocal('homeworkReminderEnabled', changes.homeworkReminderEnabled.newValue, DEFAULT_HOMEWORK_REMINDER_ENABLED);
+        updateHomeworkReminderDisabled();
+      }
+      if (changes.homeworkReminderMinutes) {
+        currentHomeworkReminderMinutes = normalizeHomeworkReminderMinutes(changes.homeworkReminderMinutes.newValue);
+        renderHomeworkReminderNodes();
+      }
+      if (changes.homeworkBackgroundRefreshEnabled) {
+        applyBooleanUiLocal('homeworkBackgroundRefreshEnabled', changes.homeworkBackgroundRefreshEnabled.newValue, false);
+        void renderHomeworkBackgroundPlatforms();
+        renderHomeworkBackgroundRefreshStatus(changes.homeworkBackgroundRefreshStatus?.newValue || null);
+      }
+      if (changes.homeworkBackgroundRefreshIntervalMinutes) {
+        setScheduleIntervalEditor('homeworkBackgroundRefreshInterval', changes.homeworkBackgroundRefreshIntervalMinutes.newValue, DEFAULT_HOMEWORK_BACKGROUND_REFRESH_INTERVAL_MINUTES);
+      }
+      if (changes.homeworkNewAssignmentNotificationEnabled) {
+        applyBooleanUiLocal('homeworkNewAssignmentNotificationEnabled', changes.homeworkNewAssignmentNotificationEnabled.newValue, false);
+      }
+      if (changes.homeworkNewAssignmentNotificationEnabled || changes.homeworkForegroundNewAssignmentNotificationEnabled) {
+        void renderHomeworkBackgroundPlatforms();
+      }
+      if (changes.homeworkReminderAccount && homeworkReminderAccountSelect instanceof HTMLSelectElement) {
+        currentHomeworkReminderAccount = String(changes.homeworkReminderAccount.newValue || '').trim();
+        homeworkReminderAccountSelect.value = currentHomeworkReminderAccount;
+      }
+      if (changes.homeworkBackgroundRefreshStatus) {
+        renderHomeworkBackgroundRefreshStatus(changes.homeworkBackgroundRefreshStatus.newValue);
+      }
+      if (changes.systemNotificationStatus) {
+        renderSystemNotificationStatus(changes.systemNotificationStatus.newValue);
+      }
+      if (changes.loginAccountHistory) {
+        chrome.runtime.sendMessage({ type: 'PORTAL_LOGIN_CONTEXT' }).then((context) => {
+          if (context?.ok) portalLoginContext = context;
+          renderHomeworkReminderAccounts(portalLoginContext);
+        }).catch(() => {});
+      }
+      if (changes.animationMode || changes.animationSpeed) {
+        // Delayed storage events must not replay the slider's earlier positions.
+        void syncAnimationUiFromStorage();
+      }
+      if (changes.fontSizeSettings) {
+        currentFontSizeSettings = globalThis.BjtuTypography?.normalizeSettings(changes.fontSizeSettings.newValue)
+          || { ...DEFAULT_FONT_SIZE_SETTINGS };
+        updateFontSizeUi();
+      }
+      if (changes.backgroundAutoUpdateEnabled) {
+        applyBooleanUiLocal('backgroundAutoUpdateEnabled', changes.backgroundAutoUpdateEnabled.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_ENABLED);
+        updateBackgroundAutoUpdateOptionsDisabled();
+        if (!changes['updateTask.progress']) renderBackgroundAutoUpdateStatus();
+      }
+      if (changes.backgroundAutoInstallOptionalEnabled) {
+        applyBooleanUiLocal('backgroundAutoInstallOptionalEnabled', changes.backgroundAutoInstallOptionalEnabled.newValue, DEFAULT_BACKGROUND_AUTO_INSTALL_OPTIONAL_ENABLED);
+      }
+      if (changes.updateDirectoryStartupCheckEnabled) {
+        applyBooleanUiLocal('updateDirectoryStartupCheckEnabled', changes.updateDirectoryStartupCheckEnabled.newValue, true);
+      }
+      if (changes.backgroundAutoUpdateIntervalMinutes) {
+        setScheduleIntervalEditor('backgroundAutoUpdateInterval', changes.backgroundAutoUpdateIntervalMinutes.newValue, DEFAULT_BACKGROUND_AUTO_UPDATE_INTERVAL_MINUTES);
+      }
+      if (changes['updateTask.progress']) renderBackgroundAutoUpdateStatus(changes['updateTask.progress'].newValue ?? null);
+    });
+  } catch {
+    // ignore non-extension contexts
+  }
+
+  function applyBooleanUiLocal(id, raw, fallback = true) {
+    const element = document.getElementById(id);
+    if (element instanceof HTMLInputElement) element.checked = raw === undefined ? fallback : !!raw;
+  }
 
   document.getElementById('homeworkReminderEnabled').addEventListener('change', async () => {
     updateHomeworkReminderDisabled();
