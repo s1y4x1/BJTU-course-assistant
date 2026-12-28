@@ -16,13 +16,6 @@
       for (const key of Object.keys(defaults)) root.querySelector('#'+key).addEventListener('change', event => {
         void chrome.storage.local.set({[key]:event.target.checked}).catch(e => setMessage(e.message,false));
       });
-      root.querySelector('#chatroomOpen').addEventListener('click', async event => {
-        event.preventDefault();
-        try {
-          if (!global.BjtuChatroomLauncher) await global.BjtuModuleRegistry.loadScript('modules/chatroom/launch.js');
-          await global.BjtuChatroomLauncher.open();
-        } catch(e) { setMessage(e.message,false); }
-      });
       // Registry supplies settings.js for dynamic fragments; standalone HTML
       // includes the same dependency directly.
       if (!global.BjtuChatroomSettings) throw new Error('聊天室 settings.js 未加载，请检查模块依赖。');

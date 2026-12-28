@@ -122,7 +122,7 @@ html[data-color-scheme] :is(body, .left-column, .right-column, .page-top-config)
 html[data-color-scheme] .right-column {
   --course-header-sticky-bg:var(--bjtu-page-background) !important;
 }
-html[data-color-scheme] :is(.config-area, [data-options-section], [data-options-fragment]),
+html[data-color-scheme] :is(.config-area, [data-options-section], [data-options-fragment]):not(.fullscreen-module-window),
 html[data-color-scheme] .file-item:not(:where(.hw-card-item *, .result-area *)),
 html[data-color-scheme] #drop-zone:not(:where(.dragover, .dragover-invalid, .dragover-text)) {
   background:var(--bjtu-card-background) !important;
@@ -686,7 +686,7 @@ html[data-color-scheme="dark"] .animation-mode-btn--system-active {
 }
 html[data-color-scheme="dark"] .animation-speed-value-wrap { color:#cbd5e1; }
 html[data-color-scheme="dark"] .option-default-btn { color:#94a3b8; }
-html[data-color-scheme="dark"] :is(#options-content-columns > div, #options-controlled-content > [data-options-section], body.module-options-standalone > [data-options-fragment]) {
+html[data-color-scheme="dark"]:not(.app-window-embedded) :is(#options-content-columns > div, #options-controlled-content > [data-options-section], body.module-options-standalone > [data-options-fragment]) {
   background:var(--bjtu-card-background) !important;
   border-color: #334155 !important;
 }
@@ -952,6 +952,9 @@ body:not(.llm-chat-standalone) #llm-chat-panel > :not(.llm-chat-header) {
   backdrop-filter:var(--page-filter);
 }
 html.app-window-embedded, html.app-window-embedded:root body,
+html.app-window-embedded:root [class*="-options-card"],
+html:root .fullscreen-module-window[class*="-options-card"],
+html:root .fullscreen-module-window [class*="-options-card"],
 html.app-window-embedded body > [data-options-fragment],
 html.app-window-embedded .lepao-card,
 html.app-window-embedded .chat-layout > .card,
@@ -972,6 +975,7 @@ html.app-window-embedded:root body.module-options-standalone > [data-options-fra
   box-shadow:none;
 }
 html.app-window-embedded .module-options-standalone > [data-options-fragment] > .section-title { display:none !important; }
+html.app-window-embedded :is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone) { background:transparent !important; }
 
 #__bjtu_qr_tooltip__ {
   --popup-alpha:var(--bjtu-linkQr-alpha,.5);

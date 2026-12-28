@@ -1,6 +1,18 @@
 (function initStandaloneModuleOptions(global) {
   'use strict';
 
+  const layer = global.frameElement?.parentElement;
+  if (layer?.classList.contains('window-options')) {
+    document.addEventListener('click', event => {
+      if (!event.target.closest('a:is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone)')) return;
+      const back = layer.parentElement?.querySelector('.window-settings');
+      if (!back || layer.hidden) return;
+      event.preventDefault();
+      back.click();
+      back.focus();
+    });
+  }
+
   function setMessage(text, ok = true, options = {}) {
     global.BjtuOptionsMessage.show(text, ok, options);
   }
