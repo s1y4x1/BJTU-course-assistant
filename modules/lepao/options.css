@@ -3,11 +3,12 @@
 .lepao-reminder-status { color:#666; font-size:var(--bjtu-font-size-body,13px); font-weight:400; }
 html[data-color-scheme=dark] .lepao-reminder-status { color:#aaa; }
 .lepao-page { background:var(--bjtu-page-background,#f9f9f9); color:var(--bjtu-text-color,inherit); font-size:var(--bjtu-font-size-body,13px); }
-body.lepao-page-embedded { box-sizing:border-box; max-width:1144px; margin:0 auto; padding:0 12px; }
-.lepao-page-embedded h1 { display:none; }
-.lepao-page h1 { font-size:var(--bjtu-font-size-primaryTitle,20px); }
+body.lepao-page-embedded { box-sizing:border-box; max-width:none; margin:0; padding:0 12px; }
+.lepao-page-embedded .section-title { display:none; }
+#lepaoDashboard > section { margin-top:16px; }
 .lepao-page h2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:var(--bjtu-font-size-secondaryTitle,16px); margin:0 0 12px; }
-.lepao-card { margin:16px 0; padding:16px; border:1px solid #ccc; border-radius:8px; background:var(--bjtu-card-background,#fff); }
+.lepao-card { padding:12px; border:1px solid #ccc; border-radius:8px; background:var(--bjtu-card-background,#fff); }
+.lepao-page-embedded .lepao-card { padding:0 0 10px; border:0; }
 .lepao-page p { line-height:1.6; }
 .lepao-page .tip { color:var(--bjtu-text-secondary,#666); font-size:var(--bjtu-font-size-body,13px); font-weight:400; }
 html[data-color-scheme=dark] .lepao-page .tip { color:var(--bjtu-text-secondary,#aaa); }
@@ -21,7 +22,7 @@ html[data-color-scheme=dark] .lepao-page .tip { color:var(--bjtu-text-secondary,
 .lepao-login-actions { margin-top:10px; }
 .lepao-page #lepaoWechat > label { margin:4px 0; }
 .lepao-page #lepaoWechat > input { margin:0; }
-#lepaoCancel,#lepaoForget { background:#64748b; }
+#lepaoForget { background:#64748b; }
 #lepaoQr { width:200px; height:200px; object-fit:contain; background:white; margin-top:12px; }
 #lepaoQrStatus { margin:4px 0; }
 .lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
@@ -49,7 +50,6 @@ html[data-color-scheme=dark] .lepao-state[data-result=failed],html[data-color-sc
 #lepaoRunStatus { white-space:pre-wrap; overflow-wrap:anywhere; }
 #lepaoRunStatus[data-error=true] { color:#dc2626; }
 html[data-color-scheme=dark] #lepaoRunStatus[data-error=true] { color:#fca5a5; }
-.lepao-oss-test > summary { cursor:pointer; font-size:var(--bjtu-font-size-secondaryTitle,16px); font-weight:600; }
 @media(max-width:600px) { .lepao-map { height:340px; } }
 .lepao-options-card .lepao-option-check { display:flex; align-items:center; gap:6px; }
 .lepao-option-check input[type=checkbox] { width:auto; margin:0; padding:0; }

@@ -25,12 +25,10 @@
   <script src="../../core/option-tips.js" defer></script>
 </head>
 <body class="module-options-standalone lepao-page">
-<main>
-  <h1>步道乐跑</h1>
-  <p>地图位置是按绘制路线计算的模拟值，不是设备真实 GPS；是否有效以乐跑判定为准。</p>
-  <div class="lepao-actions"><button id="lepaoCancel" disabled>取消当前验证</button><button id="lepaoForget">清除本模块登录状态</button></div>
-  <section class="lepao-card">
-    <h2>① 扫码登录 <span id="lepaoLoginState" class="lepao-state">未登录</span></h2>
+<main class="lepao-card">
+  <div class="section-title">步道乐跑</div>
+  <section id="lepaoLoginPanel" hidden>
+    <h2>扫码登录 <span id="lepaoLoginState" class="lepao-state">未登录</span></h2>
     <label id="lepaoProviderOption" class="lepao-inline">登录方式 <select id="lepaoProvider"><option value="wechat">微信</option><option value="qq">QQ</option></select></label>
     <div id="lepaoWechat">
       <label id="lepaoAppConfigLabel" for="lepaoAppId">微信 App ID</label><input id="lepaoAppId" class="bjtu-full-row-input" type="text" autocomplete="off" spellcheck="false" placeholder="请输入获准使用的 App ID">
@@ -42,8 +40,10 @@
     <p id="lepaoQrStatus" role="status"></p>
     <span class="tip" data-tip-target="#lepaoProviderOption">首次登录会生成并保存固定的协议设备资料，以后沿用。QQ 授权使用浏览器 Cookie，可能与其他 QQ 扫码页互相影响。授权成功不等于乐跑会话已登录，只有乐跑返回完整会话后才标记通过。</span>
   </section>
-  <section class="lepao-card">
-    <h2>② 账号与运动记录 <span id="lepaoReadState" class="lepao-state">未验证</span></h2>
+  <div id="lepaoDashboard" hidden>
+  <div class="lepao-actions"><button id="lepaoForget">清除本模块登录状态</button></div>
+  <section>
+    <h2>账号与运动记录 <span id="lepaoReadState" class="lepao-state">未验证</span></h2>
     <div class="lepao-actions">
       <label>年份 <input id="lepaoYear" type="number" min="2000" max="2200" step="1"></label>
       <button id="lepaoMore" disabled>读取下一页</button>
@@ -52,8 +52,9 @@
     <div class="lepao-table-wrap"><table><thead><tr><th>开始时间</th><th>距离</th><th>用时</th><th>状态</th></tr></thead><tbody id="lepaoRecords"></tbody></table></div>
     <p id="lepaoRecordStatus" role="status"></p>
   </section>
-  <section class="lepao-card">
-    <h2 id="lepaoTaskHeading">③ 地图与单次任务</h2>
+  <section>
+    <h2 id="lepaoTaskHeading">地图与单次任务</h2>
+    <p>地图位置是按绘制路线计算的模拟值，不是设备真实 GPS；是否有效以乐跑判定为准。</p>
     <div class="lepao-actions">
       <label class="lepao-inline">跑区 <select id="lepaoZone" disabled></select></label>
     </div>
@@ -84,13 +85,7 @@
     </div>
     <p id="lepaoRunStatus" role="status" aria-live="polite"></p>
   </section>
-  <details class="lepao-card lepao-oss-test">
-    <summary>独立 OSS 测试 <span id="lepaoUploadState" class="lepao-state">未验证</span></summary>
-    <p>使用当前账号获取临时授权，上传不足 200 B 的测试文本；使用浏览器可设置的 <code>x-oss-date</code> 签名，不设置受限的 <code>Date</code> 请求头。测试不携带回调参数；若服务器要求回调，验证会失败而不会自动重试带回调的请求。成功仅证明上传链路可用。</p>
-    <label><input id="lepaoUploadConsent" type="checkbox">允许上传一个测试对象（可能保留在服务器，不自动删除；不会被用于成绩提交）</label>
-    <div class="lepao-actions"><button id="lepaoUpload" disabled>验证 OSS 上传</button></div>
-    <pre id="lepaoUploadResult">尚未上传</pre>
-  </details>
+  </div>
   <p id="lepaoStatus" role="status" aria-live="polite"></p>
   <span class="tip" data-tip-target="#lepaoTaskHeading">协议参考 10086mea/autolepao（MIT，https://github.com/10086mea/autolepao）。本扩展尚未实测提交你的单次任务；请先核对学校规则、路线和最终结果。</span>
 </main>

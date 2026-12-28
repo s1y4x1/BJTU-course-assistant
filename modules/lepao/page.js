@@ -20,8 +20,6 @@
     for (const id of ['Login','Forget','Provider','AppId','Secret','Year']) $(id).disabled=busy;
     if (globalThis.BjtuLepaoTaskUi?.blocksAccountChange()) for (const id of ['Login','Forget']) $(id).disabled=true;
     $('More').disabled=busy || !account || !page || !records.length;
-    $('Upload').disabled=busy || !account || !$('UploadConsent').checked;
-    $('Cancel').disabled=!busy;
   }
   function clearQr() {
     disposeQrArt?.();disposeQrArt=null;
@@ -47,7 +45,9 @@
       return true;
     } catch (error) {
       if(error.message==='乐跑登录已失效，请重新扫码'){
-        await chrome.storage.local.remove('lepaoReminderCache');setState('Login','failed','登录已失效');
+        await chrome.storage.local.remove('lepaoReminderCache');
+        showAccount(false);
+        setState('Login','failed','登录已失效');
       }
       const cancelled = current.signal.aborted;
       if(kind==='Login')setQrStatus(cancelled?'扫码登录已取消':String(error.message||error));
@@ -62,8 +62,9 @@
     await chrome.storage.local.set({lepaoSession:next});
     account=next;
   }
-  function showAccount() {
-    const loggedIn=!!(account?.uid&&account.access_token);
+  function showAccount(loggedIn=!!(account?.uid&&account.access_token)) {
+    $('LoginPanel').hidden=loggedIn;
+    $('Dashboard').hidden=!loggedIn;
     setState('Login',loggedIn?'passed':'unverified',loggedIn?'已登录':'未登录');
     $('Account').textContent=account ? JSON.stringify({姓名:account.name||account.nickname,UID:account.uid,学校ID:account.school_id||'待读取',学号:account.student_num||'待读取',协议设备:account.device_profile?.device_name},null,2) : '未登录';
   }
@@ -93,7 +94,7 @@
       await saveAccount(next,signal,revision);
     });
     setQrStatus('扫码授权与乐跑登录均成功'); showAccount();
-    records=[];page=0;showRecords(); setState('Read','unverified','未验证');setState('Upload','unverified','未验证');
+    records=[];page=0;showRecords(); setState('Read','unverified','未验证');
   });if(success&&account&&!disposed)await loadAccount();}
   $('Login').onclick=login;
   async function read(nextPage) {
@@ -120,20 +121,13 @@
   }
   $('More').onclick=()=>read(true);
   $('Year').onchange=()=>read(false);
-  $('Upload').onclick=()=>run('Upload',async(signal)=>{
-    if (!$('UploadConsent').checked) throw new Error('请先确认允许上传测试对象');
-    const result=await api.uploadProbe(account,signal);
-    $('UploadResult').textContent=JSON.stringify(result,null,2);
-  });
-  $('Cancel').onclick=()=>controller?.abort();
-  $('UploadConsent').onchange=sync;
   $('Provider').onchange=()=>{clearQr();$('Wechat').hidden=$('Provider').value!=='wechat';if(!account)void login();};
   $('Forget').onclick=async()=>{
     try {
       await BjtuLepaoTask.locked(async()=>{
         if (BjtuLepaoTask.active(await BjtuLepaoTask.read())) throw new Error('请先处理当前任务，再清除登录状态');
         sessionRevision++;account=null;records=[];page=0;clearQr();showAccount();showRecords();
-        for (const id of ['Login','Read','Upload']) setState(id,'unverified','未验证');
+        setState('Read','unverified','未验证');
         await chrome.storage.local.remove('lepaoSession');status('已清除本模块登录状态，未更改其他平台或 QQ 网站的 Cookie');
       });
     } catch(error) { status(error.message,true); }
