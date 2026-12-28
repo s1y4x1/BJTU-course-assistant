@@ -3,7 +3,7 @@
 .lepao-reminder-status { color:#666; font-size:var(--bjtu-font-size-body,13px); font-weight:400; }
 html[data-color-scheme=dark] .lepao-reminder-status { color:#aaa; }
 .lepao-page { background:var(--bjtu-page-background,#f9f9f9); color:var(--bjtu-text-color,inherit); font-size:var(--bjtu-font-size-body,13px); }
-body.lepao-page-embedded { box-sizing:border-box; max-width:none; margin:0; padding:0 12px; }
+body.lepao-page-embedded { box-sizing:border-box; max-width:1144px; margin:0 auto; padding:0 12px; }
 .lepao-page-embedded h1 { display:none; }
 .lepao-page h1 { font-size:var(--bjtu-font-size-primaryTitle,20px); }
 .lepao-page h2 { display:flex; gap:12px; flex-wrap:wrap; align-items:center; font-size:var(--bjtu-font-size-secondaryTitle,16px); margin:0 0 12px; }

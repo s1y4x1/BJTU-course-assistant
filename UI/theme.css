@@ -951,7 +951,7 @@ html.app-window-embedded .chat-layout > #sidebar-host {
   background:transparent !important;
 }
 
-html.app-window-embedded:root body.module-options-standalone {
+html.app-window-embedded:root body.module-options-standalone[data-options-module] {
   margin:0;
   padding:0;
   max-width:none;
