@@ -41,6 +41,18 @@
   const visibleCards = new WeakSet();
   const appearanceByCard = new WeakMap();
   const pendingAnimationStates = new WeakMap();
+  const pendingVisibility = new Set();
+  let scrollTimer = 0;
+  function finishScroll() {
+    scrollTimer = 0;
+    pendingVisibility.forEach(syncCardAnimation);
+    pendingVisibility.clear();
+  }
+  document.addEventListener('scroll', () => {
+    if (!animatedCards.size && !scrollTimer) return;
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(finishScroll, 120);
+  }, {capture:true, passive:true});
   const effectsObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver((entries) => {
     for (const entry of entries) {
       const card = entry.target;
@@ -60,9 +72,6 @@
   }
   const marqueeBorderMarkup = '<span class="homework-marquee-top"></span><span class="homework-marquee-right"></span>'
     + '<span class="homework-marquee-bottom"></span><span class="homework-marquee-left"></span>';
-  const marqueeResizeTimers = new WeakMap();
-  // The comet spans 12% of the perimeter: 0.12 * 2 * (width + height).
-  const marqueeLengthFactor = 0.24;
 
   function ensureMarqueeBorder(card) {
     let border = card.querySelector(':scope > .homework-marquee-border');
@@ -75,84 +84,18 @@
     if (!border.querySelector(':scope > .homework-marquee-top')) border.innerHTML = marqueeBorderMarkup;
   }
 
-  function buildMarqueeKeyframes(width, height) {
-    const W = width;
-    const H = height;
-    const L = marqueeLengthFactor * (W + H);
-    const P = 2 * (W + H);
-    const px = (value) => `${Math.round(value * 100) / 100}px`;
-    const edges = [
-      { side: 'top', axis: 'translateX', start: 0, edgeLength: W, map: (u) => u },
-      { side: 'right', axis: 'translateY', start: W, edgeLength: H, map: (u) => u },
-      { side: 'bottom', axis: 'translateX', start: W + H, edgeLength: W, map: (u) => W - L - u },
-      { side: 'left', axis: 'translateY', start: 2 * W + H, edgeLength: H, map: (u) => H - L - u }
-    ];
-    const paths = {};
-    const frame = (offset, transform, easing = 'linear') => ({offset, transform, easing});
-    edges.forEach((edge) => {
-      const end = edge.start + edge.edgeLength;
-      const wrapped = end + L > P;
-      const pos = (u) => `${edge.axis}(${px(edge.map(u))})`;
-      const frames = [];
-      if (!wrapped) {
-        const pStart = edge.start / P;
-        const pEnd = (end + L) / P;
-        if (pStart > 1e-6) {
-          frames.push(frame(0, pos(-L)));
-          frames.push(frame(pStart, pos(-L)));
-        } else {
-          frames.push(frame(0, pos(-L)));
-        }
-        frames.push(frame(pEnd, pos(edge.edgeLength)));
-        if (pEnd < 1 - 1e-6) frames.push(frame(1, pos(edge.edgeLength)));
-      } else {
-        const rEnd = end + L - P;
-        const u0 = edge.edgeLength - rEnd;
-        const p1 = rEnd / P;
-        const pA = edge.start / P;
-        frames.push(frame(0, pos(u0)));
-        frames.push(frame(p1, pos(edge.edgeLength), 'steps(1,end)'));
-        frames.push(frame(pA, pos(-L)));
-        frames.push(frame(1, pos(u0)));
-      }
-      paths['homework-marquee-' + edge.side] = frames;
-    });
-    return paths;
-  }
-
-  function updateMarqueeGeometry(card) {
-    const border = card.querySelector(':scope > .homework-marquee-border');
-    if (!border) return;
-    const width = border.offsetWidth;
-    const height = border.offsetHeight;
-    if (!(width > 0 && height > 0)) return;
-    // Update the path without replacing the animation or resetting its clock.
-    const paths = buildMarqueeKeyframes(width, height);
-    for (const animation of border.getAnimations({subtree:true})) {
-      if (animation.animationName !== 'homeworkBorderMarquee') continue;
-      const frames = paths[animation.effect.target.className];
-      if (frames) animation.effect.setKeyframes(frames);
-    }
-    setProperty(card, '--homework-marquee-length', `${(marqueeLengthFactor * (width + height)).toFixed(2)}px`);
-  }
-
-  const marqueeSizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const card = entry.target;
-      if (!card.classList.contains('homework-marquee')) continue;
-      clearTimeout(marqueeResizeTimers.get(card));
-      marqueeResizeTimers.set(card, setTimeout(() => {
-        marqueeResizeTimers.delete(card);
-        if (card.isConnected && card.classList.contains('homework-marquee')) updateMarqueeGeometry(card);
-      }, 80));
-    }
-  }) : null;
 
   function nextHomeworkPeriod(card) {
     return Math.log2(1 + Math.max(0, deadlineTime(card.dataset.homeworkDeadline) - Date.now()) / 3600000) + 0.5;
   }
 
   function syncCardAnimation(card) {
+    if (scrollTimer && animatedCards.has(card) && !document.hidden && effectsObserver
+        && document.documentElement.dataset.animationEnabled !== 'false') {
+      if (card.classList.contains('homework-marquee') !== visibleCards.has(card)) pendingVisibility.add(card);
+      else pendingVisibility.delete(card);
+      return;
+    }
     const active = animatedCards.has(card) && (!effectsObserver || visibleCards.has(card))
       && !document.hidden && document.documentElement.dataset.animationEnabled !== 'false';
     if (card.classList.contains('homework-marquee') === active) return;
@@ -161,20 +104,18 @@
       for (const property of Object.values(homeworkAnimationPeriods)) setProperty(card,property,period);
     }
     card.classList.toggle('homework-marquee',active);
-    if (active) updateMarqueeGeometry(card);
     const saved = pendingAnimationStates.get(card);
     if (active && saved) restoreCardAnimations(card,saved.animations,saved.time);
   }
-
   function observeCardAnimation(card, eligible) {
     if (eligible && !animatedCards.has(card)) {
       animatedCards.add(card);
       effectsObserver?.observe(card);
-      marqueeSizeObserver?.observe(card);
     } else if (!eligible && animatedCards.delete(card)) {
       effectsObserver?.unobserve(card);
-      marqueeSizeObserver?.unobserve(card);
+
       visibleCards.delete(card);
+      pendingVisibility.delete(card);
       pendingAnimationStates.delete(card);
     }
     syncCardAnimation(card);
@@ -211,7 +152,7 @@
       const itemDuration = item.effect.getComputedTiming().duration;
       if (!(itemDuration > 0)) return;
       const itemTime = item.currentTime;
-      item.effect.updateTiming({ duration });
+      item.effect.updateTiming({ duration, delay:item.effect.getTiming().delay * duration / itemDuration });
       item.currentTime = itemTime * duration / itemDuration;
     });
   });
@@ -257,7 +198,9 @@
       const state = saved.find((item) => item.name === animation.animationName
         && item.pseudoElement === (animation.effect.pseudoElement || ''));
       if (!state) return;
-      animation.effect.updateTiming({ duration: state.duration });
+      const timing = animation.effect.getComputedTiming();
+      if (!(timing.duration > 0)) return;
+      animation.effect.updateTiming({ duration: state.duration, delay:timing.delay * state.duration / timing.duration });
       animation.playbackRate = state.playbackRate;
       animation.currentTime = state.currentTime + elapsed * state.playbackRate;
     });
@@ -375,9 +318,7 @@
         }
       }
       const effects = marqueeEnabled && !teacher && !done && !overdue && Number.isFinite(time) && time > now;
-      if (effects || card.classList.contains('homework-marquee') || card.classList.contains('homework-pending')) {
-        ensureMarqueeBorder(card);
-      }
+      if (effects && !animatedCards.has(card)) ensureMarqueeBorder(card);
       const active = gradientEnabled && !teacher && card.dataset.homeworkGradient !== '0'
         && !done && !overdue && Number.isFinite(time) && time > now;
       const key = teacher ? (overdue ? 'teacherOverdueCard' : 'teacherPendingCard')

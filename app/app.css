@@ -2344,7 +2344,11 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     z-index:1;
     opacity:var(--homework-marquee-opacity,.28);
 }
-@keyframes homeworkBorderMarquee { from { transform: none; } to { transform: none; } }
+/* Each edge takes 25% of a lap plus 10% for its 40%-long tail to clear. */
+@keyframes homeworkBorderMarquee {
+    from { transform:var(--strip-start); }
+    35%,100% { transform:var(--strip-end); }
+}
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > span {
     position:absolute;
     display:block;
@@ -2365,38 +2369,46 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-top {
     left:0;
     top:0;
-    width:var(--homework-marquee-length,150px);
+    width:40%;
     height:var(--homework-marquee-ring);
-    --homework-marquee-direction:to right;
+    --strip-start:translateX(-100%);
+    --strip-end:translateX(250%);
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-right {
     right:0;
     top:0;
     width:var(--homework-marquee-ring);
-    height:var(--homework-marquee-length,150px);
+    height:40%;
     --homework-marquee-direction:to bottom;
+    --strip-start:translateY(-100%);
+    --strip-end:translateY(250%);
+    animation-delay:calc(-.75 * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-bottom {
     left:0;
     bottom:0;
-    width:var(--homework-marquee-length,150px);
+    width:40%;
     height:var(--homework-marquee-ring);
     --homework-marquee-direction:to left;
+    --strip-start:translateX(250%);
+    --strip-end:translateX(-100%);
+    animation-delay:calc(-.5 * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-left {
     left:0;
     top:0;
     width:var(--homework-marquee-ring);
-    height:var(--homework-marquee-length,150px);
+    height:40%;
     --homework-marquee-direction:to top;
+    --strip-start:translateY(250%);
+    --strip-end:translateY(-100%);
+    animation-delay:calc(-.25 * var(--homework-marquee-period));
 }
 html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     inset:calc(-2px - var(--homework-urgency,0) * 2px);
     border-radius:calc(8px + var(--homework-urgency,0) * 2px);
     --homework-marquee-ring:calc(2px + var(--homework-urgency,0) * 2px);
     opacity:calc(.55 + var(--homework-urgency,0) * .45);
-    filter:drop-shadow(0 0 2px color-mix(in srgb,var(--homework-card-glow),white 65%))
-        drop-shadow(0 0 6px color-mix(in srgb,var(--homework-card-glow) 85%,transparent));
 }
 #course-list .hw-card-item .file-item {
     background:var(--homework-card-background,var(--homework-base-background)) !important;
