@@ -637,10 +637,11 @@ html[data-color-scheme="dark"] .options-collapse-toggle:hover, html[data-color-s
 .updater-proxy-name { font-weight:600; }
 .updater-proxy-badge { padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:11px; }
 .updater-proxy-badge[hidden] { display:none; }
-.updater-proxy-metrics { flex:1 1 100%; box-sizing:border-box; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding-left:var(--option-indent,22px); color:#1e293b; font-size:12px; }
-.updater-proxy-metrics[data-state="success"] { color:#166534; }
-.updater-proxy-metrics[data-state="testing"] { color:#92400e; }
-.updater-proxy-metrics[data-state="timeout"], .updater-proxy-metrics[data-state="error"] { color:#991b1b; }
+.updater-proxy-metrics { flex:1 1 100%; box-sizing:border-box; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding-left:var(--option-indent,22px); color:#475569; font-size:12px; }
+html[data-color-scheme="light"] .updater-proxy-metrics { --proxy-metric-lightness:25%; }
+.updater-proxy-metrics[data-state="success"] { color:#15803d; }
+.updater-proxy-metrics[data-state="testing"] { color:#b45309; }
+.updater-proxy-metrics[data-state="timeout"], .updater-proxy-metrics[data-state="error"] { color:#b91c1c; }
 .updater-proxy-options.is-disabled { opacity:.5; }
 .updater-proxy-options.is-disabled .updater-proxy-item { cursor:not-allowed; }
 html[data-color-scheme="dark"] .updater-proxy-item { border-color:#475569; background:#0f172a; }

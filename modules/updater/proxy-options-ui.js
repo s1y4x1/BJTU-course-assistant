@@ -47,7 +47,7 @@
     const seconds = Math.max(0, Number(durationMs) || 0) / 1000;
     const factor = Math.max(0, Math.min(1, 1 / (seconds / 2 + 1)));
     const hue = Math.round(120 * factor);
-    return `hsl(${hue}, 100%, 50%)`;
+    return `hsl(${hue}, 100%, var(--proxy-metric-lightness, 50%))`;
   }
 
   function describeSuccess(entry) {
