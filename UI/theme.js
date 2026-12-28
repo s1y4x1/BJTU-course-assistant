@@ -55,28 +55,47 @@
     globalThis.BjtuTypography=Object.freeze({storageKey:FONT_SIZE_STORAGE_KEY,defaults:FONT_SIZE_DEFAULTS,normalizeSettings:normalizeFontSizeSettings});
     return;
   }
-  const opacityDefaults = Object.freeze({
-    veStudent: 25, veTeacher: 25, veNotice: 25, veQr: 0,
-    portalOnline: 25, portalLogin: 0,
-    academicSchedule: 25, academicExam: 25, mailPanel: 0, mailPreview: 25, balanceQr: 0,
-    appAcademic: 0, appChatroom: 0, appLepao: 0, appSso: 0,
-    appEcard: 0, appCampusnet: 0, appMail: 0, appLlm: 0
-  });
-  const transparencyDefaults = Object.freeze(Object.fromEntries(
-    Object.entries(opacityDefaults).map(([name, value]) => ['transparency_' + name, value])
-  ));
-  function normalizeTransparency(key, value) {
-    const max = key.startsWith('transparency_app') ? 90 : 100;
-    return Number.isFinite(value) ? Math.max(0, Math.min(max, Math.round(value))) : transparencyDefaults[key];
+  const surfaces = {
+    veStudent: '课程学生名单',
+    veTeacher: '课程教师名单',
+    veNotice: '课程通知',
+    veQr: '课程二维码',
+    portalOnline: '登录页在线名单',
+    portalLogin: '登录窗口',
+    academicSchedule: '教务课表浮窗',
+    academicExam: '教务考试浮窗',
+    balanceQr: '余额二维码',
+    appAcademic: '教务系统',
+    appChatroom: '聊天室',
+    appLepao: '步道乐跑',
+    appSso: '统一身份认证',
+    appEcard: '一卡通',
+    appCampusnet: '校园网',
+    appMail: '邮件系统',
+    appLlm: 'AI 对话'
+  };
+  const transparencyDefaults = {};
+  for (const id of Object.keys(surfaces)) {
+    const glass = !id.startsWith('app') && !['veQr','portalLogin','balanceQr'].includes(id);
+    transparencyDefaults['transparency_' + id] = glass ? 25 : 0;
+    transparencyDefaults['blur_' + id] = glass ? 8 : 0;
   }
-  globalThis.BjtuWindowOpacity = Object.freeze({ defaults: transparencyDefaults, normalize: normalizeTransparency });
+  function effectMax(key) {
+    return key.startsWith('blur_') ? 40 : key.startsWith('transparency_app') ? 90 : 100;
+  }
+  function normalizeTransparency(key, value) {
+    return Number.isFinite(value) ? Math.max(0, Math.min(effectMax(key), Math.round(value))) : transparencyDefaults[key];
+  }
+  globalThis.BjtuWindowOpacity = Object.freeze({ defaults:transparencyDefaults, surfaces, effectMax, normalize:normalizeTransparency });
   function applyTransparency(key, value) {
-    const percent = normalizeTransparency(key, value);
+    const amount = normalizeTransparency(key, value);
     const root = document.documentElement;
-    const variable = '--bjtu-' + key.slice('transparency_'.length) + '-alpha';
-    if (percent === transparencyDefaults[key]) root.style.removeProperty(variable);
-    else root.style.setProperty(variable, (100 - percent) / 100);
-    if (key === 'transparency_mailPanel') root.toggleAttribute('data-mail-transparent', percent > 0);
+    const [kind,id] = key.split('_');
+    const variable = '--bjtu-' + id + (kind === 'blur' ? '-filter' : '-alpha');
+    if (amount === transparencyDefaults[key]) root.style.removeProperty(variable);
+    else root.style.setProperty(variable, kind === 'blur' ? (amount ? 'blur(' + amount + 'px)' : 'none') : (100 - amount) / 100);
+    if (id.startsWith('app')) root.toggleAttribute('data-effects-' + id.toLowerCase(),
+      !!(root.style.getPropertyValue('--bjtu-' + id + '-alpha') || root.style.getPropertyValue('--bjtu-' + id + '-filter')));
   }
   const DEFAULT_ANIMATION_MODE = 'system';
   const DEFAULT_ANIMATION_SPEED = 1;

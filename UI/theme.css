@@ -867,48 +867,116 @@ html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .
   background-image:var(--skin-wash);
 }
 .balance-qr-anchor > [tabindex] { cursor:pointer; }
-.window-opacity-row {
-  display:grid;
-  grid-template-columns:minmax(6em, 9em) minmax(45px, 1fr) 4em auto;
-  gap:6px;
-  align-items:center;
-  margin:6px 0;
+#windowOpacity > strong { display:flex; align-items:center; gap:4px; margin-top:12px; font-size:var(--bjtu-font-size-body,13px); }
+.window-opacity-row { display:grid; grid-template-columns:9em 1fr 1fr auto; gap:8px; align-items:center; margin:6px 0; }
+#windowOpacity .window-opacity-row label { display:flex; gap:5px; align-items:center; white-space:nowrap; margin:0; min-width:0; }
+#windowOpacity .window-opacity-row input { flex:1; min-width:0; width:100%; margin:0; padding:0; }
+.window-opacity-row output { min-width:3.5em; text-align:right; font-variant-numeric:tabular-nums; }
+.window-opacity-row button { margin:0; padding:4px 8px; }
+@media(max-width:850px) {
+  .window-opacity-row { grid-template-columns:1fr auto; }
+  .window-opacity-row button { grid-column:2; grid-row:1; }
+  .window-opacity-row label { grid-column:1/-1; }
 }
-#windowOpacity .window-opacity-row :is(label, input) { margin:0; padding:0; min-width:0; width:100%; }
-.window-opacity-row output { text-align:right; font-variant-numeric:tabular-nums; }
-#resetWindowOpacity { margin-left:10px; }
-#backgroundOpacityRows { margin-bottom:14px; }
 
-/* Apply whole-window opacity only to app launchers, including iframe windows. */
-.fullscreen-module-window[data-module="academic"] { opacity:var(--bjtu-appAcademic-alpha, 1); }
-.fullscreen-module-window[data-module="chatroom"] { opacity:var(--bjtu-appChatroom-alpha, 1); }
-.fullscreen-module-window[data-module="lepao"] { opacity:var(--bjtu-appLepao-alpha, 1); }
-.fullscreen-module-window[data-module="sso"] { opacity:var(--bjtu-appSso-alpha, 1); }
-.fullscreen-module-window[data-module="ecard"] { opacity:var(--bjtu-appEcard-alpha, 1); }
-.fullscreen-module-window[data-module="campusnet"] { opacity:var(--bjtu-appCampusnet-alpha, 1); }
-.fullscreen-module-window[data-module="mail"] { opacity:var(--bjtu-appMail-alpha, 1); }
-body:not(.llm-chat-standalone) #llm-chat-panel { opacity:var(--bjtu-appLlm-alpha, 1); }
-
-html[data-mail-transparent] #mail-system-section {
-  background:rgb(from var(--bjtu-card-background) r g b / var(--bjtu-mailPanel-alpha)) !important;
+/* Only the frame is translucent. Blur the title bar, not the content or iframe. */
+html[data-effects-appacademic] .fullscreen-module-window[data-module="academic"] {
+  --frame-alpha:var(--bjtu-appAcademic-alpha,1);
+  --frame-filter:var(--bjtu-appAcademic-filter,none);
 }
-.citel-participants-wrap[data-citel-participants="students"] .citel-participants-pop,
-.ve-student-pop { --popup-alpha:var(--bjtu-veStudent-alpha, .75); }
-.citel-participants-wrap[data-citel-participants="teachers"] .citel-participants-pop,
-.ve-teacher-pop, .ve-course-teacher-pop { --popup-alpha:var(--bjtu-veTeacher-alpha, .75); }
-.ve-notice-pop { --popup-alpha:var(--bjtu-veNotice-alpha, .75); }
-.mail-message-preview-card { --popup-alpha:var(--bjtu-mailPreview-alpha, .75); }
-.academic-course-hover-card { --popup-alpha:var(--bjtu-academicSchedule-alpha, .75); }
-.academic-course-hover-card[data-source="exam"] { --popup-alpha:var(--bjtu-academicExam-alpha, .75); }
+html[data-effects-appchatroom] .fullscreen-module-window[data-module="chatroom"] {
+  --frame-alpha:var(--bjtu-appChatroom-alpha,1);
+  --frame-filter:var(--bjtu-appChatroom-filter,none);
+}
+html[data-effects-applepao] .fullscreen-module-window[data-module="lepao"] {
+  --frame-alpha:var(--bjtu-appLepao-alpha,1);
+  --frame-filter:var(--bjtu-appLepao-filter,none);
+}
+html[data-effects-appsso] .fullscreen-module-window[data-module="sso"] {
+  --frame-alpha:var(--bjtu-appSso-alpha,1);
+  --frame-filter:var(--bjtu-appSso-filter,none);
+}
+html[data-effects-appecard] .fullscreen-module-window[data-module="ecard"] {
+  --frame-alpha:var(--bjtu-appEcard-alpha,1);
+  --frame-filter:var(--bjtu-appEcard-filter,none);
+}
+html[data-effects-appcampusnet] .fullscreen-module-window[data-module="campusnet"] {
+  --frame-alpha:var(--bjtu-appCampusnet-alpha,1);
+  --frame-filter:var(--bjtu-appCampusnet-filter,none);
+}
+html[data-effects-appmail] .fullscreen-module-window[data-module="mail"] {
+  --frame-alpha:var(--bjtu-appMail-alpha,1);
+  --frame-filter:var(--bjtu-appMail-filter,none);
+}
+html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel {
+  --frame-alpha:var(--bjtu-appLlm-alpha,1);
+  --frame-filter:var(--bjtu-appLlm-filter,none);
+}
+:is(html[data-effects-appacademic] .fullscreen-module-window[data-module="academic"],
+    html[data-effects-appchatroom] .fullscreen-module-window[data-module="chatroom"],
+    html[data-effects-applepao] .fullscreen-module-window[data-module="lepao"],
+    html[data-effects-appsso] .fullscreen-module-window[data-module="sso"],
+    html[data-effects-appecard] .fullscreen-module-window[data-module="ecard"],
+    html[data-effects-appcampusnet] .fullscreen-module-window[data-module="campusnet"],
+    html[data-effects-appmail] .fullscreen-module-window[data-module="mail"],
+    html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel) {
+  --frame-color:var(--bjtu-card-background,#fff);
+  background:rgb(from var(--frame-color) r g b / var(--frame-alpha)) !important;
+  & > :is(.section-title,.llm-chat-header) {
+    backdrop-filter:var(--frame-filter);
+    background-color:transparent !important;
+  }
+  & > .fullscreen-module-window-body { background-color:var(--frame-color); }
+}
+html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel {
+  --frame-color:#f9fafb;
+  & > :not(.llm-chat-header) { background-color:var(--frame-color); }
+}
+html[data-effects-appllm][data-color-scheme="dark"] body:not(.llm-chat-standalone) #llm-chat-panel { --frame-color:#0f172a; }
+
+.ve-student-pop, .citel-participants-pop {
+  --popup-alpha:var(--bjtu-veStudent-alpha,.75);
+  --popup-filter:var(--bjtu-veStudent-filter,blur(8px));
+}
+.ve-teacher-pop, .ve-course-teacher-pop, .citel-participants-wrap[data-citel-participants="teachers"] .citel-participants-pop {
+  --popup-alpha:var(--bjtu-veTeacher-alpha,.75);
+  --popup-filter:var(--bjtu-veTeacher-filter,blur(8px));
+}
+.ve-notice-pop {
+  --popup-alpha:var(--bjtu-veNotice-alpha,.75);
+  --popup-filter:var(--bjtu-veNotice-filter,blur(8px));
+}
+.academic-course-hover-card {
+  --popup-alpha:var(--bjtu-academicSchedule-alpha,.75);
+  --popup-filter:var(--bjtu-academicSchedule-filter,blur(8px));
+}
+.academic-course-hover-card[data-source="exam"] {
+  --popup-alpha:var(--bjtu-academicExam-alpha,.75);
+  --popup-filter:var(--bjtu-academicExam-filter,blur(8px));
+}
+.ve-header-qr-tooltip {
+  --popup-alpha:var(--bjtu-veQr-alpha,1);
+  --popup-filter:var(--bjtu-veQr-filter,none);
+}
+.balance-qr-popup {
+  --popup-alpha:var(--bjtu-balanceQr-alpha,1);
+  --popup-filter:var(--bjtu-balanceQr-filter,none);
+}
+
 html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .mail-message-preview-card, .academic-course-hover-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
+  backdrop-filter:var(--popup-filter);
+}
+html :is(.ve-header-qr-tooltip,.balance-qr-popup) { backdrop-filter:var(--popup-filter); }
+html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
   background-color:rgba(255,255,255,var(--popup-alpha)) !important;
 }
 html[data-color-scheme="dark"] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .mail-message-preview-card, .academic-course-hover-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
   background-color:rgba(15,23,42,var(--popup-alpha)) !important;
 }
-html .ve-header-qr-tooltip { background-color:rgba(255,255,255,var(--bjtu-veQr-alpha, 1)); }
+html .ve-header-qr-tooltip { background-color:rgba(255,255,255,var(--popup-alpha, 1)); }
 
 .balance-qr-anchor .balance-qr-popup {
   position:fixed;
@@ -921,11 +989,11 @@ html .ve-header-qr-tooltip { background-color:rgba(255,255,255,var(--bjtu-veQr-a
   border:1px solid #cbd5e1;
   border-radius:12px;
   color:inherit;
-  background:rgb(from var(--bjtu-color-card,#fff) r g b / var(--bjtu-balanceQr-alpha, alpha));
+  background:rgb(from var(--bjtu-color-card,#fff) r g b / var(--popup-alpha, alpha));
   box-shadow:0 6px 24px #0003;
   text-align:center;
 }
 html[data-color-scheme="dark"] .balance-qr-anchor .balance-qr-popup {
-  background:rgb(from var(--bjtu-color-card,#1e293b) r g b / var(--bjtu-balanceQr-alpha, alpha));
+  background:rgb(from var(--bjtu-color-card,#1e293b) r g b / var(--popup-alpha, alpha));
   border-color:#475569;
 }

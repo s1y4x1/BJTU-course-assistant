@@ -12,10 +12,11 @@ async function openBjtuPortalLogin() {
   try { isTimeoutJsp = /\/ve\/Timeout\.jsp(?:;|$)/i.test(new URL(location.href).pathname); } catch {}
   const isExtensionPage = location.href.startsWith(chrome.runtime.getURL('/'));
   if (!isExtensionPage && !isLoginPage && !isTimeoutPage) return;
+  const portalKeys = ['transparency_portalOnline','transparency_portalLogin','blur_portalOnline','blur_portalLogin'];
   const injectionOptions = await chrome.storage.local.get([
     'injectPortalLoginOnLoginPage',
     'injectPortalLoginOnTimeoutPage',
-    'themeMode', 'transparency_portalOnline', 'transparency_portalLogin'
+    'themeMode', ...portalKeys
   ]);
   if (isLoginPage && injectionOptions.injectPortalLoginOnLoginPage === false) return;
   if (isTimeoutPage && injectionOptions.injectPortalLoginOnTimeoutPage === false) return;
@@ -237,17 +238,19 @@ async function openBjtuPortalLogin() {
     mask.dataset.colorScheme = resolved;
   };
   // The portal content script runs without UI/theme.js on the login site.
-  const portalDefaults = { portalOnline: 25, portalLogin: 0 };
-  function setPortalTransparency(name, value) {
-    const percent = Number.isFinite(value) ? Math.max(0, Math.min(100, Math.round(value))) : portalDefaults[name];
-    mask.style.setProperty('--bjtu-' + name + '-alpha', (100 - percent) / 100);
+  function setPortalEffect(key, value) {
+    const [kind,id] = key.split('_');
+    const blur = kind === 'blur';
+    const variable = '--bjtu-' + id + (blur ? '-filter' : '-alpha');
+    if (!Number.isFinite(value)) return mask.style.removeProperty(variable);
+    const amount = Math.max(0, Math.min(blur ? 40 : 100, Math.round(value)));
+    mask.style.setProperty(variable, blur ? (amount ? 'blur(' + amount + 'px)' : 'none') : (100 - amount) / 100);
   }
-  for (const name of Object.keys(portalDefaults)) setPortalTransparency(name, injectionOptions['transparency_' + name]);
+  for (const key of portalKeys) setPortalEffect(key, injectionOptions[key]);
   const onPortalThemeStorageChanged = (changes, area) => {
     if (area !== 'local') return;
-    for (const name of Object.keys(portalDefaults)) {
-      const change = changes['transparency_' + name];
-      if (change) setPortalTransparency(name, change.newValue);
+    for (const key of portalKeys) {
+      if (changes[key]) setPortalEffect(key, changes[key].newValue);
     }
     if (!changes.themeMode) return;
     const value = changes.themeMode.newValue;
