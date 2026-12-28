@@ -190,6 +190,21 @@ globalThis.BjtuFullscreenWindowLayers = fullscreenWindowLayers;
 const openingWindowAnimations = new WeakMap();
 const launcherIntroAnimations = new WeakMap();
 const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Object.freeze({
+  animateResize(view, before) {
+    const duration = globalThis.BjtuMotion?.duration(220) ?? 220;
+    openingWindowAnimations.get(view)?.cancel();
+    if (!duration || !before.width || !before.height) return;
+    const after = view.getBoundingClientRect();
+    if (!after.width || !after.height) return;
+    const animation = view.animate([
+      {transformOrigin:'0 0', transform:`translate(${before.left-after.left}px,${before.top-after.top}px) scale(${before.width/after.width},${before.height/after.height})`},
+      {transformOrigin:'0 0', transform:'none'}
+    ], {duration, easing:'cubic-bezier(.2,.8,.2,1)'});
+    openingWindowAnimations.set(view, animation);
+    animation.onfinish = animation.oncancel = () => {
+      if (openingWindowAnimations.get(view) === animation) openingWindowAnimations.delete(view);
+    };
+  },
   measureVisibleButtonRect(button) {
     if (!(button instanceof HTMLButtonElement)) return null;
     const container = button.closest('.fullscreen-module-buttons');
@@ -849,6 +864,7 @@ async function initFullscreenModuleButtons() {
       updateMaximize();
       const toggleMaximize = () => {
         if (isPortraitWindow()) return;
+        const before = view.getBoundingClientRect();
         if (view.dataset.maximized === '1') {
           delete view.dataset.maximized;
           syncPortraitGroup();
@@ -860,6 +876,7 @@ async function initFullscreenModuleButtons() {
           bringToFront(view);
         }
         updateMaximize();
+        floatingWindowAnimations.animateResize(view, before);
       };
       maximize.addEventListener('click', toggleMaximize);
       header.addEventListener('dblclick', (event) => {

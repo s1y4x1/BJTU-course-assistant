@@ -1,7 +1,6 @@
 /* The actual message palette/typography comes from chatroom/chat.css. */
 html.llm-chatroom-view body.chatroom-page.llm-chat-standalone {
   margin:0; padding:0; height:100dvh; max-width:none;
-  background:var(--bjtu-card-background,#fff);
 }
 /* 嵌入窗口只允许消息区滚动，不能让输入区把它挤出 iframe 视口。 */
 html.llm-chatroom-view { height:100%; overflow:hidden; }
@@ -12,7 +11,10 @@ html.llm-chatroom-view body.llm-chat-standalone .llm-chat-panel {
 html.llm-chatroom-view .llm-chat-header { flex:0 1 auto; max-height:25%; overflow:auto; }
 html.llm-chatroom-view .llm-chat-composer { flex:0 1 auto; min-height:0; max-height:45%; overflow:auto; }
 html.llm-chatroom-view .llm-chat-ask { max-height:30%; min-height:0; overflow:auto; }
-html.llm-chatroom-view .llm-chat-panel { background:var(--bjtu-card-background,#fff); color:inherit; }
+html.llm-chatroom-view:root,
+html.llm-chatroom-view:root body.chatroom-page,
+html.llm-chatroom-view .llm-chat-panel { background:transparent !important; }
+html.llm-chatroom-view .llm-chat-panel { color:inherit; }
 html.llm-chatroom-view .llm-chat-header { background:transparent; border-color:var(--chat-line); }
 html.llm-chatroom-view .llm-chat-title { color:inherit; }
 html.llm-chatroom-view .llm-chat-messages { gap:0; padding:18px 18px 0; }
@@ -35,10 +37,10 @@ html.llm-chatroom-view .llm-chat-input { background:var(--bjtu-card-background,#
 html.llm-chatroom-view :is(.llm-chat-operation-history,.llm-chat-thinking) { border-top:0; margin-top:0; padding-top:0; }
 html.llm-chatroom-view .llm-chat-operation-history { margin-bottom:0; padding-bottom:0; }
 html.llm-chatroom-view .llm-chat-msg.error { margin-bottom:12px; }
-html.llm-chatroom-view .llm-chat-composer { padding:12px; margin:0; border-top:1px solid var(--chat-line); background:var(--bjtu-card-background,#fff); }
+html.llm-chatroom-view .llm-chat-composer { padding:12px; margin:0; border-top:1px solid var(--chat-line); background:transparent; }
 html.llm-chatroom-view .llm-chat-composer textarea { width:100%; min-height:75px; max-height:200px; box-sizing:border-box; padding:10px; resize:vertical; border:1px solid var(--chat-line); border-radius:8px; font:inherit; }
 html.llm-chatroom-view .llm-chat-composer button { font:inherit; padding:7px 12px; border-radius:8px; }
-html.llm-chatroom-view .llm-chat-composer button[type=submit] { background:var(--chat-accent); color:#fff; border:0; }
+html.llm-chatroom-view .llm-chat-composer button[type=submit] { border:0; }
 html.llm-chatroom-view .llm-chat-composer button:disabled { opacity:.5; cursor:default; }
 html.llm-chatroom-view .llm-chat-composer .composer-toggle { margin:0; display:inline-flex; align-items:center; gap:5px; }
 html.llm-chatroom-view .llm-chat-composer .composer-message-size { white-space:normal; }

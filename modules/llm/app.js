@@ -3265,7 +3265,10 @@
       const settings = document.createElement('button');
       settings.type = 'button';
       settings.className = 'llm-chat-close window-settings';
-      closeBtn.before(settings);
+      const controls = document.createElement('div');
+      controls.className = 'llm-window-controls';
+      closeBtn.before(controls);
+      controls.append(settings, closeBtn);
       let optionsLayer;
       const showOptions = (visible) => {
         if (visible && !optionsLayer) {
@@ -3348,8 +3351,10 @@
         setMaximized(false);
         const toggleMaximize = () => {
           if (window.matchMedia('(orientation: portrait)').matches) return;
+          const before = panel.getBoundingClientRect();
           setMaximized(panel.dataset.maximized !== '1');
           if (!panel.dataset.maximized) clampPanel();
+          global.BjtuFloatingWindowAnimations?.animateResize(panel, before);
         };
         maximize.addEventListener('click', toggleMaximize);
         header.addEventListener('dblclick', (event) => {
