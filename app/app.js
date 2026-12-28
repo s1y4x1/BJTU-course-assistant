@@ -6707,7 +6707,7 @@ function buildCoursewareListHtml(courseId, items, toolbarEndHtml = '') {
           : `<span class="resource-url" style="color:#999;">无下载链接</span>`
       }
           ${hasUrl ? `<button class="btn resource-copy-btn" data-action="resource-copy" data-resource-id="${escapeHtml(id)}">复制</button>` : ''}
-          <button class="btn resource-download-btn" data-action="resource-download" data-resource-id="${escapeHtml(id)}">下载</button>
+          ${hasUrl ? `<button class="btn resource-download-btn" data-action="resource-download" data-resource-id="${escapeHtml(id)}">下载</button>` : ''}
         </div>
         <div class="resource-download-progress" style="display:none;">
           <div class="progress-bar-container"><div class="progress-bar"></div></div>

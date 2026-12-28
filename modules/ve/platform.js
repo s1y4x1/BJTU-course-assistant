@@ -1511,19 +1511,41 @@ function updateResolvedCoursewareLinkDom(resultArea, item, rpUrl) {
   const linkRow = linkContainer.closest('.resource-link-row');
   const displayUrl = cleanRpUrl(url);
   linkContainer.outerHTML = `<a class="resource-url" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(displayUrl)}</a>`;
-  if (linkRow && !linkRow.querySelector('button.resource-copy-btn')) {
+  if (linkRow) {
     const downloadBtn = linkRow.querySelector('button.resource-download-btn');
-    const newCopyBtn = document.createElement('button');
-    newCopyBtn.className = 'btn resource-copy-btn';
-    newCopyBtn.dataset.action = 'resource-copy';
-    newCopyBtn.dataset.resourceId = item.id;
-    newCopyBtn.textContent = '复制';
-    if (downloadBtn) {
-      linkRow.insertBefore(newCopyBtn, downloadBtn);
-    } else {
-      linkRow.appendChild(newCopyBtn);
+    if (!linkRow.querySelector('button.resource-copy-btn')) {
+      const newCopyBtn = document.createElement('button');
+      newCopyBtn.className = 'btn resource-copy-btn';
+      newCopyBtn.dataset.action = 'resource-copy';
+      newCopyBtn.dataset.resourceId = item.id;
+      newCopyBtn.textContent = '复制';
+      if (downloadBtn) {
+        linkRow.insertBefore(newCopyBtn, downloadBtn);
+      } else {
+        linkRow.appendChild(newCopyBtn);
+      }
+    }
+    if (!downloadBtn) {
+      const newDownloadBtn = document.createElement('button');
+      newDownloadBtn.className = 'btn resource-download-btn';
+      newDownloadBtn.dataset.action = 'resource-download';
+      newDownloadBtn.dataset.resourceId = item.id;
+      newDownloadBtn.textContent = '下载';
+      linkRow.appendChild(newDownloadBtn);
     }
   }
+  return true;
+}
+
+function updateMissingCoursewareLinkDom(resultArea, item) {
+  const itemId = String(item?.id || '').replace(/["\\]/g, '');
+  const linkContainer = resultArea instanceof HTMLElement && itemId
+    ? resultArea.querySelector(`[id="courseware-rp-link-${itemId}"]`)
+    : null;
+  if (!linkContainer) return false;
+  const linkRow = linkContainer.closest('.resource-link-row');
+  linkRow?.querySelectorAll('button.resource-download-btn, button.resource-copy-btn').forEach((button) => button.remove());
+  linkContainer.textContent = '无下载链接';
   return true;
 }
 
@@ -1606,6 +1628,7 @@ async function startCoursewareRpLinkFetchIfNeeded(btn, courseIdInt, courseNum, f
       updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
     } else if (result?.noLink) {
       item.rpLinkMissing = true;
+      updateMissingCoursewareLinkDom(resultArea, item);
     } else if (result?.loginExpired) {
       loginExpiredSeen = true;
       try { batchAbortController.abort(); } catch { /* ignore */ }
@@ -2658,6 +2681,7 @@ async function startCourseArchiveLinkFetch(btn, courseId) {
       updateResolvedCoursewareLinkDom(resultArea, item, rpUrl);
     } else if (result?.noLink) {
       item.rpLinkMissing = true;
+      updateMissingCoursewareLinkDom(resultArea, item);
     }
     completed += 1;
     btn.style.setProperty('--archive-progress', `${Math.round((completed / linkItems.length) * 100)}%`);
