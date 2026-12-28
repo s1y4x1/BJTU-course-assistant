@@ -2419,7 +2419,7 @@ function renderVeCourseList(courses, {
     }
 
     // Prioritize homework fetching before replay link prefetch.
-    if (!deferExternal) updateCourseListEmptyPlaceholder();
+    updateCourseListEmptyPlaceholder();
     const hwPromise = allowNetworkLoad
       ? checkHomework(courseId, homeworkDetailProgress, progressVersion)
       : Promise.resolve().then(() => {
@@ -2461,6 +2461,7 @@ function renderVeCourseList(courses, {
     }
   });
   window.veHomeworkLoadPromise = Promise.allSettled(homeworkLoadPromises);
+  updateCourseListEmptyPlaceholder();
   if (!deferExternal) globalThis.renderEnabledExternalStandaloneCourses?.();
 
 }

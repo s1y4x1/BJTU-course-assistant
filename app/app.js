@@ -3323,6 +3323,7 @@ function organizeCourseCardsByPlatform() {
   } finally {
     restoreCoursePlatformScroll(scrollPositions);
     coursePlatformOrganizing = false;
+    updateCourseListEmptyPlaceholder();
   }
 }
 
