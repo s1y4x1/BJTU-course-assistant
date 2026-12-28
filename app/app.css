@@ -2336,9 +2336,9 @@ html[data-color-scheme="dark"] .platform-status-btn.platform-text-load.checking 
 html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marquee-white:85%; }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     position:absolute;
-    inset:0;
-    border-radius:inherit;
     --homework-marquee-ring:calc(2px + var(--homework-urgency,0) * 2px);
+    inset:calc(-1 * var(--homework-marquee-ring));
+    border-radius:calc(6px + var(--homework-marquee-ring));
     container-type:size;
     overflow:hidden;
     pointer-events:none;
@@ -2410,8 +2410,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     animation-delay:calc((var(--width-share) - .5) * var(--homework-marquee-period));
 }
 html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
-    inset:calc(-2px - var(--homework-urgency,0) * 2px);
-    border-radius:calc(8px + var(--homework-urgency,0) * 2px);
     opacity:calc(.55 + var(--homework-urgency,0) * .45);
 }
 #course-list .hw-card-item .file-item {
