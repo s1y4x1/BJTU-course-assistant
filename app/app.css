@@ -2339,15 +2339,16 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     inset:0;
     border-radius:inherit;
     --homework-marquee-ring:calc(1px + var(--homework-urgency,0) * 1px);
+    container-type:size;
     overflow:hidden;
     pointer-events:none;
     z-index:1;
     opacity:var(--homework-marquee-opacity,.28);
 }
-/* Each edge takes 25% of a lap plus 10% for its 40%-long tail to clear. */
+/* Travel one perimeter per lap. Each strip is clipped outside its own edge. */
 @keyframes homeworkBorderMarquee {
     from { transform:var(--strip-start); }
-    35%,100% { transform:var(--strip-end); }
+    to { transform:var(--strip-end); }
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > span {
     position:absolute;
@@ -2360,6 +2361,10 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
         color-mix(in srgb,var(--homework-card-glow),transparent 45%) 60%,
         var(--homework-card-glow) 82%,
         color-mix(in srgb,var(--homework-card-glow),white var(--homework-marquee-white,55%)) 100%);
+    --perimeter:calc(200cqw + 200cqh);
+    --width-share:tan(atan2(100cqw, var(--perimeter)));
+    --tail:calc(.12 * var(--perimeter));
+    --travel:calc(var(--perimeter) - var(--tail));
     animation-name:homeworkBorderMarquee;
     animation-duration:var(--homework-marquee-period,14s);
     animation-timing-function:linear;
@@ -2369,40 +2374,40 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-top {
     left:0;
     top:0;
-    width:40%;
+    width:var(--tail);
     height:var(--homework-marquee-ring);
     --strip-start:translateX(-100%);
-    --strip-end:translateX(250%);
+    --strip-end:translateX(var(--travel));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-right {
     right:0;
     top:0;
     width:var(--homework-marquee-ring);
-    height:40%;
+    height:var(--tail);
     --homework-marquee-direction:to bottom;
     --strip-start:translateY(-100%);
-    --strip-end:translateY(250%);
-    animation-delay:calc(-.75 * var(--homework-marquee-period));
+    --strip-end:translateY(var(--travel));
+    animation-delay:calc((var(--width-share) - 1) * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-bottom {
-    left:0;
+    right:0;
     bottom:0;
-    width:40%;
+    width:var(--tail);
     height:var(--homework-marquee-ring);
     --homework-marquee-direction:to left;
-    --strip-start:translateX(250%);
-    --strip-end:translateX(-100%);
+    --strip-start:translateX(100%);
+    --strip-end:translateX(calc(-1 * var(--travel)));
     animation-delay:calc(-.5 * var(--homework-marquee-period));
 }
 .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border > .homework-marquee-left {
     left:0;
-    top:0;
+    bottom:0;
     width:var(--homework-marquee-ring);
-    height:40%;
+    height:var(--tail);
     --homework-marquee-direction:to top;
-    --strip-start:translateY(250%);
-    --strip-end:translateY(-100%);
-    animation-delay:calc(-.25 * var(--homework-marquee-period));
+    --strip-start:translateY(100%);
+    --strip-end:translateY(calc(-1 * var(--travel)));
+    animation-delay:calc((var(--width-share) - .5) * var(--homework-marquee-period));
 }
 html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     inset:calc(-2px - var(--homework-urgency,0) * 2px);

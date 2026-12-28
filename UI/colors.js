@@ -146,14 +146,12 @@
     // Period changes slowly for most deadlines; skip sub-1% retiming to avoid
     // touching the animation every iteration.
     if (Math.abs(duration - previousDuration) < Math.max(50, previousDuration * 0.01)) return;
-    // CSS timing is resolved lazily; override it explicitly before preserving phase.
+    // Keep CSS in control of edge delays so resizing still updates the phase.
+    setProperty(card, property, `${duration}ms`);
     animations.forEach((item) => {
       if (item.currentTime === null) return;
-      const itemDuration = item.effect.getComputedTiming().duration;
-      if (!(itemDuration > 0)) return;
       const itemTime = item.currentTime;
-      item.effect.updateTiming({ duration, delay:item.effect.getTiming().delay * duration / itemDuration });
-      item.currentTime = itemTime * duration / itemDuration;
+      item.currentTime = itemTime * duration / previousDuration;
     });
   });
 
@@ -200,9 +198,8 @@
       if (!state) return;
       const timing = animation.effect.getComputedTiming();
       if (!(timing.duration > 0)) return;
-      animation.effect.updateTiming({ duration: state.duration, delay:timing.delay * state.duration / timing.duration });
       animation.playbackRate = state.playbackRate;
-      animation.currentTime = state.currentTime + elapsed * state.playbackRate;
+      animation.currentTime = state.currentTime * timing.duration / state.duration + elapsed * state.playbackRate;
     });
   }
   function normalize(value) {
