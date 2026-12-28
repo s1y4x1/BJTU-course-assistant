@@ -2005,31 +2005,27 @@ async function loadCourses({ knownUserInfo } = {}) {
     setPlatformLoginState('ve', 'checking');
     const xqCode = await ensureCurrentXqCode();
     const directBaseCoursesPromise = globalThis.BjtuAccountLogin.fetchCourses(xqCode)
-        .then((courses) => ({ courses, error: null }), (error) => ({ courses: [], error }));
-      const userInfo = knownUserInfo === undefined ? await fetchCurrentVeUserInfoOnce() : knownUserInfo;
-      if (!isPlatformEnabled('ve') || courseLoadVersion !== window.courseListLoadVersion) return;
-      if (!userInfo) {
-        const baseResult = await directBaseCoursesPromise;
-        if (baseResult.error) throw baseResult.error;
-        throw Object.assign(new Error('未获取到当前账号信息，无法确定课程范围'), { loginRequired: true });
-      }
-      const teacherAccount = isVeTeacherUserInfo(userInfo);
-      window.isTeacherAccount = teacherAccount;
-      if (userInfo) {
-        setPlatformLoginState('ve', 'online');
-        setPlatformContentLoadProgress('ve', teacherAccount ? 0 : 1, 2);
-      }
-      const teacherCoursesPromise = teacherAccount
-        ? globalThis.BjtuAccountLogin.fetchCourses(xqCode, { boy: '2' })
-        : Promise.resolve([]);
-      const [baseResult, teacherCourses] = await Promise.all([directBaseCoursesPromise, teacherCoursesPromise]);
+      .then((courses) => ({ courses, error: null }), (error) => ({ courses: [], error }));
+    const userInfo = knownUserInfo === undefined ? await fetchCurrentVeUserInfoOnce() : knownUserInfo;
+    if (!isPlatformEnabled('ve') || courseLoadVersion !== window.courseListLoadVersion) return;
+    if (!userInfo) {
+      const baseResult = await directBaseCoursesPromise;
       if (baseResult.error) throw baseResult.error;
-      const list = mergeVeCourseLists(baseResult.courses, teacherCourses);
-      const directProgressGroups = {
-        baseCourseIds: baseResult.courses.map((course) => globalThis.BjtuVeHomeworkCore.getCourseId(course)).filter(Boolean),
-        teacherCourseIds: teacherCourses.map((course) => globalThis.BjtuVeHomeworkCore.getCourseId(course)).filter(Boolean),
-        teacherSkipped: !teacherAccount
-      };
+      throw Object.assign(new Error('未获取到当前账号信息，无法确定课程范围'), { loginRequired: true });
+    }
+    const teacherAccount = isVeTeacherUserInfo(userInfo);
+    window.isTeacherAccount = teacherAccount;
+    setPlatformLoginState('ve', 'online');
+    setPlatformContentLoadProgress('ve', 0, teacherAccount ? 2 : 1);
+    const groups = [directBaseCoursesPromise];
+    if (teacherAccount) groups.push(globalThis.BjtuAccountLogin.fetchCourses(xqCode, { boy: '2' }));
+    const [baseResult, teacherCourses = []] = await Promise.all(groups);
+    if (baseResult.error) throw baseResult.error;
+    const list = mergeVeCourseLists(baseResult.courses, teacherCourses);
+    const directProgressGroups = teacherAccount ? {
+      baseCourseIds: baseResult.courses.map((course) => globalThis.BjtuVeHomeworkCore.getCourseId(course)).filter(Boolean),
+      teacherCourseIds: teacherCourses.map((course) => globalThis.BjtuVeHomeworkCore.getCourseId(course)).filter(Boolean)
+    } : null;
     if (!isPlatformEnabled('ve') || courseLoadVersion !== window.courseListLoadVersion) return;
     // Loading through an existing website session does not necessarily run the
     // login UI's account synchronization. Bind the cache to the verified user,
@@ -2270,9 +2266,7 @@ function renderVeCourseList(courses, {
     }
     if (progressGroups) {
       const baseProgress = groupProgress(progressGroups.baseCourseIds);
-      const teacherProgress = progressGroups.teacherSkipped
-        ? 1
-        : groupProgress(progressGroups.teacherCourseIds);
+      const teacherProgress = groupProgress(progressGroups.teacherCourseIds);
       setPlatformContentLoadProgress('ve', baseProgress + teacherProgress, 2);
       return;
     }
