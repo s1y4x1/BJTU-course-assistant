@@ -20,6 +20,18 @@ const usernameInput = document.getElementById('username-input');
 const accountHistorySelect = document.getElementById('account-history-select');
 const xqSelect = document.getElementById('xq-select');
 const jsessionidInput = document.getElementById('jsessionid-input');
+const quickSkin = document.getElementById('appearanceSkin');
+const quickTransparency = document.getElementById('transparencyEnabled');
+function syncQuickAppearance() {
+  quickSkin.value = document.documentElement.dataset.skin || 'classic';
+  quickTransparency.checked = !document.documentElement.hasAttribute('data-opaque');
+}
+syncQuickAppearance();
+new MutationObserver(syncQuickAppearance).observe(document.documentElement, {
+  attributes:true, attributeFilter:['data-skin','data-opaque']
+});
+quickSkin.addEventListener('change', () => chrome.storage.local.set({appearanceSkin:quickSkin.value}));
+quickTransparency.addEventListener('change', () => chrome.storage.local.set({transparencyEnabled:quickTransparency.checked}));
 const totalServerBar = document.getElementById('total-server-bar');
 const totalSizeInfoDiv = document.getElementById('total-size-info');
 const totalPercentDiv = document.getElementById('total-percent');

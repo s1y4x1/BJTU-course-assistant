@@ -3287,6 +3287,7 @@ async function initPlatformOptions() {
       swapPageColumns: false,
       limitExpandedHeight: true,
       appearanceSkin: 'classic',
+      transparencyEnabled: true,
       ...BjtuWindowOpacity.defaults,
       stickyCourseHeader: true,
       splashScreenEnabled: true,

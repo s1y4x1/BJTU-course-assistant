@@ -90,6 +90,7 @@
     return Number.isFinite(value) ? Math.max(0, Math.min(effectMax(key), Math.round(value))) : transparencyDefaults[key];
   }
   globalThis.BjtuWindowOpacity = Object.freeze({ defaults:transparencyDefaults, surfaces, effectMax, normalize:normalizeTransparency });
+  const effects = {...transparencyDefaults, transparencyEnabled:true};
   function applyTransparency(key, value) {
     const amount = normalizeTransparency(key, value);
     const root = document.documentElement;
@@ -97,6 +98,23 @@
     const variable = '--bjtu-' + id + (kind === 'blur' ? '-filter' : '-alpha');
     if (amount === transparencyDefaults[key]) root.style.removeProperty(variable);
     else root.style.setProperty(variable, kind === 'blur' ? (amount ? 'blur(' + amount + 'px)' : 'none') : (100 - amount) / 100);
+  }
+  function refreshEffects() {
+    const enabled = effects.transparencyEnabled !== false;
+    const root = document.documentElement;
+    root.toggleAttribute('data-opaque', !enabled);
+    for (const key of Object.keys(transparencyDefaults)) applyTransparency(key, enabled ? effects[key] : 0);
+    for (const id of Object.keys(surfaces)) {
+      if (!id.startsWith('app')) continue;
+      const blur = enabled ? normalizeTransparency('blur_'+id, effects['blur_'+id]) : 0;
+      const page = enabled ? normalizeTransparency('blur_'+id+'Page', effects['blur_'+id+'Page']) : 0;
+      const shared = blur === page;
+      root.style.setProperty('--bjtu-'+id+'-shared', shared && blur ? 'blur('+blur+'px)' : 'none');
+      if (shared) {
+        root.style.setProperty('--bjtu-'+id+'-filter','none');
+        root.style.setProperty('--bjtu-'+id+'Page-filter','none');
+      }
+    }
   }
   if (window.parent !== window) {
     try {
@@ -416,9 +434,10 @@
   applyFontSizeSettings();
 
   try {
-    const opacityKeys = Object.keys(transparencyDefaults);
+    const opacityKeys = Object.keys(effects);
     chrome.storage.local.get([...opacityKeys, STORAGE_KEY, ANIMATION_STORAGE_KEY, ANIMATION_SPEED_STORAGE_KEY, FONT_SIZE_STORAGE_KEY, 'colorSettings', 'appearanceSkin', 'mistThemeEnabled', DATE_FORMAT_KEY]).then((data) => {
-      for (const key of opacityKeys) applyTransparency(key, data[key]);
+      for (const key of opacityKeys) effects[key] = data[key];
+      refreshEffects();
       applySkin(data.appearanceSkin ?? (data.mistThemeEnabled ? 'mist' : 'classic'));
       applyDateSettings(data?.[DATE_FORMAT_KEY]);
       applyBackgroundColors(data?.colorSettings);
@@ -428,8 +447,9 @@
     }).catch(() => {});
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      for (const key of opacityKeys) {
-        if (changes[key]) applyTransparency(key, changes[key].newValue);
+      if (opacityKeys.some(key => changes[key])) {
+        for (const key of opacityKeys) if (changes[key]) effects[key] = changes[key].newValue;
+        refreshEffects();
       }
       if (changes[DATE_FORMAT_KEY]) applyDateSettings(changes[DATE_FORMAT_KEY].newValue);
       if (changes.colorSettings) applyBackgroundColors(changes.colorSettings.newValue);

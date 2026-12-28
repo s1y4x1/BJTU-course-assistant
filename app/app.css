@@ -1318,6 +1318,12 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     gap: 10px;
     flex-wrap: wrap;
 }
+#username-input:not(:placeholder-shown) ~ #jsessionid-input,
+#username-input:placeholder-shown ~ .quick-appearance { display:none; }
+.quick-appearance, .quick-appearance label { display:flex; align-items:center; margin:0; white-space:nowrap; }
+.quick-appearance { gap:10px; }
+.quick-appearance label { gap:6px; font-size:var(--bjtu-font-size-body,13px); }
+.quick-appearance input { width:auto; margin:0; }
 .homework-attachment-loading {
     display: flex;
     align-items: center;

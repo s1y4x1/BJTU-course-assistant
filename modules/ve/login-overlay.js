@@ -16,7 +16,7 @@ async function openBjtuPortalLogin() {
   const injectionOptions = await chrome.storage.local.get([
     'injectPortalLoginOnLoginPage',
     'injectPortalLoginOnTimeoutPage',
-    'themeMode', ...portalKeys
+    'themeMode', 'transparencyEnabled', ...portalKeys
   ]);
   if (isLoginPage && injectionOptions.injectPortalLoginOnLoginPage === false) return;
   if (isTimeoutPage && injectionOptions.injectPortalLoginOnTimeoutPage === false) return;
@@ -239,6 +239,7 @@ async function openBjtuPortalLogin() {
   };
   // The portal content script runs without UI/theme.js on the login site.
   function setPortalEffect(key, value) {
+    if (injectionOptions.transparencyEnabled === false) value = 0;
     const [kind,id] = key.split('_');
     const blur = kind === 'blur';
     const variable = '--bjtu-' + id + (blur ? '-filter' : '-alpha');
@@ -249,8 +250,10 @@ async function openBjtuPortalLogin() {
   for (const key of portalKeys) setPortalEffect(key, injectionOptions[key]);
   const onPortalThemeStorageChanged = (changes, area) => {
     if (area !== 'local') return;
+    if (changes.transparencyEnabled) injectionOptions.transparencyEnabled = changes.transparencyEnabled.newValue;
     for (const key of portalKeys) {
-      if (changes[key]) setPortalEffect(key, changes[key].newValue);
+      if (changes[key]) injectionOptions[key] = changes[key].newValue;
+      if (changes[key] || changes.transparencyEnabled) setPortalEffect(key, injectionOptions[key]);
     }
     if (!changes.themeMode) return;
     const value = changes.themeMode.newValue;
