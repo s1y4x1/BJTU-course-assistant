@@ -45,8 +45,9 @@
     $('RouteSummary').textContent=`已画 ${map.points.length} 个点`;
     if(map.points.length)map.fit();else map.draw();
   }
-  function showPolicy(){
-    $('Policy').textContent=policy?`${policy.zone_name} · 本学期 ${policy.count}/${policy.target||'未设目标'} 次\n`+policy.windows.map(w=>`${formatSeconds(w.start)}—${formatSeconds(w.end)} · ${w.min_distance}—${w.max_distance} km · ${w.fastest_pace}—${w.slowest_pace} 秒/km · 在线 ${w.online} / 现场扫码 ${w.offline} 个打卡点`).join('\n'):'正在读取跑区规则…';
+  function showPolicy(info=policy){
+    const clock=v=>v!=null&&v!==''&&Number.isInteger(+v)&&v>=0&&v<=86400?formatSeconds(+v):'未知';
+    $('Policy').textContent=info?`${info.zone_name} · 本学期 ${info.count}/${info.target||'未设目标'} 次\n`+info.windows.map(w=>`${clock(w.start)}—${clock(w.end)} · ${w.min_distance??'?'}—${w.max_distance??'?'} km · ${w.fastest_pace??'?'}—${w.slowest_pace??'?'} 秒/km · 在线 ${w.online??'?'} / 现场扫码 ${w.offline??'?'} 个打卡点`).join('\n'):'正在读取跑区规则…';
     map.checkpoints=policy?.points||[];map.assigned=[];map.current=null;
     if(!map.points.length&&map.checkpoints.length)map.fit();else map.draw();
   }
@@ -58,9 +59,16 @@
   async function loadPolicy(signal){
     if(!$('Zone').value)throw new Error('没有可选跑区');message('读取所选跑区规则…');
     policy=null;showPolicy();
-    policy=await P.fetchPolicy(account,$('Zone').value,signal);
+    try {
+      policy=await P.fetchPolicy(account,$('Zone').value,signal);
+    } catch(error) {
+      if(error.preview) showPolicy(error.preview);
+      else $('Policy').textContent=signal.aborted?'已取消读取':'未能读取跑区规则';
+      throw error;
+    }
+    showPolicy();
     await global.BjtuLepaoReminders.rememberPolicy(account,policy);
-    restoreRoute();showPolicy();
+    restoreRoute();
     if(!map.points.length&&policy.points.length){
       await autoConnect(signal);
     }

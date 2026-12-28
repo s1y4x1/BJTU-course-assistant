@@ -11,6 +11,7 @@
     if(!d||String(d.school_id)!==String(account.school_id))throw new Error('跑区学校与账号不一致');
     const current=String(d.run_zone_id??d.game_id??''),selected=(d.run_zone_list||[]).find(z=>String(z.id)===zone);
     if(current!==zone||(('run_zone_list' in d||zone!==current)&&!selected))throw new Error('服务器未确认所选跑区');
+    let section='时段、里程或配速';
     try{
       const line=d.run_line_info;
       const windows=d.time_rule_arr.map(w=>{
@@ -18,14 +19,29 @@
         const item={start:n('start_time','开始时间',0,86399),end:n('end_time','结束时间',0,86400),min_distance:n('min_distance','最短里程',0,100),max_distance:n('max_distance','最长里程',0,100),fastest_pace:n('max_pace','最快配速',1,3600),slowest_pace:n('min_pace','最慢配速',1,3600),count:R.number(w.min_log_num??line.point_num??0,'打卡数量',0,100),online:n('point_num_online','在线打卡数量',0,100),offline:n('point_num_offline','扫码打卡数量',0,100)};
         if(![item.start,item.end,item.online,item.offline,item.count].every(Number.isInteger)||item.start===item.end||item.min_distance>item.max_distance||item.fastest_pace>item.slowest_pace)throw new Error();return item;
       });
+      section='跑区开放时段';
       const layers=[[{start:Number(d.run_start_time),end:Number(d.run_end_time)}]];
       for(const times of [d.running_time,selected?.time])if(times!=null)layers.push(times.map(w=>({start:Number(w.start_time),end:Number(w.end_time)})));
       if(!windows.length||layers.some(layer=>!layer.length||layer.some(w=>!Number.isInteger(w.start)||!Number.isInteger(w.end)||w.start<0||w.start>=86400||w.end<0||w.end>86400||w.start===w.end)))throw new Error();
+      section='打卡点坐标';
       const points=(line.point_list||[]).map(p=>{const [lat,lng]=p.jingwei.split(',');return {id:String(p.id),name:p.address||'',a:R.number(lat,'纬度',-85,85),o:R.number(lng,'经度',-180,180),type:Number(p.type),point_type:Number(p.point_type),online:Number(p.is_online)};});
+      section='学期或星期';
       const start=Number(d.term_start_time),end=Number(d.term_end_time),weekdays=(d.week_time||[0,1,2,3,4,5,6]).map(Number);
       if(!Number.isFinite(start)||!Number.isFinite(end)||start>=end||!/^\d+$/.test(String(d.term_id))||!weekdays.length||weekdays.some(day=>!Number.isInteger(day)||day<0||day>6))throw new Error();
+      section='打卡半径或距离';
       return {game_id:zone,zone_name:selected?.name||d.run_zone_name||zone,school_id:String(d.school_id),term_id:String(d.term_id),term_start:start,term_end:end,weekdays,windows,layers,points,radius:R.number(line.log_max_distance,'打卡半径',1,1000),set_point_type:Number(d.set_point_type??0),repeat_num:Number(d.repeat_num??-1),min_m:R.number(line.point_min_distance,'最短打卡距离',0,500)*1000,max1_m:R.number(line.point_max_distance1,'最远打卡距离',0,500)*1000,max2_m:R.number(line.point_max_distance2,'备用打卡距离',0,500)*1000,count:Number(d.total_num),target:Number(d.term_num||0)};
-    }catch{throw new Error('乐跑返回的规则不完整，不能确认有效时段或打卡规则');}
+    }catch(cause){
+      const error=new Error(`跑区规则不完整：${section}数据异常，无法开始任务`,{cause});
+      const rows=[d.time_rule_arr,selected?.time,d.running_time].find(list=>Array.isArray(list)&&list.length);
+      error.preview={
+        zone_name:selected?.name||d.run_zone_name||zone,count:d.total_num??'未知',target:d.term_num,
+        windows:(rows||[{start_time:d.run_start_time,end_time:d.run_end_time}]).map(w=>({
+          start:w?.start_time,end:w?.end_time,min_distance:w?.min_distance,max_distance:w?.max_distance,
+          fastest_pace:w?.max_pace,slowest_pace:w?.min_pace,online:w?.point_num_online,offline:w?.point_num_offline
+        }))
+      };
+      throw error;
+    }
   }
   async function overview(account,signal){return api.call('Run2/beforeRunV260',account,{},signal);}
   async function fetchPolicy(account,zone,signal){
