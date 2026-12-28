@@ -26,6 +26,7 @@
   }
 
   function show(text, ok = true, options = {}) {
+    if (global.document?.visibilityState && global.document.visibilityState !== 'visible') return;
     const message = document.getElementById('msg');
     if (!(message instanceof HTMLElement)) return;
     const host = toastHost(message);

@@ -543,6 +543,11 @@ async function initFullscreenModuleButtons() {
     && moduleWindows.get(id).dataset.closing !== '1');
 
   const showPanelMessage = (text, ok = true, options = {}) => {
+    if (document.visibilityState && document.visibilityState !== 'visible') return;
+    if (options?.moduleId) {
+      const view = moduleWindows.get(options.moduleId);
+      if (!view || view.hidden || view.dataset.closing === '1') return;
+    }
     const type = options?.type === 'info' ? 'info' : (ok ? 'success' : 'error');
     showToast(String(text || ''), type, options?.persistent ? 0 : 3000);
   };
@@ -994,9 +999,10 @@ async function initFullscreenModuleButtons() {
       const controller = ({ mail: globalThis.BjtuMailOptions, academic: globalThis.BjtuAcademicOptions, sso: globalThis.BjtuSsoOptions, ecard: globalThis.BjtuEcardOptions, campusnet: globalThis.BjtuCampusnetOptions })[moduleId];
       if (!controller?.init) throw new Error('模块选项控制器未加载');
       view.setAttribute('aria-busy', 'true');
-      void Promise.resolve().then(() => controller.init({ setMessage: showPanelMessage }))
+      const panelMessage = (text, ok = true, extra = {}) => showPanelMessage(text, ok, { ...(extra || {}), moduleId });
+      void Promise.resolve().then(() => controller.init({ setMessage: panelMessage }))
         .then(() => globalThis.BjtuOptionTips?.setup?.())
-        .catch(error => showPanelMessage(`模块初始化失败：${String(error?.message || error)}`, false))
+        .catch(error => panelMessage(`模块初始化失败：${String(error?.message || error)}`, false))
         .finally(() => view.removeAttribute('aria-busy'));
       return view;
     })().catch((error) => {
