@@ -64,6 +64,7 @@
     portalLogin: '登录窗口',
     academicSchedule: '教务课表浮窗',
     academicExam: '教务考试浮窗',
+    mailPreview: '邮件预览浮窗',
     balanceQr: '余额二维码',
     appAcademic: '教务系统',
     appChatroom: '聊天室',
@@ -76,9 +77,10 @@
   };
   const transparencyDefaults = {};
   for (const id of Object.keys(surfaces)) {
-    const glass = !id.startsWith('app') && !['veQr','portalLogin','balanceQr'].includes(id);
-    transparencyDefaults['transparency_' + id] = glass ? 25 : 0;
-    transparencyDefaults['blur_' + id] = glass ? 8 : 0;
+    for (const part of id.startsWith('app') ? [id,id + 'Page'] : [id]) {
+      transparencyDefaults['transparency_' + part] = 50;
+      transparencyDefaults['blur_' + part] = 8;
+    }
   }
   function effectMax(key) {
     return key.startsWith('blur_') ? 40 : key.startsWith('transparency_app') ? 90 : 100;
@@ -94,8 +96,11 @@
     const variable = '--bjtu-' + id + (kind === 'blur' ? '-filter' : '-alpha');
     if (amount === transparencyDefaults[key]) root.style.removeProperty(variable);
     else root.style.setProperty(variable, kind === 'blur' ? (amount ? 'blur(' + amount + 'px)' : 'none') : (100 - amount) / 100);
-    if (id.startsWith('app')) root.toggleAttribute('data-effects-' + id.toLowerCase(),
-      !!(root.style.getPropertyValue('--bjtu-' + id + '-alpha') || root.style.getPropertyValue('--bjtu-' + id + '-filter')));
+  }
+  if (window.parent !== window) {
+    try {
+      if (window.parent.location.pathname === '/app/app.html') document.documentElement.classList.add('app-window-embedded');
+    } catch { /* Cross-origin frames are not app windows. */ }
   }
   const DEFAULT_ANIMATION_MODE = 'system';
   const DEFAULT_ANIMATION_SPEED = 1;

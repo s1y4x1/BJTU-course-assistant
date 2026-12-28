@@ -41,10 +41,11 @@ globalThis.initWindowOpacityOptions = async function initWindowOpacityOptions() 
       row.append(label);
     }
     const reset = document.createElement('button');
+    reset.className = 'option-default-btn';
     reset.type = 'button';
     reset.textContent = '默认';
     reset.setAttribute('aria-label', name + '恢复默认');
-    controls.push(() => { reset.disabled = rowKeys.every(key => values[key] === defaults[key]); });
+    controls.push(() => { reset.hidden = rowKeys.every(key => values[key] === defaults[key]); });
     reset.addEventListener('click', () => chrome.storage.local.remove(rowKeys));
     row.append(reset);
     parent.append(row);
@@ -52,10 +53,13 @@ globalThis.initWindowOpacityOptions = async function initWindowOpacityOptions() 
   for (const app of [false,true]) {
     const parent = document.getElementById(app ? 'appOpacityRows' : 'backgroundOpacityRows');
     const ids = Object.keys(surfaces).filter(id => id.startsWith('app') === app);
-    addRow(parent, app ? '全部应用窗口' : '全部浮窗', ids, app ? 'app' : 'popup');
-    for (const id of ids) addRow(parent,surfaces[id],[id]);
+    const addSurface = (name, members, group) => {
+      addRow(parent, name + (app ? ' · 标题栏' : ''), members, group);
+      if (app) addRow(parent, name + ' · 页面', members.map(id => id + 'Page'), group && group + 'Page');
+    };
+    addSurface(app ? '全部应用' : '全部浮窗', ids, app ? 'app' : 'popup');
+    for (const id of ids) addSurface(surfaces[id],[id]);
   }
-  document.getElementById('resetWindowOpacity').addEventListener('click', () => chrome.storage.local.remove(keys));
   const stored = await chrome.storage.local.get(keys);
   for (const key of keys) values[key] = normalize(key,stored[key]);
   controls.forEach(render => render());

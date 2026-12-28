@@ -380,7 +380,7 @@
     editorBound = true;
     grid.innerHTML = Object.keys(labels).map((name) => {
       const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
-      return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="font-size-default" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
+      return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="option-default-btn" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
     }).join('');
     grid.addEventListener('input', (event) => {
       const key = event.target.dataset.componentColor;

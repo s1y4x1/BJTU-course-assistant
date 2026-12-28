@@ -685,7 +685,7 @@ html[data-color-scheme="dark"] .animation-mode-btn--system-active {
   box-shadow: inset 0 0 0 2px #1d4ed8;
 }
 html[data-color-scheme="dark"] .animation-speed-value-wrap { color:#cbd5e1; }
-html[data-color-scheme="dark"] .font-size-default { color:#94a3b8; }
+html[data-color-scheme="dark"] .option-default-btn { color:#94a3b8; }
 html[data-color-scheme="dark"] :is(#options-content-columns > div, #options-controlled-content > [data-options-section], body.module-options-standalone > [data-options-fragment]) {
   background:var(--bjtu-card-background) !important;
   border-color: #334155 !important;
@@ -868,112 +868,134 @@ html[data-skin]:not([data-skin="classic"]) :is(.chatroom-page,.llm-chat-panel) .
 }
 .balance-qr-anchor > [tabindex] { cursor:pointer; }
 #windowOpacity > strong { display:flex; align-items:center; gap:4px; margin-top:12px; font-size:var(--bjtu-font-size-body,13px); }
-.window-opacity-row { display:grid; grid-template-columns:9em 1fr 1fr auto; gap:8px; align-items:center; margin:6px 0; }
-#windowOpacity .window-opacity-row label { display:flex; gap:5px; align-items:center; white-space:nowrap; margin:0; min-width:0; }
+.window-opacity-row { display:grid; grid-template-columns:11em 1fr 1fr 3em; gap:8px; align-items:center; margin:6px 0; }
+#windowOpacity .window-opacity-row label { display:flex; gap:2px; align-items:center; white-space:nowrap; margin:0; min-width:0; }
 #windowOpacity .window-opacity-row input { flex:1; min-width:0; width:100%; margin:0; padding:0; }
-.window-opacity-row output { min-width:3.5em; text-align:right; font-variant-numeric:tabular-nums; }
-.window-opacity-row button { margin:0; padding:4px 8px; }
+.window-opacity-row output { min-width:3em; text-align:left; font-variant-numeric:tabular-nums; }
+
 @media(max-width:850px) {
   .window-opacity-row { grid-template-columns:1fr auto; }
   .window-opacity-row button { grid-column:2; grid-row:1; }
   .window-opacity-row label { grid-column:1/-1; }
 }
 
-/* Only the frame is translucent. Blur the title bar, not the content or iframe. */
-html[data-effects-appacademic] .fullscreen-module-window[data-module="academic"] {
-  --frame-alpha:var(--bjtu-appAcademic-alpha,1);
-  --frame-filter:var(--bjtu-appAcademic-filter,none);
+.fullscreen-module-window[data-module="academic"] {
+  --frame-alpha:var(--bjtu-appAcademic-alpha,.5);
+  --frame-filter:var(--bjtu-appAcademic-filter,blur(8px));
+  --page-alpha:var(--bjtu-appAcademicPage-alpha,.5);
+  --page-filter:var(--bjtu-appAcademicPage-filter,blur(8px));
 }
-html[data-effects-appchatroom] .fullscreen-module-window[data-module="chatroom"] {
-  --frame-alpha:var(--bjtu-appChatroom-alpha,1);
-  --frame-filter:var(--bjtu-appChatroom-filter,none);
+.fullscreen-module-window[data-module="chatroom"] {
+  --frame-alpha:var(--bjtu-appChatroom-alpha,.5);
+  --frame-filter:var(--bjtu-appChatroom-filter,blur(8px));
+  --page-alpha:var(--bjtu-appChatroomPage-alpha,.5);
+  --page-filter:var(--bjtu-appChatroomPage-filter,blur(8px));
 }
-html[data-effects-applepao] .fullscreen-module-window[data-module="lepao"] {
-  --frame-alpha:var(--bjtu-appLepao-alpha,1);
-  --frame-filter:var(--bjtu-appLepao-filter,none);
+.fullscreen-module-window[data-module="lepao"] {
+  --frame-alpha:var(--bjtu-appLepao-alpha,.5);
+  --frame-filter:var(--bjtu-appLepao-filter,blur(8px));
+  --page-alpha:var(--bjtu-appLepaoPage-alpha,.5);
+  --page-filter:var(--bjtu-appLepaoPage-filter,blur(8px));
 }
-html[data-effects-appsso] .fullscreen-module-window[data-module="sso"] {
-  --frame-alpha:var(--bjtu-appSso-alpha,1);
-  --frame-filter:var(--bjtu-appSso-filter,none);
+.fullscreen-module-window[data-module="sso"] {
+  --frame-alpha:var(--bjtu-appSso-alpha,.5);
+  --frame-filter:var(--bjtu-appSso-filter,blur(8px));
+  --page-alpha:var(--bjtu-appSsoPage-alpha,.5);
+  --page-filter:var(--bjtu-appSsoPage-filter,blur(8px));
 }
-html[data-effects-appecard] .fullscreen-module-window[data-module="ecard"] {
-  --frame-alpha:var(--bjtu-appEcard-alpha,1);
-  --frame-filter:var(--bjtu-appEcard-filter,none);
+.fullscreen-module-window[data-module="ecard"] {
+  --frame-alpha:var(--bjtu-appEcard-alpha,.5);
+  --frame-filter:var(--bjtu-appEcard-filter,blur(8px));
+  --page-alpha:var(--bjtu-appEcardPage-alpha,.5);
+  --page-filter:var(--bjtu-appEcardPage-filter,blur(8px));
 }
-html[data-effects-appcampusnet] .fullscreen-module-window[data-module="campusnet"] {
-  --frame-alpha:var(--bjtu-appCampusnet-alpha,1);
-  --frame-filter:var(--bjtu-appCampusnet-filter,none);
+.fullscreen-module-window[data-module="campusnet"] {
+  --frame-alpha:var(--bjtu-appCampusnet-alpha,.5);
+  --frame-filter:var(--bjtu-appCampusnet-filter,blur(8px));
+  --page-alpha:var(--bjtu-appCampusnetPage-alpha,.5);
+  --page-filter:var(--bjtu-appCampusnetPage-filter,blur(8px));
 }
-html[data-effects-appmail] .fullscreen-module-window[data-module="mail"] {
-  --frame-alpha:var(--bjtu-appMail-alpha,1);
-  --frame-filter:var(--bjtu-appMail-filter,none);
+.fullscreen-module-window[data-module="mail"] {
+  --frame-alpha:var(--bjtu-appMail-alpha,.5);
+  --frame-filter:var(--bjtu-appMail-filter,blur(8px));
+  --page-alpha:var(--bjtu-appMailPage-alpha,.5);
+  --page-filter:var(--bjtu-appMailPage-filter,blur(8px));
 }
-html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel {
-  --frame-alpha:var(--bjtu-appLlm-alpha,1);
-  --frame-filter:var(--bjtu-appLlm-filter,none);
+body:not(.llm-chat-standalone) #llm-chat-panel {
+  --frame-alpha:var(--bjtu-appLlm-alpha,.5);
+  --frame-filter:var(--bjtu-appLlm-filter,blur(8px));
+  --page-alpha:var(--bjtu-appLlmPage-alpha,.5);
+  --page-filter:var(--bjtu-appLlmPage-filter,blur(8px));
 }
-:is(html[data-effects-appacademic] .fullscreen-module-window[data-module="academic"],
-    html[data-effects-appchatroom] .fullscreen-module-window[data-module="chatroom"],
-    html[data-effects-applepao] .fullscreen-module-window[data-module="lepao"],
-    html[data-effects-appsso] .fullscreen-module-window[data-module="sso"],
-    html[data-effects-appecard] .fullscreen-module-window[data-module="ecard"],
-    html[data-effects-appcampusnet] .fullscreen-module-window[data-module="campusnet"],
-    html[data-effects-appmail] .fullscreen-module-window[data-module="mail"],
-    html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel) {
+:is(.fullscreen-module-window, body:not(.llm-chat-standalone) #llm-chat-panel) {
   --frame-color:var(--bjtu-card-background,#fff);
-  background:rgb(from var(--frame-color) r g b / var(--frame-alpha)) !important;
+  background:transparent !important;
   & > :is(.section-title,.llm-chat-header) {
-    backdrop-filter:var(--frame-filter);
-    background-color:transparent !important;
+    background:rgb(from var(--frame-color) r g b / var(--frame-alpha,.5)) !important;
+    backdrop-filter:var(--frame-filter,blur(8px));
   }
-  & > .fullscreen-module-window-body { background-color:var(--frame-color); }
+  & > :is(.fullscreen-module-window-body,iframe.window-options) {
+    background:rgb(from var(--frame-color) r g b / var(--page-alpha,.5)) !important;
+    backdrop-filter:var(--page-filter,blur(8px));
+  }
 }
-html[data-effects-appllm] body:not(.llm-chat-standalone) #llm-chat-panel {
-  --frame-color:#f9fafb;
-  & > :not(.llm-chat-header) { background-color:var(--frame-color); }
+body:not(.llm-chat-standalone) #llm-chat-panel > :not(.llm-chat-header) {
+  background-color:rgb(from var(--frame-color) r g b / var(--page-alpha));
+  backdrop-filter:var(--page-filter);
 }
-html[data-effects-appllm][data-color-scheme="dark"] body:not(.llm-chat-standalone) #llm-chat-panel { --frame-color:#0f172a; }
+html.app-window-embedded, html.app-window-embedded body,
+html.app-window-embedded body > [data-options-fragment],
+html.app-window-embedded .lepao-card,
+html.app-window-embedded .chat-layout > .card,
+html.app-window-embedded .chat-layout > #sidebar-host {
+  background:transparent !important;
+}
+
+.mail-message-preview-card {
+  --popup-alpha:var(--bjtu-mailPreview-alpha,.5);
+  --popup-filter:var(--bjtu-mailPreview-filter,blur(8px));
+}
 
 .ve-student-pop, .citel-participants-pop {
-  --popup-alpha:var(--bjtu-veStudent-alpha,.75);
+  --popup-alpha:var(--bjtu-veStudent-alpha,.5);
   --popup-filter:var(--bjtu-veStudent-filter,blur(8px));
 }
 .ve-teacher-pop, .ve-course-teacher-pop, .citel-participants-wrap[data-citel-participants="teachers"] .citel-participants-pop {
-  --popup-alpha:var(--bjtu-veTeacher-alpha,.75);
+  --popup-alpha:var(--bjtu-veTeacher-alpha,.5);
   --popup-filter:var(--bjtu-veTeacher-filter,blur(8px));
 }
 .ve-notice-pop {
-  --popup-alpha:var(--bjtu-veNotice-alpha,.75);
+  --popup-alpha:var(--bjtu-veNotice-alpha,.5);
   --popup-filter:var(--bjtu-veNotice-filter,blur(8px));
 }
 .academic-course-hover-card {
-  --popup-alpha:var(--bjtu-academicSchedule-alpha,.75);
+  --popup-alpha:var(--bjtu-academicSchedule-alpha,.5);
   --popup-filter:var(--bjtu-academicSchedule-filter,blur(8px));
 }
 .academic-course-hover-card[data-source="exam"] {
-  --popup-alpha:var(--bjtu-academicExam-alpha,.75);
+  --popup-alpha:var(--bjtu-academicExam-alpha,.5);
   --popup-filter:var(--bjtu-academicExam-filter,blur(8px));
 }
 .ve-header-qr-tooltip {
-  --popup-alpha:var(--bjtu-veQr-alpha,1);
-  --popup-filter:var(--bjtu-veQr-filter,none);
+  --popup-alpha:var(--bjtu-veQr-alpha,.5);
+  --popup-filter:var(--bjtu-veQr-filter,blur(8px));
 }
 .balance-qr-popup {
-  --popup-alpha:var(--bjtu-balanceQr-alpha,1);
-  --popup-filter:var(--bjtu-balanceQr-filter,none);
+  --popup-alpha:var(--bjtu-balanceQr-alpha,.5);
+  --popup-filter:var(--bjtu-balanceQr-filter,blur(8px));
 }
 
 html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
   backdrop-filter:var(--popup-filter);
 }
 html :is(.ve-header-qr-tooltip,.balance-qr-popup) { backdrop-filter:var(--popup-filter); }
 html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
   background-color:rgba(255,255,255,var(--popup-alpha)) !important;
 }
 html[data-color-scheme="dark"] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
   background-color:rgba(15,23,42,var(--popup-alpha)) !important;
 }
 html .ve-header-qr-tooltip { background-color:rgba(255,255,255,var(--popup-alpha, 1)); }

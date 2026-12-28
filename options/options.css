@@ -144,10 +144,10 @@ body.module-options-standalone label:has(input:not(:disabled), select:not(:disab
 .font-size-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:2px 14px; margin-top:7px; }
 .font-size-item { display:grid !important; grid-template-columns:5em 72px max-content max-content; align-items:center; column-gap:4px; row-gap:0; }
 .font-size-item input { box-sizing:border-box; width:72px; margin:0; padding:6px; text-align:right; font-size:inherit; }
-.font-size-default { margin:0 !important; padding:0; border:0; background:transparent; color:#64748b; font:inherit; white-space:nowrap; cursor:pointer; text-decoration:underline dotted; text-underline-offset:2px; }
-.font-size-default:hover { color:#1976d2; }
-.font-size-default:focus-visible { border-radius:3px; outline:2px solid #60a5fa; outline-offset:2px; }
-.font-size-default[hidden] { display:none !important; }
+.option-default-btn { margin:0 !important; padding:0; border:0; background:transparent; color:#64748b; font:inherit; white-space:nowrap; cursor:pointer; text-decoration:underline dotted; text-underline-offset:2px; }
+.option-default-btn:hover { color:#1976d2; }
+.option-default-btn:focus-visible { border-radius:3px; outline:2px solid #60a5fa; outline-offset:2px; }
+.option-default-btn[hidden] { display:none !important; }
 .appearance-editor { margin-top:0; }
 .appearance-editor > summary { display:flex; width:max-content; max-width:100%; align-items:baseline; gap:8px; color:#1976d2; cursor:pointer; user-select:none; list-style:none; }
 .appearance-editor > summary::-webkit-details-marker { display:none; }
