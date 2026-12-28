@@ -74,7 +74,7 @@
 @media (orientation: portrait) {
   .llm-chat-panel .window-maximize { display: none; }
 }
-.llm-chat-panel > iframe.window-options {
+.llm-chat-panel > .window-options {
   flex: 1 1 auto;
   height: 60vh;
   min-height: 0;

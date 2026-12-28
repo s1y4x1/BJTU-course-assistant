@@ -805,22 +805,24 @@ async function initFullscreenModuleButtons() {
       const settings = document.createElement('button');
       settings.type = 'button';
       settings.className = 'window-settings';
-      let optionsFrame;
+      let optionsLayer;
       const showOptions = (visible) => {
-        if (visible && !optionsFrame) {
-          optionsFrame = document.createElement('iframe');
-          optionsFrame.className = 'window-options';
+        if (visible && !optionsLayer) {
+          optionsLayer = document.createElement('div');
+          optionsLayer.className = 'window-options';
+          const optionsFrame = document.createElement('iframe');
           optionsFrame.title = moduleLabel + '设置';
           optionsFrame.src = moduleOptionsPageUrl(moduleId);
           optionsFrame.addEventListener('load', () => {
             optionsFrame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
             optionsFrame.contentDocument?.addEventListener('pointerdown', () => bringToFront(view), true);
           });
-          scrollBody.after(optionsFrame);
+          optionsLayer.append(optionsFrame);
+          scrollBody.after(optionsLayer);
         }
         scrollBody.inert = visible;
         view.classList.toggle('showing-options', visible);
-        if (optionsFrame) optionsFrame.hidden = !visible;
+        if (optionsLayer) optionsLayer.hidden = !visible;
         settings.textContent = visible ? '←' : '⚙︎';
         settings.title = visible ? '返回页面' : moduleLabel + '设置';
         settings.setAttribute('aria-label', settings.title);

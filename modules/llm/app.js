@@ -3266,11 +3266,12 @@
       settings.type = 'button';
       settings.className = 'llm-chat-close window-settings';
       closeBtn.before(settings);
-      let frame;
+      let optionsLayer;
       const showOptions = (visible) => {
-        if (visible && !frame) {
-          frame = document.createElement('iframe');
-          frame.className = 'window-options';
+        if (visible && !optionsLayer) {
+          optionsLayer = document.createElement('div');
+          optionsLayer.className = 'window-options';
+          const frame = document.createElement('iframe');
           frame.title = 'AI 助手设置';
           frame.src = chrome.runtime.getURL('modules/LLM/options.html');
           frame.addEventListener('load', () => {
@@ -3278,10 +3279,11 @@
               global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
             }, true);
           });
-          panel.append(frame);
+          optionsLayer.append(frame);
+          panel.append(optionsLayer);
         }
         panel.classList.toggle('showing-options', visible);
-        if (frame) frame.hidden = !visible;
+        if (optionsLayer) optionsLayer.hidden = !visible;
         settings.title = visible ? '返回页面' : 'AI 助手设置';
         settings.textContent = visible ? '←' : '⚙︎';
         settings.setAttribute('aria-label', settings.title);

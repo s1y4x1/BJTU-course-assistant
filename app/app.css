@@ -2729,7 +2729,7 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 .fullscreen-module-window[data-maximized="1"] > .fullscreen-module-resize-grip,
 .fullscreen-module-portrait-group .fullscreen-module-resize-grip { display:none; }
 .fullscreen-module-window.is-resizing > .fullscreen-module-window-body { overflow-anchor:none; }
-.fullscreen-module-window > iframe.window-options {
+.fullscreen-module-window > .window-options {
     flex:1 1 0;
     width:100%;
     min-height:0;
@@ -2743,7 +2743,7 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
     grid-area:2 / 1;
     visibility:hidden;
 }
-.fullscreen-module-window.showing-options > iframe.window-options { grid-area:2 / 1; height:100%; }
+.fullscreen-module-window.showing-options > .window-options { grid-area:2 / 1; height:100%; }
 .fullscreen-module-window > .window-options[hidden] { display:none !important; }
 .fullscreen-module-window :is(.window-settings,.window-maximize,.fullscreen-module-window-close) {
     display:inline-flex;
