@@ -951,7 +951,7 @@ body:not(.llm-chat-standalone) #llm-chat-panel > :not(.llm-chat-header) {
   background-color:rgb(from var(--frame-color) r g b / var(--page-alpha));
   backdrop-filter:var(--page-filter);
 }
-html.app-window-embedded, html.app-window-embedded body,
+html.app-window-embedded, html.app-window-embedded:root body,
 html.app-window-embedded body > [data-options-fragment],
 html.app-window-embedded .lepao-card,
 html.app-window-embedded .chat-layout > .card,
@@ -963,7 +963,6 @@ html.app-window-embedded:root body.module-options-standalone[data-options-module
   margin:0;
   padding:0;
   max-width:none;
-  background:transparent !important;
 }
 html.app-window-embedded:root body.module-options-standalone > [data-options-fragment] {
   background:transparent !important;
