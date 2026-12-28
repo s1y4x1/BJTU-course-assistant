@@ -2338,7 +2338,7 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
     position:absolute;
     inset:0;
     border-radius:inherit;
-    --homework-marquee-ring:calc(1px + var(--homework-urgency,0) * 1px);
+    --homework-marquee-ring:calc(2px + var(--homework-urgency,0) * 2px);
     container-type:size;
     overflow:hidden;
     pointer-events:none;
@@ -2412,7 +2412,6 @@ html[data-color-scheme="dark"] .hw-card-item.homework-pending { --homework-marqu
 html[data-color-scheme="dark"] .hw-card-item.homework-pending.homework-marquee > .homework-marquee-border {
     inset:calc(-2px - var(--homework-urgency,0) * 2px);
     border-radius:calc(8px + var(--homework-urgency,0) * 2px);
-    --homework-marquee-ring:calc(2px + var(--homework-urgency,0) * 2px);
     opacity:calc(.55 + var(--homework-urgency,0) * .45);
 }
 #course-list .hw-card-item .file-item {
