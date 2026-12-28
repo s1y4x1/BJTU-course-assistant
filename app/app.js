@@ -639,7 +639,7 @@ async function initFullscreenModuleButtons() {
           picker.className = 'portrait-module-picker';
           picker.setAttribute('aria-label','切换窗口');
           picker.addEventListener('change', () => bringToFront(moduleWindows.get(picker.value)));
-          view.querySelector(':scope > .section-title .fullscreen-module-window-close').before(picker);
+          view.querySelector(':scope > .section-title .window-settings').before(picker);
         }
         picker.replaceChildren(...views.map(({dataset:{module:id}}) => new Option(FULLSCREEN_MODULE_BUTTONS[id].label,id)));
         if (view.parentElement === portraitGroup) continue;
@@ -795,18 +795,50 @@ async function initFullscreenModuleButtons() {
         || moduleId;
       close.title = `关闭${moduleLabel}`;
       close.setAttribute('aria-label', close.title);
-      header?.appendChild(close);
+      const settings = document.createElement('button');
+      settings.type = 'button';
+      settings.className = 'window-settings';
+      let optionsFrame;
+      const showOptions = (visible) => {
+        if (visible && !optionsFrame) {
+          optionsFrame = document.createElement('iframe');
+          optionsFrame.className = 'window-options';
+          optionsFrame.title = moduleLabel + '设置';
+          optionsFrame.src = moduleOptionsPageUrl(moduleId);
+          optionsFrame.addEventListener('load', () => {
+            optionsFrame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
+            optionsFrame.contentDocument?.addEventListener('pointerdown', () => bringToFront(view), true);
+          });
+          scrollBody.after(optionsFrame);
+        }
+        scrollBody.hidden = visible;
+        if (optionsFrame) optionsFrame.hidden = !visible;
+        settings.textContent = visible ? '←' : '⚙︎';
+        settings.title = visible ? '返回页面' : moduleLabel + '设置';
+        settings.setAttribute('aria-label', settings.title);
+      };
+      showOptions(false);
+      settings.addEventListener('click', () => showOptions(!scrollBody.hidden));
+      header?.append(settings, close);
       close.addEventListener('click', () => { void closeModuleWindow(moduleId); });
     }
 
     let drag = null;
     if (header) {
       header.title = '双击最大化或恢复';
-      header.addEventListener('dblclick', (event) => {
+      const maximize = document.createElement('button');
+      maximize.type = 'button';
+      maximize.className = 'window-maximize';
+      header.querySelector('.fullscreen-module-window-close').before(maximize);
+      const updateMaximize = () => {
+        const expanded = view.dataset.maximized === '1';
+        maximize.title = expanded ? '恢复窗口' : '最大化窗口';
+        maximize.textContent = expanded ? '❐' : '□';
+        maximize.setAttribute('aria-label', maximize.title);
+      };
+      updateMaximize();
+      const toggleMaximize = () => {
         if (isPortraitWindow()) return;
-        if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
-        event.preventDefault();
-        event.stopPropagation();
         if (view.dataset.maximized === '1') {
           delete view.dataset.maximized;
           syncPortraitGroup();
@@ -817,6 +849,14 @@ async function initFullscreenModuleButtons() {
           if (view.parentElement === portraitGroup) document.body.appendChild(view);
           bringToFront(view);
         }
+        updateMaximize();
+      };
+      maximize.addEventListener('click', toggleMaximize);
+      header.addEventListener('dblclick', (event) => {
+        if (event.button !== 0 || event.target.closest('button, input, select, textarea, a')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        toggleMaximize();
       });
     }
     view.addEventListener('pointerdown', () => bringToFront(view), true);

@@ -59,6 +59,31 @@
   overflow: hidden;
 }
 
+.llm-chat-panel[data-maximized="1"] {
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100dvh !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  max-height: none !important;
+  border-radius: 0;
+  resize: none;
+}
+.llm-chat-panel[data-maximized="1"] .llm-chat-header { cursor: default; }
+@media (orientation: portrait) {
+  .llm-chat-panel .window-maximize { display: none; }
+}
+.llm-chat-panel > iframe.window-options {
+  flex: 1 1 auto;
+  height: 60vh;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+.llm-chat-panel.showing-options > :not(.llm-chat-header,.window-options),
+.llm-chat-panel.showing-options .llm-chat-header > :not(.llm-chat-title,.llm-chat-close),
+.llm-chat-panel > .window-options[hidden],
 .llm-chat-panel[hidden] {
   display: none !important;
 }

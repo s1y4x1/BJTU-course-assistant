@@ -3261,6 +3261,35 @@
       });
     }
 
+    if (!CHATROOM_VIEW && panel && closeBtn) {
+      const settings = document.createElement('button');
+      settings.type = 'button';
+      settings.className = 'llm-chat-close window-settings';
+      closeBtn.before(settings);
+      let frame;
+      const showOptions = (visible) => {
+        if (visible && !frame) {
+          frame = document.createElement('iframe');
+          frame.className = 'window-options';
+          frame.title = 'AI 助手设置';
+          frame.src = chrome.runtime.getURL('modules/LLM/options.html');
+          frame.addEventListener('load', () => {
+            frame.contentDocument?.addEventListener('pointerdown', () => {
+              global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
+            }, true);
+          });
+          panel.append(frame);
+        }
+        panel.classList.toggle('showing-options', visible);
+        if (frame) frame.hidden = !visible;
+        settings.title = visible ? '返回页面' : 'AI 助手设置';
+        settings.textContent = visible ? '←' : '⚙︎';
+        settings.setAttribute('aria-label', settings.title);
+      };
+      showOptions(false);
+      settings.addEventListener('click', () => showOptions(!panel.classList.contains('showing-options')));
+    }
+
     if (!STANDALONE_CHAT && panel instanceof HTMLElement) {
       panel.addEventListener('pointerdown', () => {
         global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
@@ -3286,7 +3315,7 @@
       };
       syncPanelViewportHeight();
       panel.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
+        if (event.button !== 0 || panel.dataset.maximized === '1') return;
         const rect = panel.getBoundingClientRect();
         const resizeHandleSize = 20;
         const onNativeResizeHandle = event.clientX >= rect.right - resizeHandleSize
@@ -3303,8 +3332,31 @@
       }, { capture: true });
       const header = panel.querySelector('.llm-chat-header');
       if (header instanceof HTMLElement) {
+        const maximize = document.createElement('button');
+        maximize.type = 'button';
+        maximize.className = 'llm-chat-close window-maximize';
+        closeBtn.before(maximize);
+        const setMaximized = (expanded) => {
+          if (expanded) panel.dataset.maximized = '1';
+          else delete panel.dataset.maximized;
+          maximize.title = expanded ? '恢复窗口' : '最大化窗口';
+          maximize.textContent = expanded ? '❐' : '□';
+          maximize.setAttribute('aria-label', maximize.title);
+        };
+        setMaximized(false);
+        const toggleMaximize = () => {
+          if (window.matchMedia('(orientation: portrait)').matches) return;
+          setMaximized(panel.dataset.maximized !== '1');
+          if (!panel.dataset.maximized) clampPanel();
+        };
+        maximize.addEventListener('click', toggleMaximize);
+        header.addEventListener('dblclick', (event) => {
+          if (event.button !== 0 || event.target.closest('button, select, input, a')) return;
+          event.stopPropagation();
+          toggleMaximize();
+        });
         header.addEventListener('pointerdown', (event) => {
-          if (event.button !== 0) return;
+          if (event.button !== 0 || panel.dataset.maximized === '1') return;
           if (event.target.closest('button, select, input, a')) return;
           const rect = panel.getBoundingClientRect();
           const edgeGap = panelEdgeGap;
@@ -3337,6 +3389,7 @@
         });
       }
       const clampPanel = () => {
+        if (panel.dataset.maximized === '1') return;
         syncPanelViewportHeight();
         if (panel.hidden) return;
         syncPanelResizeBounds();
