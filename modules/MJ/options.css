@@ -19,8 +19,9 @@
 }
 
 .mj-external-script-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   align-items: center;
   padding: 10px 12px;
   border: 1px solid #d1d5db;
@@ -31,14 +32,15 @@
 .mj-external-script-controls {
   display: inline-flex;
   align-items: center;
-  justify-self: end;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 8px;
-  margin-left: 6px;
-  white-space: nowrap;
+  margin-left: auto;
 }
 
 .mj-external-script-choice {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   min-width: 0;
   gap: 7px;
@@ -94,7 +96,7 @@
 }
 
 .mj-external-script-suboption {
-  grid-column: 1 / -1;
+  flex-basis:100%;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -108,7 +110,8 @@
 }
 
 .mj-video-assets {
-  grid-column: 1 / -1;
+  flex-basis:100%;
+  min-width:0;
   display: grid;
   gap: 6px;
   margin: 4px 0 0 var(--option-indent,22px);
@@ -181,7 +184,7 @@
 }
 
 .mj-external-script-progress {
-  grid-column: 1 / -1;
+  flex-basis:100%;
   min-width: 0;
   margin-top: 4px;
 }
