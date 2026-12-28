@@ -14,7 +14,7 @@
   margin:6px 0;
 }
 .campusnet-option-check input { width:auto; margin:0; }
-.campusnet-options-detail { margin-left:22px; }
+.campusnet-options-detail { margin-left:var(--option-indent,22px); }
 .campusnet-options-detail > label[for] {
   margin:6px 0 4px;
   color:#475569;

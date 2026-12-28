@@ -53,7 +53,7 @@
           <option value="1440">天</option>
         </select>
       </div>
-      <div id="updaterProxyOption" class="updater-proxy-option" role="group" aria-labelledby="updaterProxyLabel" style="margin-top:10px; padding-left:22px;">
+      <div id="updaterProxyOption" class="updater-proxy-option" role="group" aria-labelledby="updaterProxyLabel" style="margin-top:10px; padding-left:var(--option-indent,22px);">
         <div id="updaterProxyLabel" class="updater-proxy-label">代理 <button type="button" class="option-action-button" id="updaterProxyTest">测速</button><span class="tip" data-tip-target="#updaterProxyLabel">自动模式会核对各更新源的 release.json，仅从信息一致的来源（GitHub Raw、s1y4x1.github.io 及 3 个代理，最多 5 个）并行下载更新包；任一校验通过即采用并取消其余，开始下载满 3 秒后还会取消预计更慢的下载，无一致来源时只用原地址。资源文件也会并行尝试可用来源。测速结果仅供界面参考，不影响实际选源。</span></div>
         <div id="updaterProxyOptions" class="updater-proxy-options" role="radiogroup" aria-labelledby="updaterProxyLabel">
           <label class="updater-proxy-item" data-proxy-id="auto">
@@ -89,15 +89,15 @@
           </label>
         </div>
       </div>
-      <label style="display:flex; align-items:center; gap:8px; padding-left:22px;">
+      <label style="display:flex; align-items:center; gap:8px; padding-left:var(--option-indent,22px);">
         <input type="checkbox" id="backgroundAutoInstallForcedEnabled" style="width:auto;" checked />
         自动安装强制更新
       </label>
-      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:22px;">
+      <label style="display:flex; align-items:center; gap:8px; margin:6px 0 0; padding-left:var(--option-indent,22px);">
         <input type="checkbox" id="backgroundAutoInstallOptionalEnabled" style="width:auto;" />
         自动安装非强制更新
       </label>
-      <div id="updaterProgressNotificationOptions" class="updater-progress-options" style="padding-left:22px;">
+      <div id="updaterProgressNotificationOptions" class="updater-progress-options" style="padding-left:var(--option-indent,22px);">
         <div class="updater-progress-option" data-progress-notification="download">
           <label class="updater-progress-option-header">
             <input type="checkbox" id="updaterDownloadProgressNotificationEnabled" checked style="width:auto;">

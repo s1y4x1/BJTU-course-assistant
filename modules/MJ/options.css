@@ -98,7 +98,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 4px 0 0 22px;
+  margin: 4px 0 0 var(--option-indent,22px);
   color: #475569;
   font-size: 12px;
 }
@@ -111,7 +111,7 @@
   grid-column: 1 / -1;
   display: grid;
   gap: 6px;
-  margin: 4px 0 0 22px;
+  margin: 4px 0 0 var(--option-indent,22px);
 }
 
 .mj-video-assets.is-disabled {

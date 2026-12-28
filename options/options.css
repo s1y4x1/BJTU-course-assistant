@@ -19,6 +19,8 @@ body.module-options-standalone {
 }
 body.module-options-standalone > [data-options-fragment] { margin:0 !important; box-sizing:border-box; }
 body.options-page, body.module-options-standalone { --bjtu-options-button:var(--bjtu-color-button,#1976d2); }
+:is(body.options-page, body.module-options-standalone) { --option-indent:22px; }
+:is(body.options-page, body.module-options-standalone) input[type="checkbox"] { margin:0 !important; }
 h2 { margin: 0; }
 label { display:block; }
 .des-dictionary-actions { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
@@ -322,7 +324,7 @@ html[data-color-scheme="dark"] .options-section-nav .options-section-nav-btn:foc
   break-inside: avoid;
   page-break-inside: avoid;
 }
-#veOnlinePreviewTypes { display:flex; flex-wrap:wrap; gap:0 12px; margin-left:22px; }
+#veOnlinePreviewTypes { display:flex; flex-wrap:wrap; gap:0 12px; margin-left:var(--option-indent,22px); }
 #veOnlinePreviewTypes label { display:inline-flex; align-items:center; gap:5px; }
 #veOnlinePreviewTypes input { width:auto; margin:0; }
 .options-wide-card { column-span: all; }
@@ -379,7 +381,7 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .platform-option-detail {
   --platform-theme: #64748b;
   --platform-bg: #f8fafc;
-  margin:5px 0 10px 24px;
+  margin:5px 0 10px var(--option-indent,22px);
   padding:7px 10px;
   border-left:3px solid var(--platform-theme);
   background:var(--platform-bg);
@@ -420,7 +422,7 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .mrjzy-auto-login-row > label { flex:0 0 auto; margin:0; white-space:nowrap; }
 .mrjzy-auto-login-row > select { --bjtu-select-height:auto; flex:0 1 auto; width:fit-content; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; field-sizing:content; }
 .mrjzy-auto-login-row > select option { white-space:normal; overflow-wrap:anywhere; }
-.mooc-peer-review-count-editor { display:grid; grid-template-columns:auto max-content auto; align-items:center; justify-content:start; gap:8px; margin:6px 0 4px 22px; }
+.mooc-peer-review-count-editor { display:grid; grid-template-columns:auto max-content auto; align-items:center; justify-content:start; gap:8px; margin:6px 0 4px var(--option-indent,22px); }
 .mooc-peer-review-count-editor label { margin:0; }
 .mooc-peer-review-count-editor input { box-sizing:border-box; padding:5px 7px; border:1px solid #ccc; border-radius:6px; background:#fff; }
 .platform-activity-type-options { display:flex; flex-wrap:wrap; gap:0 14px; }
@@ -452,13 +454,13 @@ html.options-loading:not(.options-popup-ready) body:not(:has([data-options-modul
 .reminder-editor-actions { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }
 .update-file-concurrency-option { display:flex; align-items:center; gap:8px; }
 .update-file-concurrency-option > input { font:inherit; }
-.schedule-interval-editor { display:grid; grid-template-columns:auto minmax(72px,1fr) auto; gap:8px; align-items:center; margin:8px 0; padding-left:22px; }
+.schedule-interval-editor { display:grid; grid-template-columns:auto minmax(72px,1fr) auto; gap:8px; align-items:center; margin:8px 0; padding-left:var(--option-indent,22px); }
 .schedule-interval-editor input { box-sizing:border-box; min-width:0; height:34px; padding:6px 8px; border:1px solid #ccc; border-radius:6px; background:#fff; }
 .schedule-interval-editor select { min-width:0; }
 .homework-reminder-account-row { display:flex; align-items:center; justify-content:flex-start; gap:8px; }
 .homework-reminder-account-row select { width:auto; min-width:0; max-width:100%; field-sizing:content; }
-.homework-account-sub-option { display:flex; align-items:center; gap:8px; padding-left:22px; }
-.homework-background-platforms { display:flex; flex-wrap:wrap; gap:4px 12px; padding-left:22px; }
+.homework-account-sub-option { display:flex; align-items:center; gap:8px; padding-left:var(--option-indent,22px); }
+.homework-background-platforms { display:flex; flex-wrap:wrap; gap:4px 12px; padding-left:var(--option-indent,22px); }
 .homework-background-platforms label { display:inline-flex; align-items:center; gap:6px; }
 .homework-background-platforms input { width:auto; }
 .homework-background-platforms label.is-unavailable { opacity:.5; }
@@ -583,7 +585,7 @@ html[data-color-scheme="dark"] .extension-image-preview {
 .fullscreen-entry-options { display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px; margin:8px 0; font-size:var(--bjtu-font-size-body,13px); }
 .fullscreen-entry-options label { display:inline-flex; align-items:center; gap:4px; margin:0; }
 .fullscreen-entry-options input[type="radio"] { width:auto; margin:0; }
-.fullscreen-entry-options .fullscreen-entry-icon { flex-basis:100%; margin-left:22px; }
+.fullscreen-entry-options .fullscreen-entry-icon { flex-basis:100%; margin-left:var(--option-indent,22px); }
 .uninstall-settings-view { padding:0; margin:0; min-width:0; max-width:none; background:transparent; }
 .uninstall-settings-view > .page-header,
 .uninstall-settings-view > #optionsSectionNav,
@@ -606,8 +608,8 @@ html[data-color-scheme="dark"] .extension-image-preview {
 #uninstall-alternatives .uninstall-filter-path > :not(.uninstall-filter-path):not(.uninstall-keep) { display:none !important; }
 #uninstall-alternatives .uninstall-filter-path { margin:0 !important; padding:0 !important; border:0 !important; background:transparent !important; }
 #uninstall-alternatives .uninstall-keep { margin:8px 0; }
-#uninstall-alternatives .chatroom-presence-notification-option { margin-left:22px; }
-#uninstall-alternatives .campusnet-options-detail { margin-left:22px !important; }
+#uninstall-alternatives .chatroom-presence-notification-option { margin-left:var(--option-indent,22px); }
+#uninstall-alternatives .campusnet-options-detail { margin-left:var(--option-indent,22px) !important; }
 
 .platform-options-standalone-title { margin-bottom:8px; }
 .platform-options-standalone-card { box-sizing:border-box; margin:0; padding:10px 12px; border:1px solid #e5e7eb; border-radius:8px; background:var(--bjtu-card-background,#f9fafb); }
@@ -635,7 +637,7 @@ html[data-color-scheme="dark"] .options-collapse-toggle:hover, html[data-color-s
 .updater-proxy-name { font-weight:600; }
 .updater-proxy-badge { padding:1px 6px; border-radius:999px; background:#dbeafe; color:#1d4ed8; font-size:11px; }
 .updater-proxy-badge[hidden] { display:none; }
-.updater-proxy-metrics { flex:1 1 100%; box-sizing:border-box; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding-left:22px; color:#475569; font-size:12px; }
+.updater-proxy-metrics { flex:1 1 100%; box-sizing:border-box; min-width:0; max-width:100%; white-space:normal; overflow-wrap:anywhere; padding-left:var(--option-indent,22px); color:#475569; font-size:12px; }
 .updater-proxy-metrics[data-state="success"] { color:#15803d; }
 .updater-proxy-metrics[data-state="testing"] { color:#b45309; }
 .updater-proxy-metrics[data-state="timeout"], .updater-proxy-metrics[data-state="error"] { color:#b91c1c; }

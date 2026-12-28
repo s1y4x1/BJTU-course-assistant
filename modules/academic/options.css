@@ -11,7 +11,7 @@
 .academic-option-check { display:flex; align-items:center; gap:8px; margin:6px 0; }
 .academic-option-check:first-of-type { margin-top:12px; }
 .academic-option-check input { width:auto; }
-.academic-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px 22px; }
+.academic-fullscreen-button-icon-option { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:4px 0 8px var(--option-indent,22px); }
 .academic-fullscreen-button-icon-option > label { margin:0; color:inherit; font-size:13px; }
 .academic-fullscreen-button-icon-option.is-disabled { opacity:.5; }
 #academicScoreMonitorIntervalEditor { padding-left:0; }

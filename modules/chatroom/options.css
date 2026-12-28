@@ -89,7 +89,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) #chatroomAutoSaveUnit { width:auto; }
 :is(.chatroom-options-card,#sidebar-host) .check { display:flex; align-items:center; gap:8px; margin:10px 0; }
 :is(.chatroom-options-card,#sidebar-host) #settings-form .check { margin:0; }
-.chatroom-presence-notification-option { margin-left:22px; }
+.chatroom-presence-notification-option { margin-left:var(--option-indent,22px); }
 :is(.chatroom-options-card,#sidebar-host) input[type="checkbox"] { width:auto; flex:none; }
 :is(.chatroom-options-card,#sidebar-host) #request-count { color:var(--chat-accent); }
 :is(.chatroom-options-card,#sidebar-host) dialog { width:min(480px,calc(100vw - 24px)); max-height:85dvh; border:1px solid var(--chat-line); border-radius:12px; padding:22px; background:var(--bjtu-card-background,#fff); color:inherit; }
