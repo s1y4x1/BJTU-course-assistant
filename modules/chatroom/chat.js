@@ -146,7 +146,8 @@
   const presenceMessages = [];
   let draftRevision = 0, sharedDraft = null, draftSendTimer, draftRenderTimer, draftStartedAt = Date.now();
   let sendInFlight = false;
-  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map(), autoClose: new Map(), fileHandled: new Set(), fileStarting: new Set() };
+  const syncUi = { draft: null, draftEl: null, choices: new Map(), cards: new Map(), autoClose: new Map(), fileHandled: new Set(), fileStarting: new Set(), fileRates: new Map(), catalogCache: new Map() };
+  let syncCatalogTimer = null;
   const textEncoder = new TextEncoder();
   const MESSAGE_FILE_LIMIT = 16 * 1024;
   function clearSharedDraft() {
@@ -770,13 +771,39 @@
     return task.direction === 'out' ? `文件发送给「${nameOf(task.peerId)}」：${task.name} · ${status}`
       : `接收「${nameOf(task.peerId)}」的文件：${task.name} · ${status}`;
   }
-  function syncFileProgress(task) {
+  function syncTaskRate(sessionId, task) {
+    const key = `${sessionId}|${task.id}`;
+    const now = performance.now();
+    const done = Math.max(0, Math.min(task.size || 0, task.done || 0));
+    let entry = syncUi.fileRates.get(key);
+    if (!entry || done < entry.done || entry.done === 0 && done > 0) entry = {done, at:now, rate:0};
+    else if (now - entry.at >= 250) {
+      const rate = Math.max(0, (done - entry.done) * 1000 / (now - entry.at));
+      entry.rate = entry.rate ? entry.rate * 0.45 + rate * 0.55 : rate;
+      entry.done = done; entry.at = now;
+    }
+    syncUi.fileRates.set(key, entry);
+    return task.status === 'transferring' ? entry.rate : 0;
+  }
+  function syncFileProgress(task, sessionId) {
     const wrap = node('div', undefined, 'history-sync-file');
     wrap.append(node('div', syncFileTaskText(task), 'history-sync-file-text'));
     const bar = node('progress'); bar.className = 'transfer-total-progress'; bar.max = task.size || 1;
     bar.value = task.size ? Math.max(0, Math.min(task.size, task.done || 0)) : (task.status === 'done' ? 1 : 0);
     wrap.append(bar);
-    if (task.size) wrap.append(node('div', `${bytes(task.done || 0)} / ${bytes(task.size)} · ${Math.floor((task.done || 0) / task.size * 100)}%`, 'muted history-sync-file-meta'));
+    if (task.size) {
+      const done = Math.max(0, Math.min(task.size, task.done || 0));
+      const meta = node('div', undefined, 'muted history-sync-file-meta');
+      meta.append(styledBytes(done), node('span', ' / ', 'file-size-separator'), styledBytes(task.size),
+        document.createTextNode(` · ${Math.floor(done / task.size * 100)}%`));
+      const rate = syncTaskRate(sessionId, task);
+      if (task.status === 'transferring' && done < task.size) {
+        meta.append(document.createTextNode(' · '), styledBytes(rate, '/s'));
+        const seconds = rate > 0 ? Math.ceil((task.size - done) / rate) : null;
+        meta.append(document.createTextNode(seconds === null ? ' · 剩余时间估算中…' : ` · 剩余 ${Math.floor(seconds / 60)}分${seconds % 60}秒`));
+      }
+      wrap.append(meta);
+    }
     return wrap;
   }
   function buildSyncSyncingCard(session) {
@@ -801,7 +828,7 @@
     const tasks = Array.isArray(session.fileTasks) ? session.fileTasks : [];
     if (choices.fileSend || choices.fileReceive) {
       if (!tasks.length) progress.append(node('div', '当前没有需要传输的文件'));
-      for (const task of tasks) progress.append(syncFileProgress(task));
+      for (const task of tasks) progress.append(syncFileProgress(task, session.id));
     }
     const incoming = Object.entries(session.incoming || {});
     if (choices.receive) {
@@ -985,6 +1012,31 @@
       void handleSignal(peerId, payload).catch(report);
     }
   }
+  function transferBandwidthLoad() {
+    let total = 0;
+    for (const s of [...sessions.values(), ...fileSendQueue.map(item => item.session)]) {
+      if (!s || s.ended || !s.startedAt) continue;
+      total += Number.isFinite(s.rate) && s.rate > 0 ? s.rate : 0;
+    }
+    return Math.round(total);
+  }
+  async function syncSourceForMessage(message) {
+    if (!message?.file) throw syncFileTaskError('同步消息中的文件元数据已不存在');
+    const ref = message.fileHandleRef;
+    if (typeof ref === 'string' && ref) {
+      // A metadata-only message or a revoked handle is not ownership.
+      const file = await globalThis.BjtuChatroomSettings.loadReceivedFile(ref, false);
+      if (!file || file.size !== message.file.size) throw syncFileTaskError('本地文件不可读取或大小不一致');
+      return file;
+    }
+    for (const s of [...sessions.values(), ...fileSendQueue.map(item => item.session)]) {
+      if (!s || s.ended) continue;
+      if (s.originalFile?.id !== message.id && s.messageId !== message.id && s.message?.id !== message.id) continue;
+      const source = s.previewSource || s.file;
+      if (source && source.size === message.file.size && typeof source.slice === 'function') return source;
+    }
+    throw syncFileTaskError('仅元数据，本地文件不可读取');
+  }
   async function startSyncFileTask(session, task) {
     const key = `${session.id}|${task.id}`;
     const active = () => (state.syncSessions || []).some(item => item.id === session.id && item.status === 'syncing');
@@ -993,12 +1045,9 @@
       const message = state.messages.find(item => item.id === task.messageId && item.conversationId === session.conversationId &&
         item.file && item.file.size === task.size && item.file.name === task.name);
       if (!message) throw syncFileTaskError('同步消息中的文件元数据已不存在');
-      const ref = message.fileHandleRef;
-      if (typeof ref !== 'string' || !ref) throw syncFileTaskError('仅元数据，本地文件不可读取');
       // Sync files are automatic: never prompt once per file. Missing read
       // permission is reported as a failed task while remaining files proceed.
-      const file = await globalThis.BjtuChatroomSettings.loadReceivedFile(ref, false);
-      if (!file || file.size !== task.size) throw syncFileTaskError('本地文件不可读取或大小不一致');
+      const file = await syncSourceForMessage(message);
       if (!active()) return;
       s = makeSession(uuid(), task.peerId, 'file', true, {
         messageId: task.messageId, recipientsCount: 1, file, handle: null, name:safeName(message.file.name), size:file.size,
@@ -1034,6 +1083,8 @@
       const task = (session.fileTasks || []).find(item => item.id === s.syncTaskId);
       const participant = (session.participants || []).find(item => item.peerId === s.peerId);
       if (!task || !participant) endSession(s, '同步成员已退出', true);
+      else if (!s.completed && ['failed','skipped'].includes(task.status))
+        endSession(s, task.error || (task.status === 'skipped' ? '同步文件已跳过' : '同步文件传输失败'));
     }
     for (const key of [...syncUi.fileHandled]) {
       const syncId = key.slice(0, key.indexOf('|'));
@@ -1041,6 +1092,53 @@
     }
     if (background && backgroundMode?.foregroundAttached) return;
     if (engineClient && !engineClient.mediaOwner) return;
+    let needsCatalog = false;
+    const selfId = state.self.id, now = Date.now();
+    for (const session of active.values()) {
+      const self = (session.participants || []).find(participant => participant.peerId === selfId);
+      const selfChoice = syncChoiceOf(self);
+      if (!selfChoice || (!selfChoice.fileSend && !selfChoice.fileReceive) ||
+          !(session.participants || []).some(p => p.peerId !== selfId && !p.legacy)) {
+        syncUi.catalogCache.delete(session.id);
+        continue;
+      }
+      needsCatalog = true;
+      const candidates = state.messages.filter(m => m.conversationId === session.conversationId &&
+        m.file && !m.system && (m.createdAt || 0) >= session.since && m.id);
+      const sig = candidates.map(m => `${m.id}:${m.fileHandleRef || ''}:${m.file?.size}:${m.file?.name}`).join('|');
+      let entry = syncUi.catalogCache.get(session.id);
+      if (!entry || entry.sig !== sig) {
+        entry = {sig, files:null, checkedAt:0, busy:false, lastSentAt:0, lastLoad:null};
+        syncUi.catalogCache.set(session.id, entry);
+      }
+      const load = transferBandwidthLoad();
+      if (!entry.busy && (!entry.files || now - entry.checkedAt >= 5000)) {
+        entry.busy = true;
+        void (async () => {
+          try {
+            const results = await Promise.all(candidates.map(async message => {
+              try {
+                const file = await syncSourceForMessage(message);
+                return file && file.size === message.file.size ? {id:message.id, name:message.file.name, size:message.file.size} : null;
+              } catch { return null; }
+            }));
+            const current = (state.syncSessions || []).find(s => s.id === session.id);
+            if (!current || current.status !== 'syncing' || syncUi.catalogCache.get(session.id) !== entry) return;
+            const nextLoad = transferBandwidthLoad();
+            entry.files = results.filter(Boolean); entry.checkedAt = Date.now();
+            entry.lastSentAt = Date.now(); entry.lastLoad = nextLoad;
+            await action('history-sync-file-catalog', {syncId:session.id, files:entry.files, load:nextLoad}).catch(() => {});
+          } finally { entry.busy = false; }
+        })();
+      } else if (entry.files && !entry.busy && now - (entry.lastSentAt || 0) >= 1000 && load !== entry.lastLoad) {
+        entry.lastSentAt = now; entry.lastLoad = load;
+        void action('history-sync-file-catalog', {syncId:session.id, files:entry.files, load}).catch(() => {});
+      }
+    }
+    for (const id of [...syncUi.catalogCache.keys()]) if (!active.has(id)) syncUi.catalogCache.delete(id);
+    if (needsCatalog) {
+      if (!syncCatalogTimer) syncCatalogTimer = setTimeout(() => { syncCatalogTimer = null; reconcileSyncFiles(); }, 1000);
+    } else if (syncCatalogTimer) { clearTimeout(syncCatalogTimer); syncCatalogTimer = null; }
     for (const session of active.values()) {
       const self = (session.participants || []).find(participant => participant.peerId === state.self.id);
       if (!syncChoiceOf(self)?.fileSend) continue;
@@ -4038,6 +4136,8 @@
     pendingSignals.clear(); closedSessions.clear(); drafts.clear(); scrollPositions.clear(); mediaMessages.clear();
     for (const entry of pendingSyncInvites.values()) clearInterval(entry.timer);
     pendingSyncInvites.clear();
+    clearTimeout(syncCatalogTimer); syncCatalogTimer = null;
+    syncUi.catalogCache.clear(); syncUi.fileRates.clear();
     messagesResizeObserver?.disconnect(); messagesResizeObserver = null;
     messagesMutationObserver?.disconnect(); messagesMutationObserver = null;
     observedMessageCards.clear();

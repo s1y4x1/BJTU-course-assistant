@@ -43,7 +43,7 @@
   const AVATAR_MAX = 32 * 1024;
   const AVATAR_PATTERN = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
   const encoder = new TextEncoder(), listeners = new Set(), keyCache = new Map();
-  const domainTypes = new Set(['profile', 'profile-request', 'message', 'message-result', 'peer-policy', 'signal', 'friend-request', 'friend-response', 'friend-delete', 'group-invite', 'group-response', 'group-state', 'group-leave', 'group-event','draft','history-sync-request','history-sync-response','history-sync-roster','history-sync-page','history-sync-cancel','history-sync-file-state']);
+  const domainTypes = new Set(['profile', 'profile-request', 'message', 'message-result', 'peer-policy', 'signal', 'friend-request', 'friend-response', 'friend-delete', 'group-invite', 'group-response', 'group-state', 'group-leave', 'group-event','draft','history-sync-request','history-sync-response','history-sync-roster','history-sync-page','history-sync-cancel','history-sync-file-state','history-sync-file-offer','history-sync-file-request','history-sync-file-done','history-sync-file-failed','history-sync-file-catalog']);
   const profileRequests = new Map(), profileReplies = new Map();
   function allowProfileRefresh(times, peerId) {
     const now = Date.now();
@@ -227,12 +227,95 @@
   function syncPendingFileTask(session) {
     return syncFileTasks(session).some(task => !syncTaskTerminal(task));
   }
+  function syncFileEntry(value) {
+    if (!value || typeof value !== 'object' || typeof value.id !== 'string' || !value.id ||
+        value.id.length > 201 || typeof value.name !== 'string' || value.name.length > 180 ||
+        !Number.isSafeInteger(value.size) || value.size < 0) return null;
+    return {id:value.id, name:value.name, size:value.size};
+  }
+  function syncLocalFile(session, entry, {requireHandle = false} = {}) {
+    const message = data.messages.find(item => (item.id === entry.id || archiveId(item) === entry.id) &&
+      item.conversationId === session.conversationId && item.createdAt >= session.since && item.file &&
+      item.file.name === entry.name && item.file.size === entry.size && !item.system);
+    if (!message || (requireHandle && typeof message.fileHandleRef !== 'string')) return null;
+    return message;
+  }
+  function syncFileHandshake(session) {
+    const selfId = publicIdentity.id;
+    return (session.participants || []).some(p => p.peerId !== selfId && !p.legacy);
+  }
+  function syncFileProviders(session, selfId = publicIdentity.id) {
+    return (session.participants || []).filter(p => p.peerId !== selfId && !p.legacy &&
+      normalizeSyncChoices(p)?.fileSend);
+  }
+  function syncOfferHasFile(offer, file) {
+    const item = offer?.files?.[file.id];
+    return !!item && item.size === file.size && item.name === file.name;
+  }
+  function syncNeededFiles(session) {
+    const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+    const choice = normalizeSyncChoices(self);
+    if (!choice?.fileReceive) return [];
+    const readable = session.localCatalog?.files || {};
+    const needed = [], seen = new Set();
+    for (const message of data.messages) {
+      if (message.conversationId !== session.conversationId || message.createdAt < session.since ||
+          !message.file || message.system) continue;
+      if (message.senderId !== publicIdentity.id && !notBlocked(message.senderId)) continue;
+      const fileId = archiveId(message);
+      if (seen.has(fileId) || readable[fileId] || readable[message.id]) continue;
+      seen.add(fileId);
+      needed.push({id:fileId, name:message.file.name, size:message.file.size});
+    }
+    return needed;
+  }
+  function syncPendingFileNeeds(session) {
+    const selfId = publicIdentity.id;
+    if (!syncFileHandshake(session)) return false;
+    const needs = syncNeededFiles(session);
+    if (!needs.length) return false;
+    const tasks = syncFileTasks(session).filter(task => task.direction === 'in');
+    const providers = syncFileProviders(session, selfId);
+    for (const file of needs) {
+      const existing = tasks.filter(task => task.messageId === file.id);
+      if (existing.some(task => ['pending','queued','transferring','done','skipped'].includes(task.status))) continue;
+      if (providers.some(p => !session.fileOffers?.[p.peerId]?.complete)) return true;
+      const failed = new Set(existing.filter(task => task.status === 'failed').map(task => task.peerId));
+      if (providers.some(p => !failed.has(p.peerId) && syncOfferHasFile(session.fileOffers?.[p.peerId], file))) return true;
+    }
+    return false;
+  }
+  function syncIncomingFinished(session) {
+    return Object.values(session.incoming || {}).every(entry => entry.finished);
+  }
+  function syncFilesSettled(session) {
+    if (!syncFileHandshake(session)) return !syncPendingFileTask(session);
+    const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+    const choice = normalizeSyncChoices(self);
+    if (!choice) return false;
+    if ((choice.fileSend || choice.fileReceive) && !session.localCatalog?.reported) return false;
+    if (!syncIncomingFinished(session)) return false;
+    if (syncPendingFileTask(session) || syncPendingFileNeeds(session)) return false;
+    return true;
+  }
+  function syncPendingFileWork(session) {
+    if (syncPendingFileTask(session) || syncPendingFileNeeds(session)) return true;
+    if (!syncFileHandshake(session)) return false;
+    if (!syncFilesSettled(session)) return true;
+    const selfId = publicIdentity.id;
+    return (session.participants || []).some(p => p.peerId !== selfId && !p.legacy &&
+      !(session.fileDonePeers || []).includes(p.peerId));
+  }
   function visibleSyncSession(session) {
     const out = copy(session);
     delete out.bufferedPages;
     delete out.timeoutArmed;
     delete out.sentTo;
     delete out.fileHints;
+    delete out.fileOffers;
+    delete out.localCatalog;
+    delete out.fileDonePeers;
+    delete out.localFileDone;
     return out;
   }
   function syncSessionList() {
@@ -1216,7 +1299,9 @@
   }
   function refreshSyncTimeout(session) {
     if (session.status !== 'syncing') return;
-    const pending = Object.values(session.incoming || {}).some(entry => !entry.finished) || syncPendingFileTask(session);
+    const pending = Object.values(session.incoming || {}).some(entry => !entry.finished) ||
+      syncPendingFileTask(session) || syncPendingFileNeeds(session) ||
+      (syncFileHandshake(session) && !syncIncomingFinished(session));
     if (pending) {
       session.timeoutArmed = true;
       setSyncTimer(session.id, () => {
@@ -1231,8 +1316,60 @@
   function maybeCompleteSync(session) {
     if (session.status !== 'syncing' || session.finalized !== true) return;
     const incoming = Object.values(session.incoming || {});
-    if (incoming.every(entry => entry.finished) && session.outboundDone && !syncPendingFileTask(session))
-      finishSync(session, '同步完成');
+    if (!incoming.every(entry => entry.finished) || !session.outboundDone || syncPendingFileTask(session)) return;
+    if (syncFileHandshake(session)) {
+      const selfId = publicIdentity.id;
+      if (!session.localFileDone) return;
+      if ((session.participants || []).some(p => p.peerId !== selfId && !p.legacy &&
+          !(session.fileDonePeers || []).includes(p.peerId))) return;
+    }
+    finishSync(session, '同步完成');
+  }
+  function requestNeededSyncFiles(session, effects) {
+    if (!syncFileHandshake(session)) return;
+    const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+    if (!normalizeSyncChoices(self)?.fileReceive) return;
+    if (!session.localCatalog?.reported || !syncIncomingFinished(session)) return;
+    const needs = syncNeededFiles(session);
+    if (!needs.length) return;
+    const providers = syncFileProviders(session);
+    if (providers.some(p => !session.fileOffers?.[p.peerId]?.complete)) return;
+    for (const file of needs) {
+      const tasks = syncFileTasks(session).filter(task => task.direction === 'in' && task.messageId === file.id);
+      if (tasks.some(task => ['pending','queued','transferring','done','skipped'].includes(task.status))) continue;
+      const failed = new Set(tasks.filter(task => task.status === 'failed').map(task => task.peerId));
+      const candidates = providers.filter(p => !failed.has(p.peerId) && syncOfferHasFile(session.fileOffers?.[p.peerId], file))
+        .sort((a, b) => ((session.fileOffers[a.peerId].load || 0) - (session.fileOffers[b.peerId].load || 0)) ||
+          (a.peerId < b.peerId ? -1 : a.peerId > b.peerId ? 1 : 0));
+      if (!candidates.length) continue;
+      const chosen = candidates[0];
+      addSyncFileTask(session, {id:`in:${chosen.peerId}:${file.id}`, direction:'in', peerId:chosen.peerId,
+        messageId:file.id, name:file.name, size:file.size, done:0, status:'pending'});
+      enqueue(effects, chosen.peerId, 'history-sync-file-request', {
+        syncId:session.id, conversationId:session.conversationId, files:[file]
+      });
+    }
+  }
+  function settleSyncFiles(session, effects) {
+    if (session.status !== 'syncing' || !syncFileHandshake(session)) return;
+    const settled = syncFilesSettled(session);
+    if (settled === (session.localFileDone === true)) return;
+    session.localFileDone = settled;
+    for (const participant of session.participants || []) {
+      if (participant.peerId === publicIdentity.id || participant.legacy) continue;
+      enqueue(effects, participant.peerId, 'history-sync-file-done', {
+        syncId:session.id, conversationId:session.conversationId, done:settled
+      });
+    }
+  }
+  function syncStep(session, effects) {
+    if (session.status !== 'syncing') return;
+    if (syncFileHandshake(session)) {
+      requestNeededSyncFiles(session, effects);
+      settleSyncFiles(session, effects);
+    }
+    maybeCompleteSync(session);
+    refreshSyncTimeout(session);
   }
   function ensureSyncIncoming(session) {
     const selfId = publicIdentity.id;
@@ -1271,17 +1408,12 @@
             page, pages:built.items.length, total:built.total, items:built.items[page]
           });
         }
-        for (const file of built.files) addSyncFileTask(session, {
-          id:`out:${receiver.peerId}:${file.id}`, direction:'out', peerId:receiver.peerId,
-          messageId:file.id, name:file.name, size:file.size, done:0, status:'pending'
-        });
         session.sentTo.push(receiver.peerId);
       }
       session.outbound = {receivers:session.sentTo.length, pages:pagesTotal, enqueued:true};
     } else session.outbound = {receivers:0, pages:0, enqueued:true};
     session.outboundDone = true;
-    refreshSyncTimeout(session);
-    maybeCompleteSync(session);
+    syncStep(session, effects);
   }
   function broadcastSyncRoster(session, effects, final, removed = []) {
     const selfId = publicIdentity.id;
@@ -1442,8 +1574,7 @@
     if (payload.final === true) session.finalized = true;
     ensureSyncTransfers(session, effects);
     await flushSyncBufferedPages(session, effects);
-    refreshSyncTimeout(session);
-    maybeCompleteSync(session);
+    syncStep(session, effects);
   }
   async function receiveSyncPage(from, payload, effects) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
@@ -1490,27 +1621,80 @@
       const existing = data.messages.find(message => message.id === m.id || archiveId(message) === m.id);
       if (existing) {
         if (m.file && (!existing.file || existing.file.size !== m.file.size || existing.file.name !== m.file.name)) continue;
-        if (m.file && !senderLegacy) {
-          // The sender always creates an outgoing task for each file it
-          // announces, so keep an existing local copy pending until that
-          // transfer (or its failure) is reported on both sides.
-          addSyncFileTask(session, {id:`in:${from}:${m.id}`, direction:'in', peerId:from, messageId:m.id,
-            name:m.file.name, size:m.file.size, done:0, status:'pending'});
-        }
         continue;
       }
       if (data.messages.some(message => message.id === m.id || archiveId(message) === m.id)) continue;
       history(m);
-      if (m.file && !senderLegacy) {
-        addSyncFileTask(session, {id:`in:${from}:${m.id}`, direction:'in', peerId:from, messageId:m.id,
-          name:m.file.name, size:m.file.size, done:0, status:'pending'});
-      }
     }
     entry.seen.push(page);
     entry.received = Math.min(entry.total || 0, (entry.received || 0) + items.length);
     if (entry.seen.length >= entry.pages) entry.finished = true;
-    maybeCompleteSync(session);
-    refreshSyncTimeout(session);
+    syncStep(session, effects);
+  }
+  function syncPacketSession(from, payload) {
+    const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
+    const session = syncSessions.get(syncId);
+    if (!session || session.status !== 'syncing') return null;
+    if (payload?.conversationId !== session.conversationId) return null;
+    const sender = session.participants?.find(p => p.peerId === from);
+    const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+    if (!sender || !self || sender.legacy) return null;
+    return {session, sender, self};
+  }
+  function receiveSyncFileOffer(from, payload, effects) {
+    const found = syncPacketSession(from, payload);
+    if (!found) return;
+    const {session, sender} = found;
+    if (!normalizeSyncChoices(sender)?.fileSend) return;
+    if (!Array.isArray(payload.files) || payload.files.length > MAX.messages ||
+        typeof payload.complete !== 'boolean') return;
+    const files = {};
+    for (const value of payload.files) {
+      const entry = syncFileEntry(value);
+      if (!entry || files[entry.id]) return;
+      files[entry.id] = {name:entry.name, size:entry.size};
+    }
+    const load = Number.isFinite(payload.load) && payload.load >= 0 ? Math.min(payload.load, 1e12) : 0;
+    session.fileOffers ||= {};
+    session.fileOffers[from] = {complete:payload.complete, files, load, at:Date.now()};
+    syncStep(session, effects);
+  }
+  function receiveSyncFileRequest(from, payload, effects) {
+    const found = syncPacketSession(from, payload);
+    if (!found) return;
+    const {session, sender, self} = found;
+    if (!normalizeSyncChoices(sender)?.fileReceive || !normalizeSyncChoices(self)?.fileSend) return;
+    if (!Array.isArray(payload.files) || !payload.files.length || payload.files.length > MAX.messages) return;
+    for (const value of payload.files) {
+      const entry = syncFileEntry(value);
+      if (!entry) return;
+      const offered = session.localCatalog?.files?.[entry.id];
+      if (!offered || offered.size !== entry.size || offered.name !== entry.name) continue;
+      if (!syncLocalFile(session, entry)) continue;
+      addSyncFileTask(session, {id:`out:${from}:${entry.id}`, direction:'out', peerId:from,
+        messageId:entry.id, name:entry.name, size:entry.size, done:0, status:'pending'});
+    }
+    syncStep(session, effects);
+  }
+  function receiveSyncFileFailed(from, payload, effects) {
+    const found = syncPacketSession(from, payload);
+    if (!found) return;
+    const {session} = found;
+    const messageId = typeof payload.messageId === 'string' ? payload.messageId : '';
+    const task = syncFileTasks(session).find(item => item.peerId === from && item.messageId === messageId && !syncTaskTerminal(item));
+    if (!task) return;
+    task.status = 'failed'; task.error = str(payload.error || '', 120, true); task.updatedAt = Date.now();
+    syncStep(session, effects);
+  }
+  function receiveSyncFileDone(from, payload, effects) {
+    const found = syncPacketSession(from, payload);
+    if (!found) return;
+    const {session} = found;
+    if (typeof payload.done !== 'boolean') return;
+    const set = new Set(session.fileDonePeers || []);
+    if (payload.done) set.add(from); else set.delete(from);
+    session.fileDonePeers = [...set];
+    syncStep(session, effects);
   }
   function receiveSyncCancel(from, payload, effects) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
@@ -1535,9 +1719,9 @@
       if (session.outbound) session.outbound.receivers = (session.sentTo || []).length;
       const allResponded = (session.invited || []).every(peerId => session.responses[peerId]);
       if (allResponded) session.finalized = true;
+      session.fileDonePeers = (session.fileDonePeers || []).filter(peerId => peerId !== from);
       if (had) broadcastSyncRoster(session, effects, session.finalized === true, [from]);
-      refreshSyncTimeout(session);
-      maybeCompleteSync(session);
+      syncStep(session, effects);
       return;
     }
     if (session.role === 'invitee') {
@@ -2077,6 +2261,34 @@
         if (session?.status === 'done') { clearSyncTimer(syncId); syncSessions.delete(syncId); }
         return {};
       }
+      case 'history-sync-file-catalog': {
+        const syncId = token(args.syncId), session = syncSessions.get(syncId);
+        if (!session || session.status !== 'syncing') fail('同步会话不在进行中。');
+        const self = session.participants?.find(p => p.peerId === publicIdentity.id);
+        const selfChoice = normalizeSyncChoices(self);
+        if (!selfChoice) fail('当前成员不在同步会话中。');
+        if (!Array.isArray(args.files) || args.files.length > MAX.messages) fail('无效本地文件清单。');
+        const files = {}, seen = new Set();
+        for (const value of args.files) {
+          const entry = syncFileEntry(value);
+          if (!entry || seen.has(entry.id)) fail('无效本地文件清单。');
+          if (!syncLocalFile(session, entry)) fail('文件不属于当前同步范围。');
+          seen.add(entry.id); files[entry.id] = {name:entry.name, size:entry.size};
+        }
+        const load = Number.isFinite(args.load) && args.load >= 0 ? Math.min(Math.round(args.load), 1e12) : 0;
+        session.localCatalog = {reported:true, files, load, at:Date.now()};
+        if (selfChoice.fileSend) {
+          const offered = Object.entries(files).map(([id, item]) => ({id, ...item}));
+          for (const participant of session.participants || []) {
+            if (participant.peerId === publicIdentity.id || participant.legacy) continue;
+            enqueue(effects, participant.peerId, 'history-sync-file-offer', {
+              syncId:session.id, conversationId:session.conversationId, files:offered, load, complete:true
+            });
+          }
+        }
+        syncStep(session, effects);
+        return {};
+      }
       case 'history-sync-file-state': {
         const syncId = token(args.syncId), session = syncSessions.get(syncId);
         if (!session || session.status !== 'syncing') fail('同步会话不在进行中。');
@@ -2103,8 +2315,12 @@
         task.status = args.status;
         if (args.error) task.error = str(args.error, 120, true); else delete task.error;
         task.updatedAt = now;
-        refreshSyncTimeout(session);
-        maybeCompleteSync(session);
+        if (['failed','skipped'].includes(task.status)) {
+          enqueue(effects, task.peerId, 'history-sync-file-failed', {
+            syncId:session.id, conversationId:session.conversationId, messageId:task.messageId, error:task.error || ''
+          });
+        }
+        syncStep(session, effects);
         return {task:copy(task)};
       }
       default: fail('不支持的聊天室操作：' + String(name).slice(0, 64));
@@ -2195,6 +2411,14 @@
         await receiveSyncPage(from, payload, effects); break;
       case 'history-sync-cancel':
         receiveSyncCancel(from, payload, effects); break;
+      case 'history-sync-file-offer':
+        receiveSyncFileOffer(from, payload, effects); break;
+      case 'history-sync-file-request':
+        receiveSyncFileRequest(from, payload, effects); break;
+      case 'history-sync-file-failed':
+        receiveSyncFileFailed(from, payload, effects); break;
+      case 'history-sync-file-done':
+        receiveSyncFileDone(from, payload, effects); break;
       case 'group-welcome':
         receiveWelcome(from,payload,effects); break;
       case 'history-request':
