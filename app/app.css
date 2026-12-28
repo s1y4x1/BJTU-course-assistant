@@ -76,20 +76,31 @@ html[data-color-scheme="dark"] .app-splash-icon {
 html[data-color-scheme="dark"] .app-splash-version {
     color: #94a3b8;
 }
-.app-splash-spinner {
-    width: 26px;
-    height: 26px;
-    margin-top: 10px;
-    box-sizing: border-box;
-    border: 3px solid rgba(100, 116, 139, .28);
-    border-top-color: #1976d2;
-    border-radius: 50%;
-    animation: spin .8s linear infinite;
+#app-splash-tasks {
+    display:flex; flex-wrap:wrap; justify-content:center; gap:6px;
+    width:min(100%,600px); max-height:42vh; overflow:auto; margin:10px 0;
+    font-size:var(--bjtu-font-size-body,13px);
 }
-html[data-color-scheme="dark"] .app-splash-spinner {
-    border-color: rgba(148, 163, 184, .28);
-    border-top-color: #60a5fa;
+#app-splash-tasks span {
+    padding:4px 10px; border:1px solid currentColor; border-radius:999px;
+    line-height:1.4; opacity:.42;
 }
+#app-splash-tasks [data-state="running"] {
+    color:#3182ce; opacity:1; animation:splashPulse 1s ease-in-out infinite alternate;
+}
+@keyframes splashPulse { to { opacity:.55; } }
+#app-splash-tasks :is([data-state="done"],[data-state="failed"]) {
+    border-color:var(--accent,#1976d2);
+    background:color-mix(in srgb,var(--accent,#1976d2) 20%,transparent);
+    opacity:1;
+}
+#app-splash-tasks [data-state="failed"] { --accent:#ef4444 !important; }
+#app-splash-progress {
+    width:min(100%,360px); height:6px; flex:none; appearance:none;
+    border:none; border-radius:999px; overflow:hidden;
+}
+#app-splash-progress::-webkit-progress-bar { background:#94a3b840; }
+#app-splash-progress::-webkit-progress-value { background:var(--bjtu-color-button,#1976d2); }
 @keyframes appSplashIconIn {
     from { opacity: 0; transform: scale(.88); }
     to { opacity: 1; transform: scale(1); }
@@ -97,7 +108,8 @@ html[data-color-scheme="dark"] .app-splash-spinner {
 html.app-splash-enabled[data-animation-enabled="false"] #app-splash {
     transition: none;
 }
-html[data-animation-enabled="false"] .app-splash-icon {
+html[data-animation-enabled="false"] .app-splash-icon,
+html[data-animation-enabled="false"] #app-splash-tasks [data-state="running"] {
     animation: none;
 }
 

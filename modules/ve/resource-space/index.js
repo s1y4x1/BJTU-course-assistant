@@ -37,6 +37,7 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     resourceSearchInput.value = keyword;
   }
   const loadVersion = ++window.resourceSpaceLoadVersion;
+  const resourcesDone = globalThis.BjtuAppSplash?.start('veResources', '资源空间', 'network');
   const isStale = () => loadVersion !== window.resourceSpaceLoadVersion;
 
   setResourceSpaceStatus(keyword ? `资源空间加载中（搜索：${keyword}）…` : '资源空间加载中…');
@@ -51,6 +52,7 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     if (isStale()) return;
 
     if (payload.loginRequired) {
+      resourcesDone?.('未登录或登录已失效');
       window.resourceSpaceItems = [];
       window.resourceSpaceSelected = new Set();
       window.resourceDownloadTasks = {};
@@ -90,6 +92,7 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     setResourceSpaceStatus('');
     renderResourceSpaceList();
   } catch (err) {
+    resourcesDone?.(err);
     if (isStale()) return;
     window.resourceSpaceItems = [];
     window.resourceSpaceSelected = new Set();
@@ -98,6 +101,8 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     setResourceSpaceCount(0);
     setResourceSpaceStatus(`资源空间加载失败：${String(err?.message || err)}`, 'error');
     renderResourceSpaceList();
+  } finally {
+    resourcesDone?.();
   }
 }
 

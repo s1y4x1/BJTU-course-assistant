@@ -19,21 +19,27 @@
     'modules/ve/header-qr.js'
   ];
 
+  let endModule;
   global.__bjtuVeAppReady = (async () => {
     const autoUpdateParam = new URLSearchParams(global.location?.search || '').get('autoUpdate');
     if (autoUpdateParam === '1' || autoUpdateParam === '2') return false;
     const available = await global.BjtuModuleRegistry.ready;
     if (!available.ve) return false;
+    endModule = global.BjtuAppSplash?.start('ve', '智慧课程平台', 'module');
     for (const path of global.BjtuModuleRegistry.definitions.ve?.styles || []) {
       await global.BjtuModuleRegistry.loadStyle(`modules/ve/${path}`);
     }
     for (const path of scripts) await global.BjtuModuleRegistry.loadScript(path);
     await global.BjtuVeAddress.ready;
+    endModule?.();
     if (available.captcha) {
+      endModule = global.BjtuAppSplash?.start('captcha', '验证码识别', 'module');
       await global.BjtuModuleRegistry.loadScript('modules/captcha/recognizer.js');
+      endModule?.();
     }
     return true;
   })().catch((error) => {
+    endModule?.(error);
     console.warn('[bjtu] VE module unavailable:', String(error?.message || error));
     if (global.__bjtuAvailableModules) global.__bjtuAvailableModules.ve = false;
     return false;

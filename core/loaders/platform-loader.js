@@ -13,13 +13,23 @@
     const autoUpdateParam = new URLSearchParams(global.location?.search || '').get('autoUpdate');
     if (autoUpdateParam === '1' || autoUpdateParam === '2') return {};
     const available = await global.BjtuModuleRegistry.ready;
+    const splash = global.BjtuAppSplash;
+    splash?.plan(Object.fromEntries(Object.keys(scripts).filter(id => available[id])
+      .map(id => [id, global.BjtuModuleRegistry.definitions[id].label])), 'module');
     for (const [id, paths] of Object.entries(scripts)) {
       if (!available[id]) continue;
-      const styles = global.BjtuModuleRegistry.definitions[id]?.styles || [];
-      for (const path of styles) {
-        await global.BjtuModuleRegistry.loadStyle(`modules/${id}/${path}`);
+      const end = splash?.start(id);
+      try {
+        const styles = global.BjtuModuleRegistry.definitions[id]?.styles || [];
+        for (const path of styles) {
+          await global.BjtuModuleRegistry.loadStyle(`modules/${id}/${path}`);
+        }
+        for (const path of paths) await global.BjtuModuleRegistry.loadScript(path);
+        end?.();
+      } catch (error) {
+        end?.(error);
+        throw error;
       }
-      for (const path of paths) await global.BjtuModuleRegistry.loadScript(path);
     }
     return available;
   })();

@@ -2178,6 +2178,7 @@ async function triggerInitialPlatformLoads() {
   if (isPlatformEnabled('phyvlab')) triggerExternalPlatformLoad('phyvlab', false);
   let veStartupResult = null;
   if (isPlatformEnabled('ve')) {
+    globalThis.BjtuAppSplash?.plan({veSession:'平台账号', veCourses:'课程列表', veResources:'资源空间'}, 'network');
     veStartupResult = await reloadVePlatformFromSession({ reloadCourses: true, reloadResourceSpace: true });
   } else {
     window.currentVeCourseList = [];
@@ -4823,6 +4824,7 @@ function getCurrentXqCode() {
 
 async function loadCurrentXqOptions(forceReload = false) {
   if (currentXqLoadPromise && !forceReload) return currentXqLoadPromise;
+  const termsDone = globalThis.BjtuAppSplash?.start('terms', '学期列表', 'network');
   renderCurrentXqSelect([], '');
   const task = (async () => {
     let savedCode = '';
@@ -4840,7 +4842,8 @@ async function loadCurrentXqOptions(forceReload = false) {
         await setLocal(CURRENT_XQ_CODE_KEY, currentXqCode);
       }
       return currentXqOptions;
-    } catch {
+    } catch (error) {
+      termsDone?.(error);
       if (currentXqOptions.length) {
         currentXqCode = chooseCurrentXqCode(currentXqOptions, savedCode || currentXqCode);
         renderCurrentXqSelect(currentXqOptions, currentXqCode);
@@ -4852,6 +4855,7 @@ async function loadCurrentXqOptions(forceReload = false) {
       return currentXqOptions;
     } finally {
       currentXqLoadPromise = null;
+      termsDone?.();
     }
   })();
   currentXqLoadPromise = task;
@@ -8331,6 +8335,7 @@ function consumePendingHomeworkReminder() {
 
 // -------------------- Init --------------------
 const appInitializationPromise = (async function init() {
+  const splash = globalThis.BjtuAppSplash;
   const autoUpdateParam = new URLSearchParams(location.search).get('autoUpdate');
   const autoUpdateMode = autoUpdateParam === '1' || autoUpdateParam === '2';
   await globalThis.BjtuModuleRegistry?.ready;
@@ -8338,6 +8343,7 @@ const appInitializationPromise = (async function init() {
   veHomeworkTitleLink = await getLocal('veHomeworkTitleLink', 'detail') === 'course' ? 'course' : 'detail';
   await globalThis.__bjtuPlatformModulesReady;
   await globalThis.__bjtuOptionalPlatformAdaptersReady;
+  const settingsDone = splash?.start('platformSettings');
   globalThis.BjtuVeResourceSpace?.initialize();
   setupRightColumnResizer();
   updateTotalProgress();
@@ -8350,6 +8356,8 @@ const appInitializationPromise = (async function init() {
     await loadPlatformAutoLoginSettings();
   }
   await loadPlatformOrderFromStorage();
+  settingsDone?.();
+  const layoutDone = splash?.start('layout');
   window.BjtuMoocPlatform?.init({
     courseList: courseListDiv,
     escape: escapeHtml,
@@ -8426,9 +8434,12 @@ const appInitializationPromise = (async function init() {
   document.documentElement.classList.remove('app-options-loading');
   if (showAutoLoadResourcesDisabledNotice) showAutoLoadCourseResourcesDisabledNotice();
   setupPortalUsernameBindMessageListener();
+  layoutDone?.();
+  const uploadsDone = splash?.start('uploads');
   // 本地上传记录不依赖登录状态或学期接口，先显示并绑定操作。
   await loadSavedUploadsFromStorage();
   await setupSavedUploadsUi();
+  uploadsDone?.();
   if (!popupMode && !forceAccountPasswordMigration
     && await globalThis.BjtuAccountStore?.needsPasswordFieldMigration?.()) {
     const migrationUrl = new URL(location.href);
@@ -8444,11 +8455,15 @@ const appInitializationPromise = (async function init() {
       return;
     }
   }
+  const cacheDone = splash?.start('cache');
   const restoredPopupCache = await restorePopupFullscreenCacheIfNeeded();
+  cacheDone?.();
+  const accountsDone = splash?.start('accounts', '账号列表');
   refreshPlatformLoginTip();
 
   if (restoredPopupCache) {
     await loadLoginAccountHistory();
+    accountsDone?.();
     if (isPlatformEnabled('ve')) {
       const currentUser = await fetchCurrentVeUserInfoOnce().catch(() => null);
       if (currentUser) {
@@ -8477,7 +8492,9 @@ const appInitializationPromise = (async function init() {
     } else {
       await globalThis.BjtuAccountLogin?.ensureInitialized?.({ showProgress: true });
     }
+    accountsDone?.();
   } catch (error) {
+    accountsDone?.(error);
     showToast('账号列表初始化失败：' + String(error?.message || error), 'error', 4000);
   }
 
@@ -8505,7 +8522,9 @@ const appInitializationPromise = (async function init() {
   updateJsessionidState();
   scheduleFullscreenCourseCacheSave(1200);
 
+  const sessionDone = splash?.start('session', '会话同步');
   await syncJsessionidToUi();
+  sessionDone?.();
 
   // Mark session as valid if we have a saved username; avoids unnecessary login prompts
   if (lastValidUsername) isLoginSessionValid = true;

@@ -209,6 +209,7 @@
     }
     return available;
   })();
+  global.BjtuAppSplash?.track('registry', ready);
 
   function has(id) {
     return global.__bjtuAvailableModules?.[id] === true;
