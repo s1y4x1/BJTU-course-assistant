@@ -59,7 +59,12 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .conversation-heading { flex:1 1 12em; min-width:0; }
 .chatroom-page #conversation-title { field-sizing:content; width:auto; max-width:100%; min-width:1em; padding:2px 3px; margin:0; border:1px solid transparent; border-radius:4px; background:transparent; color:inherit; font-size:var(--bjtu-font-size-secondaryTitle,16px); font-weight:600; }
 .chatroom-page #conversation-title:hover { border-color:var(--chat-line); }
-.conversation-mute { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; margin:0; }
+.conversation-mute { position:relative; display:inline-flex; align-items:center; justify-content:center; margin:0; }
+.conversation-mute::before { content:'🔔'; font-size:18px; padding:4px; }
+.conversation-mute:has(:checked)::before { content:'🔕'; }
+.conversation-mute input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
+.conversation-mute:has(:focus-visible) { outline:2px solid currentColor; border-radius:6px; }
+.conversation-mute:has(:disabled) { opacity:.5; }
 .conversation-header .conversation-header-actions { display:flex; flex-wrap:wrap; align-items:center; gap:var(--conversation-header-item-gap); justify-content:flex-end; max-width:100%; margin-left:auto; }
 .conversation-members { white-space:nowrap; overflow:hidden; line-height:1.8; }
 .conversation-members.expanded { white-space:normal; }

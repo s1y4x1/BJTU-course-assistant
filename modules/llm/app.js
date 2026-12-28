@@ -3423,7 +3423,8 @@
         newChatBtn.textContent='清空记录';newChatBtn.title='清空记录';newChatBtn.setAttribute('aria-label','清空记录');newChatBtn.classList.add('secondary');
         const label=document.createElement('label');label.className='conversation-mute';
         const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='llm-chat-mute';
-        label.append(checkbox,document.createTextNode('免打扰'));newChatBtn.after(label);
+        checkbox.title='免打扰';checkbox.setAttribute('aria-label','免打扰');
+        label.append(checkbox);newChatBtn.after(label);
         void chrome.storage.local.get('chatroomState').then(({chatroomState})=>{
           checkbox.checked=chatroomState?.conversations?.llm?.muted===true;
         });
