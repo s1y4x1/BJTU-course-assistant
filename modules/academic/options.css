@@ -17,9 +17,9 @@
 #academicScoreMonitorIntervalEditor { padding-left:0; }
 .academic-section-header { display:flex; align-items:flex-end; justify-content:space-between; gap:8px; margin:14px 0 7px; }
 .academic-section-header > strong { font-size:15px; }
-.academic-score-header-meta { display:inline-flex; align-items:center; justify-content:flex-end; gap:8px; color:#64748b; font-size:12px; }
+.academic-score-header-meta { display:inline-flex; align-items:center; justify-content:flex-end; gap:8px; color:#64748b; font-size:var(--bjtu-font-size-body,13px); }
 .academic-score-header-meta time { white-space:nowrap; font-variant-numeric:tabular-nums; }
-.academic-score-count { color:#64748b; font-size:12px; }
+.academic-score-count { color:#64748b; font-size:var(--bjtu-font-size-body,13px); }
 .academic-score-loading { display:flex; align-items:center; gap:8px; min-height:34px; color:#64748b; font-size:13px; }
 .academic-score-loading .options-page-spinner { width:16px; height:16px; border-width:2px; }
 .academic-data-empty, .academic-data-table, .academic-exam-status { display:none; }
@@ -34,7 +34,7 @@
 #academicAssessmentRows td:last-child { white-space:nowrap; }
 #academicAssessmentRows input { width:auto; margin-right:6px; }
 .academic-score-table-wrap { overflow:auto; border:1px solid #d1d5db; }
-.academic-score-table { width:100%; min-width:760px; border-collapse:collapse; font-size:12px; }
+.academic-score-table { width:100%; min-width:760px; border-collapse:collapse; font-size:var(--bjtu-font-size-body,13px); }
 .academic-score-table th, .academic-score-table td { padding:7px 8px; border:1px solid #e5e7eb; text-align:left; vertical-align:top; }
 .academic-score-table th { background:#f1f5f9; white-space:nowrap; }
 .academic-score-table td:nth-child(1), .academic-score-table td:nth-child(3),
@@ -47,9 +47,9 @@
 .academic-score-table.academic-exam-table td:nth-child(4) { white-space:pre-line; }
 .academic-exam-group-cell { vertical-align:middle !important; font-weight:600; }
 .academic-exam-time-line { display:flex; flex-wrap:wrap; align-items:center; gap:0; }
-.academic-exam-countdown { font-size:12px; }
+.academic-exam-countdown { font-size:var(--bjtu-font-size-body,13px); }
 .academic-schedule-controls { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:6px; }
-.academic-schedule-controls label { margin:0; font-size:12px; color:#64748b; }
+.academic-schedule-controls label { margin:0; font-size:var(--bjtu-font-size-body,13px); color:#64748b; }
 .academic-schedule-controls select { width:auto; min-width:96px; margin:0; }
 .academic-schedule-controls button, #academicAssessmentSubmit, #academicScoreCurrentSemesterBtn { width:auto; height:32px; margin:0; padding:4px 10px; }
 #academicAssessmentStatus, #academicSystemStatus, #academicExamStatus, #academicScheduleStatus { font-size:var(--bjtu-font-size-body,13px) !important; }
@@ -64,7 +64,7 @@
 .academic-schedule-course + .academic-schedule-course { margin-top:5px; padding-top:7px; border-top:1px dashed #cbd5e1; }
 .academic-schedule-course-code { color:#2563eb; font-weight:700; }
 .academic-schedule-course-name { margin-top:2px; font-weight:600; }
-.academic-schedule-course-detail, .academic-schedule-course-location { margin-top:2px; color:#64748b; font-size:11px; }
+.academic-schedule-course-detail, .academic-schedule-course-location { margin-top:2px; color:#64748b; font-size:var(--bjtu-font-size-auxiliary,11px); }
 .academic-schedule-selection-status { display:inline-block; margin-top:3px; color:#16a34a; font-weight:700; }
 .academic-course-hover-target { cursor:help; }
 .academic-course-hover-card {
@@ -81,7 +81,7 @@
   box-shadow:0 12px 30px rgba(15,23,42,.22);
   backdrop-filter:blur(8px);
   color:#0f172a;
-  font-size:12px;
+  font-size:var(--bjtu-font-size-body,13px);
   line-height:1.5;
   pointer-events:none;
 }
