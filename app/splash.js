@@ -10,6 +10,9 @@
 
   const getOverlay = () => document.getElementById('app-splash');
   const tasks = new Map();
+  const skipped = new Set();
+  const updateOnly = ['1','2'].includes(new URLSearchParams(global.location.search).get('autoUpdate'));
+  let modulesDetected = false;
   let history = {};
   let ready = false;
   let completed = false;
@@ -50,9 +53,36 @@
   function plan(labels, group = 'setup') {
     if (completed) return;
     for (const [id,label] of Object.entries(labels)) {
-      if (!tasks.has(id)) tasks.set(id, {label, group, state:'waiting'});
+      const task = tasks.get(id);
+      if (!task) tasks.set(id, {label, group, state:'waiting'});
+      else if (task.label !== label) {
+        task.label = label;
+        if (task.node) task.node.textContent = label;
+      }
     }
     render();
+  }
+
+  function skip(...ids) {
+    for (const id of ids) {
+      skipped.add(id);
+      const task = tasks.get(id);
+      if (task?.state !== 'waiting') continue;
+      task.node?.remove();
+      tasks.delete(id);
+    }
+    render();
+  }
+
+  function detectModules(labels) {
+    modulesDetected = true;
+    const missing = [];
+    for (const [id, task] of tasks) {
+      if (task.group === 'module' && !Object.hasOwn(labels,id)) missing.push(id);
+    }
+    if (!labels.ve) missing.push('veSession','veCourses','veResources');
+    skip(...missing);
+    plan(labels, 'module');
   }
 
   function start(id, label, group) {
@@ -79,14 +109,15 @@
   }
 
   function saveTimings() {
-    if (!enabled || !global.chrome?.storage?.local) return;
+    if (!enabled || updateOnly || !global.chrome?.storage?.local) return;
     const next = {...history};
     for (const [id,task] of tasks) {
       if (!task.ms) continue;
       const previous = history[id]?.ms;
       next[id] = {group:task.group, ms:previous ? previous * .7 + task.ms * .3 : task.ms};
     }
-    void global.chrome.storage.local.set({splashTaskTimings:next}).catch(console.warn);
+    const splashLastTasks = Array.from(tasks, ([id,{label,group}]) => ({id,label,group}));
+    void global.chrome.storage.local.set({splashTaskTimings:next, splashLastTasks}).catch(console.warn);
   }
 
   function removeOverlay() {
@@ -170,13 +201,22 @@
     let stored = {};
     try {
       if (global.chrome?.storage?.local?.get) {
-        stored = await global.chrome.storage.local.get(['splashScreenEnabled','splashTaskTimings']);
+        stored = await global.chrome.storage.local.get(['splashScreenEnabled','splashTaskTimings','splashLastTasks']);
       }
     } catch {
       stored = {};
     }
     enabled = stored?.splashScreenEnabled !== false;
     history = stored?.splashTaskTimings || {};
+    // Storage can resolve after module discovery or a cache hit. Never resurrect skipped tasks.
+    if (!completed && !updateOnly && Array.isArray(stored?.splashLastTasks)) {
+      for (const item of stored.splashLastTasks) {
+        if (typeof item?.id !== 'string' || typeof item.label !== 'string') continue;
+        const {id,label,group} = item;
+        if (tasks.has(id) || skipped.has(id) || (modulesDetected && group === 'module')) continue;
+        tasks.set(id, {label,group,state:'waiting'});
+      }
+    }
     ready = true;
     render();
     if (enabled) show();
@@ -184,7 +224,7 @@
   }
 
   global.BjtuAppSplash = Object.freeze({
-    plan, start, track,
+    plan, start, track, skip, detectModules,
     finish,
     isEnabled: () => enabled
   });

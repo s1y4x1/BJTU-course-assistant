@@ -8356,6 +8356,7 @@ const appInitializationPromise = (async function init() {
     await loadPlatformAutoLoginSettings();
   }
   await loadPlatformOrderFromStorage();
+  if (!isPlatformEnabled('ve')) splash?.skip('veSession','veCourses','veResources');
   settingsDone?.();
   const layoutDone = splash?.start('layout');
   window.BjtuMoocPlatform?.init({
@@ -8457,6 +8458,7 @@ const appInitializationPromise = (async function init() {
   }
   const cacheDone = splash?.start('cache');
   const restoredPopupCache = await restorePopupFullscreenCacheIfNeeded();
+  if (restoredPopupCache) splash?.skip('terms','session','veSession','veCourses','veResources');
   cacheDone?.();
   const accountsDone = splash?.start('accounts', '账号列表');
   refreshPlatformLoginTip();

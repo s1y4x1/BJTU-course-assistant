@@ -14,8 +14,13 @@
     if (autoUpdateParam === '1' || autoUpdateParam === '2') return {};
     const available = await global.BjtuModuleRegistry.ready;
     const splash = global.BjtuAppSplash;
-    splash?.plan(Object.fromEntries(Object.keys(scripts).filter(id => available[id])
-      .map(id => [id, global.BjtuModuleRegistry.definitions[id].label])), 'module');
+    const modules = Object.fromEntries(Object.keys(scripts).filter(id => available[id])
+      .map(id => [id, global.BjtuModuleRegistry.definitions[id].label]));
+    if (available.ve) {
+      modules.ve = global.BjtuModuleRegistry.definitions.ve.label;
+      if (available.captcha) modules.captcha = '验证码识别';
+    }
+    splash?.detectModules(modules);
     for (const [id, paths] of Object.entries(scripts)) {
       if (!available[id]) continue;
       const end = splash?.start(id);
