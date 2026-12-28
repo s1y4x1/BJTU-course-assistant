@@ -1166,7 +1166,7 @@ async function setupInstalledModuleOptions() {
 
 async function goBackToApp() {
   if (window.frameElement?.parentElement?.id === 'app-options-dialog') {
-    window.parent.history.back();
+    window.frameElement.parentElement.dispatchEvent(new Event('cancel', {cancelable:true}));
     return;
   }
   // options.html is opened either as a top-level options page, or embedded inside the

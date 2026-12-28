@@ -2123,6 +2123,7 @@ const openOptionsBtn = document.getElementById('open-options-btn');
 const sidePanelView = new URLSearchParams(window.location.search).get('view') === 'sidepanel';
 let sidePanelLlmAvailable = false;
 if (openOptionsBtn) {
+  const optionsUrl = chrome.runtime.getURL('options/options.html');
   let optionsDialog;
   const preloadOptions = () => {
     if (optionsDialog || popupMode) return;
@@ -2130,23 +2131,27 @@ if (openOptionsBtn) {
     optionsDialog.id = 'app-options-dialog';
     const frame = document.createElement('iframe');
     frame.title = '扩展选项';
-    frame.src = chrome.runtime.getURL('options/options.html');
+    frame.src = optionsUrl;
     optionsDialog.append(frame);
     document.body.append(optionsDialog);
     optionsDialog.addEventListener('cancel', event => {
       event.preventDefault();
-      history.back();
+      if (history.state?.appOptions) history.back();
+      else {
+        history.replaceState(history.state, '', location.pathname + location.search);
+        optionsDialog.close();
+      }
     });
   };
   openOptionsBtn.addEventListener('pointerenter', preloadOptions);
   openOptionsBtn.addEventListener('focus', preloadOptions);
   const syncOptions = () => {
-    if (history.state?.appOptions) {
+    if (location.hash === '#options') {
       preloadOptions();
       if (optionsDialog && !optionsDialog.open) optionsDialog.showModal();
     } else optionsDialog?.close();
   };
-  window.addEventListener('popstate', syncOptions);
+  window.addEventListener('hashchange', syncOptions);
   syncOptions();
   if (sidePanelView) {
     void fetch(chrome.runtime.getURL('modules/llm/module.json'), { cache: 'no-store' }).then((response) => {
@@ -2156,7 +2161,11 @@ if (openOptionsBtn) {
       openOptionsBtn.title = '切换到AI 助手';
     }).catch(() => {});
   }
-  openOptionsBtn.addEventListener('click', () => {
+  openOptionsBtn.addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey) {
+      void chrome.tabs.create({url:optionsUrl}).then(tab => groupBjtuOpenedTab(tab.id));
+      return;
+    }
     if (typeof popupMode !== 'undefined' && popupMode) {
       if (sidePanelView && sidePanelLlmAvailable) {
         try { window.parent?.postMessage({ type: 'BJTU_SIDE_PANEL_TOGGLE' }, '*'); } catch { }
