@@ -59,7 +59,8 @@
     veStudent: '课程学生名单',
     veTeacher: '课程教师名单',
     veNotice: '课程通知',
-    veQr: '课程二维码',
+    veQr: '标题二维码',
+    linkQr: '链接二维码',
     portalOnline: '登录页在线名单',
     portalLogin: '登录窗口',
     academicSchedule: '教务课表浮窗',
@@ -99,7 +100,7 @@
   }
   if (window.parent !== window) {
     try {
-      if (window.parent.location.pathname === '/app/app.html') document.documentElement.classList.add('app-window-embedded');
+      if (window.parent.location.pathname === '/app/app.html' && location.pathname.startsWith('/modules/')) document.documentElement.classList.add('app-window-embedded');
     } catch { /* Cross-origin frames are not app windows. */ }
   }
   const DEFAULT_ANIMATION_MODE = 'system';

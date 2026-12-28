@@ -574,6 +574,11 @@ function renderOptionsSectionNav() {
     button.textContent = entry.label;
     button.disabled = true;
     button.dataset.optionsNavTarget = entry.id;
+    if (entry.kind === 'platform') {
+      const id = entry.id.slice('platform:'.length);
+      const key = 'platform' + id.charAt(0).toUpperCase() + id.slice(1);
+      button.style.setProperty('--nav-platform', `var(--bjtu-color-${key}, ${globalThis.BjtuColors?.defaults[key] || '#64748b'})`);
+    }
     button.className = entry.kind === 'platform'
       ? 'options-section-nav-btn options-section-nav-btn--platform'
       : 'options-section-nav-btn';
@@ -1160,6 +1165,10 @@ async function setupInstalledModuleOptions() {
 }
 
 async function goBackToApp() {
+  if (window.frameElement?.parentElement?.id === 'app-options-dialog') {
+    window.parent.history.back();
+    return;
+  }
   // options.html is opened either as a top-level options page, or embedded inside the
   // popup iframe by app.html's ⚙️ button. Detect which one and route accordingly.
   const inPopup = new URLSearchParams(String(location.search || '')).get('popup') === '1';

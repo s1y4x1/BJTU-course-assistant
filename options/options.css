@@ -238,6 +238,14 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
   background:transparent;
   font-size:var(--bjtu-font-size-auxiliary, 12px);
 }
+html:root .options-section-nav button.options-section-nav-btn--platform:is(:enabled,:disabled) {
+  border-color:var(--nav-platform);
+  background:color-mix(in srgb,var(--nav-platform) 16%,var(--bjtu-card-background,#fff));
+  color:color-mix(in srgb,var(--nav-platform) 55%,var(--bjtu-text-color,#111));
+}
+html:root .options-section-nav button.options-section-nav-btn--platform:enabled:is(:hover,:focus-visible) {
+  background:color-mix(in srgb,var(--nav-platform) 32%,var(--bjtu-card-background,#fff));
+}
 .options-section-nav .options-section-nav-loading {
   display:inline-flex;
   align-items:center;

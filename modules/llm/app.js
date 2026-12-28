@@ -3340,7 +3340,7 @@
           if (expanded) panel.dataset.maximized = '1';
           else delete panel.dataset.maximized;
           maximize.title = expanded ? '恢复窗口' : '最大化窗口';
-          maximize.textContent = expanded ? '❐' : '□';
+          maximize.textContent = expanded ? '❐' : '▢';
           maximize.setAttribute('aria-label', maximize.title);
         };
         setMaximized(false);

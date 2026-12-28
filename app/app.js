@@ -624,7 +624,8 @@ async function initFullscreenModuleButtons() {
   const detachPortrait = view => {
     view.inert = false;
     view.querySelector('.portrait-module-picker')?.remove();
-    document.body.appendChild(view);
+    if (document.body.moveBefore) document.body.moveBefore(view, null);
+    else document.body.appendChild(view);
   };
   const syncPortraitGroup = () => {
     const followers=followingViews();
@@ -649,7 +650,8 @@ async function initFullscreenModuleButtons() {
         picker.replaceChildren(...views.map(({dataset:{module:id}}) => new Option(FULLSCREEN_MODULE_BUTTONS[id].label,id)));
         if (view.parentElement === portraitGroup) continue;
         fullscreenWindowLayers.remove(view);
-        portraitGroup.appendChild(view);
+        if (portraitGroup.moveBefore) portraitGroup.moveBefore(view, null);
+        else portraitGroup.appendChild(view);
       }
       bringToFront(active);
     } else if (portraitGroup) {
@@ -816,14 +818,15 @@ async function initFullscreenModuleButtons() {
           });
           scrollBody.after(optionsFrame);
         }
-        scrollBody.hidden = visible;
+        scrollBody.inert = visible;
+        view.classList.toggle('showing-options', visible);
         if (optionsFrame) optionsFrame.hidden = !visible;
         settings.textContent = visible ? '←' : '⚙︎';
         settings.title = visible ? '返回页面' : moduleLabel + '设置';
         settings.setAttribute('aria-label', settings.title);
       };
       showOptions(false);
-      settings.addEventListener('click', () => showOptions(!scrollBody.hidden));
+      settings.addEventListener('click', () => showOptions(!scrollBody.inert));
       header?.append(settings, close);
       close.addEventListener('click', () => { void closeModuleWindow(moduleId); });
     }
@@ -838,7 +841,7 @@ async function initFullscreenModuleButtons() {
       const updateMaximize = () => {
         const expanded = view.dataset.maximized === '1';
         maximize.title = expanded ? '恢复窗口' : '最大化窗口';
-        maximize.textContent = expanded ? '❐' : '□';
+        maximize.textContent = expanded ? '❐' : '▢';
         maximize.setAttribute('aria-label', maximize.title);
       };
       updateMaximize();
@@ -851,7 +854,7 @@ async function initFullscreenModuleButtons() {
           clampWindow(view);
         } else {
           view.dataset.maximized = '1';
-          if (view.parentElement === portraitGroup) document.body.appendChild(view);
+          if (view.parentElement === portraitGroup) detachPortrait(view);
           bringToFront(view);
         }
         updateMaximize();
@@ -2120,6 +2123,31 @@ const openOptionsBtn = document.getElementById('open-options-btn');
 const sidePanelView = new URLSearchParams(window.location.search).get('view') === 'sidepanel';
 let sidePanelLlmAvailable = false;
 if (openOptionsBtn) {
+  let optionsDialog;
+  const preloadOptions = () => {
+    if (optionsDialog || popupMode) return;
+    optionsDialog = document.createElement('dialog');
+    optionsDialog.id = 'app-options-dialog';
+    const frame = document.createElement('iframe');
+    frame.title = '扩展选项';
+    frame.src = chrome.runtime.getURL('options/options.html');
+    optionsDialog.append(frame);
+    document.body.append(optionsDialog);
+    optionsDialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      history.back();
+    });
+  };
+  openOptionsBtn.addEventListener('pointerenter', preloadOptions);
+  openOptionsBtn.addEventListener('focus', preloadOptions);
+  const syncOptions = () => {
+    if (history.state?.appOptions) {
+      preloadOptions();
+      if (optionsDialog && !optionsDialog.open) optionsDialog.showModal();
+    } else optionsDialog?.close();
+  };
+  window.addEventListener('popstate', syncOptions);
+  syncOptions();
   if (sidePanelView) {
     void fetch(chrome.runtime.getURL('modules/llm/module.json'), { cache: 'no-store' }).then((response) => {
       if (!response.ok) return;
@@ -2137,11 +2165,8 @@ if (openOptionsBtn) {
       // Navigate inside popup iframe instead of opening a new tab.
       try { window.location.href = '../options/options.html?popup=1'; return; } catch { }
     }
-    if (chrome.runtime && chrome.runtime.openOptionsPage) {
-      try { chrome.runtime.openOptionsPage(); return; } catch { }
-    }
-    // fallback
-    try { chrome.tabs.create({ url: chrome.runtime.getURL('options/options.html') }).then((tab) => groupBjtuOpenedTab(tab?.id)); } catch { }
+    history.pushState({appOptions:true}, '', '#options');
+    syncOptions();
   });
 }
 
