@@ -22,6 +22,35 @@ const xqSelect = document.getElementById('xq-select');
 const jsessionidInput = document.getElementById('jsessionid-input');
 const quickSkin = document.getElementById('appearanceSkin');
 const quickTransparency = document.getElementById('transparencyEnabled');
+function fitQuickAppearance() {
+  const group = quickSkin.parentElement;
+  const bar = group.parentElement;
+  const items = [...group.children];
+  const leading = [];
+  for (let el = group.previousElementSibling; el; el = el.previousElementSibling) leading.push(el);
+  const fit = new ResizeObserver(() => {
+    const rect = group.getBoundingClientRect();
+    if (!rect.height) return;
+    let left = bar.getBoundingClientRect().left;
+    for (const control of leading) {
+      const box = control.getBoundingClientRect();
+      if (!box.width) continue;
+      if (box.top >= rect.bottom) {
+        left = rect.right;
+        break;
+      }
+      left = Math.max(left, box.right);
+    }
+    const gap = parseFloat(getComputedStyle(group).columnGap);
+    let space = rect.right - left;
+    const widths = items.map(item => item.getBoundingClientRect().width);
+    items.forEach((item, i) => {
+      space -= widths[i] + gap;
+      item.classList.toggle('quick-overflow', space < 0);
+    });
+  });
+  for (const element of [bar, ...leading, ...items]) fit.observe(element);
+}
 function systemModeIcon() {
   const platform = navigator.userAgentData?.platform || navigator.userAgent;
   if (/Android|CrOS|Chrome OS/i.test(platform) || screen.width < 768) return '📱';
@@ -202,6 +231,7 @@ const forceAccountPasswordMigration = appSearchParams.get('accountInit') === '2'
 if (popupMode) {
   document.body.classList.add('popup-mode');
 }
+fitQuickAppearance();
 
 const fullscreenWindowLayers = globalThis.BjtuFullscreenWindowLayers || (() => {
   const windows = [];
