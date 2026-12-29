@@ -28,18 +28,14 @@
     return parts.join('\n');
   }
 
-  function limitOperationResult(text, limit, isString) {
-    const bytes = new TextEncoder().encode(text);
-    if (bytes.length <= limit) return { text, notice: '' };
+  function limitOperationResult(value, limit) {
+    const text = typeof value === 'string' ? value : JSON.stringify(value) ?? 'null';
+    if (text.length <= limit) return { text, notice: '' };
     let end = limit;
-    while ((bytes[end] & 0xc0) === 0x80) end--;
-    const prefix = new TextDecoder('utf-8',{ignoreBOM:true}).decode(bytes.subarray(0, end));
-    const hint = isString
-      ? `对相同字符串使用 .slice(本段起点 + ${prefix.length}) 续读（首次起点为 0，按 UTF-16 码元计，不是字节）。`
-      : '可先用 JSON.stringify 将原结果转为字符串，从头分段读取，再按各段提示续读。';
+    if (text.codePointAt(end - 1) > 0xffff) end--;
     return {
-      text: prefix,
-      notice: `操作结果已截断：仅返回前 ${end} 字节（原结果 ${bytes.length} 字节）。未显示的数据不代表不存在。可缩小查询范围或只返回所需字段。对只读查询，${hint}不要重复执行有副作用的操作。`
+      text: text.slice(0, end),
+      notice: `操作结果已截断：仅返回前 ${end} 个 UTF-16 码元（原结果 ${text.length} 个码元）。未显示的数据不代表不存在。可缩小查询范围或只返回所需字段。对相同的只读结果，字符串用 .slice(${end}) 续读，对象或数组用 JSON.stringify(result).slice(${end}) 续读。若本段已从非零位置开始，请将起点加上 ${end}。不要重复执行有副作用的操作。`
     };
   }
 
@@ -130,7 +126,7 @@
       signal,
       turnRef,
       maxIterations = 6,
-      operationResultLimitBytes = 16384,
+      operationResultLimitCodeUnits = 4096,
       thinking = false,
       getThinking,
       askUser,
@@ -371,7 +367,7 @@
       hasPendingOperationResult = true;
 
       const { execution, outcome } = outcomes[0];
-      const result = limitOperationResult(outcome.ok ? operations.formatResult(outcome.result) : formatOutcomeError(outcome), operationResultLimitBytes, outcome.ok && typeof outcome.result === 'string');
+      const result = limitOperationResult(outcome.ok ? outcome.result : formatOutcomeError(outcome), operationResultLimitCodeUnits);
       lastResultText = [
         `\`\`\`res: ${execution.mode}`,
         result.text,

@@ -6,7 +6,7 @@
   const SETTINGS_KEYS = ['llmEnabled', 'llmProvider', 'llmFabColorMode', 'qwenModelId', 'llmThinkingEnabled', 'llmMaxIterations', 'llmAlwaysAllow', 'llmApprovalNotificationMode', 'llmCompletionNotificationMode', 'llmApiBaseUrl', 'llmApiKey', 'llmApiModel', 'llmApiPreset', 'llmApiTemperature', 'llmApiTopP', 'llmApiTopK', 'llmApiMaxTokens', 'llmApiThinkingProtocol'];
   const normalizeProvider = value => ['local','openai'].includes(value) ? value : 'qwen';
   SETTINGS_KEYS.push('llmProactiveIncludeInContext');
-  SETTINGS_KEYS.push('llmOperationResultLimitBytes');
+  SETTINGS_KEYS.push('llmOperationResultLimitCodeUnits');
   const providerHistoryKey = value => ({local:'llmLocalLastChatId',openai:'llmApiLastChatId',qwen:'qwenCloudLastChatId'})[normalizeProvider(value)];
   const providerForChat = id => String(id).startsWith('local-') ? 'local' : String(id).startsWith('compatible-') ? 'openai' : 'qwen';
   const clientForChat = id => providerForChat(id) === 'local' ? global.BjtuLlmLocalClient.create() : providerForChat(id) === 'openai' ? global.BjtuLlmCompatibleClient.create() : global.BjtuQwenClient;
@@ -399,7 +399,7 @@
       ...operationSettings,
       thinkingEnabled: stored.llmThinkingEnabled === true,
       maxIterations: stored.llmMaxIterations === null || stored.llmMaxIterations === '' ? null : Number(stored.llmMaxIterations) > 0 ? Number(stored.llmMaxIterations) : 6,
-      operationResultLimitBytes: validOperationResultLimit(stored.llmOperationResultLimitBytes) ? stored.llmOperationResultLimitBytes : 16384,
+      operationResultLimitCodeUnits: validOperationResultLimit(stored.llmOperationResultLimitCodeUnits) ? stored.llmOperationResultLimitCodeUnits : 4096,
       alwaysAllow: stored.llmAlwaysAllow === true,
       approvalNotificationMode: ['always', 'background', 'never'].includes(stored.llmApprovalNotificationMode)
         ? stored.llmApprovalNotificationMode
@@ -411,7 +411,7 @@
   }
 
   function validOperationResultLimit(value) {
-    return Number.isInteger(value) && value >= 1 && value <= 1048576;
+    return Number.isInteger(value) && value >= 2 && value <= 1048576;
   }
 
   let settingsWriteTail = Promise.resolve();
@@ -504,10 +504,10 @@
       }
     }
     if (typeof patch?.alwaysAllow === 'boolean') next.llmAlwaysAllow = patch.alwaysAllow;
-    if (patch?.operationResultLimitBytes !== undefined) {
-      const value = Number(patch.operationResultLimitBytes);
-      if (!validOperationResultLimit(value)) throw new Error('操作结果上限应为 1 至 1048576 B 的整数');
-      next.llmOperationResultLimitBytes = value;
+    if (patch?.operationResultLimitCodeUnits !== undefined) {
+      const value = Number(patch.operationResultLimitCodeUnits);
+      if (!validOperationResultLimit(value)) throw new Error('请输入 2 至 1048576 之间的整数（单位：UTF-16 码元）');
+      next.llmOperationResultLimitCodeUnits = value;
     }
     if (patch?.approvalNotificationMode !== undefined) {
       next.llmApprovalNotificationMode = ['always', 'background', 'never'].includes(patch.approvalNotificationMode)
@@ -950,7 +950,7 @@
               thinking: activeThinkingEnabled,
               getThinking: () => activeThinkingEnabled === true,
               maxIterations: settings.maxIterations,
-              operationResultLimitBytes: settings.operationResultLimitBytes,
+              operationResultLimitCodeUnits: settings.operationResultLimitCodeUnits,
               alwaysAllow: settings.alwaysAllow === true,
               alwaysAllowedOperations: settings.alwaysAllowedOperations,
               onAlwaysAllowOperations: async (names) => {

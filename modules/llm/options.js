@@ -244,8 +244,8 @@
     }
     const maxIterations = document.getElementById('llmMaxIterations');
     if (maxIterations instanceof HTMLInputElement && document.activeElement !== maxIterations) maxIterations.value = status.maxIterations === null || status.maxIterations === '' ? '' : String(status.maxIterations ?? 6);
-    const resultLimit = document.getElementById('llmOperationResultLimitBytes');
-    if (document.activeElement !== resultLimit) resultLimit.value = String(status.operationResultLimitBytes ?? 16384);
+    const resultLimit = document.getElementById('llmOperationResultLimitCodeUnits');
+    if (document.activeElement !== resultLimit) resultLimit.value = String(status.operationResultLimitCodeUnits ?? 4096);
     applyAlwaysAllowState(status.alwaysAllow === true);
     const approvalNotification = document.getElementById('llmApprovalNotificationMode');
     if (approvalNotification instanceof HTMLSelectElement) {
@@ -281,9 +281,9 @@
       if(result.ok===false){setMessage(result.message,false);await refresh();}
       else {applyEntryChoice(result.entry);setMessage('已保存');}
     }));
-    document.getElementById('llmOperationResultLimitBytes').addEventListener('change', async ({target}) => {
-      if (!target.reportValidity()) { target.value = String((await send('LLM_SETTINGS_GET')).operationResultLimitBytes ?? 16384); return; }
-      const result = await send('LLM_SETTINGS_SET', {operationResultLimitBytes: target.valueAsNumber});
+    document.getElementById('llmOperationResultLimitCodeUnits').addEventListener('change', async ({target}) => {
+      if (!target.reportValidity()) { target.value = String((await send('LLM_SETTINGS_GET')).operationResultLimitCodeUnits ?? 4096); return; }
+      const result = await send('LLM_SETTINGS_SET', {operationResultLimitCodeUnits: target.valueAsNumber});
       if (result.ok === false) setMessage(result.message, false);
       else setMessage('已保存');
     });
@@ -429,7 +429,7 @@
   }
 
   async function reset() {
-    await send('LLM_SETTINGS_SET',{proactiveIncludeInContext:false,operationResultLimitBytes:16384});
+    await send('LLM_SETTINGS_SET',{proactiveIncludeInContext:false,operationResultLimitCodeUnits:4096});
     const defaults=global.BjtuLlmDefaults.values;
     await send('LLM_SETTINGS_SET', { provider:'openai',apiPreset:defaults.llmApiPreset,apiBaseUrl:defaults.llmApiBaseUrl,apiKey:defaults.llmApiKey[defaults.llmApiPreset],apiModel:defaults.llmApiModel, enabled:!chatroomAvailable, fabColorMode: 'extension', modelId: '', thinkingEnabled: false, maxIterations: 6, alwaysAllow: false, approvalNotificationMode: 'background', completionNotificationMode: 'background' });
     void refresh();
@@ -442,9 +442,9 @@
       const value = changes.llmEnabled.newValue;
       applyEntryChoice(value === 'hidden' ? 'hidden' : value === false ? (chatroomAvailable ? 'chatroom' : 'hidden') : 'standalone');
     }
-    if (changes.llmOperationResultLimitBytes) {
-      const input = document.getElementById('llmOperationResultLimitBytes');
-      if (document.activeElement !== input) input.value = String(changes.llmOperationResultLimitBytes.newValue ?? 16384);
+    if (changes.llmOperationResultLimitCodeUnits) {
+      const input = document.getElementById('llmOperationResultLimitCodeUnits');
+      if (document.activeElement !== input) input.value = String(changes.llmOperationResultLimitCodeUnits.newValue ?? 4096);
     }
     if (changes.llmThinkingEnabled) {
       const toggle = document.getElementById('llmThinkingEnabled');
