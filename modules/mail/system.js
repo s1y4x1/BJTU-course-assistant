@@ -11,6 +11,7 @@
   const INTERVAL_KEY = 'mailMonitorIntervalMinutes';
   const LIST_LIMIT_KEY = 'mailListLimit';
   const SNAPSHOTS_KEY = 'mailSnapshots';
+  const ACTIVE_ACCOUNT_KEY = 'mailMonitorActiveAccount';
   const PENDING_NOTIFICATIONS_KEY = 'mailPendingNotifications';
   const NOTIFICATION_TARGETS_KEY = 'mailNotificationTargets';
   const STATUS_KEY = 'mailMonitorStatus';
@@ -463,13 +464,7 @@
     return result;
   }
 
-  async function flushPendingNotifications(pendingOverride = null) {
-    const stored = pendingOverride
-      ? null
-      : await chrome.storage.local.get([PENDING_NOTIFICATIONS_KEY]);
-    const pending = normalizePendingNotifications(
-      pendingOverride || stored?.[PENDING_NOTIFICATIONS_KEY]
-    );
+  async function flushPendingNotifications(pending) {
     let changed = false;
     for (const [key, item] of Object.entries(pending)) {
       try {
@@ -480,7 +475,7 @@
         // Keep failed notifications for the next alarm instead of losing them.
       }
     }
-    if (changed || pendingOverride) {
+    if (changed) {
       await chrome.storage.local.set({ [PENDING_NOTIFICATIONS_KEY]: pending });
     }
     return pending;
@@ -489,24 +484,24 @@
   async function processMailRowsInternal(rows, total, unreadCount, source = 'poll', sid = '') {
     const normalizedRows = (Array.isArray(rows) ? rows : []).map(normalizeMailRow)
       .filter((row) => row.id);
-    const stored = await chrome.storage.local.get([SNAPSHOTS_KEY, PENDING_NOTIFICATIONS_KEY, ENABLED_KEY]);
+    const stored = await chrome.storage.local.get([SNAPSHOTS_KEY, ACTIVE_ACCOUNT_KEY, PENDING_NOTIFICATIONS_KEY, ENABLED_KEY]);
     const key = await currentAccountKey();
     const snapshots = stored?.[SNAPSHOTS_KEY] && typeof stored[SNAPSHOTS_KEY] === 'object'
       ? { ...stored[SNAPSHOTS_KEY] }
       : {};
-    const previous = snapshots[key]?.rows && typeof snapshots[key].rows === 'object'
+    const previous = stored[ACTIVE_ACCOUNT_KEY] === key && snapshots[key]?.rows && typeof snapshots[key].rows === 'object'
       ? snapshots[key].rows
       : null;
     const nextRows = Object.fromEntries(normalizedRows.map((row) => [row.id, row]));
     const changes = [];
     const notificationsEnabled = stored?.[ENABLED_KEY] !== false;
-    // 首次检测仅建立基线，避免把历史邮件全部当作新邮件通知。
+    // 首次加载或切换账号时只汇总，不重放历史邮件或上一账号的待发通知。
     if (previous && notificationsEnabled) {
       for (const row of normalizedRows) {
         if (!previous[row.id]) changes.push(row);
       }
     }
-    const pending = normalizePendingNotifications(stored?.[PENDING_NOTIFICATIONS_KEY]);
+    const pending = previous ? normalizePendingNotifications(stored[PENDING_NOTIFICATIONS_KEY]) : {};
     for (const row of changes) {
       // 已读邮件（如已在其他端阅读过）只入基线，不发系统通知。
       if (row.read === true) continue;
@@ -520,6 +515,7 @@
     snapshots[key] = { rows: nextRows, updatedAt: checkedAt };
     await chrome.storage.local.set({
       [SNAPSHOTS_KEY]: snapshots,
+      [ACTIVE_ACCOUNT_KEY]: key,
       [PENDING_NOTIFICATIONS_KEY]: pending,
       [STATUS_KEY]: {
         status: 'ok', total, unreadCount,
@@ -529,11 +525,21 @@
     broadcastData('threads', {
       rows: mailRowsForUi(normalizedRows, sid), total, unreadCount, checkedAt
     });
-    const remainingPending = await flushPendingNotifications(pending);
+    if (notificationsEnabled && !previous) {
+      await createSystemNotification(`${NOTIFICATION_PREFIX}summary:${shortHash(key)}`, {
+        type: 'basic',
+        iconUrl: 'icons/128.png',
+        title: '收件箱概览',
+        message: `共 ${total} 封邮件，未读 ${unreadCount} 封`,
+        priority: 2
+      }).catch(() => {});
+    } else if (notificationsEnabled) {
+      await flushPendingNotifications(pending);
+    }
     return {
       count: normalizedRows.length,
       changes: changes.length,
-      pendingNotifications: Object.keys(remainingPending).length,
+      pendingNotifications: Object.keys(pending).length,
       baseline: !previous,
       rows: normalizedRows,
       total,
@@ -563,7 +569,6 @@
       const summaryWindowSizeHint = cachedInboxTotal
         || Number(settings?.[STATUS_KEY]?.total) || 0;
       try {
-        await flushPendingNotifications();
         let sid = await getMailSid();
         let unreadCount;
         let threads;
