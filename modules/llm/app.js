@@ -3261,7 +3261,7 @@
       });
     }
 
-    if (!CHATROOM_VIEW && panel && closeBtn) {
+    if (panel && closeBtn) {
       const settings = document.createElement('button');
       settings.type = 'button';
       settings.className = 'llm-chat-close window-settings';
@@ -3276,7 +3276,7 @@
           optionsLayer.className = 'window-options';
           const frame = document.createElement('iframe');
           frame.title = 'AI 助手设置';
-          frame.src = chrome.runtime.getURL('modules/LLM/options.html');
+          frame.src = chrome.runtime.getURL('modules/llm/options.html');
           frame.addEventListener('load', () => {
             frame.contentDocument?.addEventListener('pointerdown', () => {
               global.BjtuFullscreenWindowLayers?.bringToFront?.(panel);
@@ -3484,7 +3484,7 @@
         const label=document.createElement('label');label.className='conversation-mute';
         const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='llm-chat-mute';
         checkbox.title='免打扰';checkbox.setAttribute('aria-label','免打扰');
-        label.append(checkbox);newChatBtn.after(label);
+        label.append(checkbox);closeBtn.before(label);
         void chrome.storage.local.get('chatroomState').then(({chatroomState})=>{
           checkbox.checked=chatroomState?.conversations?.llm?.muted===true;
         });

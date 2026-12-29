@@ -60,7 +60,7 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .chatroom-page #conversation-title { field-sizing:content; width:auto; max-width:100%; min-width:1em; padding:2px 3px; margin:0; border:1px solid transparent; border-radius:4px; background:transparent; color:inherit; font-size:var(--bjtu-font-size-secondaryTitle,16px); font-weight:600; }
 .chatroom-page #conversation-title:hover { border-color:var(--chat-line); }
 .conversation-mute { position:relative; display:inline-flex; align-items:center; justify-content:center; margin:0; }
-.conversation-mute::before { content:'🔔'; font-size:18px; padding:4px; }
+.conversation-mute::before { content:'🔔'; font-size:var(--bjtu-font-size-secondaryTitle,16px); padding:4px; }
 .conversation-mute:has(:checked)::before { content:'🔕'; }
 .conversation-mute input[type="checkbox"] { position:absolute; inset:0; width:100%; height:100%; margin:0; opacity:0; cursor:pointer; }
 .conversation-mute:has(:focus-visible) { outline:2px solid currentColor; border-radius:6px; }

@@ -82,7 +82,8 @@
   border: 0;
 }
 .llm-chat-panel.showing-options > :not(.llm-chat-header,.window-options),
-.llm-chat-panel.showing-options .llm-chat-header > :not(.llm-chat-title,.llm-window-controls),
+.llm-chat-panel.showing-options .llm-chat-header > :not(.llm-chat-title,.llm-window-controls,.conversation-heading,.conversation-header-actions),
+.llm-chat-panel.showing-options .conversation-header-actions > :not(.llm-window-controls),
 .llm-chat-panel > .window-options[hidden],
 .llm-chat-panel[hidden] {
   display: none !important;
