@@ -67,6 +67,7 @@
     academicExam: '教务考试浮窗',
     mailPreview: '邮件预览浮窗',
     balanceQr: '余额二维码',
+    dialogs: '更新与确认弹窗',
     appAcademic: '教务系统',
     appChatroom: '聊天室',
     appLepao: '步道乐跑',
@@ -118,7 +119,10 @@
   }
   if (window.parent !== window) {
     try {
-      if (window.parent.location.pathname === '/app/app.html' && location.pathname.startsWith('/modules/')) document.documentElement.classList.add('app-window-embedded');
+      if (window.frameElement?.parentElement?.classList.contains('window-options') ||
+          (window.parent.location.pathname === '/app/app.html' && location.pathname.startsWith('/modules/'))) {
+        document.documentElement.classList.add('app-window-embedded');
+      }
     } catch { /* Cross-origin frames are not app windows. */ }
   }
   const DEFAULT_ANIMATION_MODE = 'system';

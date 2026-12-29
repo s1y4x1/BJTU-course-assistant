@@ -987,6 +987,11 @@ html.app-window-embedded:root body.module-options-standalone > [data-options-fra
 html.app-window-embedded .module-options-standalone > [data-options-fragment] > .section-title { display:none !important; }
 html.app-window-embedded :is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone) { background:transparent !important; }
 
+html:root[data-color-scheme] :is(.version-modal-card,.account-progress-card,.mooc-progress-card) {
+  background:rgb(from var(--bjtu-page-background, Canvas) r g b / var(--bjtu-dialogs-alpha,.5)) !important;
+  backdrop-filter:var(--bjtu-dialogs-filter,blur(8px));
+}
+
 #__bjtu_qr_tooltip__ {
   --popup-alpha:var(--bjtu-linkQr-alpha,.5);
   --popup-filter:var(--bjtu-linkQr-filter,blur(8px));
