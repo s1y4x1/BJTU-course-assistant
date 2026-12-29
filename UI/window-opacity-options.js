@@ -69,7 +69,7 @@
         const output = document.createElement('output');
         output.htmlFor.add(slider.id);
         controls.push(() => {
-          const targets = getTargets();
+          const targets = getTargets().map((id) => kind + '_' + id);
           if (!targets.length) {
             slider.disabled = true;
             output.value = '—';
@@ -89,7 +89,8 @@
           const targets = getTargets();
           if (!targets.length) return;
           const value = slider.valueAsNumber;
-          void chrome.storage.local.set(Object.fromEntries(targets.map((key) => [key, value])));
+          if (!Number.isFinite(value)) return;
+          void chrome.storage.local.set(Object.fromEntries(targets.map((id) => [kind + '_' + id, value])));
         });
         label.append(slider, output);
         row.append(label);
