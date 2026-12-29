@@ -249,10 +249,10 @@ html[data-color-scheme="dark"] .toolbar-pin-never:hover { background: #b91c1c; }
     flex: 1 1 auto;
     width: 100%;
     padding: 8px 14px;
-    background: #2563eb;
+    background: var(--bjtu-color-button,#2563eb);
     font-size: var(--bjtu-font-size-secondaryTitle, 16px);
 }
-.version-module-selection-primary:hover { background: #1d4ed8; }
+.version-module-selection-primary:hover { background: color-mix(in srgb,var(--bjtu-color-button,#2563eb) 88%,black); }
 html[data-color-scheme="dark"] .version-module-selection-title { color: #f8fafc; }
 html[data-color-scheme="dark"] .version-module-selection-footer { border-top-color: #334155; }
 .version-notice-body {

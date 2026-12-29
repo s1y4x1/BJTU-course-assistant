@@ -279,7 +279,7 @@ html[data-color-scheme="dark"] .task-meta dd.task-message { color: #fde68a; }
   line-height: 1.4;
   cursor: pointer;
 }
-.task-btn--run { background: var(--bjtu-options-button, #1976d2); color: #fff; }
+.task-btn--run { background: var(--bjtu-color-button, #1976d2); color: #fff; }
 .task-btn--run:hover:not(:disabled) { filter: brightness(0.92); }
 .task-btn--enable { background: var(--tasks-success); color: #fff; }
 .task-btn--enable:hover:not(:disabled) { background: var(--tasks-success-hover); }

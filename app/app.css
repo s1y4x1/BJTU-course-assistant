@@ -298,15 +298,15 @@ html[data-color-scheme="dark"] #paste-file-btn {
     background: #cbd5e1;
 }
 #account-init-import {
-    background: #2563eb;
+    background: var(--bjtu-color-button,#2563eb);
 }
 #account-init-des,
 #account-init-des-remote {
-    background: #2563eb;
+    background: var(--bjtu-color-button,#2563eb);
 }
 #account-init-import-local,
 #account-init-import-remote {
-    background: #2563eb;
+    background: var(--bjtu-color-button,#2563eb);
 }
 #account-init-import-back,
 #account-init-des-back {
@@ -371,8 +371,8 @@ html[data-color-scheme="dark"] #paste-file-btn {
     margin-top: 8px;
     font-family: Consolas, monospace;
 }
-#account-recovery-reinitialize { background:#2563eb; }
-#account-recovery-reinitialize:hover { background:#1d4ed8; }
+#account-recovery-reinitialize { background:var(--bjtu-color-button,#2563eb); }
+#account-recovery-reinitialize:hover { background:color-mix(in srgb,var(--bjtu-color-button,#2563eb) 88%,black); }
 #account-recovery-manual-btn { background:#d97706; }
 #account-recovery-manual-btn:hover { background:#b45309; }
 #account-recovery-cancel,
@@ -2792,7 +2792,7 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 }
 .fullscreen-module-window :where(label) { display:block; margin:12px 0 6px; }
 .fullscreen-module-window :where(input) { width:100%; box-sizing:border-box; padding:8px; border:1px solid #ccc; border-radius:6px; }
-.fullscreen-module-window :where(button) { border:0; border-radius:6px; padding:8px 12px; background:#1976d2; color:#fff; cursor:pointer; }
+.fullscreen-module-window :where(button) { border:0; border-radius:6px; padding:8px 12px; background:var(--bjtu-color-button,#1976d2); color:#fff; cursor:pointer; }
 .fullscreen-module-window :where(button:disabled) { cursor:not-allowed; opacity:.6; }
 .fullscreen-module-window .schedule-interval-editor {
     display:grid;
