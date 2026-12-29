@@ -35,11 +35,15 @@
   }
   if (!engineClient && globalThis.BjtuChatroomEngineLease && !await globalThis.BjtuChatroomEngineLease.acquire()) return;
   const $ = (id) => document.getElementById(id);
-  $('conversation-back').addEventListener('click', () => {
+  globalThis.returnToConversationList = () => {
+    if (!matchMedia('(max-width:760px), (orientation:portrait)').matches ||
+        !document.body.classList.contains('chatroom-conversation-open')) return false;
     document.body.classList.remove('chatroom-conversation-open');
     updateConversation();
     $('sidebar-host').querySelector('.conversation-link')?.focus({preventScroll:true});
-  });
+    return true;
+  };
+  $('conversation-back').addEventListener('click', globalThis.returnToConversationList);
   const embedded = new URLSearchParams(location.search).get('embedded') === '1';
   let embeddedVisible = !embedded, localPresence = null;
   function chatroomForeground() {
