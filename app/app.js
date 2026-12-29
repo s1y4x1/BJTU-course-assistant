@@ -477,6 +477,7 @@ async function initFullscreenModuleButtons() {
     return;
   }
   const available = await globalThis.BjtuModuleRegistry.ready;
+  const followAvailable = available.mail === true || available.academic === true;
   if (available.academic && available.updater && !globalThis.BJTU_ANDROID_WEBVIEW) {
     const initializeAcademicScripts = async (authorizedDirectory) => {
       const registry = globalThis.BjtuModuleRegistry;
@@ -516,6 +517,14 @@ async function initFullscreenModuleButtons() {
     .flatMap((item) => [item.key, item.iconKey].filter(Boolean))];
   await globalThis.BjtuUiOrder.ready;
   const stored = await chrome.storage.local.get(keys);
+  if (!followAvailable) {
+    const fallback = {};
+    for (const id of FOLLOW_MODULES) {
+      const key = FULLSCREEN_MODULE_BUTTONS[id].key;
+      if (stored[key] === 'follow') { stored[key] = 'button'; fallback[key] = 'button'; }
+    }
+    if (Object.keys(fallback).length) void chrome.storage.local.set(fallback);
+  }
   const iconPalettes=new Map();
   const applyIconPalette=(button,image,fallback)=>{
     const paint=rgb=>{
@@ -554,10 +563,10 @@ async function initFullscreenModuleButtons() {
   let followersOpening = null;
   let followerSourceRect = null;
   const dismissedFollowers=new Set();
-  const follows=id=>FOLLOW_MODULES.includes(id)&&stored[FULLSCREEN_MODULE_BUTTONS[id].key]!=='button';
+  const follows=id=>FOLLOW_MODULES.includes(id)&&followAvailable&&stored[FULLSCREEN_MODULE_BUTTONS[id].key]!=='button';
   const moduleOrder=()=>globalThis.BjtuUiOrder.normalizeOptionsSections(stored.optionsSectionOrder).filter(id=>id.startsWith('module:')).map(id=>id.slice(7));
   const followingViews=()=>moduleOrder().filter(id=>available[id]&&follows(id)).map(id=>moduleWindows.get(id)).filter(view=>view&&view.dataset.closing!=='1');
-  const buttonEnabled=(id,values=stored)=>FULLSCREEN_MODULE_BUTTONS[id].entry?values[FULLSCREEN_MODULE_BUTTONS[id].key]==='button':values[FULLSCREEN_MODULE_BUTTONS[id].key]!==false;
+  const buttonEnabled=(id,values=stored)=>FULLSCREEN_MODULE_BUTTONS[id].entry?(followAvailable?values[FULLSCREEN_MODULE_BUTTONS[id].key]==='button':true):values[FULLSCREEN_MODULE_BUTTONS[id].key]!==false;
   globalThis.BjtuSortFloatingLauncherButtons=()=>{
     const order=moduleOrder();
     for(const button of container.querySelectorAll(':scope > .floating-launcher-button')){
@@ -1204,6 +1213,14 @@ async function initFullscreenModuleButtons() {
     if (area !== 'local' || !keys.some((key) => changes[key])) return;
     for (const key of keys) {
       if (changes[key]) stored[key] = changes[key].newValue;
+    }
+    if (!followAvailable) {
+      const fallback = {};
+      for (const id of FOLLOW_MODULES) {
+        const key = FULLSCREEN_MODULE_BUTTONS[id].key;
+        if (stored[key] === 'follow') { stored[key] = 'button'; fallback[key] = 'button'; }
+      }
+      if (Object.keys(fallback).length) void chrome.storage.local.set(fallback);
     }
     const changedEntries=FOLLOW_MODULES.filter(id=>changes[FULLSCREEN_MODULE_BUTTONS[id].key]);
     void (async()=>{
