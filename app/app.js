@@ -316,11 +316,11 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
       button.classList.add('launcher-intro-playing');
       button.dataset.launcherIntro = moduleId;
       const {animations} = intro;
-      const animate = (element, frames, delay=0) => {
+      const total = ({mail:320, ecard:340, academic:500, sso:460, chatroom:450, campusnet:450, lepao:560})[moduleId] ?? 900;
+      const animate = (element, frames, delay=0, duration=total-delay, easing='cubic-bezier(.33,0,.2,1)') => {
         if (!element) return;
         const animation = element.animate(frames, {
-          duration:900-delay, delay,
-          easing:'cubic-bezier(.33,0,.2,1)', fill:'both'
+          duration, delay, easing, fill:'both'
         });
         // Do not let synchronous module initialization consume the animation
         // before the browser has painted even its first frame.
@@ -328,52 +328,54 @@ const floatingWindowAnimations = globalThis.BjtuFloatingWindowAnimations || Obje
         animation.currentTime = 0;
         animations.push(animation);
       };
-      const slide = (selector,x,y=0) => animate(icon.querySelector(selector), [
-        {transform:'translate(0,0)',opacity:1,offset:0},
-        {transform:`translate(${x}px,${y}px)`,opacity:1,offset:.6},
-        {transform:`translate(${x}px,${y}px)`,opacity:0,offset:.75},
-        {transform:'translate(0,0)',opacity:0,offset:.76},
-        {transform:'translate(0,0)',opacity:1}
-      ]);
       if (moduleId === 'sso') {
         animate(icon.querySelector('.launcher-intro-arrow'), [
           {transform:'translateX(0)',opacity:1},
           {transform:'translateX(4px)',opacity:1,offset:.38},
           {transform:'translateX(6px)',opacity:0,offset:.56},
           {transform:'translateX(6px)',opacity:0}
-        ]);
+        ],0,total,'ease-in-out');
         animate(icon.querySelector('.launcher-intro-check'), [
           {strokeDashoffset:1,opacity:0},
           {strokeDashoffset:1,opacity:0,offset:.42},
           {strokeDashoffset:1,opacity:1,offset:.45},
-          {strokeDashoffset:0,opacity:1,offset:.82},
           {strokeDashoffset:0,opacity:1}
-        ]);
+        ],0,total,'ease-in-out');
       }
-      else if (moduleId === 'ecard') slide('.launcher-intro-ecard-line',8);
+      else if (moduleId === 'ecard') animate(icon.querySelector('.launcher-intro-ecard-line'),[
+        {transform:'translateX(0)',opacity:1},
+        {transform:'translateX(8px)',opacity:1,offset:.8},
+        {transform:'translateX(8px)',opacity:0}
+      ]);
       else if (moduleId === 'academic') {
         // The cord stays pinned to the cap while the tassel swings over its front edge.
         const arc = [[0,22,9,0],[.16,21,8,-20],[.36,17,12,-36],[.52,12,15,-24],
-          [.68,7,12,-12],[.8,2,9,22],[.91,2,9,-10],[1,2,9,0]];
+          [.72,7,12,-12],[.9,2,9,22],[1,2,9,0]];
         animate(icon.querySelector('.launcher-intro-academic-cord'), arc.map(([offset,x,y]) =>
           ({offset,d:`path("M12 9 L${x} ${y}")`})));
         animate(icon.querySelector('.launcher-intro-academic-tassel'), arc.map(([offset,x,y,angle]) =>
           ({offset,transform:`translate(${x}px,${y}px) rotate(${angle}deg)`})));
       }
-      else if (moduleId === 'campusnet') [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse().forEach((path,i)=>animate(path,[{transform:'translateY(5px)',opacity:0},{transform:'translateY(0)',opacity:1}],i*70));
-      else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],i*120));
+      else if (moduleId === 'campusnet') {
+        const arcs = [...icon.querySelectorAll('.launcher-intro-arcs path')].reverse();
+        const step = total / arcs.length;
+        arcs.forEach((path,i)=>animate(path,[{opacity:0},{opacity:1}],i*step,step,'linear'));
+      }
+      else if (moduleId === 'chatroom') icon.querySelectorAll('.launcher-intro-chat-line').forEach((path,i)=>animate(path,[{transform:'translateX(-8px)',opacity:0},{transform:'translateX(0)',opacity:1}],i*60));
       else if (moduleId === 'mail') animate(icon.querySelector('.launcher-intro-mail-flap'),[
         {transform:'perspective(100px) rotateX(0)'},
-        {transform:'perspective(100px) rotateX(160deg)',offset:.45},
-        {transform:'perspective(100px) rotateX(160deg)',offset:.65},
-        {transform:'perspective(100px) rotateX(0)'}
+        {transform:'perspective(100px) rotateX(160deg)'}
       ]);
       else if (moduleId === 'lepao') {
-        animate(icon,[{transform:'translateY(0)'},{transform:'translateY(-1.5px)',offset:.25},{transform:'translateY(0)',offset:.5},{transform:'translateY(-1.5px)',offset:.75},{transform:'translateY(0)'}]);
-        icon.querySelectorAll('.launcher-intro-lepao-leg,.launcher-intro-lepao-arm').forEach((part,i)=>{
-          const angle=i%2 ? 26 : -26;
-          animate(part,[{transform:'rotate(0)'},{transform:`rotate(${angle}deg)`,offset:.25},{transform:`rotate(${-angle}deg)`,offset:.5},{transform:`rotate(${angle}deg)`,offset:.75},{transform:'rotate(0)'}]);
-        });
+        animate(icon,[0,-1.5,0,-1.5,0].map(y=>({transform:`translateY(${y}px)`})),0,total,'linear');
+        const stride = (part, poses) => animate(icon.querySelector('.launcher-intro-lepao-'+part),
+          poses.map(d=>({d:`path("${d}")`})),0,total,'linear');
+        const arms = ['M12 9L9 8L5 11','M12 9L11 13L15 14','M12 8L16 11L20 10','M12 9L9 12L12 15'];
+        const legs = ['M10 15L6 20L2 20','M10 15L12 18L7 19','M10 15L15 18L16 22','M10 15L10 19L9 23'];
+        for (const [limb,[back,rise,front,fall]] of [['arm',arms],['leg',legs]]) {
+          stride(limb+'-back',[back,rise,front,fall,back]);
+          stride(limb+'-front',[front,fall,back,rise,front]);
+        }
       }
       if (!animations.length) animate(icon,[{transform:'scale(1)'},{transform:'scale(1.12)',offset:.5},{transform:'scale(1)'}]);
       try {
