@@ -4933,20 +4933,38 @@ function getCurrentXqCode() {
   return String(currentXqCode || selectValue || '').trim();
 }
 
+let currentXqCachePromise = null;
+function primeCurrentXqFromCache() {
+  if (!currentXqCachePromise) {
+    currentXqCachePromise = (async () => {
+      let savedCode = '';
+      try {
+        savedCode = String(await getLocal(CURRENT_XQ_CODE_KEY, '') || '').trim();
+      } catch {
+        savedCode = '';
+      }
+      if (!currentXqCode) currentXqCode = savedCode;
+      if (!currentXqOptions.length) renderCurrentXqSelect([], currentXqCode);
+      return getCurrentXqCode();
+    })();
+  }
+  return currentXqCachePromise;
+}
+
 async function loadCurrentXqOptions(forceReload = false) {
   if (currentXqLoadPromise && !forceReload) return currentXqLoadPromise;
-  const termsDone = globalThis.BjtuAppSplash?.start('terms', '学期列表', 'network');
-  renderCurrentXqSelect([], '');
   const task = (async () => {
-    let savedCode = '';
+    let savedCode = currentXqCode;
     try {
-      savedCode = String(await getLocal(CURRENT_XQ_CODE_KEY, '') || '').trim();
+      savedCode = String(await getLocal(CURRENT_XQ_CODE_KEY, '') || '').trim() || savedCode;
     } catch {
-      savedCode = '';
+      savedCode = String(savedCode || '').trim();
     }
+    if (!currentXqOptions.length) renderCurrentXqSelect([], savedCode);
 
     try {
-      currentXqOptions = normalizeCurrentXqOptions(await globalThis.BjtuVeHomeworkCore.fetchTerms());
+      const options = normalizeCurrentXqOptions(await globalThis.BjtuVeHomeworkCore.fetchTerms());
+      currentXqOptions = options;
       currentXqCode = chooseCurrentXqCode(currentXqOptions, savedCode || currentXqCode);
       renderCurrentXqSelect(currentXqOptions, currentXqCode);
       if (currentXqCode) {
@@ -4954,7 +4972,6 @@ async function loadCurrentXqOptions(forceReload = false) {
       }
       return currentXqOptions;
     } catch (error) {
-      termsDone?.(error);
       if (currentXqOptions.length) {
         currentXqCode = chooseCurrentXqCode(currentXqOptions, savedCode || currentXqCode);
         renderCurrentXqSelect(currentXqOptions, currentXqCode);
@@ -4966,7 +4983,6 @@ async function loadCurrentXqOptions(forceReload = false) {
       return currentXqOptions;
     } finally {
       currentXqLoadPromise = null;
-      termsDone?.();
     }
   })();
   currentXqLoadPromise = task;
@@ -4974,7 +4990,8 @@ async function loadCurrentXqOptions(forceReload = false) {
 }
 
 async function ensureCurrentXqCode() {
-  if (!currentXqOptions.length || !getCurrentXqCode()) await loadCurrentXqOptions();
+  await primeCurrentXqFromCache();
+  if (!getCurrentXqCode()) await loadCurrentXqOptions();
   return getCurrentXqCode();
 }
 
@@ -8447,6 +8464,7 @@ function consumePendingHomeworkReminder() {
 // -------------------- Init --------------------
 const appInitializationPromise = (async function init() {
   const splash = globalThis.BjtuAppSplash;
+  splash?.skip('terms');
   const autoUpdateParam = new URLSearchParams(location.search).get('autoUpdate');
   const autoUpdateMode = autoUpdateParam === '1' || autoUpdateParam === '2';
   await globalThis.BjtuModuleRegistry?.ready;
@@ -8613,11 +8631,11 @@ const appInitializationPromise = (async function init() {
 
   // VE startup owns both course and resource-space loading so account synchronization
   // cannot invalidate an independent resource request and leave its loading UI stale.
+  await primeCurrentXqFromCache().catch(() => { });
+  void loadCurrentXqOptions().catch(() => { });
   const startupPlatformLoadPromise = autoUpdateMode
     ? Promise.resolve(null)
     : triggerInitialPlatformLoads();
-
-  await loadCurrentXqOptions().catch(() => { });
 
   // 不默认使用本地保存账号。
   lastValidUsername = (await getLocal('username', '')).trim();
