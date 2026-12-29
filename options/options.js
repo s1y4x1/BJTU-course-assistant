@@ -1145,6 +1145,13 @@ async function setupInstalledModuleOptions() {
           chrome.runtime.reload();
         }, 1000);
       } else {
+        for (const id of result.removed) installed.delete(id);
+        for (const id of result.added) installed.add(id);
+        const availableModules = Object.fromEntries(Object.keys(definitions).map(id =>
+          [id, [...globalThis.BjtuModuleRegistry.withDependencies([id])].every(dep => installed.has(dep))]));
+        globalThis.dispatchEvent(new CustomEvent('bjtu-modules-changed', {
+          detail: { available: availableModules, selected: selectedIds(), result }
+        }));
         await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES' }).catch(() => null);
         if (status instanceof HTMLElement) status.textContent = `模块更改完成（${changes}）`;
         updateProgress({ visible: false });

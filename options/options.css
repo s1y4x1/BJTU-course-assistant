@@ -382,6 +382,7 @@ html[data-color-scheme="dark"] .option-action-link { color:#60a5fa; }
 .popup-size-editor label span { flex:0 0 auto; white-space:nowrap; }
 .popup-size-editor input { width:100%; min-width:0; height:34px; padding:6px 8px; }
 .is-disabled { opacity: 0.5; pointer-events: none; }
+.window-opacity-row[hidden] { display:none !important; }
 
 .platform-option { margin:8px 0; }
 .platform-option > label { display:flex; align-items:center; gap:8px; margin:0; font-size:15px; font-weight:600; }
