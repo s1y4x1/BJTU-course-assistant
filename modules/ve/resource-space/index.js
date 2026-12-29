@@ -55,7 +55,6 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
       window.resourceSpaceSelected = new Set();
       window.resourceDownloadTasks = {};
       resetResourceDownloadBatch();
-      setResourceSpaceCount(0);
       setResourceSpaceStatus('未登录或登录已失效，请先登录智慧课程平台', 'warning');
       renderResourceSpaceList();
       if (options.suppressLoginPrompt !== true) {
@@ -73,7 +72,6 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
       window.resourceSpaceSelected = new Set();
       window.resourceDownloadTasks = {};
       resetResourceDownloadBatch();
-      setResourceSpaceCount(normalized.length, 'loaded');
       setResourceSpaceStatus(`已加载 ${normalized.length} 个资源文件，正在继续加载…`);
       renderResourceSpaceList();
 
@@ -86,7 +84,6 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     window.resourceSpaceSelected = new Set();
     window.resourceDownloadTasks = {};
     resetResourceDownloadBatch();
-    setResourceSpaceCount(normalized.length);
     setResourceSpaceStatus('');
     renderResourceSpaceList();
   } catch (err) {
@@ -95,7 +92,6 @@ async function loadResourceSpaceForCurrentAccount(searchName = resourceSpaceSear
     window.resourceSpaceSelected = new Set();
     window.resourceDownloadTasks = {};
     resetResourceDownloadBatch();
-    setResourceSpaceCount(0);
     setResourceSpaceStatus(`资源空间加载失败：${String(err?.message || err)}`, 'error');
     renderResourceSpaceList();
   }

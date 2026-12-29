@@ -2,7 +2,7 @@
 
 function setResourceSpaceStatus(text = '', tone = 'normal') {
   if (!resourceSpaceStatus) return;
-  resourceSpaceStatus.textContent = String(text || '');
+  resourceSpaceStatus.textContent = text || `共 ${window.resourceSpaceItems?.length || 0} 个资源文件`;
   if (tone === 'error') {
     resourceSpaceStatus.style.color = '#b91c1c';
   } else if (tone === 'success') {
@@ -12,16 +12,6 @@ function setResourceSpaceStatus(text = '', tone = 'normal') {
   } else {
     resourceSpaceStatus.style.color = '#64748b';
   }
-}
-
-function setResourceSpaceCount(count = 0, mode = 'total') {
-  if (!resourceSpaceCount) return;
-  const n = Math.max(0, Number(count) || 0);
-  if (String(mode) === 'loaded') {
-    resourceSpaceCount.textContent = `已加载 ${n} 个资源文件`;
-    return;
-  }
-  resourceSpaceCount.textContent = `共 ${n} 个资源文件`;
 }
 
 function refreshResourceSelectedActions() {

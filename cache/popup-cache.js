@@ -505,7 +505,6 @@ function collectFullscreenCourseCache() {
     courseListHtml: '',
     resourceSpaceHtml: '',
     resourceSpaceStatusText: String(resourceSpaceStatus?.textContent || ''),
-    resourceSpaceCountText: String(resourceSpaceCount?.textContent || ''),
     xqSelectHtml: String(xqSelect?.innerHTML || ''),
     xqSelectValue: String(xqSelect?.value || '')
   };
@@ -857,7 +856,6 @@ async function restorePopupFullscreenCacheIfNeeded() {
   }
   if (resourceSpaceList) resourceSpaceList.innerHTML = String(cache.resourceSpaceHtml || '');
   if (resourceSpaceStatus) setResourceSpaceStatus(cache.resourceSpaceStatusText || `${compactCacheViewLabel()}使用缓存`, 'warning');
-  if (resourceSpaceCount && cache.resourceSpaceCountText) resourceSpaceCount.textContent = String(cache.resourceSpaceCountText);
   if (xqSelect && cache.xqSelectHtml) {
     xqSelect.innerHTML = String(cache.xqSelectHtml || '');
     xqSelect.value = String(cache.xqSelectValue || '');

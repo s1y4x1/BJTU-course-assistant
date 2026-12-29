@@ -119,7 +119,6 @@ const resourceSearchInput = document.getElementById('resource-search-input');
 const resourceInvertBtn = document.getElementById('resource-invert-btn');
 const resourceCopySelectedBtn = document.getElementById('resource-copy-selected-btn');
 const resourceDownloadSelectedBtn = document.getElementById('resource-download-selected-btn');
-const resourceSpaceCount = document.getElementById('resource-space-count');
 const resourceTotalBar = document.getElementById('resource-download-total-bar');
 const resourceTotalSizeInfo = document.getElementById('resource-download-total-size');
 const resourceTotalPercent = document.getElementById('resource-download-total-percent');
