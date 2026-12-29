@@ -3716,6 +3716,7 @@
     if (s.channel) { s.channel.onopen = s.channel.onmessage = s.channel.onclose = s.channel.onerror = null; s.channel.close(); }
     releaseSharedFile(s);
     if (s.pc) { s.pc.onicecandidate = s.pc.onconnectionstatechange = s.pc.ontrack = s.pc.ondatachannel = null; s.pc.close(); }
+    s.screenRate?.remove();
     s.channel = s.pc = s.remoteStream = null;
     s.downloadProgress?.update(s.done,s.size);
     void discardPartialDownload(s).catch(reportAutomatic).finally(() => s.downloadProgress?.finish({completed:s.completed === true}));
@@ -3753,22 +3754,43 @@
     message.previewToggle.textContent = '关闭预览';
     void tuneScreenShare(message);
   }
+  function updateScreenRate(s, video) {
+    const bytes = s.outgoing ? video?.bytesSent : video?.bytesReceived;
+    const previous = s.rateSample;
+    const sample = Number.isFinite(bytes) ? {id:video.id, bytes, time:video.timestamp} : null;
+    s.rateSample = sample;
+    let rate = '—';
+    if (sample && previous?.id === sample.id && sample.time > previous.time && bytes >= previous.bytes) {
+      const kbps = (bytes - previous.bytes) * 8 / (sample.time - previous.time);
+      rate = kbps >= 1000 ? (kbps / 1000).toFixed(2) + ' Mbps' : kbps.toFixed(1) + ' kbps';
+    }
+    s.screenRate.textContent = nameOf(s.peerId) + (s.outgoing ? ' · ↑ 上行 ' : ' · ↓ 下行 ') + rate;
+  }
   async function tuneScreenShare(message) {
-    if (message.tuning || message.archived || !capture) return;
+    if (message.tuning || message.archived) return;
     message.tuning = true;
     try {
-      const viewers = [...message.sessions.values()].filter(s => s.pc?.connectionState === 'connected');
+      const viewers = [...message.sessions.values()].filter(s => {
+        if (s.ended || !s.screenRate) return false;
+        if (s.pc?.connectionState === 'connected') return true;
+        updateScreenRate(s,null);
+        return false;
+      });
       const samples = await Promise.all(viewers.map(async s => {
         const pc = s.pc;
         const stats = await pc.getStats().catch(() => null);
-        if (!stats || s.pc !== pc) return null;
+        if (s.pc !== pc || s.ended) return null;
+        if (!stats) { updateScreenRate(s,null); return null; }
         const reports = [...stats.values()];
+        const type = s.outgoing ? 'outbound-rtp' : 'inbound-rtp';
+        const video = reports.find(r => r.type === type && r.kind === 'video');
+        updateScreenRate(s,video);
+        if (!s.outgoing) return null;
         const transport = reports.find(r => r.type === 'transport' && r.selectedCandidatePairId);
         const bitrate = stats.get(transport?.selectedCandidatePairId)?.availableOutgoingBitrate;
-        const video = reports.find(r => r.type === 'outbound-rtp' && r.kind === 'video');
         return {sender:pc.getSenders().find(sender => sender.track?.kind === 'video'),bitrate,video};
       }));
-      if (message.archived || !capture) return;
+      if (message.archived || !capture || !message.previewToggle) return;
       // Each peer has an independent bandwidth estimate, not a common uplink budget.
       const share = samples.length > 1 && samples.every(r => r?.bitrate > 0)
         ? Math.round(samples.reduce((sum,r) => sum + r.bitrate,0) / samples.length) : null;
@@ -3815,11 +3837,16 @@
           message.video ? closeScreenPreview(message) : openScreenPreview(message));
         message.screenCard.append(message.previewToggle);
         openScreenPreview(message);
-        message.statsTimer = setInterval(() => void tuneScreenShare(message), 2000);
       }
+      message.statsTimer = setInterval(() => void tuneScreenShare(message), 2000);
       message.card.append(message.screenCard);
     }
     s.screenCard = message.screenCard; s.screenInfo = message.screenInfo;
+    if (!s.screenRate) {
+      s.screenRate = node('div', undefined, 'muted');
+      message.screenCard.insertBefore(s.screenRate, message.screenStop);
+      updateScreenRate(s,null);
+    }
   }
   function showScreen(s, stream) {
     renderScreenMessage(s);
