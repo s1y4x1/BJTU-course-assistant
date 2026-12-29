@@ -22,6 +22,34 @@ const xqSelect = document.getElementById('xq-select');
 const jsessionidInput = document.getElementById('jsessionid-input');
 const quickSkin = document.getElementById('appearanceSkin');
 const quickTransparency = document.getElementById('transparencyEnabled');
+function systemModeIcon() {
+  const platform = navigator.userAgentData?.platform || navigator.userAgent;
+  if (/Android|CrOS|Chrome OS/i.test(platform) || screen.width < 768) return '📱';
+  return screen.width < 1600 ? '💻' : '🖥️';
+}
+function bindQuickMode(id, label, setting, event, choices) {
+  const button = document.getElementById(id);
+  const modes = Object.keys(choices);
+  function render() {
+    const [icon, name] = choices[setting.getMode()];
+    button.textContent = icon || systemModeIcon();
+    button.title = label + '：' + name + '（点击切换）';
+    button.setAttribute('aria-label', button.title);
+  }
+  button.addEventListener('click', () => {
+    const next = modes[(modes.indexOf(setting.getMode()) + 1) % modes.length];
+    void chrome.storage.local.set({[setting.storageKey]:next});
+  });
+  window.addEventListener(event, render);
+  screen.addEventListener('change', render);
+  render();
+}
+bindQuickMode('quick-theme-mode','颜色模式',BjtuTheme,'bjtu-theme-change',{
+  system:['','跟随系统'],light:['☀️','浅色'],dark:['🌙','深色']
+});
+bindQuickMode('quick-animation-mode','动画效果',BjtuMotion,'bjtu-animation-change',{
+  system:['','跟随系统'],on:['▶️','开启动画'],off:['⏸️','关闭动画']
+});
 function syncQuickAppearance() {
   quickSkin.value = document.documentElement.dataset.skin || 'classic';
   quickTransparency.checked = !document.documentElement.hasAttribute('data-opaque');

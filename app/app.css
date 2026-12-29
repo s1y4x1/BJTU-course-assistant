@@ -2921,3 +2921,8 @@ html[data-animation-enabled="false"] .season-flakes i { display:none; }
     .season-ornament { bottom:80px; }
     html[data-skin="christmas"] .season-ornament { bottom:120px; }
 }
+.top-inline-controls .quick-mode {
+    border:0; border-radius:6px; padding:3px; background:transparent;
+    font-size:18px; line-height:1.25; cursor:pointer;
+}
+.top-inline-controls .quick-mode:hover { background:color-mix(in srgb,currentColor 10%,transparent); }
