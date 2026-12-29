@@ -68,8 +68,6 @@ async function refreshCurrentVeAccountFromSession({
 } = {}) {
   if (!isPlatformEnabled('ve')) return null;
   const version = Number(window.platformLoadVersion.ve || 0);
-  const sessionDone = globalThis.BjtuAppSplash?.start('veSession', '平台账号', 'network');
-  sessionDone?.();
   let info;
   if (knownUserInfo === undefined) {
     if (typeof restoreCachedVeAccountDisplay === 'function') {

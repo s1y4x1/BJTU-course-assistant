@@ -1276,6 +1276,7 @@
 
   async function initialize({
     force = false,
+    preferCache = false,
     showProgress = true,
     fetchTeachers = true,
     fetchStudents = true,
@@ -1292,6 +1293,7 @@
       let shouldFetchQuickUsernames = fetchQuickUsernames === true;
       try {
         const existingCount = await load();
+        if (!force && preferCache && existingCount > 0) return existingCount;
         const versionState = await chrome.storage.local.get([ACCOUNT_LIST_VERSION_KEY]);
         const isCurrentVersion = Number(versionState?.[ACCOUNT_LIST_VERSION_KEY] || 0) === ACCOUNT_LIST_VERSION;
         if (!force && isCurrentVersion && existingCount > 0) return existingCount;

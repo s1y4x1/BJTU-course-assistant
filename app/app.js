@@ -2371,7 +2371,6 @@ async function triggerInitialPlatformLoads() {
   if (isPlatformEnabled('phyvlab')) triggerExternalPlatformLoad('phyvlab', false);
   let veStartupResult = null;
   if (isPlatformEnabled('ve')) {
-    globalThis.BjtuAppSplash?.plan({veSession:'平台账号'}, 'network');
     veStartupResult = await reloadVePlatformFromSession({ reloadCourses: true, reloadResourceSpace: true });
   } else {
     window.currentVeCourseList = [];
@@ -8677,6 +8676,7 @@ const appInitializationPromise = (async function init() {
   if (restoredPopupCache) {
     await loadLoginAccountHistory();
     accountsDone?.();
+    splash?.finish();
     if (isPlatformEnabled('ve')) {
       const currentUser = await fetchCurrentVeUserInfoOnce().catch(() => null);
       if (currentUser) {
@@ -8699,6 +8699,8 @@ const appInitializationPromise = (async function init() {
   setupFullscreenCourseCacheObserver();
 
   await loadLoginAccountHistory();
+  accountsDone?.();
+  const platformAccountDone = isPlatformEnabled('ve') && splash?.start('veSession', '平台账号');
   lastValidUsername = (await getLocal('username', '')).trim();
   usernameInput.value = lastValidUsername;
   let cachedStartupAccountInfo = null;
@@ -8716,15 +8718,20 @@ const appInitializationPromise = (async function init() {
   }
   renderLoginAccountHistorySelect(lastValidUsername);
   updateJsessionidState();
+  if (platformAccountDone) platformAccountDone();
+  const sessionDone = splash?.start('session', '会话同步');
+  await syncJsessionidToUi();
+  sessionDone?.();
+  initialUsernameSet = false;
+  splash?.finish();
+
   try {
     if (forceAccountListInitialization) {
       await globalThis.BjtuAccountLogin?.initialize?.({ force: true, showProgress: true });
     } else {
-      await globalThis.BjtuAccountLogin?.ensureInitialized?.({ showProgress: true });
+      await globalThis.BjtuAccountLogin?.ensureInitialized?.({ showProgress: true, preferCache: true });
     }
-    accountsDone?.();
   } catch (error) {
-    accountsDone?.(error);
     showToast('账号列表初始化失败：' + String(error?.message || error), 'error', 4000);
   }
 
@@ -8735,13 +8742,6 @@ const appInitializationPromise = (async function init() {
   const startupPlatformLoadPromise = autoUpdateMode
     ? Promise.resolve(null)
     : triggerInitialPlatformLoads();
-
-  // Keep the data-ready promise for reminders, but release the UI after session sync.
-  const sessionDone = splash?.start('session', '会话同步');
-  await syncJsessionidToUi();
-  sessionDone?.();
-  initialUsernameSet = false;
-  splash?.finish();
 
   const settled = await Promise.allSettled([startupPlatformLoadPromise]);
   const startupAccountInfo = (settled[0] && settled[0].status === 'fulfilled') ? settled[0].value : null;
