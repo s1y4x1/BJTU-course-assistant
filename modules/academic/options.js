@@ -1785,10 +1785,6 @@
       card.hidden = true;
       return;
     }
-    const title = document.createElement('div');
-    title.className = 'academic-course-hover-title';
-    title.textContent = [data?.courseCode, data?.semester].filter(Boolean).join(' · ');
-    card.appendChild(title);
     appendAcademicHoverSection(card, '考务考试信息', exams, 'exam');
     appendAcademicHoverSection(card, '成绩', scores, 'score');
     card.hidden = false;

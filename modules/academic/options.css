@@ -71,7 +71,8 @@
   box-sizing:border-box;
   position:fixed;
   z-index:10050;
-  width:min(420px,calc(100vw - 16px));
+  width:max-content;
+  max-width:calc(100vw - 16px);
   max-height:calc(100vh - 16px);
   padding:10px 12px;
   overflow:auto;
@@ -86,7 +87,6 @@
   pointer-events:none;
 }
 .academic-course-hover-card[hidden] { display:none !important; }
-.academic-course-hover-title { margin-bottom:7px; font-size:13px; font-weight:700; }
 .academic-course-hover-section + .academic-course-hover-section { margin-top:9px; padding-top:8px; border-top:1px solid rgba(148,163,184,.65); }
 .academic-course-hover-heading { display:block; margin-bottom:4px; color:#1d4ed8; }
 .academic-course-hover-record + .academic-course-hover-record { margin-top:6px; padding-top:6px; border-top:1px dashed rgba(148,163,184,.65); }
