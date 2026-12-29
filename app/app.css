@@ -2668,7 +2668,8 @@ html[data-color-scheme="dark"] .iframe-module-window { border-color:#334155; }
     overflow:hidden;
     overscroll-behavior:contain;
     scrollbar-width:thin;
-    background:var(--bjtu-card-background, #fff);
+    /* Let the active window's title and body control their own opacity. */
+    background:transparent;
 }
 .fullscreen-module-portrait-group > .fullscreen-module-window {
     position:relative;
