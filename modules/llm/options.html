@@ -90,7 +90,7 @@
 
     <div class="llm-setting-row">
       <label class="llm-setting-label" for="llmOperationResultLimitBytes">返回给 AI 的操作结果上限</label>
-      <input type="number" id="llmOperationResultLimitBytes" class="llm-model-select bjtu-content-sized-input" min="1" max="1048576" step="1" value="4096" required><span>B</span>
+      <input type="number" id="llmOperationResultLimitBytes" class="llm-model-select bjtu-content-sized-input" min="1" max="1048576" step="1" value="16384" required><span>B</span>
       <div class="tip">按 UTF-8 字节计算。超出时只向模型发送开头，并注明已截断；不会改变执行历史中的原始结果。</div>
     </div>
 

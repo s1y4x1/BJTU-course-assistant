@@ -399,7 +399,7 @@
       ...operationSettings,
       thinkingEnabled: stored.llmThinkingEnabled === true,
       maxIterations: stored.llmMaxIterations === null || stored.llmMaxIterations === '' ? null : Number(stored.llmMaxIterations) > 0 ? Number(stored.llmMaxIterations) : 6,
-      operationResultLimitBytes: validOperationResultLimit(stored.llmOperationResultLimitBytes) ? stored.llmOperationResultLimitBytes : 4096,
+      operationResultLimitBytes: validOperationResultLimit(stored.llmOperationResultLimitBytes) ? stored.llmOperationResultLimitBytes : 16384,
       alwaysAllow: stored.llmAlwaysAllow === true,
       approvalNotificationMode: ['always', 'background', 'never'].includes(stored.llmApprovalNotificationMode)
         ? stored.llmApprovalNotificationMode
