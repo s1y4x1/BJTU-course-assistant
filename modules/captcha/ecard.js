@@ -11,11 +11,19 @@
   const DB_NAME = 'BJTUCA-Captcha';
   const STORE_NAME = 'assets';
   const MODEL_KEY = 'ddddocr-common-old.onnx';
-  const ORT_VERSION = '1.16.3';
+  const ORT_WASM_KEY = 'ort-wasm-simd.wasm';
+  const ORT_WASM_SIZE = 10912730;
+  const ORT_WASM_SHA256 = '8A9CEB098C19F181C72C3BEB9E00E718D3A1DE139D11EB3E3589C5B557CDD78F';
+  const ORT_WASM_URLS = [
+    'https://github.com/hyskr/bjtu-mis-helper/raw/refs/heads/main/public/onnxruntime/ort-wasm-simd.wasm',
+    'https://s1y4x1.github.io/assets/ort-wasm-simd.wasm',
+    'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.16.3/dist/ort-wasm-simd.wasm'
+  ];
   const CHARSET = global.BJTU_ECARD_CAPTCHA_CHARSET || [];
 
   let sessionPromise = null;
   let ortPromise = null;
+  let ortWasmUrlPromise = null;
 
   function ensureScript(path) {
     const url = chrome.runtime.getURL(path);
@@ -59,12 +67,59 @@
     }
   }
 
+  async function readOrtWasm() {
+    const record = await assets.readStoreValue(DB_NAME, STORE_NAME, ORT_WASM_KEY);
+    const blob = record instanceof Blob ? record : record?.blob instanceof Blob ? record.blob : null;
+    if (record?.sha256 && record.sha256 !== ORT_WASM_SHA256) return null;
+    return blob && blob.size === ORT_WASM_SIZE ? blob : null;
+  }
+
+  async function downloadOrtWasm() {
+    let lastError = null;
+    for (const url of ORT_WASM_URLS) {
+      try {
+        const bytes = await assets.fetchBytes(url, undefined, {
+          expectedSize: ORT_WASM_SIZE,
+          signal: AbortSignal.timeout(180000)
+        });
+        await assets.validateAsset(bytes, { size: ORT_WASM_SIZE, sha256: ORT_WASM_SHA256 }, 'ONNX Runtime 后端');
+        const blob = new Blob([bytes], { type: 'application/octet-stream' });
+        await assets.writeStoreValue(DB_NAME, STORE_NAME, ORT_WASM_KEY, {
+          key: ORT_WASM_KEY,
+          sourceUrl: url,
+          downloadedAt: Date.now(),
+          size: bytes.byteLength,
+          sha256: ORT_WASM_SHA256,
+          blob
+        });
+        return blob;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError || new Error('ONNX Runtime 后端下载失败');
+  }
+
+  function ensureOrtWasmUrl() {
+    if (!ortWasmUrlPromise) {
+      ortWasmUrlPromise = (async () => {
+        const blob = await readOrtWasm() || await downloadOrtWasm();
+        return URL.createObjectURL(blob);
+      })().catch((error) => {
+        ortWasmUrlPromise = null;
+        throw error;
+      });
+    }
+    return ortWasmUrlPromise;
+  }
+
   async function ensureOrt() {
     if (!ortPromise) {
       ortPromise = (async () => {
         if (!global.ort) await ensureScript('modules/captcha/vendor/ort.min.js');
         if (!global.ort) throw new Error('ONNX Runtime 未加载');
-        global.ort.env.wasm.wasmPaths = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+        const wasmUrl = await ensureOrtWasmUrl();
+        global.ort.env.wasm.wasmPaths = { [ORT_WASM_KEY]: wasmUrl };
         global.ort.env.wasm.numThreads = 1;
         return global.ort;
       })().catch((error) => {
