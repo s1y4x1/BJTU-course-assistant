@@ -25,7 +25,89 @@
     <text x="60" y="87" text-anchor="middle" font-size="50" font-family="KaiTi,serif" fill="#ffdf83">福</text>
   </svg>`;
 
+  function burst(event) {
+    if (!event.isTrusted || !event.detail || !BjtuMotion.isEnabled()) return;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const scale = Math.min(devicePixelRatio, 2);
+    canvas.width = canvas.height = Math.round(320 * scale);
+    canvas.className = 'spring-firework';
+    canvas.setAttribute('aria-hidden','true');
+    // Map clicks to the sky so even a click near the bottom gets a full ascent.
+    const pad = Math.min(130, innerHeight * .22);
+    const altitude = innerHeight * .45 + (1 - event.clientY / innerHeight) * (innerHeight * .55 - pad);
+    const edge = Math.min(110, innerWidth * .25);
+    canvas.style.left = Math.max(edge, Math.min(innerWidth-edge, event.clientX)) + 'px';
+    canvas.style.top = (innerHeight - altitude) + 'px';
+    const active = scene.querySelectorAll('.spring-firework');
+    if (active.length >= 5) active[0].remove();
+    scene.append(canvas);
+    ctx.scale(scale, scale);
+    ctx.translate(160,160);
+    ctx.lineCap = 'round';
+    const accent = ['#ff394e','#ff7628','#ff5795','#e02936'][Math.floor(Math.random()*4)];
+    const sparks = Array.from({length:54}, (_,i) => {
+      const angle = (i + Math.random()*.65) * Math.PI / 27;
+      const radius = (i%3 ? 110 : 62) * (.8 + Math.random()*.35);
+      return {x:radius*Math.cos(angle), y:radius*Math.sin(angle),
+        color:i%3 ? accent : '#ffc136', life:.72 + Math.random()*.28};
+    });
+    const start = performance.now();
+    const ascent = BjtuMotion.duration(450 + 450 * altitude / innerHeight);
+    const duration = BjtuMotion.duration(1050);
+    const trail = ctx.createLinearGradient(0,0,0,110);
+    trail.addColorStop(0,'#fff6ab');
+    trail.addColorStop(.25,'#ffad25');
+    trail.addColorStop(1,'transparent');
+    function draw(now) {
+      const elapsed = Math.max(0, now-start);
+      const t = (elapsed-ascent)/duration;
+      if (!canvas.isConnected || t >= 1 || !BjtuMotion.isEnabled()) {
+        canvas.remove();
+        return;
+      }
+      ctx.clearRect(-160,-160,320,320);
+      if (t < 0) {
+        const remaining = 1-elapsed/ascent;
+        canvas.style.transform = `translate(-50%,calc(-50% + ${altitude*remaining**2}px))`;
+        ctx.fillStyle = trail;
+        ctx.fillRect(-1,0,2,110);
+        for (let i=0;i<26;i++) {
+          const y = (i*17 + elapsed*.4)%110;
+          ctx.fillRect((Math.random()-.5)*y*.18,y,1.6,3);
+        }
+        ctx.fillStyle = '#fff7cd';
+        ctx.beginPath();
+        ctx.arc(0,0,3,0,Math.PI*2);
+        ctx.fill();
+        requestAnimationFrame(draw);
+        return;
+      }
+      if (canvas.style.transform) canvas.style.removeProperty('transform');
+      // The tails follow the same decelerating path as the sparks.
+      const tail = Math.max(0,t-.055);
+      const headRadius = 1-(1-t)**4, tailRadius = 1-(1-tail)**4;
+      for (const spark of sparks) {
+        if (t >= spark.life) continue;
+        const fade = 1-t/spark.life;
+        ctx.globalAlpha = Math.min(1,fade*2);
+        ctx.strokeStyle = spark.color;
+        ctx.lineWidth = 1+2*fade;
+        ctx.beginPath();
+        ctx.moveTo(spark.x*tailRadius,spark.y*tailRadius+32*tail*tail);
+        ctx.lineTo(spark.x*headRadius,spark.y*headRadius+32*t*t);
+        ctx.stroke();
+        ctx.fillStyle = '#fff3af';
+        ctx.fillRect(spark.x*headRadius-1,spark.y*headRadius+32*t*t-1,2,2);
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }
+
   function render() {
+    document.removeEventListener('click', burst, true);
     const player = scene?.querySelector('audio');
     if (player) {
       player.pause();
@@ -52,6 +134,7 @@
     }
     scene.append(flakes);
     document.body.append(scene);
+    if (skin === 'spring') document.addEventListener('click', burst, true);
     if (skin === 'sakura') return;
     const greeting = christmas ? 'Merry Christmas' : '新春快乐';
     const ornament = document.createElement('button');

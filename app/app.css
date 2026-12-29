@@ -2829,6 +2829,14 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
 @keyframes optionsSpin { to { transform:rotate(360deg); } }
 html[data-color-scheme="dark"] .fullscreen-module-window :is(.window-settings,.window-maximize,.fullscreen-module-window-close) { color:#cbd5e1; }
 html[data-color-scheme="dark"] .fullscreen-module-window :is(.window-settings,.window-maximize,.fullscreen-module-window-close):hover { background:#1e293b; color:#fff; }
+.spring-firework {
+    position:fixed;
+    width:320px;
+    height:320px;
+    transform:translate(-50%,-50%);
+    pointer-events:none;
+    z-index:2147483646;
+}
 .season-flakes {
     position:fixed;
     inset:0;
