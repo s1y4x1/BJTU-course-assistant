@@ -136,7 +136,7 @@
     for (const [id, task] of tasks) {
       if (task.group === 'module' && !Object.hasOwn(labels,id)) missing.push(id);
     }
-    if (!labels.ve) missing.push('veSession','veCourses','veResources');
+    if (!labels.ve) missing.push('veSession');
     skip(...missing);
     plan(labels, 'module');
   }

@@ -2017,7 +2017,6 @@ function mergeVeCourseLists(...lists) {
 }
 
 async function loadCourses({ knownUserInfo } = {}) {
-  const coursesDone = globalThis.BjtuAppSplash?.start('veCourses', '课程列表', 'network');
   // 立即中止所有进行中的资源/回放请求
   abortAllCoursewareReplayFetches();
   const courseLoadVersion = bumpPlatformLoadVersion('ve');
@@ -2098,7 +2097,6 @@ async function loadCourses({ knownUserInfo } = {}) {
       return homeworkResults;
     });
   } catch (e) {
-    coursesDone?.(e);
     if (courseLoadVersion !== window.courseListLoadVersion) return;
     const errMsg = String(e?.message || '');
     const likelyLoginInvalid = e?.loginRequired || errMsg === 'LOGIN_REQUIRED' || /Failed to fetch/i.test(errMsg);
@@ -2135,7 +2133,6 @@ async function loadCourses({ knownUserInfo } = {}) {
     rerenderAllHomeworkAreas();
     renderEnabledExternalStandaloneCourses();
   } finally {
-    coursesDone?.();
     if (courseLoadVersion === window.courseListLoadVersion && courseLoadingStatus) courseLoadingStatus.style.display = 'none';
   }
 }

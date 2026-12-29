@@ -2371,7 +2371,7 @@ async function triggerInitialPlatformLoads() {
   if (isPlatformEnabled('phyvlab')) triggerExternalPlatformLoad('phyvlab', false);
   let veStartupResult = null;
   if (isPlatformEnabled('ve')) {
-    globalThis.BjtuAppSplash?.plan({veSession:'平台账号', veCourses:'课程列表', veResources:'资源空间'}, 'network');
+    globalThis.BjtuAppSplash?.plan({veSession:'平台账号'}, 'network');
     veStartupResult = await reloadVePlatformFromSession({ reloadCourses: true, reloadResourceSpace: true });
   } else {
     window.currentVeCourseList = [];
@@ -8567,7 +8567,7 @@ const appInitializationPromise = (async function init() {
     await loadPlatformAutoLoginSettings();
   }
   await loadPlatformOrderFromStorage();
-  if (!isPlatformEnabled('ve')) splash?.skip('veSession','veCourses','veResources');
+  if (!isPlatformEnabled('ve')) splash?.skip('veSession');
   settingsDone?.();
   const layoutDone = splash?.start('layout');
   window.BjtuMoocPlatform?.init({
@@ -8669,7 +8669,7 @@ const appInitializationPromise = (async function init() {
   }
   const cacheDone = splash?.start('cache');
   const restoredPopupCache = await restorePopupFullscreenCacheIfNeeded();
-  if (restoredPopupCache) splash?.skip('terms','session','veSession','veCourses','veResources');
+  if (restoredPopupCache) splash?.skip('terms','session','veSession');
   cacheDone?.();
   const accountsDone = splash?.start('accounts', '账号列表');
   refreshPlatformLoginTip();
@@ -8736,6 +8736,13 @@ const appInitializationPromise = (async function init() {
     ? Promise.resolve(null)
     : triggerInitialPlatformLoads();
 
+  // Keep the data-ready promise for reminders, but release the UI after session sync.
+  const sessionDone = splash?.start('session', '会话同步');
+  await syncJsessionidToUi();
+  sessionDone?.();
+  initialUsernameSet = false;
+  splash?.finish();
+
   const settled = await Promise.allSettled([startupPlatformLoadPromise]);
   const startupAccountInfo = (settled[0] && settled[0].status === 'fulfilled') ? settled[0].value : null;
   if (startupAccountInfo?.info) {
@@ -8745,15 +8752,9 @@ const appInitializationPromise = (async function init() {
   updateJsessionidState();
   scheduleFullscreenCourseCacheSave(1200);
 
-  const sessionDone = splash?.start('session', '会话同步');
-  await syncJsessionidToUi();
-  sessionDone?.();
-
   // Mark session as valid if we have a saved username; avoids unnecessary login prompts
   if (lastValidUsername) isLoginSessionValid = true;
 
-  // 确保 init 完成后的首次账号切换不会被 initialUsernameSet 拦截
-  initialUsernameSet = false;
 })().catch((error) => {
   console.error('[bjtu] app initialization failed:', error);
   document.documentElement.classList.remove('app-options-loading');
