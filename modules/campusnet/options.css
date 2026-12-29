@@ -51,6 +51,7 @@
 .campusnet-saved-accounts select { width:auto; }
 .campusnet-pay-title { display:inline-flex; align-items:center; gap:4px; margin-bottom:8px; color:#0f172a; font-size:14px; font-weight:700; }
 .campusnet-pay-section .lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
+#campusNetworkPayQrStatus { font-size:var(--bjtu-font-size-body, 13px); }
 .campusnet-pay-qr[hidden] { display:none; }
 .campusnet-pay-qr {
   display:block;

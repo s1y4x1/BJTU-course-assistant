@@ -122,6 +122,7 @@
 .ecard-balance-reminder input[type="number"] { width:5ch; min-width:0; }
 .ecard-pay-title { display:inline-flex; align-items:center; gap:4px; margin-bottom:8px; color:#0f172a; font-size:14px; font-weight:700; }
 .ecard-pay-section .lepao-qr-art-renderer { position:fixed; left:-1000px; top:0; width:200px; height:200px; border:0; opacity:0; pointer-events:none; }
+#ecardWechatPayQrStatus { font-size:var(--bjtu-font-size-body, 13px); }
 .ecard-pay-qr[hidden] { display:none; }
 .ecard-pay-qr {
   display:block;
