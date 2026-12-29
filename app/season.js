@@ -27,6 +27,7 @@
 
   function burst(event) {
     if (!event.isTrusted || !event.detail || !BjtuMotion.isEnabled()) return;
+    if (event.clientX < 0 || event.clientX > innerWidth || event.clientY < 0 || event.clientY > innerHeight) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -34,12 +35,15 @@
     canvas.width = canvas.height = Math.round(320 * scale);
     canvas.className = 'spring-firework';
     canvas.setAttribute('aria-hidden','true');
-    // Map clicks to the sky so even a click near the bottom gets a full ascent.
-    const pad = Math.min(130, innerHeight * .22);
-    const altitude = innerHeight * .45 + (1 - event.clientY / innerHeight) * (innerHeight * .55 - pad);
-    const edge = Math.min(110, innerWidth * .25);
-    canvas.style.left = Math.max(edge, Math.min(innerWidth-edge, event.clientX)) + 'px';
-    canvas.style.top = (innerHeight - altitude) + 'px';
+    const altitude = innerHeight - event.clientY;
+    // Truncated normal launch position, without piling up at screen edges.
+    const sigma = Math.min(innerWidth*.18, altitude*.45);
+    let dx;
+    do {
+      dx = sigma * Math.sqrt(-2*Math.log(1-Math.random())) * Math.cos(2*Math.PI*Math.random());
+    } while (event.clientX+dx < 0 || event.clientX+dx > innerWidth);
+    canvas.style.left = event.clientX + 'px';
+    canvas.style.top = event.clientY + 'px';
     const active = scene.querySelectorAll('.spring-firework');
     if (active.length >= 5) active[0].remove();
     scene.append(canvas);
@@ -54,7 +58,9 @@
         color:i%3 ? accent : '#ffc136', life:.72 + Math.random()*.28};
     });
     const start = performance.now();
-    const ascent = BjtuMotion.duration(450 + 450 * altitude / innerHeight);
+    const ascent = BjtuMotion.duration(900 * Math.sqrt(altitude / innerHeight));
+    const tilt = -Math.atan2(dx,altitude);
+    let glow;
     const duration = BjtuMotion.duration(1050);
     const trail = ctx.createLinearGradient(0,0,0,110);
     trail.addColorStop(0,'#fff6ab');
@@ -64,13 +70,15 @@
       const elapsed = Math.max(0, now-start);
       const t = (elapsed-ascent)/duration;
       if (!canvas.isConnected || t >= 1 || !BjtuMotion.isEnabled()) {
+        glow?.remove();
         canvas.remove();
         return;
       }
       ctx.clearRect(-160,-160,320,320);
       if (t < 0) {
         const remaining = 1-elapsed/ascent;
-        canvas.style.transform = `translate(-50%,calc(-50% + ${altitude*remaining**2}px))`;
+        const offset = remaining**2;
+        canvas.style.transform = `translate(-50%,-50%) translate(${dx*offset}px,${altitude*offset}px) rotate(${tilt}rad)`;
         ctx.fillStyle = trail;
         ctx.fillRect(-1,0,2,110);
         for (let i=0;i<26;i++) {
@@ -84,7 +92,14 @@
         requestAnimationFrame(draw);
         return;
       }
-      if (canvas.style.transform) canvas.style.removeProperty('transform');
+      if (!glow) {
+        canvas.style.removeProperty('transform');
+        glow = document.createElement('div');
+        glow.className = 'spring-sky-glow';
+        glow.style.background = `radial-gradient(circle at ${event.clientX}px ${event.clientY}px,#fff4ba, ${accent}88 16%, transparent 58%)`;
+        canvas.before(glow);
+      }
+      glow.style.opacity = .72*(1-t)**4;
       // The tails follow the same decelerating path as the sparks.
       const tail = Math.max(0,t-.055);
       const headRadius = 1-(1-t)**4, tailRadius = 1-(1-tail)**4;
