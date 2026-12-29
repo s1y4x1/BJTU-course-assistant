@@ -10,15 +10,41 @@ function parseVeJson(text) {
 }
 
 async function fetchCurrentVeUserInfo() {
-  currentVeAccountInfo = null;
-  renderLoginAccountHistorySelect();
   try {
-    currentVeAccountInfo = await globalThis.BjtuAccountLogin.getCurrentUserInfo();
-    return currentVeAccountInfo;
-  } catch {} finally {
-    renderLoginAccountHistorySelect(currentVeAccountInfo?.loginName || '');
-  }
+    const info = await globalThis.BjtuAccountLogin.getCurrentUserInfo();
+    if (info) {
+      currentVeAccountInfo = info;
+      renderLoginAccountHistorySelect(String(info.loginName || info.userId || '').trim());
+    }
+    return info || null;
+  } catch {}
   return null;
+}
+
+async function restoreCachedVeAccountDisplay({ userId = '' } = {}) {
+  let uid = String(userId || usernameInput?.value || lastValidUsername || '').trim();
+  if (!uid) {
+    try { uid = String(await getLocal('username', '') || '').trim(); } catch {}
+  }
+  if (!uid) return null;
+  let info = null;
+  try { info = await getLocalAccountInfo(uid); } catch {}
+  if (!info) {
+    const record = typeof findLoginAccountRecord === 'function' ? findLoginAccountRecord(uid) : null;
+    if (record) info = { ...record, loginName: String(record.loginName || record.userId || uid).trim(), userId: uid };
+  }
+  if (!info) return null;
+  const resolvedId = String(info.userId || uid).trim();
+  usernameInput.value = resolvedId;
+  lastValidUsername = resolvedId;
+  isLoginSessionValid = true;
+  currentVeAccountInfo = info;
+  window.isTeacherAccount = isVeTeacherUserInfo(info);
+  window.currentAccountLoginName = String(info.loginName || resolvedId).trim();
+  setWelcomeMessage(info);
+  renderLoginAccountHistorySelect(resolvedId);
+  updateJsessionidState();
+  return info;
 }
 
 function fetchCurrentVeUserInfoOnce() {
@@ -43,13 +69,15 @@ async function refreshCurrentVeAccountFromSession({
   if (!isPlatformEnabled('ve')) return null;
   const version = Number(window.platformLoadVersion.ve || 0);
   const sessionDone = globalThis.BjtuAppSplash?.start('veSession', '平台账号', 'network');
+  sessionDone?.();
   let info;
-  try {
-    info = knownUserInfo === undefined ? await fetchCurrentVeUserInfoOnce() : knownUserInfo;
-    sessionDone?.(info ? null : '未获取到登录账号');
-  } catch (error) {
-    sessionDone?.(error);
-    throw error;
+  if (knownUserInfo === undefined) {
+    if (typeof restoreCachedVeAccountDisplay === 'function') {
+      await restoreCachedVeAccountDisplay().catch(() => null);
+    }
+    info = await fetchCurrentVeUserInfoOnce();
+  } else {
+    info = knownUserInfo;
   }
   if (!isPlatformEnabled('ve') || version !== Number(window.platformLoadVersion.ve || 0)) return null;
   if (!info) return null;

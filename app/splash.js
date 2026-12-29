@@ -17,6 +17,60 @@
   let history = {};
   let ready = false;
   let completed = false;
+  let displayedProgress = 0;
+  let targetProgress = 0;
+  let progressFrame = 0;
+  let progressLastFrameTime = 0;
+  const PROGRESS_TIME_CONSTANT_MS = 180;
+  const PROGRESS_EPSILON = 0.001;
+
+  function applyProgress(value) {
+    const progressEl = document.getElementById('app-splash-progress');
+    if (progressEl) progressEl.value = value;
+    getOverlay()?.style.setProperty('--splash-progress', value);
+  }
+
+  function cancelProgressAnimation() {
+    if (progressFrame) cancelAnimationFrame(progressFrame);
+    progressFrame = 0;
+    progressLastFrameTime = 0;
+  }
+
+  function stepProgress(now) {
+    progressFrame = 0;
+    const dt = Math.max(0, now - progressLastFrameTime);
+    progressLastFrameTime = now;
+    const alpha = 1 - Math.exp(-dt / PROGRESS_TIME_CONSTANT_MS);
+    displayedProgress += (targetProgress - displayedProgress) * alpha;
+    if (targetProgress - displayedProgress <= PROGRESS_EPSILON) {
+      displayedProgress = targetProgress;
+      progressLastFrameTime = 0;
+      applyProgress(displayedProgress);
+      return;
+    }
+    applyProgress(displayedProgress);
+    progressFrame = requestAnimationFrame(stepProgress);
+  }
+
+  function updateProgress(target) {
+    targetProgress = target;
+    if (globalThis.BjtuMotion?.isEnabled?.() === false) {
+      cancelProgressAnimation();
+      displayedProgress = target;
+      applyProgress(displayedProgress);
+      return;
+    }
+    if (target <= displayedProgress) {
+      cancelProgressAnimation();
+      displayedProgress = target;
+      applyProgress(displayedProgress);
+      return;
+    }
+    if (!progressFrame) {
+      progressLastFrameTime = performance.now();
+      progressFrame = requestAnimationFrame(stepProgress);
+    }
+  }
 
   function render() {
     if (!ready || !enabled || finished) return;
@@ -49,8 +103,7 @@
       if (task.state === 'done' || task.state === 'failed') done += task.weight;
     }
     const progress = total ? done / total : 0;
-    document.getElementById('app-splash-progress').value = progress;
-    getOverlay().style.setProperty('--splash-progress', progress);
+    updateProgress(progress);
   }
 
   function plan(labels, group = 'setup') {
@@ -126,6 +179,11 @@
   function removeOverlay() {
     clearTimeout(hideTimer);
     hideTimer = 0;
+    cancelProgressAnimation();
+    if (completed && targetProgress >= 1 && displayedProgress !== targetProgress) {
+      displayedProgress = targetProgress;
+      applyProgress(displayedProgress);
+    }
     if (activeOverlay && activeTransitionEnd) {
       activeOverlay.removeEventListener('transitionend', activeTransitionEnd);
     }

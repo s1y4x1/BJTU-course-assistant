@@ -8641,6 +8641,23 @@ const appInitializationPromise = (async function init() {
   setupFullscreenCourseCacheObserver();
 
   await loadLoginAccountHistory();
+  lastValidUsername = (await getLocal('username', '')).trim();
+  usernameInput.value = lastValidUsername;
+  let cachedStartupAccountInfo = null;
+  if (lastValidUsername) {
+    cachedStartupAccountInfo = await getLocalAccountInfo(lastValidUsername).catch(() => null);
+  }
+  if (cachedStartupAccountInfo) {
+    currentVeAccountInfo = cachedStartupAccountInfo;
+    window.currentAccountLoginName = String(cachedStartupAccountInfo.loginName || cachedStartupAccountInfo.userId || lastValidUsername).trim();
+    window.isTeacherAccount = isVeTeacherUserInfo(cachedStartupAccountInfo);
+    setWelcomeMessage(cachedStartupAccountInfo);
+    isLoginSessionValid = true;
+  } else {
+    setWelcomeMessage(null);
+  }
+  renderLoginAccountHistorySelect(lastValidUsername);
+  updateJsessionidState();
   try {
     if (forceAccountListInitialization) {
       await globalThis.BjtuAccountLogin?.initialize?.({ force: true, showProgress: true });
@@ -8661,19 +8678,12 @@ const appInitializationPromise = (async function init() {
     ? Promise.resolve(null)
     : triggerInitialPlatformLoads();
 
-  // 不默认使用本地保存账号。
-  lastValidUsername = (await getLocal('username', '')).trim();
-  let welcomeInfoUserId = '';
-  let welcomeInfo = null;
-  usernameInput.value = lastValidUsername;
   const settled = await Promise.allSettled([startupPlatformLoadPromise]);
   const startupAccountInfo = (settled[0] && settled[0].status === 'fulfilled') ? settled[0].value : null;
   if (startupAccountInfo?.info) {
     setWelcomeMessage(startupAccountInfo.info);
-  } else {
-    setWelcomeMessage(null);
   }
-  renderLoginAccountHistorySelect(lastValidUsername);
+  renderLoginAccountHistorySelect(usernameInput.value || lastValidUsername);
   updateJsessionidState();
   scheduleFullscreenCourseCacheSave(1200);
 
