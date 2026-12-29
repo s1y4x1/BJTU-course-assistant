@@ -1335,7 +1335,6 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     position: relative;
     flex: 0 0 auto;
     z-index: 9000;
-    margin-bottom: 10px;
     padding: 0 0 8px;
     background: #fff;
     border-radius: 0;
