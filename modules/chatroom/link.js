@@ -416,8 +416,10 @@
       }
     }
     const hyperVHost = new URL(base); hyperVHost.hostname = '192.168.137.1'; candidates.push(hyperVHost);
-    for (let offset = 0; offset < candidates.length && epoch === generation; offset += 16) {
-      const batch = candidates.slice(offset, offset + 16);
+    // Android starts the fetch timeout before its three HTTP workers dequeue requests.
+    const batchSize = globalThis.AndroidRuntime ? 3 : 16;
+    for (let offset = 0; offset < candidates.length && epoch === generation; offset += batchSize) {
+      const batch = candidates.slice(offset, offset + batchSize);
       let done = offset, found = null;
       emit('lan-scan-progress', {done, total: candidates.length});
       await Promise.all(batch.map(async candidate => {
