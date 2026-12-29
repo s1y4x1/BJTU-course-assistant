@@ -52,11 +52,9 @@ function renderResourceSpaceList() {
   const list = Array.isArray(window.resourceSpaceItems) ? window.resourceSpaceItems : [];
   if (!list.length) {
     resourceSpaceList.replaceChildren();
-    if (!String(resourceSpaceStatus?.textContent || '').trim()) setResourceSpaceStatus('暂无资源文件');
     refreshResourceInvertButton();
     return;
   }
-  if (resourceSpaceStatus?.textContent === '暂无资源文件') setResourceSpaceStatus('');
 
   resourceSpaceList.innerHTML = list.map((it) => {
     const id = String(it.id || '').trim();
