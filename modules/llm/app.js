@@ -1545,6 +1545,7 @@
         pendingEdit = false;
         openingStarted = false;
         openingCompleted = false;
+        syncSendButton();
         const stored = await chrome.storage.local.get(['llmLastChatId']).catch(() => ({}));
         if (String(stored?.llmLastChatId || '') === targetChatId) {
           await chrome.storage.local.remove(['llmLastChatId', 'llmOpeningPendingChatId']).catch(() => { });
@@ -1699,6 +1700,14 @@
     document.addEventListener('bjtuApiOperationsRefreshed', positionPopover);
   }
 
+  function syncSendButton() {
+    const button = el(SEND_ID);
+    const ready = !busy && chatStateLoaded && openingCompleted && lastKnownEnabled && lastKnownLoggedIn
+      && !!(el(INPUT_ID)?.value.trim() || (CHATROOM_VIEW && global.BjtuLlmComposer.files().length));
+    if (button) button.disabled = !ready;
+    return ready;
+  }
+
   function setBusy(value) {
     busy = value === true;
     syncChatIdInput();
@@ -1706,6 +1715,7 @@
     const input = el(INPUT_ID);
     const stopBtn = el(STOP_ID);
     if (sendBtn instanceof HTMLButtonElement) sendBtn.hidden = busy;
+    syncSendButton();
     if (stopBtn instanceof HTMLButtonElement) stopBtn.hidden = !busy;
     const messages = el(MESSAGES_ID);
     if (messages instanceof HTMLElement) {
@@ -1746,6 +1756,7 @@
         const input = el(INPUT_ID);
         if (input instanceof HTMLTextAreaElement) {
           input.value = str;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
           void setEmbeddedPanelOpen(true, { focusInput: true });
         }
       });
@@ -2107,6 +2118,7 @@
     }
     const thinking = el(THINKING_ID);
     if (thinking instanceof HTMLInputElement) thinking.checked = status?.thinkingEnabled === true;
+    syncSendButton();
     if (thinking instanceof HTMLInputElement) thinking.disabled = status?.provider === 'local';
     const chatIdInput = el('llm-chat-id');
     if (chatIdInput instanceof HTMLInputElement) chatIdInput.disabled = status?.provider !== 'qwen';
@@ -2861,6 +2873,7 @@
       pendingEdit = false;
       openingStarted = false;
       openingCompleted = !!nextChatId;
+      syncSendButton();
       panelHistoryInitialized = false;
       stopLlmReading();
       const messages = el(MESSAGES_ID);
@@ -2936,7 +2949,7 @@
     await global.BjtuMarkdown.ready;
     if(CHATROOM_VIEW)await global.BjtuModuleRegistry.loadScript('UI/message-collapse.js');
     if(CHATROOM_VIEW){
-      await global.BjtuLlmComposer.mount();
+      await global.BjtuLlmComposer.mount(syncSendButton);
       global.BjtuLlmComposer.setContextReader(()=>[
         ...composerHiddenContext,
         ...Array.from(el(MESSAGES_ID)?.querySelectorAll('.llm-chat-md, .llm-chat-op') || [])
@@ -3123,6 +3136,7 @@
       if (message?.type === 'QWEN_TOKEN_CAPTURED_BROADCAST') {
         const wasLoggedIn = lastKnownLoggedIn;
         lastKnownLoggedIn = true;
+        syncSendButton();
         // WAF verification pages carry the same token. Seeing it again is not a
         // new login and must not replace the in-flight/error UI with history.
         if (!wasLoggedIn) historyReloadAfterLogin = true;
@@ -3503,6 +3517,7 @@
           pendingEdit = false;
           openingStarted = false;
           openingCompleted = false;
+          syncSendButton();
           hideAsk();
           stopLlmReading();
           const messages = el(MESSAGES_ID);
@@ -3560,11 +3575,12 @@
     if (form instanceof HTMLFormElement) {
       form.addEventListener('submit', (event) => {
         event.preventDefault();
-        const text = String(input instanceof HTMLTextAreaElement ? input.value : '');
-        if (text.trim() || (CHATROOM_VIEW && global.BjtuLlmComposer.files().length)) sendMessage(text);
+        if (syncSendButton()) sendMessage(input.value);
       });
     }
     if (input instanceof HTMLTextAreaElement) {
+      if (!CHATROOM_VIEW) input.addEventListener('input', syncSendButton);
+      syncSendButton();
       input.addEventListener('keydown', (event) => {
         if (!CHATROOM_VIEW && event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
           event.preventDefault();

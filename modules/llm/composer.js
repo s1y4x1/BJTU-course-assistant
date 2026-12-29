@@ -18,7 +18,9 @@
     if(contextTimer!==null)return;
     contextTimer=setTimeout(()=>{contextTimer=null;updateCounters();},100);
   }
+  let syncSendButton;
   function update(){
+    syncSendButton?.();
     const text=node('input')?.value || '';
     updateCounters();
     const list=node('attachments');
@@ -45,7 +47,8 @@
     button.disabled=!(info.images||info.textFiles);button.textContent=info.textFiles?'发送文件':info.images?'发送图片':'发送文件';button.title=info.attachmentNote || '未获取到模型附件能力';
     node('file-picker').accept=[...(info.textFiles?(info.textExtensions || []).map(ext=>`.${ext}`):[]),...(info.images?['image/png','image/jpeg','image/webp','image/gif']:[])].join(',');update();
   }
-  async function mount(){
+  async function mount(onChange){
+    syncSendButton=onChange;
     const response=await fetch(chrome.runtime.getURL('modules/chatroom/chat.html'));
     if(!response.ok)throw new Error('无法加载聊天室输入区');
     const template=new DOMParser().parseFromString(await response.text(),'text/html').querySelector('form.composer');
