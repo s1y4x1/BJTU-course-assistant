@@ -15,31 +15,33 @@
 </head>
 <body class="ve-uploader-page">
   <main>
-    <div class="workspace-section-header" data-qr-section="uploads"><h1 class="workspace-section-title zero-title">文件上传</h1></div>
-    <div class="upload-summary-area">
-      <div class="upload-total-progress-wrap">
-        <div class="upload-total-meta">
-          <div id="total-size-info">0 B / 0 B</div>
-          <div id="total-percent">0%</div>
-          <div id="total-speed">0 KB/s</div>
-          <div id="total-eta"></div>
+    <section id="file-upload-section" class="resource-space-section">
+      <div class="workspace-section-header" data-qr-section="uploads"><h1 class="workspace-section-title zero-title">文件上传</h1></div>
+      <div class="upload-summary-area">
+        <div class="upload-total-progress-wrap">
+          <div class="upload-total-meta">
+            <div id="total-size-info">0 B / 0 B</div>
+            <div id="total-percent">0%</div>
+            <div id="total-speed">0 KB/s</div>
+            <div id="total-eta"></div>
+          </div>
+          <div class="progress-bar-container"><div id="total-server-bar" class="progress-bar"></div></div>
         </div>
-        <div class="progress-bar-container"><div id="total-server-bar" class="progress-bar"></div></div>
       </div>
-    </div>
-    <div id="drop-zone" tabindex="0" role="button" aria-label="选择文件">
-      <div class="drop-zone-main">
-        <p><span>向</span><span class="drop-zone-emphasis">此处</span><span>拖入</span><span class="drop-zone-emphasis">文件</span><span>点</span><span>选择</span></p>
-        <input id="file-input" type="file" multiple>
+      <div id="drop-zone" tabindex="0" role="button" aria-label="选择文件">
+        <div class="drop-zone-main">
+          <p><span>向</span><span class="drop-zone-emphasis">此处</span><span>拖入</span><span class="drop-zone-emphasis">文件</span><span>点</span><span>选择</span></p>
+          <input id="file-input" type="file" multiple>
+        </div>
+        <button id="paste-file-btn" type="button" title="点击粘贴剪贴板文件"><span class="paste-file-label"><span class="paste-file-icon">📋</span><br>粘贴</span></button>
       </div>
-      <button id="paste-file-btn" type="button" title="点击粘贴剪贴板文件"><span class="paste-file-label"><span class="paste-file-icon">📋</span><br>粘贴</span></button>
-    </div>
-    <p id="uploader-status" role="status">请选择要上传的文件</p>
-    <div id="file-list"></div>
-    <div id="uploader-error-actions" hidden>
-      <button id="uploader-login" class="btn" type="button">打开智慧课程平台登录页</button>
-      <button id="uploader-retry" class="btn" type="button">重试上传</button>
-    </div>
+      <p id="uploader-status" class="resource-space-status" role="status">请选择要上传的文件</p>
+      <div id="file-list"></div>
+      <div id="uploader-error-actions" hidden>
+        <button id="uploader-login" class="btn" type="button">打开智慧课程平台登录页</button>
+        <button id="uploader-retry" class="btn" type="button">重试上传</button>
+      </div>
+    </section>
   </main>
   <script src="../../../core/clipboard-files.js"></script>
   <script src="upload-common.js"></script>

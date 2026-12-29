@@ -764,6 +764,7 @@ body.platform-column-resizing {
     .left-column,
     .right-column,
     #drop-zone,
+    #file-upload-section,
     #resource-space-section {
         width: 100%;
         min-width: 0;
@@ -900,10 +901,10 @@ body.platform-column-resizing {
 }
 .workspace-section-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     margin: 0 0 6px;
 }
 #extension-downloads-section [hidden] { display:none !important; }
@@ -939,13 +940,17 @@ body.platform-column-resizing {
 .resource-row-title > input[type="checkbox"] { vertical-align:middle; }
 .workspace-section-controls {
     display: flex;
+    flex: 1 1 0;
     align-items: center;
+    align-content: flex-start;
     gap: 6px;
     flex-wrap: wrap;
     justify-content: flex-end;
+    min-width: 0;
     max-width: 100%;
 }
 .workspace-section-header > .workspace-section-title {
+    flex: 0 0 auto;
     margin: 0;
     font-size: var(--bjtu-font-size-zeroTitle, 24px);
     font-weight: 700;
@@ -1034,9 +1039,11 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     flex-wrap: wrap;
     flex-shrink: 0;
 }
-.resource-space-actions .btn {
+:is(#resource-copy-selected-btn, #resource-download-selected-btn, #extension-download-upload-selected, #extension-download-delete-selected) {
+    flex: none;
     padding: 5px 10px;
     font-size: 12px;
+    white-space: nowrap;
 }
 .courseware-toolbar {
     display: flex;
@@ -1503,6 +1510,7 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
 }
 #copy-all-btn,
 #download-selected-uploads-btn {
+    flex: none;
     padding: 5px 10px;
     font-size: var(--bjtu-font-size-body, 13px);
     white-space: nowrap;
