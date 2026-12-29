@@ -433,7 +433,8 @@ input[type="text"], input[type="number"], input[type="password"] { padding: 8px;
     transition: gap 0.24s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .upload-parallel-limit { display:inline-flex; align-items:center; gap:4px; margin:0; font-size:var(--bjtu-font-size-body, 13px); white-space:nowrap; }
-.upload-parallel-limit input { box-sizing:border-box; width:54px; padding:3px 5px; border:1px solid #ccc; border-radius:6px; font:inherit; background:#fff; color:#111827; }
+#resource-search-input, #username-input, #upload-parallel-limit { box-sizing:border-box; height:34px; }
+.upload-parallel-limit input { field-sizing:content; width:auto; min-width:1ch; padding:3px 5px; border:1px solid #ccc; border-radius:6px; font:inherit; background:#fff; color:#111827; }
 .left-column {
     flex: 1 1 0;
     min-width: 0;
