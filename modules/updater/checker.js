@@ -370,7 +370,12 @@ function syncVersionNoticeInstallOptions() {
   const clean = document.getElementById('version-install-clean');
   const reload = document.getElementById('version-install-reload');
   if (clean instanceof HTMLInputElement) clean.checked = versionButtonLatestClean === true;
-  if (reload instanceof HTMLInputElement) reload.checked = versionButtonLatestReload !== false;
+  if (reload instanceof HTMLInputElement) {
+    reload.checked = versionButtonLatestReload === true;
+    reload.indeterminate = versionButtonLatestReload === 'auto';
+    reload.nextElementSibling.textContent = reload.indeterminate ? '安装后重新加载扩展（自动判断）' : '安装后重新加载扩展';
+    reload.onchange = () => { reload.nextElementSibling.textContent = '安装后重新加载扩展'; };
+  }
 }
 
 function readVersionNoticeInstallOptions() {
@@ -378,7 +383,7 @@ function readVersionNoticeInstallOptions() {
   const reload = document.getElementById('version-install-reload');
   return {
     clean: clean instanceof HTMLInputElement ? clean.checked : versionButtonLatestClean === true,
-    reload: reload instanceof HTMLInputElement ? reload.checked : versionButtonLatestReload !== false
+    reload: reload instanceof HTMLInputElement && !reload.indeterminate ? reload.checked : versionButtonLatestReload
   };
 }
 
@@ -448,7 +453,7 @@ async function handoffUpdateToFullscreen(url, source, installOptions = null) {
     url: String(url || '').trim(),
     source: String(source || 'zipball').trim(),
     clean: installOptions?.clean === true,
-    reload: installOptions?.reload !== false,
+    reload: globalThis.BjtuUpdaterSources.normalizeReload(installOptions?.reload),
     requestedAt: Date.now()
   });
   const channel = String(source || '').trim() === 'main' ? 2 : 1;
@@ -2599,14 +2604,19 @@ async function extractUpdateArchiveToDirectory(archiveFiles, cleanUpdate = false
     ...(cleanUpdate ? [] : await getLocalOptionalModuleIds(versionUpdateDirectoryHandle, { strict: true }))
   ]);
   VERSION_REQUIRED_MODULE_IDS.forEach((id) => selectedModules.add(id));
+  const selectedArchiveFiles = selectUpdateArchiveFiles(archiveFiles);
+  if (!selectedArchiveFiles.length) throw markVersionUpdateError(new Error('更新压缩包中没有可写入文件'), 'archive');
+  const files = filterFilesByModules(selectedArchiveFiles, selectedModules);
+  if (versionDownloadReload === 'auto') {
+    const installed = await getLocalOptionalModuleIds(versionUpdateDirectoryHandle, {strict:true});
+    versionDownloadReload = await globalThis.BjtuUpdateFileSystem.requiresReload(versionUpdateDirectoryHandle,
+      files, inflateZipEntry, [...installed,...VERSION_REQUIRED_MODULE_IDS], selectedModules);
+  }
   if (cleanUpdate) {
     await clearVersionUpdateDirectory();
   } else {
     await removeUnselectedModuleDirectories(selectedModules);
   }
-  const selectedArchiveFiles = selectUpdateArchiveFiles(archiveFiles);
-  if (!selectedArchiveFiles.length) throw markVersionUpdateError(new Error('更新压缩包中没有可写入文件'), 'archive');
-  const files = filterFilesByModules(selectedArchiveFiles, selectedModules);
   if (!files.length) {
     await rememberUpdateModuleIds(packagedModuleIds, { markInitialized: true });
     return 0;
@@ -2745,7 +2755,7 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
   }
   if (installOptions && typeof installOptions === 'object') {
     versionDownloadClean = installOptions.clean === true;
-    versionDownloadReload = installOptions.reload !== false;
+    versionDownloadReload = globalThis.BjtuUpdaterSources.normalizeReload(installOptions.reload);
   }
   const rawUrl = String(downloadUrl || versionButtonDownloadUrl || VERSION_DOWNLOAD_URL).trim() || VERSION_DOWNLOAD_URL;
   const selectedSource = String(source || versionDownloadSelectedSource || '').trim()
@@ -2810,6 +2820,7 @@ async function startVersionDownloadWithFallback(downloadUrl, source = '', instal
       }).finally(() => clearInterval(keepAlive));
       if (response?.ok !== true) throw new Error(String(response?.message || '后台全新安装失败'));
       versionDownloadRelease = { ...versionDownloadRelease, ...response.release };
+      versionDownloadReload = response.release?.reload !== false;
       if (!versionDownloadReload) {
         setVersionDownloadCompletionUi({
           reloadRequired: false,
@@ -2868,7 +2879,7 @@ function setVersionButtonState(mode, { localVersion = '', latestVersion = '', la
   versionButtonLatestPublishedAt = String(latestPublishedAt || '').trim();
   versionButtonLatestBodyMarkdown = String(body || '').trim();
   versionButtonLatestReleaseNotes = releaseNotes;
-  versionButtonLatestReload = reload !== false;
+  versionButtonLatestReload = globalThis.BjtuUpdaterSources.normalizeReload(reload);
   versionButtonLatestForce = force === true;
   versionButtonLatestClean = clean === true;
   if (!versionDownloadInProgress) {
@@ -3050,7 +3061,7 @@ async function fetchLatestReleaseFromUrl(sourceUrl, sourceId = '') {
     draft: false,
     prerelease: false,
     published_at: parseUpdateSourceTime(releaseInfo?.time),
-    reload: releaseInfo?.reload !== false,
+    reload: globalThis.BjtuUpdaterSources.normalizeReload(releaseInfo?.reload),
     force: releaseInfo?.force === true,
     clean: releaseInfo?.clean === true,
     sourceId: sourceId || '',
@@ -3145,7 +3156,7 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
     versionButtonLatestSourceId = String(latestRelease?.sourceId || '');
     const latestTag = getReleaseTagVersion(latestRelease);
     const latestDisplayVersion = getReleaseDisplayVersion(latestRelease) || latestTag;
-    const latestReload = latestRelease?.reload !== false;
+    const latestReload = globalThis.BjtuUpdaterSources.normalizeReload(latestRelease?.reload);
     const latestForce = latestRelease?.force === true;
     const latestClean = latestRelease?.clean === true;
     if (!latestTag) throw new Error('Missing latest tag');
@@ -3173,7 +3184,7 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
           String(fullscreenUpdateRequest?.source || '').trim() || (autoUpdateChannel === 2 ? 'main' : 'zipball'),
           {
             clean: fullscreenUpdateRequest?.clean === true,
-            reload: fullscreenUpdateRequest?.reload !== false
+            reload: globalThis.BjtuUpdaterSources.normalizeReload(fullscreenUpdateRequest?.reload)
           }
         );
       }
@@ -3238,7 +3249,7 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
             String(fullscreenUpdateRequest?.source || '').trim() || 'zipball',
             {
               clean: fullscreenUpdateRequest?.clean === true,
-              reload: fullscreenUpdateRequest?.reload !== false
+              reload: globalThis.BjtuUpdaterSources.normalizeReload(fullscreenUpdateRequest?.reload)
             }
           );
         } else if (!versionNoticeSuppressedByDownload) {
@@ -3256,7 +3267,7 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
           requestedSource || (autoUpdateChannel === 2 ? 'main' : 'zipball'),
           requestIsFresh ? {
             clean: fullscreenUpdateRequest?.clean === true,
-            reload: fullscreenUpdateRequest?.reload !== false
+            reload: globalThis.BjtuUpdaterSources.normalizeReload(fullscreenUpdateRequest?.reload)
           } : null
         );
         return;
@@ -3291,7 +3302,7 @@ async function loadVersionInfoInternal(releaseOverride = null, displayOnly = fal
         requestedSource || (autoUpdateChannel === 2 ? 'main' : 'zipball'),
         requestIsFresh ? {
           clean: fullscreenUpdateRequest?.clean === true,
-          reload: fullscreenUpdateRequest?.reload !== false
+          reload: globalThis.BjtuUpdaterSources.normalizeReload(fullscreenUpdateRequest?.reload)
         } : null
       );
       return;

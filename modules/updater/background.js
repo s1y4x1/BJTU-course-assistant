@@ -368,7 +368,7 @@
         description: String(data?.desc || '').trim(),
         time: String(data?.time || '').trim(),
         url: downloadUrl,
-        reload: data?.reload !== false,
+        reload: source ? source.normalizeReload(data?.reload) : data?.reload !== false,
         force: data?.force === true,
         clean: data?.clean === true,
         sourceUrl,
@@ -795,16 +795,8 @@
         if (path === 'manifest.json') {
           localManifest = JSON.parse(await file.text());
           const incoming = JSON.parse(new TextDecoder().decode(bytes));
-          const current = { ...localManifest };
-          delete incoming.version;
-          delete incoming.version_name;
-          delete current.version;
-          delete current.version_name;
-          const canonical = (value) => JSON.stringify(value, function (_key, item) {
-            return item && typeof item === 'object' && !Array.isArray(item)
-              ? Object.fromEntries(Object.keys(item).sort().map((key) => [key, item[key]])) : item;
-          });
-          if (canonical(current) !== canonical(incoming)) return false;
+          const {manifestSignature} = globalThis.BjtuUpdateFileSystem;
+          if (manifestSignature(localManifest) !== manifestSignature(incoming)) return false;
         } else if (!await globalThis.BjtuUpdateFileSystem.fileMatchesBytes(file, bytes)) return false;
         return true;
       };
@@ -822,6 +814,11 @@
         }
       }));
       if (changed) return false;
+      if (release.reload === 'auto') {
+        const ids = new Set([...installed,...REQUIRED_MODULE_IDS]);
+        if (await globalThis.BjtuUpdateFileSystem.requiresReload(root, files, inflateEntry, ids, ids, true)) return false;
+        release.reload = false;
+      }
       const incomingManifest = archiveFiles.find(({ path }) => path === 'manifest.json');
       const metadata = JSON.parse(new TextDecoder().decode(globalThis.BjtuUpdateFileSystem.applyReleaseVersionName(
         await inflateEntry(incomingManifest.entry), release
@@ -860,6 +857,10 @@
       const selectedArchiveFiles = selectFiles(archiveFiles);
       if (!selectedArchiveFiles.length) throw new Error('更新压缩包中没有需要写入的文件');
       const files = filterFilesByModules(selectedArchiveFiles, selectedModules);
+      if (release.reload === 'auto') {
+        release.reload = await globalThis.BjtuUpdateFileSystem.requiresReload(root, files, inflateEntry,
+          [...installedModuleIds,...REQUIRED_MODULE_IDS], selectedModules);
+      }
       const totalBytes = files.reduce((sum, {entry}) => sum + Math.max(0, Number(entry.uncompressedSize) || 0), 0);
       let completedBytes = 0;
       const reportProgress = (completed, clearing = false) => setStatus('installing', {
@@ -932,7 +933,7 @@
       name: String(payload?.name || version).trim() || version,
       description: String(payload?.description || ''),
       url,
-      reload: payload?.reload !== false,
+      reload: globalThis.BjtuUpdaterSources.normalizeReload(payload?.reload),
       force: payload?.force === true,
       ownerId: String(payload?.ownerId || ''),
       clean: true
@@ -1229,6 +1230,10 @@
     }
   });
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+    if (message?.type === 'BJTU_UPDATER_RUNTIME_PATHS' && sender.id === chrome.runtime.id) {
+      sendResponse(globalThis.bjtuRuntimePaths());
+      return;
+    }
     if (message?.type === 'BJTU_UPDATER_RELOAD' && sender.id === chrome.runtime.id) {
       reloadPendingUpdate(true).then(ok => sendResponse({ok}),error => sendResponse({ok:false,message:error.message}));
       return true;

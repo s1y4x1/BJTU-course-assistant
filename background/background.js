@@ -449,7 +449,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 // 卸载后打开反馈表单
 chrome.runtime.setUninstallURL('https://forms.cloud.microsoft/Pages/ResponsePage.aspx?id=DQSIkWdsW0yxEjajBLZtrQAAAAAAAAAAAAN__ho_aVhUQUM0RkwwWlRCTFlTODg4QzMxQURPTElYWS4u').catch(() => {});
 
+const workerDependencies = new Set(['core/update-state.js','core/omnibox.js','core/offscreen-manager.js']);
 function tryImportModuleScripts(...paths) {
+  for (const path of paths) workerDependencies.add(new URL(path, self.location.href).pathname.slice(1));
   try {
     importScripts(...paths);
     return true;
@@ -532,6 +534,9 @@ tryImportModuleScripts('../modules/local-bridge/client.js');
 if (veBackgroundReady) tryImportModuleScripts('../modules/ve/background-homework.js');
 tryImportModuleScripts('./account-upload.js');
 tryImportModuleScripts('./task-center.js');
+
+globalThis.bjtuRuntimePaths = () => [...workerDependencies,
+  ...OPTIONAL_CONTENT_SCRIPTS.flatMap(item => [...(item.js || []), ...(item.css || [])])];
 
 const OPTIONAL_CONTENT_SCRIPTS = [
   {

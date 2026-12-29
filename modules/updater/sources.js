@@ -247,7 +247,7 @@
       desc: normalizeMetadataText(data.desc),
       time: normalizeMetadataText(data.time),
       url: normalizeMetadataUrl(data.url),
-      reload: data.reload !== false,
+      reload: normalizeReload(data.reload),
       force: data.force === true,
       clean: data.clean === true
     };
@@ -656,7 +656,11 @@
     });
   }
 
+  function normalizeReload(value) {
+    return value === 'auto' ? 'auto' : value !== false;
+  }
   global.BjtuUpdaterSources = Object.freeze({
+    normalizeReload,
     raceDownloads, downloadAsset,
     STORAGE_KEY,
     DEFAULT_MODE,

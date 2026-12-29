@@ -646,7 +646,64 @@
     catch (error) { if (error.name === 'NotFoundError') return false; throw error; }
   }
 
+  function manifestSignature(manifest) {
+    const current = {...manifest};
+    delete current.version;
+    delete current.version_name;
+    return JSON.stringify(current, (_, value) => value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key,value[key]])) : value);
+  }
+
+  // Compare before clearing/removing files. Never execute scripts from the archive.
+  async function requiresReload(root, files, inflate, installed, selected, compared = false) {
+    try {
+      const paths = global.bjtuRuntimePaths?.() ?? await chrome.runtime.sendMessage({type:'BJTU_UPDATER_RUNTIME_PATHS'});
+      if (!Array.isArray(paths) || !paths.length) return true;
+      const incoming = new Map(files.map(item => [item.path,item.entry]));
+      const prior = new Set(installed);
+      if (prior.size !== selected.size || [...prior].some(id => !selected.has(id))) return true;
+      const packaged = new Set([...incoming.keys()].flatMap(path => {
+        const match = /^modules\/([^/]+)\/module\.json$/i.exec(path);
+        return match ? [match[1].toLowerCase()] : [];
+      }));
+      if ([...prior].some(id => !packaged.has(id.toLowerCase()))) return true;
+      const read = async path => {
+        let dir = root;
+        const parts = path.split('/');
+        const name = parts.pop();
+        for (const part of parts) dir = await dir.getDirectoryHandle(part);
+        return (await dir.getFileHandle(name)).getFile();
+      };
+      const manifest = JSON.parse(await (await read('manifest.json')).text());
+      const next = JSON.parse(new TextDecoder().decode(await inflate(incoming.get('manifest.json'))));
+      if (!manifest.background?.service_worker || manifestSignature(manifest) !== manifestSignature(next)) return true;
+      const runtime = new Set([manifest.background.service_worker, ...paths, 'core/module-registry.js']);
+      for (const item of manifest.content_scripts || []) {
+        for (const path of [...(item.js || []), ...(item.css || [])]) runtime.add(path);
+      }
+      for (const path of incoming.keys()) {
+        if (/^(background\/|_locales\/)|^modules\/[^/]+\/(background\.js|module\.json)$/i.test(path)) runtime.add(path);
+      }
+      let changed = false;
+      await processFiles([...runtime], async path => {
+        if (changed || (compared && incoming.has(path))) return;
+        let local;
+        try { local = await read(path); }
+        catch (error) {
+          if (error.name === 'NotFoundError' && !incoming.has(path)) return;
+          throw error;
+        }
+        if (!incoming.has(path) || !await fileMatchesBytes(local, await inflate(incoming.get(path)))) changed = true;
+      }, {autoConcurrency:true});
+      return changed;
+    } catch (error) {
+      console.warn('[bjtu] 无法确认更新是否需要重载，按重载处理', error);
+      return true;
+    }
+  }
+
   global.BjtuUpdateFileSystem = {
+    requiresReload, manifestSignature,
     downloadArchive, hasModuleManifest,
     withArchiveProgress,
     finishArchiveProgressWindow,
