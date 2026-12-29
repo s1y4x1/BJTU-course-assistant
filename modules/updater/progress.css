@@ -5,6 +5,7 @@ html,
 body { margin: 0; padding: 0; }
 
 body.updater-progress-page {
+  color:var(--bjtu-text-color);
   min-height: 100vh;
   box-sizing: border-box;
   font-family: "Segoe UI", system-ui, -apple-system, "Microsoft YaHei", sans-serif;

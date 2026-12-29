@@ -8,30 +8,7 @@
   const barEl = document.getElementById('updater-progress-bar');
   const fillEl = document.getElementById('updater-progress-fill');
 
-  function applyTheme() {
-    const media = window.matchMedia?.('(prefers-color-scheme: dark)');
-    let themeMode = '';
-    const apply = (mode) => {
-      themeMode = mode === 'dark' || mode === 'light' ? mode : '';
-      const scheme = themeMode || (media?.matches ? 'dark' : 'light');
-      document.documentElement.dataset.colorScheme = scheme;
-    };
-    const refreshSizes = () => {
-      try { globalThis.BjtuFileSizeEmphasis?.refresh?.(document); } catch {}
-    };
-    apply('light');
-    try {
-      chrome.storage.local.get('themeMode').then((stored) => {
-        apply(stored?.themeMode);
-        refreshSizes();
-      }).catch(() => {});
-    } catch {}
-    media?.addEventListener?.('change', () => {
-      apply(themeMode);
-      refreshSizes();
-    });
-  }
-  applyTheme();
+  window.addEventListener('bjtu-theme-change', () => globalThis.BjtuFileSizeEmphasis?.refresh?.(document));
 
   const missingValue = value => value === null || value === undefined || value === '';
   const clampPercent = value => {
