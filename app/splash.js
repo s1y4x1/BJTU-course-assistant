@@ -47,7 +47,9 @@
       total += task.weight;
       if (task.state === 'done' || task.state === 'failed') done += task.weight;
     }
-    document.getElementById('app-splash-progress').value = total ? done / total : 0;
+    const progress = total ? done / total : 0;
+    document.getElementById('app-splash-progress').value = progress;
+    getOverlay().style.setProperty('--splash-progress', progress);
   }
 
   function plan(labels, group = 'setup') {
@@ -190,7 +192,7 @@
     root.classList.add('app-splash-leaving');
     activeOverlay = overlay;
     activeTransitionEnd = (event) => {
-      if (event.target === overlay) removeOverlay();
+      if (event.target === overlay && !event.pseudoElement && event.propertyName === 'opacity') removeOverlay();
     };
     overlay.addEventListener('transitionend', activeTransitionEnd);
     hideTimer = setTimeout(removeOverlay, (globalThis.BjtuMotion?.duration?.(450) ?? 450) + 100);

@@ -35,7 +35,7 @@ html.app-splash-enabled #app-splash {
     gap: 10px;
     padding: 24px;
     box-sizing: border-box;
-    background: radial-gradient(circle at 50% 30%, #ffffff 0%, #f1f5f9 55%, #e2e8f0 100%);
+    backdrop-filter:blur(8px);
     color: #0f172a;
     opacity: 1;
     transform: none;
@@ -46,8 +46,21 @@ html.app-splash-enabled.app-splash-leaving #app-splash {
     transform: scale(1.02);
     pointer-events: none;
 }
-html[data-color-scheme="dark"].app-splash-enabled #app-splash {
+html.app-splash-enabled #app-splash::before {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    background:radial-gradient(circle at 50% 30%, #ffffff 0%, #f1f5f9 55%, #e2e8f0 100%);
+    opacity:calc(1 - .7 * var(--splash-progress,0));
+    transition:opacity .18s ease-out;
+}
+html[data-opaque].app-splash-enabled #app-splash { backdrop-filter:none; }
+html[data-opaque].app-splash-enabled #app-splash::before { opacity:1; }
+html[data-color-scheme="dark"].app-splash-enabled #app-splash::before {
     background: radial-gradient(circle at 50% 30%, #1e293b 0%, #0f172a 55%, #020617 100%);
+}
+html[data-color-scheme="dark"].app-splash-enabled #app-splash {
     color: #e2e8f0;
 }
 .app-splash-icon {
@@ -105,7 +118,8 @@ html[data-color-scheme="dark"] .app-splash-version {
     from { opacity: 0; transform: scale(.88); }
     to { opacity: 1; transform: scale(1); }
 }
-html.app-splash-enabled[data-animation-enabled="false"] #app-splash {
+html.app-splash-enabled[data-animation-enabled="false"] #app-splash,
+html.app-splash-enabled[data-animation-enabled="false"] #app-splash::before {
     transition: none;
 }
 html[data-animation-enabled="false"] .app-splash-icon,
