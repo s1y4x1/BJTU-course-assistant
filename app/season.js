@@ -25,8 +25,19 @@
     <text x="60" y="87" text-anchor="middle" font-size="50" font-family="KaiTi,serif" fill="#ffdf83">福</text>
   </svg>`;
 
+  // All active fireworks receive the same rAF timestamp. Sample each frame once.
+  let lastFrame = 0, frameMs = 0, throttled = false, activeBursts = 0;
+  function sampleFrame(now) {
+    if (now === lastFrame) return;
+    const delta = now - lastFrame;
+    lastFrame = now;
+    frameMs = delta > 500 ? 0 : .8*frameMs + .2*delta;
+    throttled = frameMs > (throttled ? 36 : 45);
+  }
+
   function burst(event) {
     if (!event.isTrusted || !event.detail || !BjtuMotion.isEnabled()) return;
+    if (throttled && performance.now()-lastFrame < 500) return;
     if (event.clientX < 0 || event.clientX > innerWidth || event.clientY < 0 || event.clientY > innerHeight) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -44,8 +55,6 @@
     } while (event.clientX+dx < 0 || event.clientX+dx > innerWidth);
     canvas.style.left = event.clientX + 'px';
     canvas.style.top = event.clientY + 'px';
-    const active = scene.querySelectorAll('.spring-firework');
-    if (active.length >= 5) active[0].remove();
     scene.append(canvas);
     ctx.scale(scale, scale);
     ctx.translate(160,160);
@@ -58,6 +67,7 @@
         color:i%3 ? accent : '#ffc136', life:.72 + Math.random()*.28};
     });
     const start = performance.now();
+    if (!activeBursts++) lastFrame = start;
     const ascent = BjtuMotion.duration(900 * Math.sqrt(altitude / innerHeight));
     // Burst on the rising branch, with 20% of the mean upward speed left.
     const heightOffset = r => altitude*r*(.2 + .8*r);
@@ -67,10 +77,15 @@
       const elapsed = Math.max(0, now-start);
       const t = (elapsed-ascent)/duration;
       if (!canvas.isConnected || t >= 1 || !BjtuMotion.isEnabled()) {
+        if (--activeBursts === 0) {
+          frameMs = 0;
+          throttled = false;
+        }
         glow?.remove();
         canvas.remove();
         return;
       }
+      sampleFrame(now);
       ctx.clearRect(-160,-160,320,320);
       if (t < 0) {
         const remaining = 1-elapsed/ascent;
