@@ -59,13 +59,10 @@
     });
     const start = performance.now();
     const ascent = BjtuMotion.duration(900 * Math.sqrt(altitude / innerHeight));
-    const tilt = -Math.atan2(dx,altitude);
+    // Burst on the rising branch, with 20% of the mean upward speed left.
+    const heightOffset = r => altitude*r*(.2 + .8*r);
     let glow;
     const duration = BjtuMotion.duration(1050);
-    const trail = ctx.createLinearGradient(0,0,0,110);
-    trail.addColorStop(0,'#fff6ab');
-    trail.addColorStop(.25,'#ffad25');
-    trail.addColorStop(1,'transparent');
     function draw(now) {
       const elapsed = Math.max(0, now-start);
       const t = (elapsed-ascent)/duration;
@@ -77,14 +74,26 @@
       ctx.clearRect(-160,-160,320,320);
       if (t < 0) {
         const remaining = 1-elapsed/ascent;
-        const offset = remaining**2;
-        canvas.style.transform = `translate(-50%,-50%) translate(${dx*offset}px,${altitude*offset}px) rotate(${tilt}rad)`;
-        ctx.fillStyle = trail;
-        ctx.fillRect(-1,0,2,110);
-        for (let i=0;i<26;i++) {
-          const y = (i*17 + elapsed*.4)%110;
-          ctx.fillRect((Math.random()-.5)*y*.18,y,1.6,3);
+        const x = dx*remaining, y = heightOffset(remaining);
+        canvas.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`;
+        const span = Math.min(1-remaining, .16, 140/Math.hypot(dx, altitude*(.2+.8*(2*remaining+.16))));
+        ctx.beginPath();
+        ctx.moveTo(0,0);
+        for (let i=1;i<=26;i++) {
+          const r = remaining + span*i/26;
+          const tx = dx*r-x, ty = heightOffset(r)-y;
+          ctx.lineTo(tx,ty);
+          ctx.fillStyle = 'rgba(255,180,50,.65)';
+          ctx.fillRect(tx+(Math.random()-.5)*i*.65,ty,1.6,3);
         }
+        const end = remaining+span;
+        const trail = ctx.createLinearGradient(0,0,dx*end-x,heightOffset(end)-y);
+        trail.addColorStop(0,'#fff6ab');
+        trail.addColorStop(.25,'#ffad25');
+        trail.addColorStop(1,'transparent');
+        ctx.strokeStyle = trail;
+        ctx.lineWidth = 2;
+        ctx.stroke();
         ctx.fillStyle = '#fff7cd';
         ctx.beginPath();
         ctx.arc(0,0,3,0,Math.PI*2);
@@ -99,7 +108,7 @@
         glow.style.background = `radial-gradient(circle at ${event.clientX}px ${event.clientY}px,#fff4ba, ${accent}88 16%, transparent 58%)`;
         canvas.before(glow);
       }
-      glow.style.opacity = .72*(1-t)**4;
+      glow.style.opacity = .16*(1-t)**4;
       // The tails follow the same decelerating path as the sparks.
       const tail = Math.max(0,t-.055);
       const headRadius = 1-(1-t)**4, tailRadius = 1-(1-tail)**4;
