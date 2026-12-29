@@ -15,11 +15,11 @@
       const modules=await Promise.all(['llm','api'].map(id=>fetch(chrome.runtime.getURL(`modules/${id}/module.json`))));
       llmInstalled=modules.every(response=>response.ok);
       if(llmInstalled)await chrome.runtime.sendMessage({type:'LLM_GET_STATUS',payload:{checkLogin:false}});
-      const settings=await chrome.storage.local.get(['llmEnabled','llmChatroomActivity','llmChatroomAssistantRemoved']);
+      const settings=await chrome.storage.local.get(['llmEnabled','llmChatroomActivity','llmCompletionNotificationMode','llmChatroomAssistantRemoved']);
       llmEntry=settings.llmEnabled;
       llmRemoved=settings.llmChatroomAssistantRemoved===true;
       globalThis.__bjtuChatroomLlmAvailable=llmInstalled && settings.llmEnabled===false;
-      globalThis.__bjtuLlmActivity=settings.llmChatroomActivity || {};
+      globalThis.__bjtuLlmActivity={...settings.llmChatroomActivity,muted:settings.llmCompletionNotificationMode==='never'};
     } catch {globalThis.__bjtuChatroomLlmAvailable=false;}
   }
   globalThis.__bjtuChatroomLlmInstalled=llmInstalled;
@@ -1235,9 +1235,6 @@
     let frame=$('chatroom-llm-frame');
     if(assistant&&!frame){
       frame=document.createElement('iframe');frame.id='chatroom-llm-frame';frame.title='AI 助手';
-      frame.addEventListener('llm-mute',event=>{
-        void mutate('conversation-mute',{conversationId:'llm',muted:event.detail}).catch(report);
-      });
       frame.src=chrome.runtime.getURL('modules/llm/chat.html?view=chatroom');panel.append(frame);
     }
     if(frame){
@@ -4204,7 +4201,13 @@
       if(!globalThis.__bjtuChatroomLlmAvailable && selected==='llm')chooseConversation('public');
       renderState();
     }
-    if(area==='local' && changes.llmChatroomActivity){globalThis.__bjtuLlmActivity=changes.llmChatroomActivity.newValue || {};sidebar.render();void markConversationRead();}
+    if(area==='local' && (changes.llmChatroomActivity || changes.llmCompletionNotificationMode)){
+      const muted=changes.llmCompletionNotificationMode ? changes.llmCompletionNotificationMode.newValue==='never' : globalThis.__bjtuLlmActivity?.muted;
+      const activity=changes.llmChatroomActivity ? changes.llmChatroomActivity.newValue : globalThis.__bjtuLlmActivity;
+      globalThis.__bjtuLlmActivity={...activity,muted};
+      sidebar.render();
+      if(changes.llmChatroomActivity)void markConversationRead();
+    }
     if(area==='local' && changes.llmChatroomAssistantRemoved){
       globalThis.__bjtuChatroomLlmRemoved=changes.llmChatroomAssistantRemoved.newValue===true;
       renderState();

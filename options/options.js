@@ -3590,11 +3590,11 @@ async function setupUninstallConversationNotifications(list) {
   let revision=0;
   async function render() {
     const current=++revision;
-    const stored=await chrome.storage.local.get(['chatroomState','llmEnabled','llmChatroomActivity']);
+    const stored=await chrome.storage.local.get(['chatroomState','llmEnabled','llmChatroomActivity','llmCompletionNotificationMode']);
     if(current!==revision||!list.isConnected)return;
     const state=stored.chatroomState || {};
     const views=Object.fromEntries(Object.entries(state.conversations || {}).map(([id,value])=>[id,{...value,hidden:false}]));
-    const assistant=available?.llm&&stored.llmEnabled!=='hidden'?stored.llmChatroomActivity || {}:null;
+    const assistant=available?.llm&&stored.llmEnabled!=='hidden'?{...stored.llmChatroomActivity,muted:stored.llmCompletionNotificationMode==='never'}:null;
     const entries=globalThis.BjtuChatroomConversations.visibleConversations({...state,conversations:views},{assistant});
     list.replaceChildren();
     for(const entry of entries) {
@@ -3605,7 +3605,9 @@ async function setupUninstallConversationNotifications(list) {
       toggle.addEventListener('change',async()=>{
         toggle.disabled=true;
         try {
-          const result=await globalThis.BjtuChatroomTransport.action('conversation-mute',{conversationId:entry.id,muted:toggle.checked});
+          const result=entry.id==='llm'
+            ? await chrome.runtime.sendMessage({type:'LLM_SETTINGS_SET',payload:{muted:toggle.checked}})
+            : await globalThis.BjtuChatroomTransport.action('conversation-mute',{conversationId:entry.id,muted:toggle.checked});
           if(result?.ok===false)throw new Error(result.error || '设置免打扰失败');
         }catch(error){toggle.checked=!toggle.checked;setMsg(error.message,false);}
         finally{toggle.disabled=false;}
@@ -3614,7 +3616,7 @@ async function setupUninstallConversationNotifications(list) {
   }
   const changed=(changes,area)=>{
     if(!list.isConnected){chrome.storage.onChanged.removeListener(changed);return;}
-    if(area==='local'&&['chatroomState','llmEnabled','llmChatroomActivity'].some(key=>changes[key]))void render();
+    if(area==='local'&&['chatroomState','llmEnabled','llmChatroomActivity','llmCompletionNotificationMode'].some(key=>changes[key]))void render();
   };
   chrome.storage.onChanged.addListener(changed);
   await render();

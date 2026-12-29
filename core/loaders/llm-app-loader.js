@@ -19,12 +19,12 @@
     document.body.appendChild(holder.content.cloneNode(true));
     const launcher = document.getElementById('llm-chat-fab');
     document.getElementById('fullscreen-module-buttons')?.prepend(launcher);
-    const entry = await chrome.storage.local.get(['llmEnabled','llmChatroomActivity','chatroomState']);
+    const entry = await chrome.storage.local.get(['llmEnabled','llmChatroomActivity','llmCompletionNotificationMode']);
     launcher.hidden = entry.llmEnabled === false || entry.llmEnabled === 'hidden' ||
       (entry.llmEnabled === undefined && available.chatroom === true);
     const badge = document.createElement('span');badge.className='fullscreen-module-unread-badge';
     const unread = Math.max(0,Number(entry.llmChatroomActivity?.unread)||0);
-    const muted=entry.chatroomState?.conversations?.llm?.muted===true;
+    const muted=entry.llmCompletionNotificationMode==='never';
     badge.hidden=!unread;badge.classList.toggle('is-dot',muted&&unread>0);
     badge.textContent=muted?'':globalThis.formatLauncherCount(unread);launcher.append(badge);
     global.BjtuSyncFloatingLauncherContainer?.();

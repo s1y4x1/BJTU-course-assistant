@@ -514,9 +514,14 @@
         ? patch.approvalNotificationMode
         : 'background';
     }
-    if (patch?.completionNotificationMode !== undefined) {
-      next.llmCompletionNotificationMode = ['always', 'background', 'never'].includes(patch.completionNotificationMode)
-        ? patch.completionNotificationMode
+    if (typeof patch?.muted === 'boolean' || patch?.completionNotificationMode !== undefined) {
+      const {llmCompletionNotificationMode: current = 'background', llmPreviousNotificationMode: previous} =
+        await chrome.storage.local.get(['llmCompletionNotificationMode','llmPreviousNotificationMode']);
+      const mode = typeof patch.muted !== 'boolean' ? patch.completionNotificationMode
+        : patch.muted ? 'never' : current === 'never' ? previous : current;
+      if (mode === 'never' && current !== 'never') next.llmPreviousNotificationMode = current;
+      next.llmCompletionNotificationMode = ['always', 'background', 'never'].includes(mode)
+        ? mode
         : 'background';
     }
     if (next.llmAlwaysAllow === false) {
@@ -564,7 +569,7 @@
     return agent.buildSystemPrompt({llmDocs});
   }
   const proactive=global.BjtuLlmProactive.create({getSettings,resolveSharedChatId,recordAssistantReply,buildSystemPrompt:buildAssistantSystemPrompt,isConversationBusy:()=>activeChatPorts.size>0,
-    notifyReply:result=>notifyLlmBackgroundCompletion(null,{},result,{proactive:true})});
+    notifyReply:result=>notifyLlmBackgroundCompletion(null,null,result)});
   let sharedOpeningInFlight = null;
 
   async function resolveSharedChatId(client, modelId) {
@@ -619,12 +624,15 @@
     return tab?.active !== true;
   }
 
-  async function notifyLlmBackgroundCompletion(port, uiState, result, {proactive=false}={}) {
+  async function notifyLlmBackgroundCompletion(port, uiState, result) {
     const settings = await getSettings();
     if (settings.entry === 'hidden' || settings.completionNotificationMode === 'never') return;
-    if ((await chrome.storage.local.get('chatroomState')).chatroomState?.conversations?.llm?.muted) return;
-    if (!proactive && settings.completionNotificationMode === 'background'
-      && !await llmViewIsInBackground(port, uiState)) return;
+    if (settings.completionNotificationMode === 'background') {
+      if (port && !await llmViewIsInBackground(port, uiState)) return;
+      for (const [view, state] of chatViews) {
+        if (view !== port && !await llmViewIsInBackground(view, state())) return;
+      }
+    }
     const responseId = String(result?.responseId || Date.now());
     const tabId = Number(port?.sender?.tab?.id);
     const windowId = Number(port?.sender?.tab?.windowId);

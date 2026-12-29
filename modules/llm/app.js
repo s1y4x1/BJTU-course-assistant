@@ -3018,17 +3018,17 @@
         applyEnabled(data?.llmEnabled !== false && data?.llmEnabled !== 'hidden', { animate: false });
       });
       const updateUnread = async () => {
-        const stored=await chrome.storage.local.get(['llmChatroomActivity','chatroomState']);
+        const stored=await chrome.storage.local.get(['llmChatroomActivity','llmCompletionNotificationMode']);
         const fab = el(FAB_ID);
         if (!fab) return;
         let badge = fab.querySelector('.fullscreen-module-unread-badge');
         if (!badge) { badge=document.createElement('span');badge.className='fullscreen-module-unread-badge';fab.append(badge); }
-        const count=Math.max(0,Number(stored.llmChatroomActivity?.unread)||0),muted=stored.chatroomState?.conversations?.llm?.muted===true;
+        const count=Math.max(0,Number(stored.llmChatroomActivity?.unread)||0),muted=stored.llmCompletionNotificationMode==='never';
         badge.hidden=!count;badge.classList.toggle('is-dot',muted&&count>0);badge.textContent=muted?'':globalThis.formatLauncherCount(count);
       };
       void updateUnread();
       chrome.storage.onChanged.addListener((changes, area) => {
-        if (area === 'local' && (changes.llmChatroomActivity || changes.chatroomState)) void updateUnread();
+        if (area === 'local' && (changes.llmChatroomActivity || changes.llmCompletionNotificationMode)) void updateUnread();
         if (area === 'local' && changes.llmEnabled) applyEnabled(changes.llmEnabled.newValue !== false && changes.llmEnabled.newValue !== 'hidden');
         if (area === 'local' && changes.llmFabColorMode) applyFabColorMode(changes.llmFabColorMode.newValue);
       });
@@ -3043,9 +3043,9 @@
 
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
-      if(changes.chatroomState){
+      if(changes.llmCompletionNotificationMode){
         const mute=el('llm-chat-mute');
-        if(mute)mute.checked=changes.chatroomState.newValue?.conversations?.llm?.muted===true;
+        if(mute)mute.checked=changes.llmCompletionNotificationMode.newValue==='never';
       }
       if (changes.llmProvider) {
         try {port?.postMessage({type:'stop'});port?.disconnect();} catch {}
@@ -3485,10 +3485,10 @@
         const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='llm-chat-mute';
         checkbox.title='免打扰';checkbox.setAttribute('aria-label','免打扰');
         label.append(checkbox);closeBtn.before(label);
-        void chrome.storage.local.get('chatroomState').then(({chatroomState})=>{
-          checkbox.checked=chatroomState?.conversations?.llm?.muted===true;
+        void chrome.storage.local.get('llmCompletionNotificationMode').then(settings=>{
+          checkbox.checked=settings.llmCompletionNotificationMode==='never';
         });
-        checkbox.addEventListener('change',()=>window.frameElement?.dispatchEvent(new CustomEvent('llm-mute',{detail:checkbox.checked})));
+        checkbox.addEventListener('change',()=>void send('LLM_SETTINGS_SET',{muted:checkbox.checked}));
       }
       newChatBtn.addEventListener('click', () => {
         if(busy)return;

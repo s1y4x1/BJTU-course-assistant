@@ -24,7 +24,7 @@
   const {visibleConversations, unreadBadge:badgeState} = globalThis.BjtuChatroomConversations;
   const values={},observed=new Set();
   const updateUnread = () => {
-    const assistant=available.llm && values.llmEnabled===false ? values.llmChatroomActivity || {} : null;
+    const assistant=available.llm && values.llmEnabled===false ? {...values.llmChatroomActivity,muted:values.llmCompletionNotificationMode==='never'} : null;
     const {count,dot} = badgeState(visibleConversations(values.chatroomState,{assistant}).map(entry=>entry.view));
     unreadBadge.hidden = count === 0 && !dot;unreadBadge.classList.toggle('is-dot',dot);
     unreadBadge.textContent = dot?'':globalThis.formatLauncherCount(count);
@@ -33,10 +33,10 @@
   chrome.storage.onChanged.addListener((changes,area) => {
     if (area !== 'local') return;
     let dirty=false;
-    for(const key of ['chatroomState','llmEnabled','llmChatroomActivity'])if(changes[key]){observed.add(key);values[key]=changes[key].newValue;dirty=true;}
+    for(const key of ['chatroomState','llmEnabled','llmChatroomActivity','llmCompletionNotificationMode'])if(changes[key]){observed.add(key);values[key]=changes[key].newValue;dirty=true;}
     if(dirty)updateUnread();
   });
-  const stored=await chrome.storage.local.get(['chatroomState','llmEnabled','llmChatroomActivity']);
+  const stored=await chrome.storage.local.get(['chatroomState','llmEnabled','llmChatroomActivity','llmCompletionNotificationMode']);
   for(const key of Object.keys(stored))if(!observed.has(key))values[key]=stored[key];
   updateUnread();
   button.addEventListener('click', () => void globalThis.BjtuChatroomLauncher.open().catch(error => globalThis.showToast?.(error.message,'error')));
