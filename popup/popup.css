@@ -87,7 +87,7 @@ body.popup-mode .page-top-config {
 
 body.popup-mode .top-inline-controls {
     display: flex;
-    gap: 8px;
+    gap: 6px;
     align-items: center;
     flex-wrap: wrap;
 }

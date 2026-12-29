@@ -1336,7 +1336,7 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     padding-right: 42px;
     min-height: 34px;
     align-items: center;
-    gap: 10px;
+    gap: 6px;
     flex-wrap: wrap;
 }
 #username-input:not(:placeholder-shown) ~ #jsessionid-input,
