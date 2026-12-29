@@ -62,7 +62,7 @@
         const key = foreground ? '1' : '0';
         if (localPresence !== key) {
           localPresence = key;
-          void localTransport.action('set-background', { background: false, foreground, extensionPageOpen: true, extensionPageForeground: true }).catch(report);
+          void localTransport.action('set-background', { background: false, foreground, extensionPageOpen: true, extensionPageForeground: true }).catch(reportAutomatic);
         }
       }
     }
@@ -133,11 +133,11 @@
     if (!background || !event.detail?.draining || invitationHandoff) return;
     invitationHandoff = handoffInvitations([...sessions.values()].filter(s => !s.outgoing && !s.accepted && !s.accepting && s.type === 'file'))
       .catch(error => {
-        report(error);
+        reportAutomatic(error);
         for (const s of [...sessions.values()]) if (!s.outgoing && !s.accepted && !s.accepting) endSession(s,'无法交接邀请，请重新发送',true);
       }).finally(() => { invitationHandoff = null; });
   },{signal:uiAbort.signal});
-  let lastToast = { text: '', at: 0 }, messageConversation = '';
+  let lastAutomaticToast = { text: '', at: 0 }, messageConversation = '';
   let membersSignature = '';
   const expandedMembers = new Set();
   let markingRead = false;
@@ -299,15 +299,20 @@
   }
   function toast(text, ok = false) {
     if (stopped) return;
+    globalThis.BjtuOptionsMessage?.show(String(text).slice(0, 240), ok);
+  }
+  function automaticToast(text) {
     const now = Date.now();
-    text = String(text).slice(0, 240);
-    if (text === lastToast.text && now - lastToast.at < 7000) return;
-    lastToast = { text, at: now };
-    globalThis.BjtuOptionsMessage?.show(text, ok);
+    if (text === lastAutomaticToast.text && now - lastAutomaticToast.at < 7000) return;
+    lastAutomaticToast = { text, at: now };
+    toast(text);
   }
-  function report(error) {
-    if (error?.name !== 'AbortError') toast(error?.message || '操作未完成，请检查连接后重试。');
+  function report(error, automatic = false) {
+    if (error?.name === 'AbortError') return;
+    const show = automatic === true ? automaticToast : toast;
+    show(error?.message || '操作未完成，请检查连接后重试。');
   }
+  function reportAutomatic(error) { report(error, true); }
   function nameOf(id) {
     if (id === state.self.id) return state.self.nickname || state.self.ip || '我';
     const peer = state.peers.find((p) => p.id === id);
@@ -428,7 +433,7 @@
     if (stopped) return;
     stateDirty = true;
     if (stateTimer || statePromise) return;
-    stateTimer = setTimeout(() => { stateTimer = null; refreshState().catch(report); }, 200);
+    stateTimer = setTimeout(() => { stateTimer = null; refreshState().catch(reportAutomatic); }, 200);
   }
   async function refreshState() {
     if (statePromise) { stateDirty = true; return statePromise; }
@@ -449,7 +454,7 @@
     const next = globalThis.BjtuChatroomTransport;
     if (!next || typeof next.action !== 'function' || typeof next.state !== 'function' || typeof next.subscribe !== 'function') {
       connectionStatus(false);
-      toast('聊天室连接组件未加载，请重新打开聊天室。');
+      automaticToast('聊天室连接组件未加载，请重新打开聊天室。');
       return;
     }
     if (next !== transport) {
@@ -461,7 +466,7 @@
       const cleanup = transport.subscribe(onEvent);
       if (typeof cleanup === 'function') unsubscribe = cleanup;
     }
-    try { await refreshState(); } catch (error) { connectionStatus(false); report(error); }
+    try { await refreshState(); } catch (error) { connectionStatus(false); reportAutomatic(error); }
   }
   function onEvent(event) {
     if (stopped || !event) return;
@@ -493,12 +498,12 @@
       if (pendingSignals.size >= LIMIT.peers && !prev) return;
       if ((prev?.count || 0) >= 128) return;
       const entry = { count: (prev?.count || 0) + 1 };
-      entry.promise = (prev?.promise || Promise.resolve()).then(() => handleSignal(key, event.payload)).catch(report).finally(() => {
+      entry.promise = (prev?.promise || Promise.resolve()).then(() => handleSignal(key, event.payload)).catch(reportAutomatic).finally(() => {
         if (pendingSignals.get(key) === entry) pendingSignals.delete(key);
       });
       pendingSignals.set(key, entry);
     } else if (event.type === 'error') {
-      toast('连接引擎报告错误，请检查连接状态。');
+      automaticToast('连接引擎报告错误，请检查连接状态。');
     } else if (event.type === 'disconnected') {
       connectionStatus(false);
       stopCapture();
@@ -996,7 +1001,7 @@
       if (!syncInviteBinding(peerId, payload, conversationId) || sessions.has(payload.sid) ||
           closedSessions.has(payload.sid) || sessions.size >= LIMIT.sessions) return;
       clearInterval(entry.timer); pendingSyncInvites.delete(key);
-      void handleSignal(peerId, entry.payload).catch(report);
+      void handleSignal(peerId, entry.payload).catch(reportAutomatic);
     };
     entry.timer = setInterval(retry, 250);
     pendingSyncInvites.set(key, entry);
@@ -1009,7 +1014,7 @@
       if (!syncInviteBinding(peerId, payload, conversationId) || sessions.has(payload.sid) ||
           closedSessions.has(payload.sid) || sessions.size >= LIMIT.sessions) continue;
       clearInterval(entry.timer); pendingSyncInvites.delete(key);
-      void handleSignal(peerId, payload).catch(report);
+      void handleSignal(peerId, payload).catch(reportAutomatic);
     }
   }
   function transferBandwidthLoad() {
@@ -1149,7 +1154,7 @@
         const key = `${session.id}|${task.id}`;
         if (syncUi.fileHandled.has(key) || syncUi.fileStarting.has(key)) continue;
         syncUi.fileHandled.add(key); syncUi.fileStarting.add(key);
-        void startSyncFileTask(session, task).catch(report);
+        void startSyncFileTask(session, task).catch(reportAutomatic);
       }
     }
   }
@@ -1187,7 +1192,7 @@
         sidebar.render();
       }
     }
-    catch(error) { report(error); }
+    catch(error) { reportAutomatic(error); }
     finally { markingRead = false; scheduleState(); }
   }
   function chooseConversation(id, {interactive = false, focusComposer = true, openConversation = interactive && focusComposer} = {}) {
@@ -2020,7 +2025,7 @@
         continue;
       }
       if (message.conversationId !== selected) for (const task of message.sessions.values()) releasePreview(task);
-      else for (const task of message.sessions.values()) if (task.outgoing && task.previewSource && !message.preview) void previewFile(task, task.previewSource).catch(report);
+      else for (const task of message.sessions.values()) if (task.outgoing && task.previewSource && !message.preview) void previewFile(task, task.previewSource).catch(reportAutomatic);
       const header = message.card.querySelector(':scope > .message-author');
       if (header) syncMessageAuthor(header, message.senderId);
     }
@@ -2235,7 +2240,7 @@
         catch (error) {
           endSession(s, '邀请发送失败');
           if (item.searchId && item.searchMessageId) {
-            signal({peerId:s.peerId,id:item.searchId},'file-declined',{id:item.searchMessageId,reason:'failed'}).catch(report);
+            signal({peerId:s.peerId,id:item.searchId},'file-declined',{id:item.searchMessageId,reason:'failed'}).catch(reportAutomatic);
           } else report(error);
         }
       }
@@ -2410,7 +2415,7 @@
       peerId:s.peerId, media:'file', name:s.name, size:s.size, conversationId:s.conversationId, sid:s.id, pending:true
     }).then(result => {
       if (result?.ok === false) throw new Error(result.error || '无法显示文件接收确认');
-    }).catch(report);
+    }).catch(reportAutomatic);
   }
   function closeFileInvitation(s) {
     s.waitingDecision = false;
@@ -2435,10 +2440,10 @@
         if (s.syncId) { endSession(s, '无法保存同步文件', true); return; }
         if (!automatic) throw error;
         if (background) {
-          void backgroundMode.notifyInvitation({peerId:s.peerId,media:s.type,name:s.name,reason:error.message,sid:s.id}).catch(report);
+          void backgroundMode.notifyInvitation({peerId:s.peerId,media:s.type,name:s.name,reason:error.message,sid:s.id}).catch(reportAutomatic);
           endSession(s,'后台无法自动保存，请打开聊天室接收',true);
         } else {
-          showInvitation(s); report(error);
+          showInvitation(s); reportAutomatic(error);
         }
         return;
       }
@@ -2497,7 +2502,7 @@
           s.queueItem = item; fileSendQueue.push(item); tasks.push(s);
           renderTransfer(s);
         }
-        if (!offerCard) void previewFile(tasks[0], file).catch(report);
+        if (!offerCard) void previewFile(tasks[0], file).catch(reportAutomatic);
         const archive = await tasks[0].message.mediaReady;
         for (const s of tasks) {
           if (s.ended || !s.queueItem) continue;
@@ -2734,7 +2739,7 @@
     }).finally(() => {
       clearTimeout(offer.timer);
       if (fileOffers.get(key) === offer) fileOffers.delete(key);
-    }).catch(report);
+    }).catch(reportAutomatic);
   }
   function createPC(s) {
     if (s.pc || s.ended) return s.pc;
@@ -2882,7 +2887,7 @@
     notice.append(controls);
     (s.message?.card||s.card).insertBefore(notice,s.message?.details||null);
     updateTransfer(s,s.status);touch(s);
-    toast('文件直连未建立，请在发送消息下确认是否允许服务器中转。');
+    automaticToast('文件直连未建立，请在发送消息下确认是否允许服务器中转。');
   }
   async function handleSignal(peerId, payload) {
     if (stopped || !permitted(peerId) || !payload || payload.protocol !== PROTOCOL || typeof payload.sid !== 'string' || payload.sid.length > 80) return;
@@ -2965,7 +2970,7 @@
               showInvitation(s);
             } else {
               endSession(s,'后台不接受屏幕共享，请打开聊天室处理',true);
-              void backgroundMode.notifyInvitation({peerId,media:s.type,name:s.name,reason:'请打开聊天室观看',sid}).catch(report);
+              void backgroundMode.notifyInvitation({peerId,media:s.type,name:s.name,reason:'请打开聊天室观看',sid}).catch(reportAutomatic);
             }
             return;
           }
@@ -3055,7 +3060,7 @@
       s.status = s.fileDirectOnly?'传输中（复用直连）':s.relay?'传输中（服务器中转通道）':'传输中';
       s.startedAt = performance.now(); updateTransfer(s,s.status);
       if (!s.outgoing) { s.windowEnd = Math.min(s.size, windowSize); channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd })); }
-      else sendFile(s).catch((error) => { if (!s.ended) { report(error); noteFileFailure(s, '发送失败'); } });
+      else sendFile(s).catch((error) => { if (!s.ended) { reportAutomatic(error); noteFileFailure(s, '发送失败'); } });
     };
     channel.onmessage = ({ data }) => {
       if (s.ended) return;
@@ -3073,7 +3078,7 @@
           endSession(s, s.completionText);
         } else if (control.type === 'end' && !s.gotEnd) {
           s.gotEnd = true;
-          s.chain = s.chain.then(() => finishReceive(s)).catch((error) => { report(error); endSession(s, '保存失败', true); });
+          s.chain = s.chain.then(() => finishReceive(s)).catch((error) => { reportAutomatic(error); endSession(s, '保存失败', true); });
         }
         return;
       }
@@ -3107,7 +3112,7 @@
           s.transferRenderTimer = null;
           if (!s.ended) updateTransfer(s);
         },250);
-      }).catch((error) => { report(error); endSession(s, '接收或写入失败', true); });
+      }).catch((error) => { reportAutomatic(error); endSession(s, '接收或写入失败', true); });
     };
     const onChannelFailure = () => {
       if (s.ended || s.channel !== channel) return;
@@ -3181,12 +3186,12 @@
       Object.assign(s.message, metadata);
       if (s.privateName) globalThis.BjtuChatroomSettings.notifyDownloadsChanged();
     } catch (error) {
-      if (ref) await globalThis.BjtuChatroomSettings.removeReceivedFile(ref).catch(report);
+      if (ref) await globalThis.BjtuChatroomSettings.removeReceivedFile(ref).catch(reportAutomatic);
       if (s.privateName) {
         await s.downloads.removeEntry(s.privateName).catch(report);
         throw new Error('无法保存聊天室文件：' + error.message);
       }
-      report(new Error('文件已写入，但保存历史引用失败：' + error.message));
+      reportAutomatic(new Error('文件已写入，但保存历史引用失败：' + error.message));
     }
     if (!background) file = await s.handle.getFile().catch(error => { report(error); return null; });
     s.completed = true;
@@ -3657,7 +3662,7 @@
     if (s.pc) { s.pc.onicecandidate = s.pc.onconnectionstatechange = s.pc.ontrack = s.pc.ondatachannel = null; s.pc.close(); }
     s.channel = s.pc = s.remoteStream = null;
     s.downloadProgress?.update(s.done,s.size);
-    void discardPartialDownload(s).catch(report).finally(() => s.downloadProgress?.finish({completed:s.completed === true}));
+    void discardPartialDownload(s).catch(reportAutomatic).finally(() => s.downloadProgress?.finish({completed:s.completed === true}));
     if (!s.completed) releaseResources(s);
     sessions.delete(s.id); updateTransfer(s, reason);
     if (s.card) {
@@ -4080,7 +4085,7 @@
     embeddedVisible = event.data.visible === true;
     syncWindowVisibility();
     if (!embeddedVisible) { stopCapture(); stopReading(); clearSharedDraft(); notifyPendingFileInvitations(); }
-    else { scheduleState(); if (online) {void action('scan').catch(report); publishDraft();} void markConversationRead(); }
+    else { scheduleState(); if (online) {void action('scan').catch(reportAutomatic); publishDraft();} void markConversationRead(); }
     if(selected==='llm')updateConversation();
   }, { signal: uiAbort.signal });
   window.addEventListener('message',event=>{
@@ -4098,7 +4103,7 @@
     if(event.data.role==='user')sidebar.editPerson(state.self.id);
     else sidebar.editAssistant();
   },{signal:uiAbort.signal});
-  window.addEventListener('bjtu-chatroom-transport-ready', () => attachTransport().catch(report), { signal: uiAbort.signal });
+  window.addEventListener('bjtu-chatroom-transport-ready', () => attachTransport().catch(reportAutomatic), { signal: uiAbort.signal });
   window.addEventListener('focus', () => { syncWindowVisibility(); void markConversationRead(); }, {signal:uiAbort.signal});
   const checkAfterBlur = () => { syncWindowVisibility(); setTimeout(() => { if (!stopped) notifyPendingFileInvitations(); }, 0); };
   window.addEventListener('blur', checkAfterBlur, {signal:uiAbort.signal});
@@ -4216,11 +4221,11 @@
     if (area==='local' && changes.chatroomSendShortcut) updateSendShortcut(changes.chatroomSendShortcut.newValue);
     if (area==='local' && changes.chatroomReadRate) setReadRate(changes.chatroomReadRate.newValue, { persist: false, notify: true });
     if (area==='local' && changes.chatroomReadVoice) setReadVoice(changes.chatroomReadVoice.newValue, { persist: false, notify: true });
-    if (area==='local' && changes.chatroomNavigation) void consumeNavigation(changes.chatroomNavigation.newValue).catch(report);
+    if (area==='local' && changes.chatroomNavigation) void consumeNavigation(changes.chatroomNavigation.newValue).catch(reportAutomatic);
   };
   chrome.storage.onChanged.addListener(onNavigation);
   window.addEventListener('pagehide', () => chrome.storage.onChanged.removeListener(onNavigation), {once:true});
-  if (online) await action('scan').catch(report);
+  if (online) await action('scan').catch(reportAutomatic);
 })().catch(error => {
   globalThis.BjtuOptionsMessage?.show(error?.message || '聊天室初始化失败，请刷新重试。', false);
 });
