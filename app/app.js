@@ -2178,6 +2178,11 @@ if (openOptionsBtn) {
   };
   openOptionsBtn.addEventListener('pointerenter', preloadOptions);
   openOptionsBtn.addEventListener('focus', preloadOptions);
+  document.addEventListener('load', event => {
+    if (optionsDialog || popupMode || !event.target.matches?.('.window-options > iframe')) return;
+    if (window.requestIdleCallback) window.requestIdleCallback(preloadOptions, {timeout:1500});
+    else setTimeout(preloadOptions, 0);
+  }, true);
   const syncOptions = () => {
     if (location.hash === '#options') {
       preloadOptions();

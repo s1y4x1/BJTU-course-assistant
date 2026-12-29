@@ -3,6 +3,9 @@
 
   const layer = global.frameElement?.parentElement;
   if (layer?.classList.contains('window-options')) {
+    // Cache markup before controllers populate inputs or attach event handlers.
+    const fragment = document.querySelector('[data-options-fragment]');
+    if (fragment) global.frameElement.optionsTemplate = fragment.outerHTML;
     document.addEventListener('click', event => {
       if (!event.target.closest('a:is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone)')) return;
       const back = layer.parentElement?.querySelector('.window-settings');

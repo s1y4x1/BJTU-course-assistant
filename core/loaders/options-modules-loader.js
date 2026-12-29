@@ -269,12 +269,20 @@
 
   async function loadModule(slot, id, definition) {
     const { options } = definition;
-    const response = await fetch(chrome.runtime.getURL(`modules/${id}/${options.fragment}`), { cache: 'no-store' });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const source = await response.text();
-    const parsed = new DOMParser().parseFromString(source, 'text/html');
-    const fragment = parsed.querySelector('[data-options-fragment]');
-    slot.innerHTML = fragment ? fragment.outerHTML : source;
+    const url = chrome.runtime.getURL(`modules/${id}/${options.fragment}`);
+    const dialog = global.frameElement?.closest('#app-options-dialog');
+    const template = dialog && [...dialog.ownerDocument.querySelectorAll('.window-options > iframe')]
+      .find(frame => frame.src === url)?.optionsTemplate;
+    if (template) {
+      slot.innerHTML = template;
+    } else {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const source = await response.text();
+      const parsed = new DOMParser().parseFromString(source, 'text/html');
+      const fragment = parsed.querySelector('[data-options-fragment]');
+      slot.innerHTML = fragment ? fragment.outerHTML : source;
+    }
     slot.querySelectorAll('[data-module-options-link]').forEach((link) => {
       if (!(link instanceof HTMLAnchorElement)) return;
       link.href = chrome.runtime.getURL(`modules/${id}/${options.fragment}`);

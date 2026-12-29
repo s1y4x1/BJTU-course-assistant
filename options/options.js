@@ -1164,40 +1164,6 @@ async function setupInstalledModuleOptions() {
   });
 }
 
-async function goBackToApp() {
-  if (window.frameElement?.parentElement?.id === 'app-options-dialog') {
-    window.frameElement.parentElement.dispatchEvent(new Event('cancel', {cancelable:true}));
-    return;
-  }
-  // options.html is opened either as a top-level options page, or embedded inside the
-  // popup iframe by app.html's ⚙️ button. Detect which one and route accordingly.
-  const inPopup = new URLSearchParams(String(location.search || '')).get('popup') === '1';
-  if (inPopup) {
-    try { window.location.href = '../app/app.html?popup=1'; return; } catch {}
-  }
-  const appUrl = chrome.runtime.getURL('app/app.html');
-  try {
-    const [tabs, currentTab] = await Promise.all([
-      chrome.tabs.query({}),
-      chrome.tabs.getCurrent().catch(() => null)
-    ]);
-    const existing = tabs.find((tab) => (
-      tab.id !== currentTab?.id && String(tab.url || '').startsWith(appUrl)
-    ));
-    if (!existing?.id) {
-      window.location.href = appUrl;
-      return;
-    }
-    await chrome.tabs.update(existing.id, { active: true });
-    if (Number.isInteger(existing.windowId)) {
-      await chrome.windows.update(existing.windowId, { focused: true }).catch(() => {});
-    }
-    if (Number.isInteger(currentTab?.id)) await chrome.tabs.remove(currentTab.id).catch(() => {});
-  } catch {
-    try { window.location.href = appUrl; } catch {}
-  }
-}
-
 const EXTENSION_RUNTIME_STORAGE_KEYS = ['extensionInstalledAt', 'extensionLastReloadedAt', 'installedRelease.applied'];
 
 function formatExtensionRuntimeTime(value) {
@@ -3164,22 +3130,6 @@ async function initPlatformOptions() {
     renderHomeworkReminderNodes();
     await persistHomeworkReminderSettings();
   });
-
-  // "BJTU 上传助手" link: navigate to app.html
-  const backHome = document.getElementById('back-home');
-  if (backHome) {
-    const go = (e) => {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      goBackToApp();
-    };
-    backHome.addEventListener('click', go);
-    backHome.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') go(e);
-    });
-  }
 
   // Reset: restore defaults. Platform display/load should only check VE.
   const restoreDefaultSettings = async (deleteOptions, selectedSections) => {
