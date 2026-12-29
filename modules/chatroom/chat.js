@@ -91,7 +91,7 @@
   }
   function configureFileFlow(s) {
     if (s.outgoing) {
-      const caps = readFileCaps(s.peerFileCaps);
+      const caps = s.peerFileCaps;
       s.fileChunk = caps.chunk;
       s.fileWindow = caps.window;
     } else {
@@ -109,6 +109,7 @@
   let capture = null, sharingPending = false;
   let broadcast = null;
   const sessions = new Map(), transferHistory = [], drafts = new Map(), scrollPositions = new Map();
+  const idleFileLinks = new Map();
   const fileSendQueue = [];
   let fileDrainScheduled = false, fileDraining = false;
   const mediaMessages = new Map();
@@ -510,6 +511,9 @@
       endAllTransfers('连接已断开');
     } else {
       if (event.state) mergeState(event.state);
+      for (const peerId of idleFileLinks.keys()) {
+        if (!state.peers.some(peer => peer.id === peerId && peer.online && !peer.blocked)) dropIdleFileLink(peerId);
+      }
       for (const s of [...sessions.values()]) {
         if (s.type === 'screen' && !state.peers.find(peer => peer.id === s.peerId)?.online) endSession(s, '对方已离线，共享已停止');
       }
@@ -2213,6 +2217,7 @@
   function endAllTransfers(reason) {
     const transfers = new Set([...sessions.values(), ...fileSendQueue.map(item => item.session)]);
     for (const s of transfers) endSession(s, reason);
+    for (const peerId of idleFileLinks.keys()) dropIdleFileLink(peerId);
   }
   function scheduleFileDrain() {
     if (stopped || fileDrainScheduled) return;
@@ -2430,32 +2435,38 @@
     s.accepting = true;
     if (s.type === 'file') {
       const settings = globalThis.BjtuChatroomSettings;
+      // Both batched writes and EOF (including empty files) append to this chain.
+      // Keep late handles on the session so discardPartialDownload can remove them.
       s.downloadSetup = settings.createDownload(s.name)
-        .then(download => Object.assign(s,download));
-      try {
-        await s.downloadSetup;
-      } catch (error) {
+        .then(download => { Object.assign(s, download); });
+      s.chain = s.downloadSetup.catch(error => {
         s.accepting = false;
         if (s.ended) return;
         if (s.syncId) { endSession(s, '无法保存同步文件', true); return; }
-        if (!automatic) throw error;
-        if (background) {
+        if (automatic && background) {
           void backgroundMode.notifyInvitation({peerId:s.peerId,media:s.type,name:s.name,reason:error.message,sid:s.id}).catch(reportAutomatic);
           endSession(s,'后台无法自动保存，请打开聊天室接收',true);
         } else {
-          showInvitation(s); reportAutomatic(error);
+          // The sender may already be transmitting; this invitation cannot be reused.
+          endSession(s, '无法保存文件，请让对方重新发送', true);
+          if (automatic) reportAutomatic(error);
         }
-        return;
-      }
-      if (s.ended) return;
+      });
       renderTransfer(s);
     }
     s.accepted = true; s.status = '等待直连'; s.inviteCard?.remove();
     closeFileInvitation(s);
     if (s.type === 'screen') renderScreenMessage(s);
     if(s.type!=='file')createPC(s);
-    const acceptExtra = s.type === 'file' ? { fileChunk: FILE_FLOW.maxChunk, fileWindow: FILE_FLOW.maxWindow } : {};
-    await signal(s, 'accept', acceptExtra); touch(s);
+    const acceptExtra = s.type === 'file' ? { fileChunk: FILE_FLOW.maxChunk, fileWindow: FILE_FLOW.maxWindow,
+      fileLink: idleFileLinks.get(s.peerId)?.id } : {};
+    const sent = signal(s, 'accept', acceptExtra);
+    if (s.type === 'file' && !automatic) {
+      await Promise.all([sent, s.downloadSetup]);
+    } else {
+      await sent;
+    }
+    if (!s.ended) touch(s);
   }
   async function pastedFileEntry(file) {
     const extension = /^粘贴内容-\d{8}T\d{9}\.(md|html|txt)$/.exec(file.name)?.[1];
@@ -2741,9 +2752,33 @@
       if (fileOffers.get(key) === offer) fileOffers.delete(key);
     }).catch(reportAutomatic);
   }
-  function createPC(s) {
+  // Only idle binary connections are reused. Each transfer has its own channel,
+  // and both peers must agree on the previous completed session ID.
+  function dropIdleFileLink(peerId, takeId) {
+    const link = idleFileLinks.get(peerId);
+    if (!link || (takeId && link.id !== takeId)) return;
+    clearTimeout(link.timer);
+    idleFileLinks.delete(peerId);
+    link.pc.onconnectionstatechange = null;
+    if (takeId && link.pc.connectionState === 'connected') return link.pc;
+    link.pc.close();
+  }
+  function parkFileLink(s) {
+    dropIdleFileLink(s.peerId);
+    if (idleFileLinks.size >= LIMIT.sessions) dropIdleFileLink(idleFileLinks.keys().next().value);
+    const {pc, peerId, id} = s;
+    pc.onicecandidate = pc.ontrack = null;
+    pc.ondatachannel = ({channel}) => channel.close();
+    const expire = () => {
+      if (idleFileLinks.get(peerId)?.pc === pc) dropIdleFileLink(peerId);
+    };
+    pc.onconnectionstatechange = () => { if (pc.connectionState !== 'connected') expire(); };
+    idleFileLinks.set(peerId, {pc, id, timer:setTimeout(expire, 60000)});
+  }
+  function createPC(s, existing) {
     if (s.pc || s.ended) return s.pc;
-    const pc = new RTCPeerConnection({ iceServers: [] }); s.pc = pc;
+    const pc = existing || new RTCPeerConnection({ iceServers: [] }); s.pc = pc;
+    s.reusedLink = !!existing;
     pc.onicecandidate = ({ candidate }) => {
       if (candidate && !s.ended) signal(s, 'ice', { candidate: candidate.toJSON() }).catch(() => endSession(s, '信令发送失败'));
     };
@@ -2772,7 +2807,35 @@
     };
     return pc;
   }
-  async function startOffer(s) {
+  function watchFileConnection(s, pc) {
+    clearTimeout(s.fileRelayTimer);
+    const fallback = () => {
+      if (s.pc === pc && canFallbackFile(s)) void offerFileFallback(s).catch(()=>endSession(s,'无法协商文件传输方式',true));
+    };
+    s.fileRelayTimer = setTimeout(() => {
+      if (s.pc !== pc || !canFallbackFile(s)) return;
+      if (!s.reusedLink && ['checking','connected','completed'].includes(pc.iceConnectionState))
+        s.fileRelayTimer = setTimeout(fallback, 5000);
+      else fallback();
+    }, s.reusedLink ? 2500 : 5000);
+  }
+  async function startOffer(s, fileLink) {
+    if (s.type === 'file') {
+      const cached = typeof fileLink === 'string' && fileLink && dropIdleFileLink(s.peerId, fileLink);
+      if (cached) {
+        createPC(s, cached);
+        configureFileFlow(s);
+        watchFileConnection(s, cached);
+        await signal(s, 'file-reuse', {fileLink, fileChunk:s.fileChunk, fileWindow:s.fileWindow});
+        return;
+      }
+      // Avoid a new handshake for short transfers. Large files benefit from
+      // binary RTC frames rather than base64 packets on the chat connection.
+      if (s.size <= FILE_FLOW.window && hasDirectChat(s)) {
+        try { await openFileCarrier(s, true); return; }
+        catch { if (!resetDirectCarrier(s)) return; }
+      }
+    }
     if(s.type==='file'&&typeof RTCPeerConnection!=='function')return offerFileFallback(s);
     const pc = createPC(s);
     if (s.type === 'file') bindChannel(s, pc.createDataChannel('bjtu-file', { ordered: true }));
@@ -2788,13 +2851,7 @@
       ? { description: { type: pc.localDescription.type, sdp: pc.localDescription.sdp }, fileChunk: s.fileChunk, fileWindow: s.fileWindow }
       : { description: { type: pc.localDescription.type, sdp: pc.localDescription.sdp } };
     await signal(s, 'offer', offerExtra);
-    if(s.type==='file' && canFallbackFile(s) && !s.relayNotice) {
-      const fallback=()=>{if(canFallbackFile(s))void offerFileFallback(s).catch(()=>endSession(s,'无法协商文件传输方式',true));};
-      s.fileRelayTimer=setTimeout(()=>{
-        if(pc.iceConnectionState==='checking')s.fileRelayTimer=setTimeout(fallback,10000);
-        else fallback();
-      },20000);
-    }
+    if(s.type==='file' && canFallbackFile(s) && !s.relayNotice) watchFileConnection(s, pc);
   }
   function canFallbackFile(s){
     return s.type==='file' && !s.ended && !s.relay && s.startedAt==null && !s.completed && s.channel?.readyState!=='open';
@@ -2851,6 +2908,18 @@
     await signal(s,'relay-open',{directOnly,fileChunk:s.fileChunk,fileWindow:s.fileWindow});
     if(!s.ended&&s.startedAt==null)touch(s,20000);
   }
+  function hasDirectChat(s) {
+    return state.peers.some(peer=>peer.id===s.peerId && peer.online && peer.connection==='direct');
+  }
+  function resetDirectCarrier(s) {
+    if(s.ended || s.startedAt!=null) return false;
+    if(s.channel){
+      s.channel.onclose=s.channel.onerror=null;
+      s.channel.close();s.channel=null;
+    }
+    s.relay=s.fileDirectOnly=false;
+    return true;
+  }
   async function offerFileFallback(s){
     if(!canFallbackFile(s)||s.relayNotice)return;
     if(!s.outgoing){
@@ -2862,16 +2931,9 @@
     clearTimeout(s.fileRelayTimer);
     // A second authenticated, peer-to-peer route already exists for chat.
     // Lock file frames to that route so a connection change cannot relay them.
-    if(state.peers.some(peer=>peer.id===s.peerId&&peer.connection==='direct')){
+    if(hasDirectChat(s)){
       try {await openFileCarrier(s,true);return;}
-      catch {
-        if(s.ended||s.startedAt!=null)return;
-        if(s.channel){
-          s.channel.onclose=s.channel.onerror=null;
-          s.channel.close();s.channel=null;
-        }
-        s.relay=s.fileDirectOnly=false;
-      }
+      catch { if (!resetDirectCarrier(s)) return; }
     }
     if(!canFallbackFile(s)||s.relayNotice)return;
     s.status='等待确认服务器中转';
@@ -3000,7 +3062,20 @@
       endSession(s, reason); return;
     }
     try {
-      if(kind==='relay-open'&&!s.outgoing&&s.accepted&&canFallbackFile(s)){
+      if(kind==='file-reuse' && !s.outgoing && s.accepted && !s.pc && canFallbackFile(s)){
+        const cached = typeof payload.fileLink==='string' && payload.fileLink && dropIdleFileLink(peerId,payload.fileLink);
+        if (!cached) return signal(s,'file-reuse-miss');
+        adoptFileFlow(s,payload);
+        createPC(s,cached);
+        await signal(s,'file-reuse-ready');
+      }else if(s.outgoing && s.accepted && s.pc && s.reusedLink && !s.channel && canFallbackFile(s) && kind==='file-reuse-ready'){
+        bindChannel(s,s.pc.createDataChannel('bjtu-file',{ordered:true}));
+      }else if(s.outgoing && s.accepted && s.pc && s.reusedLink && !s.channel && canFallbackFile(s) && kind==='file-reuse-miss'){
+        clearTimeout(s.fileRelayTimer);
+        s.pc.onconnectionstatechange=null;
+        s.pc.close();s.pc=null;
+        await startOffer(s);
+      }else if(kind==='relay-open'&&!s.outgoing&&s.accepted&&canFallbackFile(s)){
         adoptFileFlow(s,payload);
         const channel=relayFileChannel(s,payload.directOnly===true);await signal(s,'relay-ready');channel.open();touch(s);
       }else if(kind==='relay-request'&&s.outgoing&&s.accepted&&canFallbackFile(s)){await offerFileFallback(s);
@@ -3009,7 +3084,7 @@
       }else if (kind === 'accept' && s.outgoing && !s.accepted) {
         s.accepted = true;
         if (s.type === 'file') s.peerFileCaps = readFileCaps(payload);
-        s.status = '正在直连'; updateTransfer(s,s.status); touch(s); await startOffer(s);
+        s.status = '正在直连'; updateTransfer(s,s.status); touch(s); await startOffer(s,payload.fileLink);
       } else if (kind === 'offer' && !s.outgoing && s.accepted && !s.pc?.remoteDescription) {
         if(s.type==='file'&&typeof RTCPeerConnection!=='function'){await offerFileFallback(s);return;}
         if(s.type==='file') adoptFileFlow(s,payload);
@@ -3028,7 +3103,7 @@
         else if (s.candidates.length < 64) s.candidates.push(payload.candidate);
       }
     } catch (error) {
-      if(['accept','offer','answer','ice'].includes(kind)){
+      if(['accept','offer','answer','ice','file-reuse','file-reuse-ready','file-reuse-miss'].includes(kind)){
         if(s.ended||s.relay)return;
         if(canFallbackFile(s)){
           try {await offerFileFallback(s);return;} catch {}
@@ -3057,9 +3132,16 @@
       clearTimeout(s.fileRelayTimer);
       dismissRelayNotice(s);
       touch(s);
-      s.status = s.fileDirectOnly?'传输中（复用直连）':s.relay?'传输中（服务器中转通道）':'传输中';
+      s.status = s.relay ? (s.fileDirectOnly?'传输中（复用直连）':'传输中（服务器中转通道）') : s.reusedLink?'传输中（复用直连）':'传输中';
       s.startedAt = performance.now(); updateTransfer(s,s.status);
-      if (!s.outgoing) { s.windowEnd = Math.min(s.size, windowSize); channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd })); }
+      if (!s.outgoing) {
+        s.windowEnd = 0;
+        s.chain = s.chain.then(() => {
+          if (s.ended || s.channel !== channel) return;
+          s.windowEnd = Math.min(s.size, windowSize);
+          channel.send(JSON.stringify({ type: 'credit', end: s.windowEnd }));
+        }).catch(() => endSession(s, '接收未开始', true));
+      }
       else sendFile(s).catch((error) => { if (!s.ended) { reportAutomatic(error); noteFileFailure(s, '发送失败'); } });
     };
     channel.onmessage = ({ data }) => {
@@ -3082,14 +3164,14 @@
         }
         return;
       }
-      if (s.outgoing || !(data instanceof ArrayBuffer) || data.byteLength > chunkLimit || data.byteLength === 0 || s.gotEnd || (s.queued || 0) + s.done + data.byteLength > s.windowEnd) {
+      if (s.outgoing || !(data instanceof ArrayBuffer) || data.byteLength > chunkLimit || data.byteLength === 0 || s.gotEnd || (s.queuedBytes || 0) + s.done + data.byteLength > s.windowEnd) {
         endSession(s, '接收到超出约定的文件数据', true); return;
       }
-      s.queued = (s.queued || 0) + data.byteLength;
+      s.queuedBytes = (s.queuedBytes || 0) + data.byteLength;
       s.pendingBytes += data.byteLength;
       (s.receiveChunks ||= []).push(data);
       touch(s);
-      if (s.pendingBytes < FILE_FLOW.batch && s.done + s.queued < s.windowEnd) return;
+      if (s.pendingBytes < FILE_FLOW.batch && s.done + s.queuedBytes < s.windowEnd) return;
       // Acknowledge credit as writes settle, rather than after a full window.
       const chunks = s.receiveChunks;
       const length = s.pendingBytes;
@@ -3102,7 +3184,7 @@
         for (const chunk of chunks) { buffer.set(new Uint8Array(chunk),offset); offset += chunk.byteLength; }
         await s.writer.write(buffer);
         if (s.ended) return;
-        s.done += length; s.queued -= length;
+        s.done += length; s.queuedBytes -= length;
         const nextEnd = Math.min(s.size, s.done + windowSize);
         if (nextEnd > s.windowEnd) {
           s.windowEnd = nextEnd;
@@ -3170,7 +3252,7 @@
   }
   async function finishReceive(s) {
     if (s.ended) return;
-    if (s.done !== s.size || s.queued) throw new Error('文件不完整，已取消保存。');
+    if (s.done !== s.size || s.queuedBytes) throw new Error('文件不完整，已取消保存。');
     let file;
     await s.writer.close();
     s.writer = null;
@@ -3659,7 +3741,8 @@
     if (s.video && (!s.outgoing || ![...s.message.sessions.values()].some(task => task !== s && !task.ended))) s.video.srcObject = null;
     s.remoteStream?.getTracks().forEach((t) => { t.onended = null; t.stop(); });
     if (s.channel) { s.channel.onopen = s.channel.onmessage = s.channel.onclose = s.channel.onerror = null; s.channel.close(); }
-    if (s.pc) { s.pc.onicecandidate = s.pc.onconnectionstatechange = s.pc.ontrack = s.pc.ondatachannel = null; s.pc.close(); }
+    if (s.type === 'file' && s.completed && s.pc?.connectionState === 'connected' && online && !stopped) parkFileLink(s);
+    else if (s.pc) { s.pc.onicecandidate = s.pc.onconnectionstatechange = s.pc.ontrack = s.pc.ondatachannel = null; s.pc.close(); }
     s.channel = s.pc = s.remoteStream = null;
     s.downloadProgress?.update(s.done,s.size);
     void discardPartialDownload(s).catch(reportAutomatic).finally(() => s.downloadProgress?.finish({completed:s.completed === true}));
