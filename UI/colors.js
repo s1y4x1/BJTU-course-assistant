@@ -324,11 +324,12 @@
       const key = surface ? currentSurfaceKey(surface[1]) : previousKey;
       input.dataset.componentColor = key;
       const inheritsCard = surface && ['courseCard','fileCard'].includes(surface[1]) && (!settings[key] || settings[key]===defaults[key]);
-      const value = inheritsCard ? (settings[currentSurfaceKey('card')] || defaults[key]) : (settings[key] || defaults[key]);
+      const fallback = global.BjtuTheme.skinColor(key) || defaults[key];
+      const value = inheritsCard ? (settings[currentSurfaceKey('card')] || defaults[key]) : (settings[key] || fallback);
       if (key !== previousKey || document.activeElement !== input) input.value = value;
       const reset = input.closest('label').querySelector('button');
       reset.dataset.resetColor = key;
-      reset.hidden = !settings[key] || settings[key]===defaults[key];
+      reset.hidden = !settings[key] || settings[key]===fallback;
     });
     const toggle = document.getElementById('homeworkDeadlineGradientEnabled');
     if (toggle) toggle.checked = gradientEnabled;
@@ -362,7 +363,7 @@
         const color = settings[key] || defaults[key];
         setProperty(document.documentElement, `--bjtu-color-${key}`, color);
         setProperty(document.documentElement, `--bjtu-color-${key}-foreground`, ['button', 'resource', 'replay', 'assessment', 'archive', 'copy', 'download'].includes(key) ? '#ffffff' : foreground(color));
-      } else if (!key.startsWith('platform')) {
+      } else if (key !== 'button' && !key.startsWith('platform')) {
         document.documentElement.style.removeProperty(`--bjtu-color-${key}`);
         document.documentElement.style.removeProperty(`--bjtu-color-${key}-foreground`);
       }
@@ -460,6 +461,7 @@
       changes[gradientKey] ? changes[gradientKey].newValue !== false : gradientEnabled,
       changes[marqueeKey] ? changes[marqueeKey].newValue !== false : marqueeEnabled);
   });
+  global.addEventListener('bjtu-skin-change', refreshEditor);
   global.addEventListener('bjtu-theme-change', () => {
     applySurfaceColors();
     refreshEditor();

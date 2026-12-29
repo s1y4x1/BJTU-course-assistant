@@ -35,6 +35,16 @@
   const STORAGE_KEY = 'themeMode';
   const DEFAULT_MODE = 'system';
   const BACKGROUND_DEFAULTS = Object.freeze({ light: '#f9f9f9', dark: '#0f172a' });
+  const skinColors = {
+    classic: { backgroundLight: BACKGROUND_DEFAULTS.light, backgroundDark: BACKGROUND_DEFAULTS.dark, button: '#1976d2' },
+    mist: { backgroundLight: '#eef6f7', backgroundDark: '#101e29', button: '#007f77' },
+    christmas: { backgroundLight: '#f5f4ef', backgroundDark: '#0d1b12', button: '#b42f3c' },
+    spring: { backgroundLight: '#fff5e6', backgroundDark: '#281413', button: '#b32126' },
+    sakura: { backgroundLight: '#fff3f7', backgroundDark: '#241827', button: '#b63b73' }
+  };
+  function skinColor(key) {
+    return (skinColors[document.documentElement.dataset.skin] || skinColors.classic)[key];
+  }
   const CARD_DEFAULTS = Object.freeze({ light: '#ffffff', dark: '#000000' });
   const TEXT_DEFAULTS = Object.freeze({ light: '#000000', dark: '#e5e7eb' });
   let backgroundColors = {};
@@ -160,11 +170,11 @@
     const color = backgroundColors[key];
     const custom = /^#[0-9a-f]{6}$/i.test(String(color || ''));
     document.documentElement.toggleAttribute('data-custom-background', custom);
-    document.documentElement.style.setProperty('--bjtu-page-background', custom ? color : BACKGROUND_DEFAULTS[scheme]);
+    document.documentElement.style.setProperty('--bjtu-page-background', custom ? color : skinColor(key));
     const card = backgroundColors[scheme === 'dark' ? 'cardDark' : 'cardLight'];
     document.documentElement.style.setProperty('--bjtu-card-background', /^#[0-9a-f]{6}$/i.test(String(card || '')) ? card : CARD_DEFAULTS[scheme]);
     const button = backgroundColors.button;
-    document.documentElement.style.setProperty('--bjtu-color-button', /^#[0-9a-f]{6}$/i.test(String(button || '')) ? button : '#1976d2');
+    document.documentElement.style.setProperty('--bjtu-color-button', /^#[0-9a-f]{6}$/i.test(String(button || '')) ? button : skinColor('button'));
     for (const [platform, fallback] of Object.entries({Ve:'#1565c0',Ykt:'#5096f5',Mrjzy:'#29a9fc',Jlgj:'#ffd243',Mooc:'#00cc7e',Xuetangx:'#1769fe',Citel:'#f98012',Phyvlab:'#00796B'})) {
       const color = backgroundColors['platform' + platform];
       document.documentElement.style.setProperty('--bjtu-color-platform' + platform, /^#[0-9a-f]{6}$/i.test(String(color || '')) ? color : fallback);
@@ -489,10 +499,11 @@
   else installFontSizeCategories();
 
   function applySkin(value) {
-    const skin = ['mist','christmas','spring','sakura'].includes(value) ? value : 'classic';
+    const skin = Object.hasOwn(skinColors, value) ? value : 'classic';
     const root = document.documentElement;
     if (root.dataset.skin === skin) return;
     root.dataset.skin = skin;
+    applyBackgroundColors();
     window.dispatchEvent(new Event('bjtu-skin-change'));
   }
 
@@ -502,6 +513,7 @@
     normalizeMode,
     applyTheme,
     applyBackgroundColors,
+    skinColor,
     backgroundDefaults: BACKGROUND_DEFAULTS,
     cardDefaults: CARD_DEFAULTS,
     textDefaults: TEXT_DEFAULTS,
