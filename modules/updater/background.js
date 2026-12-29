@@ -142,57 +142,13 @@
     },'background-update-complete',true).catch(() => {});
   }
 
-  const progressNotifications = Object.freeze({
-    downloading: {id:'bjtu-updater-download-progress', title:'BJTU 课程助手正在下载更新'},
-    installing: {id:'bjtu-updater-extract-progress', title:'BJTU 课程助手正在解压更新'}
-  });
-  let progressQueue = Promise.resolve();
-  let activeProgressKind = '';
-  const lastProgress = {downloading:'', installing:''};
-  async function clearProgress(kind) {
-    lastProgress[kind] = '';
-    await chrome.notifications.clear(progressNotifications[kind].id);
-  }
-  async function showProgress(value) {
-    const status = value?.status;
-    if (status !== 'downloading' && status !== 'installing') {
-      activeProgressKind = '';
-      await Promise.all([clearProgress('downloading'), clearProgress('installing')]);
-      if (value?.automatic && status === 'error') {
-        await createSystemNotification('bjtu-updater-failed', {
-          type:'basic', iconUrl:'icons/128.png', title:'后台更新失败',
-          message:String(value.error || '请检查更新设置后重试')
-        }, 'background-update-error');
-      }
-      return;
-    }
-    const kind = status;
-    if (activeProgressKind && activeProgressKind !== kind) await clearProgress(activeProgressKind);
-    activeProgressKind = kind;
-    const download = kind === 'downloading';
-    const total = download ? Number(value.total) || 0 : Number(value.totalBytes) || 0;
-    const done = download ? Number(value.loaded) || 0 : Number(value.completedBytes) || 0;
-    const progress = total > 0 ? Math.max(0, Math.min(100, Math.floor(100 * done / total) || 0)) : 0;
-    const stage = download ? '正在下载更新包' : value.preparing ? '正在解压更新包'
-      : value.clearing ? '正在清理安装目录' : '正在写入更新文件';
-    const message = total > 0 ? stage + ' · ' + progress + '%' : stage + '…';
-    if (message === lastProgress[kind]) return;
-    const notification = progressNotifications[kind];
-    const options = {type:'progress', iconUrl:chrome.runtime.getURL('icons/128.png'), title:notification.title,
-      message, progress, silent:true, requireInteraction:true};
-    if (!await chrome.notifications.update(notification.id, options)) {
-      await createSystemNotification(notification.id, options, `background-update-${kind}-progress`);
-    }
-    lastProgress[kind] = message;
-  }
-
-  function queueProgress(value) {
-    progressQueue = progressQueue.then(() => showProgress(value)).catch(error =>
-      console.warn('[bjtu] update notification:', error));
-  }
-  queueProgress(null);
   BjtuUpdateState.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[STATUS_KEY]) queueProgress(changes[STATUS_KEY].newValue);
+    const value = changes[STATUS_KEY]?.newValue;
+    if (area !== 'local' || !value?.automatic || value.status !== 'error') return;
+    void createSystemNotification('bjtu-updater-failed', {
+      type:'basic', iconUrl:'icons/128.png', title:'后台更新失败',
+      message:String(value.error || '请检查更新设置后重试')
+    }, 'background-update-error').catch(error => console.warn('[bjtu] update notification:', error));
   });
 
   async function setStatus(status, extra = {}) {
@@ -742,13 +698,20 @@
     return globalThis.BjtuUpdateFileSystem.writeFileIfChanged(root, path, bytes);
   }
 
-  async function downloadArchive(url, progress = null, version = '') {
-    const cached = await globalThis.BjtuUpdateFileSystem.readArchive(url, version);
-    if (cached) return cached;
-    const bytes = await downloadArchiveFromNetwork(url, progress);
-    parseZipEntries(bytes);
-    await globalThis.BjtuUpdateFileSystem.storeArchive(url, version, bytes);
-    return bytes;
+  async function loadArchiveFiles(release, task) {
+    const {url, version} = release;
+    const fs = globalThis.BjtuUpdateFileSystem;
+    const files = await retryNetworkOperation(async () => {
+      const cached = await fs.readArchive(url, version);
+      const bytes = cached || await downloadArchiveFromNetwork(url,
+        transfer => setStatus('downloading', {...task, ...transfer}));
+      const entries = parseZipEntries(bytes);
+      if (!cached) await fs.storeArchive(url, version, bytes);
+      return normalizeZipFiles(entries);
+    }, 2);
+    // Validate before metadata-only writes or directory cleanup as well.
+    Object.assign(release, await fs.readArchiveRelease(files, inflateEntry, release));
+    return files;
   }
 
   async function downloadArchiveFromNetwork(url, progress = null) {
@@ -759,7 +722,7 @@
       if (!response.ok) throw new Error(`下载更新包失败（HTTP ${response.status}）`);
       let lastReportedAt = 0;
       const startedAt = performance.now();
-      const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+      const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
         signal: controller.signal,
         onProgress: async ({ loaded, total }) => {
           const now = performance.now();
@@ -783,10 +746,10 @@
     }
   }
 
-  async function applyMetadataOnlyRelease(root, release, archive, {tracking = {}} = {}) {
+  async function applyMetadataOnlyRelease(root, release, entries, report) {
     if (!root) return false;
     return globalThis.BjtuUpdateFileSystem.withInstallLock(async () => {
-      const archiveFiles = selectFiles(normalizeZipFiles(parseZipEntries(archive)));
+      const archiveFiles = selectFiles(entries);
       if (!archiveFiles.some(({ path }) => path === 'manifest.json')) throw new Error('更新包缺少 manifest.json');
       const installed = await getInstalledOptionalModuleIds(root);
       const inventory = await BjtuUpdateState.storage.get([MODULE_KNOWN_IDS_KEY, MODULE_KNOWN_IDS_INITIALIZED_KEY]);
@@ -830,10 +793,14 @@
       let nextFile = 0;
       let changed = false;
       const concurrency = await globalThis.BjtuUpdateFileSystem.readFileConcurrency();
+      const total = files.reduce((sum, item) => sum + item.entry.uncompressedSize, 0);
+      let compared = 0;
       await Promise.all(Array.from({ length: Math.min(concurrency, files.length) }, async () => {
         while (!changed && nextFile < files.length) {
           const item = files[nextFile++];
           if (!await fileMatches(item)) changed = true;
+          compared += item.entry.uncompressedSize;
+          report(compared, total, '比较文件');
         }
       }));
       if (changed) return false;
@@ -845,31 +812,12 @@
       if (metadata.version_name !== undefined) localManifest.version_name = metadata.version_name;
       else delete localManifest.version_name;
       await writeFile(root, 'manifest.json', new TextEncoder().encode(`${JSON.stringify(localManifest, null, 2)}\n`));
-      const record = {
-        ...tracking,ver: release.version, name: release.name, description: release.description,hasName:release.hasName,
-        reload: release.reload, fileCount: 1, appliedAt: Date.now(), background: true,metadataOnly:true
-      };
-      await finishAutomaticInstall(record,root);
       return true;
     });
   }
 
-  async function installRelease(root, release, { manual = false, tracking = {}, owner } = {}) {
-    const archive = await retryNetworkOperation(() => downloadArchive(release.url, manual || tracking.automatic || tracking.clean
-      ? (transfer) => setStatus('downloading', {
-          ...tracking,
-          manual,
-          ...(manual ? { ownerId: release.ownerId } : {}),
-          version: release.version,
-          name: release.name,
-          directoryName: root.name,
-          ...transfer
-        })
-      : null, release.version), 2);
+  async function installRelease(root, release, archiveFiles, { manual = false, tracking = {}, owner, report } = {}) {
     return globalThis.BjtuUpdateFileSystem.withInstallLock(async () => {
-      const entries = parseZipEntries(archive);
-      const archiveFiles = normalizeZipFiles(entries);
-      Object.assign(release, await globalThis.BjtuUpdateFileSystem.readArchiveRelease(archiveFiles, inflateEntry, release));
       const packagedModuleIds = getArchiveModuleIds(archiveFiles);
       const storedKnownModules = await BjtuUpdateState.storage.get([
         MODULE_KNOWN_IDS_KEY,
@@ -928,12 +876,13 @@
       let lastReportAt = -Infinity;
       let progressWrite = null;
       try {
-        await fileSystem.processFiles(files, async ({ entry, path }) => {
+        const extract = notify => fileSystem.processFiles(files, async ({ entry, path }) => {
           let bytes = await inflateEntry(entry);
           if (path === 'manifest.json') bytes = fileSystem.applyReleaseVersionName(bytes, release);
           if (await write(root, path, bytes, { directoryCache })) writtenCount += 1;
           completed += 1;
           completedBytes += Math.max(0, Number(entry.uncompressedSize) || 0);
+          notify(completedBytes, totalBytes, '写入文件');
           const now = Date.now();
           if (completed < files.length && !progressWrite && now - lastReportAt >= 100) {
             lastReportAt = now;
@@ -942,6 +891,8 @@
             }).finally(() => { progressWrite = null; });
           }
         }, {autoConcurrency:true});
+        if (report) await extract(report);
+        else await fileSystem.withArchiveProgress('extract', totalBytes, extract);
       } finally {
         // Never overwrite a later complete/error status with a pending progress report.
         await progressWrite;
@@ -982,17 +933,13 @@
       const directoryHandle = await readDirectoryHandle();
       const root = await validateDirectory(directoryHandle);
       if (!root) throw new Error('尚未授权扩展安装目录，或目录写入权限已失效');
-      await setStatus('downloading', {
-        manual: true,
-        ownerId: release.ownerId,
-        version: release.version,
-        name: release.name,
-        directoryName: root.name,
-        loaded: 0,
-        total: 0,
-        percent: null
-      });
-      const fileCount = await installRelease(root, release, { manual: true, owner: sender });
+      const task = {
+        manual: true, ownerId: release.ownerId, version: release.version,
+        name: release.name, directoryName: root.name
+      };
+      await setStatus('downloading', {...task, loaded: 0, total: 0, percent: null});
+      const files = await loadArchiveFiles(release, task);
+      const fileCount = await installRelease(root, release, files, { manual: true, owner: sender });
       const record = {
         ver: release.version,
         name: release.name,
@@ -1168,20 +1115,23 @@
       }
       activeAutoCleanOwnerId = `background:${crypto.randomUUID()}`;
       tracking = {automatic:true, clean:release.clean, ownerId:activeAutoCleanOwnerId};
-      await setStatus('downloading', {...tracking,version:release.version,name:release.name});
-      const archive = await retryNetworkOperation(() => downloadArchive(release.url,
-        transfer => setStatus('downloading',{...tracking,version:release.version,name:release.name,...transfer}), release.version), 2);
-      // Validate before metadata-only writes or directory cleanup as well.
-      await globalThis.BjtuUpdateFileSystem.readArchiveRelease(normalizeZipFiles(parseZipEntries(archive)), inflateEntry, release);
+      const task = {...tracking, version:release.version, name:release.name};
+      await setStatus('downloading', task);
+      const files = await loadArchiveFiles(release, task);
+      const fs = globalThis.BjtuUpdateFileSystem;
       await setStatus('installing',{...tracking,version:release.version,name:release.name,preparing:true});
-      if (await applyMetadataOnlyRelease(root, release, archive, {tracking})) {
-        return {updated:true,metadataOnly:true,release};
-      }
-      await clearUpdateIssueNotificationState('permission');
-      const fileCount = await installRelease(root, release, { tracking });
+      const totalBytes = files.reduce((sum, item) => sum + item.entry.uncompressedSize, 0);
+      const {fileCount, metadataOnly} = await fs.withArchiveProgress('extract', totalBytes, async report => {
+        if (await applyMetadataOnlyRelease(root, release, files, report)) {
+          return {fileCount: 1, metadataOnly: true};
+        }
+        await clearUpdateIssueNotificationState('permission');
+        return {fileCount: await installRelease(root, release, files, {tracking, report})};
+      });
       const reloadRequired = release.reload;
       const record = {
         ...tracking,
+        ...(metadataOnly ? {metadataOnly} : {}),
         ver: release.version,
         name: release.name,
         description: release.description,
@@ -1194,7 +1144,7 @@
         background: true
       };
       await finishAutomaticInstall(record, root);
-      return {updated:true,reloaded:false,release,fileCount};
+      return metadataOnly ? {updated:true,metadataOnly,release} : {updated:true,reloaded:false,release,fileCount};
     })().catch(async (error) => {
       const staleDirectoryState = globalThis.BjtuUpdateFileSystem.isInvalidStateError(error);
       if (staleDirectoryState) await clearStoredDirectoryHandle().catch(() => {});

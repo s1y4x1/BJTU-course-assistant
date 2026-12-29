@@ -237,6 +237,85 @@
     return concurrency;
   }
 
+  // Scope notifications to actual transfers, not the lifetime of a dialog or a
+  // persisted status. Concurrent tabs must not close each other's notifications.
+  async function withArchiveProgress(stage, total, run) {
+    const api = global.chrome?.notifications;
+    if (!api?.create || !api.update || !api.clear) return run(() => {});
+    const id = 'bjtu-updater-' + stage + '-' + crypto.randomUUID();
+    const title = stage === 'download' ? '正在下载更新包' : '正在解压更新包';
+    const format = bytes => bytes < 1024 ? bytes + ' B'
+      : bytes < 1048576 ? (bytes / 1024).toFixed(1) + ' KB' : (bytes / 1048576).toFixed(2) + ' MB';
+    const payload = (done, size, label) => {
+      if (!size) return {message: (stage === 'download' ? '已下载 ' : '已解压 ') + format(done)};
+      const progress = Math.min(100, Math.floor(done * 100 / size));
+      return {progress, message: [label, progress + '%', format(done) + ' / ' + format(size)].filter(Boolean).join(' · ')};
+    };
+    let closed = false;
+    let pending;
+    let last = -Infinity;
+    let timer;
+    const warn = error => console.warn('[bjtu] update notification:', error);
+    const clear = async () => {
+      try { await api.clear(id); } catch (error) { warn(error); }
+    };
+    const hide = () => { closed = true; void clear(); };
+    global.addEventListener?.('pagehide', hide, {once:true});
+    // Keep only the newest sample while the OS is processing an update.
+    async function create() {
+      try {
+        await api.create(id, {
+          type: total ? 'progress' : 'basic', title, iconUrl: chrome.runtime.getURL('icons/128.png'),
+          ...payload(0, total), silent: true, requireInteraction: true
+        });
+      } catch (error) {
+        closed = true;
+        warn(error);
+      }
+    }
+    let writing = create();
+    function flush() {
+      timer = null;
+      last = performance.now();
+      writing = writing.then(async () => {
+        if (closed || !pending) return;
+        const value = pending;
+        pending = null;
+        if (!await api.update(id, value)) closed = true;
+      }).catch(warn);
+    }
+    function report(done, size = total, label = '') {
+      if (closed) return;
+      pending = payload(done, size, label);
+      if (timer) return;
+      const delay = 80 - (performance.now() - last);
+      if (delay > 0) timer = setTimeout(flush, delay);
+      else flush();
+    }
+    try {
+      return await run(report);
+    } finally {
+      clearTimeout(timer);
+      if (pending) flush();
+      await writing;
+      closed = true;
+      global.removeEventListener?.('pagehide', hide);
+      await clear();
+    }
+  }
+
+  function readArchiveResponse(response, {signal, onProgress} = {}) {
+    const total = Math.max(0, Number(response.headers.get('content-length')) || 0);
+    return withArchiveProgress('download', total, report =>
+      global.BjtuStreamResponse.readResponse(response, {
+        signal, total, fallbackActualSize: false,
+        onProgress(sample) {
+          report(sample.loaded);
+          return onProgress?.(sample);
+        }
+      }));
+  }
+
   async function processFiles(files, operation, options = {}) {
     const concurrency = await resolveFileConcurrency(files,options);
     let next = 0;
@@ -334,6 +413,8 @@
   }
 
   global.BjtuUpdateFileSystem = {
+    withArchiveProgress,
+    readArchiveResponse,
     clearInstallEntry,
     removeModuleDirectory,
     applyReleaseVersionName,

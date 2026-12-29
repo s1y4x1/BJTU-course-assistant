@@ -1907,21 +1907,11 @@ async function fetchUpdateArchiveWithProgress(url) {
     const total = Math.max(0, Number(response.headers.get('content-length') || 0));
     setVersionDownloadBar({ visible: true, percent: 0, indeterminate: total <= 0 });
     setVersionDownloadTransferStatus({ loaded: 0, total, speed: 0, eta: null });
-    if (!response.body?.getReader) {
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      const elapsedSeconds = Math.max(0.001, (Date.now() - startedAt) / 1000);
-      const speed = bytes.byteLength / elapsedSeconds;
-      setVersionDownloadBar({ visible: true, percent: 100 });
-      setVersionDownloadProgressUi({ visible: true, status: `100% · ${formatDownloadBytes(bytes.byteLength)}`, title: '正在下载更新压缩包', body: '更新压缩包下载完成，正在准备覆盖解压。', phase: 'downloading' });
-      setVersionDownloadTransferStatus({ loaded: bytes.byteLength, total: total || bytes.byteLength, speed, eta: 0 });
-      await globalThis.BjtuUpdateFileSystem.storeArchive(url, versionButtonLatestVersion, bytes);
-      return bytes;
-    }
     let received = 0;
     let sampledAt = performance.now();
     let sampledBytes = 0;
     let smoothedSpeed = 0;
-    const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+    const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
       signal: controller.signal,
       onProgress: ({ loaded }) => {
         resetIdleTimeout();
@@ -2461,34 +2451,40 @@ async function fetchModuleArchive(onProgress) {
   const release = await fetchPreferredLatestRelease();
   const response = await fetch(pickReleaseDownloadUrl(release), { cache: 'no-store' });
   if (!response.ok) throw new Error(`模块下载失败 (${response.status})`);
-  const bytes = await globalThis.BjtuStreamResponse.readResponse(response, {
+  const bytes = await globalThis.BjtuUpdateFileSystem.readArchiveResponse(response, {
     onProgress: ({ loaded, total }) => onProgress?.({ phase: 'download', loaded, total })
   });
   return { bytes, release };
 }
 
 async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release } = {}) {
-  await globalThis.BjtuUpdateFileSystem.processFiles(files, async (item) => {
-    onFileState?.(item, 'extracting');
-    let bytes;
-    try {
-      bytes = await inflateZipEntry(item.entry);
-      if (item.path === 'manifest.json') bytes = globalThis.BjtuUpdateFileSystem.applyReleaseVersionName(bytes, release);
-    } catch (error) {
-      onFileState?.(item, 'failed');
-      throw markVersionUpdateError(error, 'archive');
-    }
-    onFileState?.(item, 'comparing');
-    let written;
-    try {
-      written = await writeBytesToVersionUpdateDirectory(bytes, item.path);
-    } catch (error) {
-      onFileState?.(item, 'failed');
-      throw markVersionUpdateError(error, 'directory');
-    }
-    onFileState?.(item, written ? 'done' : 'skipped');
-    onFileComplete?.({ item, bytes, written });
-  });
+  if (!files.length) return;
+  const fs = globalThis.BjtuUpdateFileSystem;
+  const total = files.reduce((sum, item) => sum + item.entry.uncompressedSize, 0);
+  let done = 0;
+  await fs.withArchiveProgress('extract', total, report =>
+    fs.processFiles(files, async (item) => {
+      onFileState?.(item, 'extracting');
+      let bytes;
+      try {
+        bytes = await inflateZipEntry(item.entry);
+        if (item.path === 'manifest.json') bytes = globalThis.BjtuUpdateFileSystem.applyReleaseVersionName(bytes, release);
+      } catch (error) {
+        onFileState?.(item, 'failed');
+        throw markVersionUpdateError(error, 'archive');
+      }
+      onFileState?.(item, 'comparing');
+      let written;
+      try {
+        written = await writeBytesToVersionUpdateDirectory(bytes, item.path);
+      } catch (error) {
+        onFileState?.(item, 'failed');
+        throw markVersionUpdateError(error, 'directory');
+      }
+      report(done += item.entry.uncompressedSize);
+      onFileState?.(item, written ? 'done' : 'skipped');
+      onFileComplete?.({ item, bytes, written });
+    }));
 }
 
 async function applyModuleSelection({ selected = [], installed = [], onProgress = null } = {}) {
