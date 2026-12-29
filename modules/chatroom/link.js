@@ -99,7 +99,13 @@
       if (status === 'disconnected') s.disconnectTimer ||= setTimeout(() => drop(s), s.target && socket?.readyState === 1 ? 1000 : 15000);
       if (status === 'connected') { clearTimeout(s.disconnectTimer); s.disconnectTimer = null; }
     };
-    s.pc.ondatachannel = ({ channel }) => { if (s.channel || channel.label !== LABEL) channel.close(); else bind(s, channel); };
+    s.pc.ondatachannel = ({ channel }) => {
+      if (s.authenticated && !s.closed && channel.label.startsWith('bjtu-file:')) {
+        const accept = incomingFiles.get(s.peerId + ':' + channel.label);
+        if (accept) return accept(channel);
+      }
+      if (s.channel || channel.label !== LABEL) channel.close(); else bind(s, channel);
+    };
     return s;
   }
   async function gather(s) {
@@ -455,6 +461,28 @@
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
   }
+  const incomingFiles = new Map();
+  function fileChannel(peerId, sid, outgoing, attach) {
+    const link = [...sessions.values()].find(s => s.authenticated && !s.closed && s.peerId === peerId && s.channel?.readyState === 'open');
+    if (!link) return null;
+    const label = 'bjtu-file:' + sid, key = peerId + ':' + label;
+    let channel;
+    const connect = dc => {
+      if (!outgoing) incomingFiles.delete(key);
+      channel = dc;
+      dc.binaryType = 'arraybuffer';
+      attach(dc);
+    };
+    if (outgoing) connect(link.pc.createDataChannel(label, {ordered:true}));
+    else {
+      if (incomingFiles.has(key)) return null;
+      incomingFiles.set(key,connect);
+    }
+    return () => {
+      if (incomingFiles.get(key) === connect) incomingFiles.delete(key);
+      channel?.close();
+    };
+  }
   async function sendPeer(peerId, packet, {directOnly=false}={}) {
     const s = [...sessions.values()].find(x => x.authenticated && x.peerId === peerId && !x.closed && x.channel?.readyState==='open');
     if (!s){
@@ -482,7 +510,7 @@
   }
   globalThis.BjtuChatroomLink = { scan, connect, pairCreate, pairAccept, pairComplete, sendPeer, close,
     get discoveryStatus() { return socket?.readyState === 1 ? 'connected' : opening || socket?.readyState === 0 ? 'connecting' : 'disconnected'; },
-    isConnected,
+    isConnected, fileChannel,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); } };
   globalThis.addEventListener?.('pagehide', () => { close(); listeners.clear(); }, { once: true });
 })();

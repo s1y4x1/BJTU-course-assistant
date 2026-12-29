@@ -3,7 +3,7 @@
  * When background reception is enabled, the offscreen page keeps the signed
  * transport and the peer links. This page must not acquire the engine lease:
  * it borrows state()/action()/subscribe() over a BroadcastChannel and keeps its
- * own RTCPeerConnection for files and screen sharing (the offscreen page cannot
+ * own RTCPeerConnection for screen sharing (the offscreen page cannot
  * call getDisplayMedia). The message protocol stays entirely in the background
  * transport, so closing this page never tears the connection down.
  *
@@ -70,11 +70,51 @@
         send({type: `${CLIENT_PREFIX}RPC`, id, method, name, args});
       });
     }
+    const files = new Map();
+    async function fileChannel(peerId,sid,outgoing,attach) {
+      const id = crypto.randomUUID(), type = CLIENT_PREFIX + 'FILE';
+      let pendingBytes = 0;
+      const dc = Object.assign(new EventTarget(), {
+        readyState:'connecting', bufferedAmount:0,
+        send(data) {
+          if (dc.readyState !== 'open') throw new Error('文件通道未连接');
+          const size = data.byteLength ?? data.length;
+          pendingBytes += size; dc.bufferedAmount += size;
+          send({type,id,data});
+        },
+        close() {
+          if (!files.delete(id)) return;
+          dc.readyState = 'closed';
+          send({type,id,close:true});
+          dc.onclose?.();
+          dc.dispatchEvent(new Event('close'));
+        }
+      });
+      files.set(id, message=>{
+        if (message.close) dc.close();
+        else if (message.open && dc.readyState === 'connecting') {
+          dc.readyState='open';
+          attach(dc);
+        } else if (message.buffered !== undefined) {
+          pendingBytes -= message.ack || 0;
+          dc.bufferedAmount = pendingBytes + message.buffered;
+          if (dc.bufferedAmount <= dc.bufferedAmountLowThreshold) dc.dispatchEvent(new Event('bufferedamountlow'));
+        } else if (message.data !== undefined) dc.onmessage?.({data:message.data});
+      });
+      try {
+        if (await rpc('file',null,{id,peerId,sid,outgoing},3000)) return dc.close;
+      } catch { /* The caller can still negotiate a separate direct link. */ }
+      dc.close();
+      return null;
+    }
     channel.onmessage = (event) => {
       const message = event.data;
       if (!message || message.clientId !== clientId) return;
       lastSeen = Date.now();
       switch (message.type) {
+        case CLIENT_PREFIX + 'FILE':
+          files.get(message.id)?.(message);
+          break;
         case `${CLIENT_PREFIX}HELLO_OK`:
           clearInterval(helloInterval);
           if (!helloDone) { helloDone = true; helloResolve(message); break; }
@@ -161,6 +201,7 @@
       }
     });
     globalThis.BjtuChatroomLink = {
+      fileChannel,
       get discoveryStatus() { return discoveryStatus; },
       async close() {
         // chat.js calls close() from its pagehide handler too; only an explicit

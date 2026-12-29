@@ -41,10 +41,39 @@
     const now = Date.now();
     for (const [id, entry] of clients) if (now - entry.lastSeen > 8000) removeClient(id);
   }
+  async function openClientFile(entry, clientId, {id, peerId, sid, outgoing}) {
+    const files = entry.files ||= new Map();
+    if (!entry.primary || files.size >= 8 || files.has(id)) return false;
+    const post = data => replyClient({type:'BJTUC_ENGINE_CLIENT_FILE',clientId,id,...data});
+    let channel, release;
+    const close = () => {
+      if (!files.delete(id)) return;
+      release();
+      post({close:true});
+    };
+    release = globalThis.BjtuChatroomLink.fileChannel(peerId,sid,outgoing,dc=>{
+      channel = dc;
+      dc.onopen = () => post({open:true});
+      dc.onclose = dc.onerror = close;
+      dc.onmessage = ({data}) => post({data});
+      dc.bufferedAmountLowThreshold = 65536;
+      dc.onbufferedamountlow = () => post({buffered:dc.bufferedAmount});
+      if (dc.readyState === 'open') dc.onopen();
+    });
+    if (!release) return false;
+    files.set(id,{close,send(data){
+      try {
+        channel.send(data);
+        post({ack:data.byteLength ?? data.length,buffered:channel.bufferedAmount});
+      } catch { close(); }
+    }});
+    return true;
+  }
   function removeClient(id) {
     const entry = clients.get(id);
     if (!entry) return;
     clients.delete(id);
+    for (const file of entry.files?.values() || []) file.close();
     setVisible([...clients.values()].some(client => client.visible));
     if (entry.primary) {
       const next = clients.entries().next().value;
@@ -184,6 +213,12 @@
       return;
     }
     if (message.type === 'BJTUC_ENGINE_CLIENT_BYE') { removeClient(clientId); return; }
+    if (message.type === 'BJTUC_ENGINE_CLIENT_FILE') {
+      const file = entry.files?.get(message.id);
+      if (message.close) file?.close();
+      else file?.send(message.data);
+      return;
+    }
     if (message.type !== 'BJTUC_ENGINE_CLIENT_RPC') return;
     if (!clientEligible()) {
       replyClient({type: 'BJTUC_ENGINE_CLIENT_RPC_RESULT', clientId, id: message.id, ok: false, error: '后台聊天室引擎已断开。'});
@@ -192,7 +227,8 @@
     const transport = globalThis.BjtuChatroomTransport;
     if (message.name === 'close') pauseReconnect();
     if (message.name === 'scan') resumeReconnect();
-    const job = message.method === 'state' ? transport.state() : transport.action(message.name, message.args);
+    const job = message.method === 'file' ? openClientFile(entry, clientId, message.args)
+      : message.method === 'state' ? transport.state() : transport.action(message.name, message.args);
     void Promise.resolve(job).then(result => {
       replyClient({type: 'BJTUC_ENGINE_CLIENT_RPC_RESULT', clientId, id: message.id, ok: true, result});
     }, error => {
