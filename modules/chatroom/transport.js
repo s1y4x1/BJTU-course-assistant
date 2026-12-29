@@ -638,9 +638,17 @@
     return p;
   }
   function sharedGroup(peerId) { return data.rooms.some((r) => r.members.includes(publicIdentity.id) && r.members.includes(peerId)); }
-  // File relay frames are high-frequency ephemeral signals. They must not
-  // rewrite the whole persisted state or broadcast a state snapshot per frame.
-  const isFileRelayData = signal => signal?.kind === 'relay-data';
+  // Keep signal order per peer without holding the state queue during adapter I/O.
+  const signalSends = new Map(), signalReceives = new Map();
+  async function orderedSignal(tasks, peerId, fn) {
+    const task = (tasks.get(peerId) || Promise.resolve()).then(fn, fn);
+    tasks.set(peerId, task);
+    try { return await task; }
+    finally { if (tasks.get(peerId) === task) tasks.delete(peerId); }
+  }
+  function validSignal(signal) {
+    return !!signal && typeof signal === 'object' && encoder.encode(JSON.stringify(signal)).length <= 65536;
+  }
   const ephemeralSeen = new Set();
   function rememberEphemeral(seenId) {
     if (ephemeralSeen.has(seenId)) return false;
@@ -1822,13 +1830,16 @@
       emit({type:'state',state:snapshot()});
       return {ok:true};
     }
-    if (name === 'signal' && isFileRelayData(args?.payload)) {
+    args = copy(args);
+    if (name === 'signal') {
       const peerId = id(args.peerId);
-      requirePeer(peerId, !sharedGroup(peerId));
-      const delivery = await deliver([{ peerId, type:'signal', payload:{ to:peerId, signal:args.payload }, directOnly:args.directOnly === true }]);
+      if (!validSignal(args.payload)) fail('无效或过大的信令。');
+      const delivery = await orderedSignal(signalSends, peerId, async () => {
+        await serial(() => requirePeer(peerId, !sharedGroup(peerId)));
+        return deliver([{ peerId, type:'signal', payload:{ to:peerId, signal:args.payload }, directOnly:args.directOnly === true }]);
+      });
       return { ...delivery, ok: delivery.failed === 0, ...(delivery.failed ? { error: delivery.sent ? '部分接收者未能送达，请检查连接。' : '数据未送达，请重新连接。' } : {}) };
     }
-    args = copy(args);
     if (name === 'profile-request') {
       const peerId = id(args.peerId);
       const send = await serial(() => linkedPeers().includes(peerId) && !peer(peerId).blockedByPeer &&
@@ -2179,8 +2190,6 @@
         queueMessage(m, effects, true);
         return {messageId: m.id};
       }
-      case 'signal':
-        requirePeer(args.peerId, !sharedGroup(args.peerId)); enqueue(effects, args.peerId, name, { to: args.peerId, signal: args.payload }, args.directOnly === true); return {};
       case 'mark-offline': {
         data.lastOfflineAt = Date.now();
         return {};
@@ -2465,10 +2474,6 @@
         enqueue(effects, from, 'message-result', {messageId:payload.id, status:'accepted'});
         return {type:'message-received', peerId:from, conversationId, createdAt:payload.createdAt};
       }
-      case 'signal':
-        if (!allowed(from) && !sharedGroup(from)) fail('直连信令需要先添加好友或加入同一群聊。');
-        if (payload.to !== publicIdentity.id || !payload.signal || typeof payload.signal !== 'object' || encoder.encode(JSON.stringify(payload.signal)).length > 65536) fail('无效或非本人的信令。');
-        return { type: 'signal', peerId: from, payload: payload.signal };
       case 'friend-request':
         token(payload.requestId);
         if (!peer(from).friend && !data.requests.some((r) => r.type === 'friend' && r.from === from)) {
@@ -2607,19 +2612,28 @@
     await ready;
     let packet;
     try { packet = typeof value === 'string' ? JSON.parse(value) : copy(value); } catch { return { ok: false, error: '无效协议包。' }; }
-    if (!domainTypes.has(packet?.type) || packet.from !== peerId || !await verifyPacket(packet)) return { ok: false, error: '身份、签名或协议类型校验失败。' };
-    if (packet.type === 'signal' && isFileRelayData(packet.payload?.signal)) {
-      if (packet.from === publicIdentity.id) return { ok:false, error:'拒绝来自本机身份的协议包。' };
-      const from = packet.from, payload = packet.payload;
-      if (payload.to !== publicIdentity.id || !payload.signal || typeof payload.signal !== 'object' || encoder.encode(JSON.stringify(payload.signal)).length > 65536) return { ok:false, error:'无效或非本人的信令。' };
-      const p = peer(from);
-      if (!p) return { ok:false, error:'请先完成经过认证的连接握手。' };
-      if (!allowed(from) && !sharedGroup(from)) return { ok:false, error:'直连信令需要先添加好友或加入同一群聊。' };
-      if (!rememberEphemeral(from + ':' + packet.id)) return { ok:true, duplicate:true, sent:0, failed:0 };
-      p.lastSeen = Date.now();
-      emit({ type:'signal', peerId:from, payload:payload.signal });
-      return { ok:true, duplicate:false, sent:0, failed:0 };
+    const invalid = { ok: false, error: '身份、签名或协议类型校验失败。' };
+    if (!domainTypes.has(packet?.type) || packet.from !== peerId) return invalid;
+    const verified = verifyPacket(packet);
+    if (packet.type === 'signal') {
+      return orderedSignal(signalReceives, peerId, async () => {
+        if (!await verified) return invalid;
+        return serial(() => {
+          if (packet.from === publicIdentity.id) return { ok:false, error:'拒绝来自本机身份的协议包。' };
+          const from = packet.from, payload = packet.payload;
+          if (payload.to !== publicIdentity.id || !validSignal(payload.signal)) return { ok:false, error:'无效或非本人的信令。' };
+          const p = peer(from);
+          if (!p) return { ok:false, error:'请先完成经过认证的连接握手。' };
+          if (!allowed(from, !sharedGroup(from))) return { ok:false, error:'直连信令需要先添加好友或加入同一群聊。' };
+          const seenId = from + ':' + packet.id;
+          if (data.seen.includes(seenId) || !rememberEphemeral(seenId)) return { ok:true, duplicate:true, sent:0, failed:0 };
+          p.lastSeen = Date.now();
+          emit({ type:'signal', peerId:from, payload:payload.signal });
+          return { ok:true, duplicate:false, sent:0, failed:0 };
+        });
+      });
     }
+    if (!await verified) return invalid;
     if (packet.type === 'profile-request') {
       const send = await serial(() => linkedPeers().includes(peerId) && allowProfileRefresh(profileReplies,peerId));
       if (!send) return {ok:true};
