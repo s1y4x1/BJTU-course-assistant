@@ -7,6 +7,7 @@
   let hideTimer = 0;
   let activeOverlay = null;
   let activeTransitionEnd = null;
+  let documentDismissBound = false;
 
   const getOverlay = () => document.getElementById('app-splash');
   const tasks = new Map();
@@ -135,7 +136,16 @@
 
   function bindOverlayClick() {
     const overlay = getOverlay();
-    if (!overlay || overlay.dataset.splashDismissBound === '1') return;
+    if (!overlay) return;
+    if (!documentDismissBound) {
+      documentDismissBound = true;
+      // 淡出阶段浮层不拦截鼠标事件；在捕获阶段监听点击，只提前移除浮层，
+      // 不阻止事件继续传给下方页面，保持鼠标穿透。
+      document.addEventListener('click', () => {
+        if (root.classList.contains('app-splash-leaving')) removeOverlay();
+      }, true);
+    }
+    if (overlay.dataset.splashDismissBound === '1') return;
     overlay.dataset.splashDismissBound = '1';
     overlay.addEventListener('click', () => {
       finished = true;
