@@ -616,6 +616,9 @@ html[data-color-scheme="dark"] button.invert-selection-btn {
   border-color: #fff !important;
   color: #000 !important;
 }
+html[data-color-scheme="dark"] button.invert-selection-btn:hover:not(:disabled) {
+  background:#cbd5e1 !important;
+}
 
 html[data-color-scheme="dark"] .platform-qr-login-status,
 html[data-color-scheme="dark"] .platform-qr-login-tip {
@@ -1030,9 +1033,18 @@ html:root[data-color-scheme] :is(.version-modal-card,.account-progress-card,.moo
   --popup-alpha:var(--bjtu-balanceQr-alpha,.5);
   --popup-filter:var(--bjtu-balanceQr-filter,blur(8px));
 }
+.llm-chat-ops-popover {
+  --popup-alpha:var(--bjtu-llmOpsPopover-alpha,.5);
+  --popup-filter:var(--bjtu-llmOpsPopover-filter,blur(8px));
+}
+.option-tip-popover {
+  --popup-alpha:var(--bjtu-optionTipPopover-alpha,.5);
+  --popup-filter:var(--bjtu-optionTipPopover-filter,blur(8px));
+}
 
 html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card,
+    .llm-chat-ops-popover, .option-tip-popover) {
   backdrop-filter:var(--popup-filter);
 }
 html :is(.ve-header-qr-tooltip,#__bjtu_qr_tooltip__,.balance-qr-anchor .balance-qr-popup) {
@@ -1041,12 +1053,20 @@ html :is(.ve-header-qr-tooltip,#__bjtu_qr_tooltip__,.balance-qr-anchor .balance-
   color:inherit !important;
 }
 html[data-color-scheme] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card,
+    .llm-chat-ops-popover, .option-tip-popover) {
   background-color:rgba(255,255,255,var(--popup-alpha)) !important;
 }
 html[data-color-scheme="dark"] :is(.ve-student-pop, .ve-teacher-pop, .ve-course-teacher-pop,
-    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card) {
+    .ve-notice-pop, .citel-participants-pop, .academic-course-hover-card, .mail-message-preview-card,
+    .llm-chat-ops-popover, .option-tip-popover) {
   background-color:rgba(15,23,42,var(--popup-alpha)) !important;
+}
+html[data-color-scheme="dark"] .llm-chat-ops-popover {
+  background-color:rgba(30,41,59,var(--popup-alpha)) !important;
+}
+html[data-color-scheme="dark"] .option-tip-popover {
+  background-color:rgba(23,32,51,var(--popup-alpha)) !important;
 }
 
 .balance-qr-anchor .balance-qr-popup {

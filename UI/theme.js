@@ -78,6 +78,8 @@
     mailPreview: '邮件预览浮窗',
     balanceQr: '余额二维码',
     dialogs: '更新与确认弹窗',
+    llmOpsPopover: 'AI 助手操作弹窗',
+    optionTipPopover: '选项提示浮窗',
     appAcademic: '教务系统',
     appChatroom: '聊天室',
     appLepao: '步道乐跑',

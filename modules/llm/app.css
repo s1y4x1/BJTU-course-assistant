@@ -933,6 +933,42 @@ html[data-color-scheme="dark"] .llm-chat-ops-popover {
   color: #e2e8f0;
 }
 
+.llm-chat-ops-popover button.invert-selection-btn {
+  flex: none;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  background: #000;
+  color: #fff;
+}
+
+.llm-chat-ops-popover button.invert-selection-btn:hover:not(:disabled) {
+  background: #333;
+}
+
+.llm-chat-ops-popover button.invert-selection-btn:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+html[data-color-scheme="dark"] .llm-chat-ops-popover button.invert-selection-btn {
+  background: #fff !important;
+  border-color: #fff !important;
+  color: #000 !important;
+}
+
+html[data-color-scheme="dark"] .llm-chat-ops-popover button.invert-selection-btn:hover:not(:disabled) {
+  background: #cbd5e1 !important;
+}
+
 .llm-chat-ops-group-title {
   font-size: 12px;
   font-weight: 600;
