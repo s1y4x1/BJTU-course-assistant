@@ -861,7 +861,7 @@ async function initFullscreenModuleButtons() {
         scrollBody.inert = visible;
         view.classList.toggle('showing-options', visible);
         if (optionsLayer) optionsLayer.hidden = !visible;
-        settings.textContent = visible ? '←' : '⚙︎';
+        settings.textContent = visible ? '↩' : '⚙︎';
         settings.title = visible ? '返回页面' : moduleLabel + '设置';
         settings.setAttribute('aria-label', settings.title);
       };

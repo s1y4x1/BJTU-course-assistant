@@ -55,7 +55,8 @@
       const url = new URL(String(rawUrl || ''));
       const extension = new URL(chrome.runtime.getURL('/'));
       if (url.protocol !== extension.protocol || url.host !== extension.host) return false;
-      return !/\/(?:offscreen|background)(?:[/.]|$)/i.test(url.pathname);
+      return url.pathname !== '/modules/updater/progress.html'
+        && !/\/(?:offscreen|background)(?:[/.]|$)/i.test(url.pathname);
     } catch {
       return false;
     }
@@ -120,7 +121,7 @@
         [STATUS_KEY]:{...record,status:'complete',checkedAt:Date.now(),directoryName:root.name}
       });
       await notifyUpdateComplete({version:record.ver,name:record.name,hasName:record.hasName},
-        `已更新到 ${record.hasName ? `${record.name} (${record.ver})` : record.ver}，刷新页面后生效。`).catch(() => {});
+        `已更新到 ${record.versionName}，刷新页面后生效。`).catch(() => {});
       return;
     }
     const pending = {...record, waitForPages:true};
@@ -131,10 +132,11 @@
       [STATUS_KEY]:{...pending,status:'awaiting-reload',checkedAt:Date.now(),directoryName:root.name}
     });
     chrome.alarms.create('bjtu-update-pending-reload',{periodInMinutes:1});
+    if (pendingReloadPromise && await pendingReloadPromise) return;
     if (await reloadPendingUpdate()) return;
     await createSystemNotification(`${COMPLETE_NOTIFICATION_PREFIX}${normalizeVersion(record.ver)}`, {
       type:'basic',iconUrl:'icons/128.png',title:'BJTU 课程助手已后台更新',
-      message:`已更新到 ${record.name || record.ver}，重新加载后生效。是否现在重新加载？`,
+      message:`已更新到 ${record.versionName}，重新加载后生效。是否现在重新加载？`,
       buttons:[{title:'重新加载'}],priority:1
     },'background-update-complete',true).catch(() => {});
   }
@@ -240,7 +242,8 @@
 
   function notificationVersion(release) {
     const version = String(release?.version || '').trim();
-    return release?.hasName ? `${release.name} (${version})` : (version || '新版本');
+    const name = release.manifestVersionName || (release.hasName ? release.name : '');
+    return name && !name.includes(version) ? `${version} ${name}` : name || version || '新版本';
   }
 
   async function notifyUpdateDetected(release, lastNotifiedVersion = '', installUpdate = false, previousDescription = '') {
@@ -1150,6 +1153,7 @@
         ...tracking,
         ...(metadataOnly ? {metadataOnly} : {}),
         ver: release.version,
+        versionName: notificationVersion(release),
         name: release.name,
         description: release.description,
         hasName:release.hasName,
