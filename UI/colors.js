@@ -30,7 +30,7 @@
     platformVe:'智慧课程平台', platformYkt:'雨课堂', platformMrjzy:'每日交作业',
     platformJlgj:'接龙管家', platformMooc:'中国大学MOOC', platformXuetangx:'学堂在线', platformCitel:'CITEL', platformPhyvlab:'物理在线',
     button: '操作按钮',
-    link: '链接', checkbox: '复选框',
+    link: '链接', checkbox: '单选按钮/复选框',
     pendingCard: '未交作业', overdueCard: '逾期作业', doneCard: '已交作业',
     resource: '资源下载', replay: '回放下载', assessment: '课程考核记录表下载', archive: '归档下载',
     copy: '复制', download: '下载', teacherPendingCard: '未了作业（教师）', teacherOverdueCard: '过时作业（教师）'
@@ -360,6 +360,7 @@
     marqueeEnabled = marquee !== false;
     global.BjtuTheme.applyBackgroundColors(settings);
     Object.keys(defaults).forEach((key) => {
+      if (key === 'link' || key === 'checkbox') return; // Managed by applyBackgroundColors, including skin defaults.
       document.documentElement.toggleAttribute(`data-custom-color-${key.toLowerCase()}`, !!settings[key]);
       if (settings[key] || ['resource', 'replay', 'assessment', 'archive', 'copy', 'download'].includes(key)) {
         const color = settings[key] || defaults[key];
@@ -385,11 +386,22 @@
       const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
       return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="option-default-btn" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
     }).join('');
+    // Preview locally without broadcasting every picker movement to the underlying app.
+    let saveTimer;
+    function flushColors() {
+      if (!saveTimer) return;
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      void chrome.storage.local.set({ [storageKey]: { ...settings } });
+    }
+    grid.addEventListener('change', flushColors);
+    global.addEventListener('pagehide', flushColors);
     grid.addEventListener('input', (event) => {
       const key = event.target.dataset.componentColor;
       if (!key) return;
       apply({ ...settings, [key]: event.target.value });
-      void chrome.storage.local.set({ [storageKey]: { ...settings } });
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(flushColors, 200);
     });
     grid.addEventListener('click', (event) => {
       const key = event.target.dataset.resetColor;
