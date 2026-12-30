@@ -84,6 +84,7 @@
     academicSchedule: '教务课表浮窗',
     academicExam: '教务考试浮窗',
     mailPreview: '邮件预览浮窗',
+    chatroomEditor: '聊天室编辑弹窗',
     balanceQr: '余额二维码',
     dialogs: '更新与确认弹窗',
     llmOpsPopover: 'AI 助手操作弹窗',

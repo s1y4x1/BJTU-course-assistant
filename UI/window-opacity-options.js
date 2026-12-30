@@ -7,6 +7,7 @@
     if (id.startsWith('academic')) return ['academic'];
     if (id === 'balanceQr') return ['ecard', 'campusnet'];
     if (id === 'mailPreview') return ['mail'];
+    if (id === 'chatroomEditor') return ['chatroom'];
     if (id === 'llmOpsPopover') return ['llm'];
     return [];
   }
