@@ -1441,27 +1441,20 @@ const PARALLEL_LIMIT_KEY = 'parallelLimit';
 const uploadParallelLimitInput = document.getElementById('upload-parallel-limit');
 function fitUploadParallelLimit(input) {
   const slot = input.closest('.parallel-limit-slot');
-  const bar = slot.parentElement;
-  const controls = [...bar.children].filter(el => el !== slot);
-  // The slot comes first in DOM order, so equal order places it before the row's first control.
-  controls.forEach((el, i) => { el.style.order = i; });
+  const bar = slot.closest('.workspace-section-header');
+  const controls = [bar.querySelector('.workspace-section-title'), ...slot.parentElement.children].filter(el => el !== slot);
   const observer = new ResizeObserver(() => {
     const width = bar.getBoundingClientRect().width;
     const gap = parseFloat(getComputedStyle(bar).columnGap);
     const needed = slot.getBoundingClientRect().width + gap;
-    // Pack the required controls first, then prepend the optional input to a row with space.
-    let start = 0, used = 0;
-    for (const [i, el] of controls.entries()) {
+    // Reserve the first row for required controls before fitting the optional input.
+    let used = 0;
+    for (const el of controls) {
       const size = el.getBoundingClientRect().width;
       if (!size) continue;
-      if (used && used + gap + size > width) {
-        if (used + needed <= width) break;
-        start = i;
-        used = 0;
-      }
+      if (used && used + gap + size > width) break;
       used += (used ? gap : 0) + size;
     }
-    slot.style.order = String(start);
     slot.inert = needed <= gap || used + needed > width;
   });
   for (const el of [bar, slot, ...controls]) observer.observe(el);

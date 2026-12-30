@@ -904,10 +904,10 @@ body.platform-column-resizing {
 }
 .workspace-section-header {
     display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
     margin: 0 0 6px;
 }
 #extension-downloads-section [hidden] { display:none !important; }
@@ -941,20 +941,15 @@ body.platform-column-resizing {
 .extension-download-dedup-actions [value="delete"] { background:#dc2626; }
 .extension-download-dedup-actions [value="delete"]:hover:not(:disabled) { background:#b91c1c; }
 .resource-row-title > input[type="checkbox"] { vertical-align:middle; }
-.workspace-section-controls {
-    display: flex;
-    flex: 1 1 0;
-    align-items: center;
-    align-content: flex-start;
-    gap: 6px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    min-width: 0;
-    max-width: 100%;
+.workspace-section-controls { display:contents; }
+.workspace-selection-actions { display:flex; gap:6px; width:max-content; max-width:100%; }
+.workspace-section-header .workspace-selection-actions > button.btn[id] {
+    flex: 0 1 auto;
+    white-space: normal;
 }
 .workspace-section-header > .workspace-section-title {
     flex: 0 0 auto;
-    margin: 0;
+    margin: 0 auto 0 0;
     font-size: var(--bjtu-font-size-zeroTitle, 24px);
     font-weight: 700;
     line-height: 1.2;
