@@ -3578,3 +3578,24 @@ async function setupUninstallConversationNotifications(list) {
   chrome.storage.onChanged.addListener(changed);
   await render();
 }
+for (const trigger of document.querySelectorAll('.extension-image-preview-trigger')) {
+  const image = trigger.querySelector('img[data-qr-text]');
+  async function showQr() {
+    trigger.removeEventListener('mouseenter', showQr);
+    trigger.removeEventListener('focus', showQr);
+    try {
+      const {loadScript} = globalThis.BjtuModuleRegistry;
+      await loadScript('QR/vendor/qrcode.min.js');
+      const qr = globalThis.qrcode(0, 'M');
+      qr.addData(image.dataset.qrText);
+      qr.make();
+      image.src = qr.createDataURL(6,24);
+      await Promise.all(['QR/vendor/jsQR.min.js','QR/lepao-qr-art.js'].map(path => loadScript(path)));
+      globalThis.BjtuLepaoQrArt.enhance(image, image.dataset.qrText, image.dataset.qrProvider);
+    } catch (error) {
+      console.warn('[bjtu] footer QR:', error.message);
+    }
+  }
+  trigger.addEventListener('mouseenter', showQr);
+  trigger.addEventListener('focus', showQr);
+}

@@ -3,6 +3,8 @@
   'use strict';
   const origin='https://s1y4x1.github.io';
   const glyphs={
+    wechatPay:['00011111000','01111111110','11111111100','11111110001','11011000111',
+      '11100001111','11110011111','01111111110','00111111100','00110000000','01000000000'],
     wechat:['10001','10001','10001','10001','01010','01010','00100'],
     qq:['01110','10001','10001','10001','10101','10010','01101']
   };
@@ -22,10 +24,11 @@
   function config(text,provider){
     const glyph=glyphs[provider];if(!glyph)throw new Error('未知扫码方式');
     let pixels='';
-    for(let y=0;y<9;y++)for(let x=0;x<9;x++)pixels+=x>=2&&x<7&&y>=1&&y<8?glyph[y-1][x-2]:'0';
+    const size=glyph.length+2, left=(size-glyph[0].length)/2;
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)pixels+=glyph[y-1]?.[x-left] || '0';
     return {text,version:0,ecc:'H',encoding:'Byte',moduleSize:8,margin:32,
       foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
-      overlay:{x:'center',y:'center',width:9,height:9,pixels}};
+      overlay:{x:'center',y:'center',width:size,height:size,pixels}};
   }
   function enhance(image,input,provider,{onState=()=>{}}={}){
     const requestId=crypto.randomUUID(),original=image.src;

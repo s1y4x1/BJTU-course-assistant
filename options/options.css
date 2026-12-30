@@ -669,3 +669,4 @@ html[data-color-scheme="dark"] .updater-proxy-metrics[data-state="error"] { colo
 .updater-progress-mode-options input[type="radio"] { width:auto; height:auto; margin:0; flex:none; }
 .updater-progress-mode-options label { display:inline-flex; align-items:center; gap:4px; margin:0; }
 .updater-progress-mode-options label.is-disabled { opacity:.5; cursor:not-allowed; }
+.extension-image-preview iframe { position:fixed; inset:0; width:1px; height:1px; opacity:0; pointer-events:none; border:0; }
