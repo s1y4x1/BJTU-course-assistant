@@ -176,6 +176,13 @@
     const card = backgroundColors[scheme === 'dark' ? 'cardDark' : 'cardLight'];
     document.documentElement.style.setProperty('--bjtu-card-background', /^#[0-9a-f]{6}$/i.test(String(card || '')) ? card : CARD_DEFAULTS[scheme]);
     const button = backgroundColors.button;
+    for (const key of ['link','checkbox']) {
+      const value = backgroundColors[key];
+      const custom = /^#[0-9a-f]{6}$/i.test(value || '');
+      document.documentElement.toggleAttribute('data-custom-color-' + key, custom);
+      if (custom) document.documentElement.style.setProperty('--bjtu-color-' + key, value);
+      else document.documentElement.style.removeProperty('--bjtu-color-' + key);
+    }
     document.documentElement.style.setProperty('--bjtu-color-button', /^#[0-9a-f]{6}$/i.test(String(button || '')) ? button : skinColor('button'));
     for (const [platform, fallback] of Object.entries({Ve:'#1565c0',Ykt:'#5096f5',Mrjzy:'#29a9fc',Jlgj:'#ffd243',Mooc:'#00cc7e',Xuetangx:'#1769fe',Citel:'#f98012',Phyvlab:'#00796B'})) {
       const color = backgroundColors['platform' + platform];

@@ -1102,3 +1102,12 @@ html .conversation-heading #conversation-back {
   .chatroom-conversation-open .conversation-heading #conversation-back,
   html.llm-chatroom-view .conversation-heading #conversation-back { display:inline-block; }
 }
+html[data-custom-color-checkbox] body input[type="checkbox"] {
+  accent-color:var(--bjtu-color-checkbox) !important;
+}
+html[data-custom-color-link] body :is(a, .url-link, .resource-url, .back-home-link,
+    .extension-image-preview-trigger, .option-action-link, .module-functional-page-link):not(
+    .platform-link, .platform-status-btn *, .timeline-course *, .course-card-identity *,
+    [style*="--bjtu-color-platform"], .module-options-page-link, .btn, .hw-card-title, .homework-title *) {
+  color:var(--bjtu-color-link) !important;
+}
