@@ -147,7 +147,6 @@ html.app-options-loading .right-column,
 html.app-options-loading .page-top-config {
     transition: none !important;
 }
-.platform-options-slot { min-width:24px; justify-content:flex-end; }
 .save-uploads-options-slot { min-width:24px; }
 .workspace-section-header .save-uploads-toggle { display:flex; align-items:center; gap:6px; font-size:12px; color:#475569; cursor:pointer; white-space:nowrap; }
 
@@ -2081,9 +2080,9 @@ body.homework-submission-open .upload-select-caption { display:inline; }
     padding-bottom: 10px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 4px;
+    flex-wrap: wrap;
 }
 #course-list-empty-placeholder {
     font-size: var(--bjtu-font-size-body, 13px) !important;
@@ -2140,6 +2139,7 @@ body.course-helper-focus.course-platform-independent-scroll #course-list.platfor
 }
 .course-header > span:first-child {
     flex: 0 0 auto;
+    margin-right: auto;
     white-space: nowrap;
 }
 .course-helper-even-widths {
@@ -2160,22 +2160,10 @@ body.course-helper-focus.course-platform-independent-scroll #course-list.platfor
 .course-helper-even-widths:hover { background: #dbeafe; }
 .course-helper-even-widths[hidden] { display: none !important; }
 body.course-helper-focus .course-helper-even-widths:not([hidden]) { display: inline-flex; }
-.course-header .platform-options-slot {
-    flex: 1 1 auto;
-    min-width: 0;
-    align-self: center;
-}
+.course-header .platform-options-slot,
 .platform-status-actions {
-    display: flex;
-    flex: 1 1 auto;
-    width: 100%;
-    min-width: 0;
-    align-items: center;
-    align-self: center;
-    gap: 4px;
-    flex-wrap: wrap;
+    display: contents;
     white-space: normal;
-    justify-content: flex-end;
 }
 .platform-status-btn {
     border: 0;
