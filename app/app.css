@@ -108,12 +108,7 @@ html[data-color-scheme="dark"] .app-splash-version {
     opacity:1;
 }
 #app-splash-tasks [data-state="failed"] { --accent:#ef4444 !important; }
-#app-splash-progress {
-    width:min(100%,360px); height:6px; flex:none; appearance:none;
-    border:none; border-radius:999px; overflow:hidden;
-}
-#app-splash-progress::-webkit-progress-bar { background:#94a3b840; }
-#app-splash-progress::-webkit-progress-value { background:var(--bjtu-color-button,#1976d2); }
+#app-splash-progress { width:min(100%,360px); flex:none; }
 @keyframes appSplashIconIn {
     from { opacity: 0; transform: scale(.88); }
     to { opacity: 1; transform: scale(1); }
@@ -208,8 +203,7 @@ html[data-color-scheme="dark"] #paste-file-btn {
 .btn:where(:not(.invert-selection-btn)):hover { background-color: #45a049; }
 
 .file-item { border: 1px solid #eee; padding: 10px; margin-bottom: 10px; border-radius: 4px; background:#fff; }
-.progress-bar-container { width: 100%; background-color: #e5e7eb; height: 3px; border-radius: 0; margin-top: 5px; overflow: hidden; }
-.progress-bar { height: 100%; background-color: #4CAF50; width: 0%; transition: width 0.2s; text-align: left; line-height: 0; color: transparent; font-size: 0; border-radius: 0; overflow: hidden; }
+.progress-bar-container { margin-top:5px; }
 
 .account-init-card,
 .account-recovery-card {
@@ -227,18 +221,6 @@ html[data-color-scheme="dark"] #paste-file-btn {
 }
 .account-init-download-progress {
     margin-top: 12px;
-}
-.account-init-download-progress .progress-bar {
-    background-color: #0ea5e9;
-}
-.account-init-download-progress.indeterminate .progress-bar {
-    width: 35% !important;
-    transition: none;
-    animation: account-init-download-progress-indeterminate 1s linear infinite;
-}
-@keyframes account-init-download-progress-indeterminate {
-    from { transform: translateX(-110%); }
-    to { transform: translateX(290%); }
 }
 .account-init-actions {
     display: flex;
@@ -1090,19 +1072,7 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     flex: 1;
     min-width: 0;
 }
-.resource-total-progress-wrap .progress-bar-container {
-    margin-top: 0;
-    position: relative;
-    background-color: #f1f1f1;
-}
-.resource-total-progress-wrap .progress-bar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 2;
-    background-color: #4CAF50;
-    width: 0%;
-}
+.resource-total-progress-wrap .progress-bar-container { margin-top:0; }
 .resource-total-meta {
     margin-bottom: 4px;
     font-size: 14px;
@@ -1243,16 +1213,6 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 }
 .resource-download-progress .progress-bar-container {
     margin-top: 0;
-}
-.resource-download-progress .progress-bar {
-    background: #4CAF50;
-    width: 0;
-}
-.resource-download-progress .progress-bar-container.is-indeterminate .progress-bar,
-.resource-total-progress-wrap .progress-bar-container.is-indeterminate .progress-bar {
-    width: 35% !important;
-    transition: none !important;
-    animation: account-init-download-progress-indeterminate 1s linear infinite !important;
 }
 .resource-download-meta {
     margin-top: 3px;
@@ -1506,19 +1466,7 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
     color: #94a3b8;
     text-shadow: none;
 }
-.upload-total-progress-wrap .progress-bar-container {
-    margin-top: 0;
-    position: relative;
-    background-color: #f1f1f1;
-}
-.upload-total-progress-wrap .progress-bar {
-    position: absolute;
-    top: 0;
-    left: 0;
-    z-index: 2;
-    background-color: #4CAF50;
-    width: 0%;
-}
+.upload-total-progress-wrap .progress-bar-container { margin-top:0; }
 #total-speed {
     color: #000;
     font-weight: 700;
@@ -1847,8 +1795,7 @@ a.homework-type-badge { text-decoration:none; }
 .homework-progress-row { display:grid; grid-template-columns:auto minmax(40px,1fr); align-items:center; gap:8px; width:100%; margin-top:4px; color:#666; font-size:12px; }
 .homework-progress-label { display:inline-flex; align-items:center; gap:3px; white-space:nowrap; }
 .homework-progress-value { font-variant-numeric:tabular-nums; }
-.homework-progress-track { display:block; width:100%; height:3px; overflow:hidden; background:#bfdbfe; }
-.homework-progress-track > span { display:block; height:100%; }
+.homework-progress-track { display:block; }
 .homework-progress-spinner { display:inline-block; width:10px; height:10px; border-width:1px; border-color:#64748b; border-top-color:transparent; }
 .deadline-countdown--normal {
     display: inline-block;

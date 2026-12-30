@@ -43,13 +43,13 @@
     sakura: { backgroundLight: '#fff3f7', backgroundDark: '#241827', button: '#b63b73' }
   };
   function skinColor(key) {
-    if (key === 'link' || key === 'checkbox') {
+    if (['link','checkbox','progress'].includes(key)) {
       const accents = {
         mist:['#007f77','#55dec7'], christmas:['#116443','#61d698'],
         spring:['#b32126','#ff8878'], sakura:['#b63b73','#ffa4cb']
       };
       const {skin, colorScheme} = document.documentElement.dataset;
-      return accents[skin]?.[colorScheme === 'dark' ? 1 : 0];
+      return accents[skin]?.[colorScheme === 'dark' ? 1 : 0] || '#1976d2';
     }
     return (skinColors[document.documentElement.dataset.skin] || skinColors.classic)[key];
   }
@@ -186,14 +186,10 @@
     document.documentElement.style.setProperty('--bjtu-card-background', /^#[0-9a-f]{6}$/i.test(String(card || '')) ? card : CARD_DEFAULTS[scheme]);
     const button = backgroundColors.button;
     const accent = skinColor('link');
-    if (accent) document.documentElement.style.setProperty('--skin-primary', accent);
-    else document.documentElement.style.removeProperty('--skin-primary');
-    for (const key of ['link','checkbox']) {
-      const value = backgroundColors[key] || accent;
-      const custom = /^#[0-9a-f]{6}$/i.test(value || '');
-      document.documentElement.toggleAttribute('data-custom-color-' + key, custom);
-      if (custom) document.documentElement.style.setProperty('--bjtu-color-' + key, value);
-      else document.documentElement.style.removeProperty('--bjtu-color-' + key);
+    document.documentElement.style.setProperty('--skin-primary', accent);
+    for (const key of ['link','checkbox','progress']) {
+      const value = backgroundColors[key];
+      document.documentElement.style.setProperty('--bjtu-color-' + key, /^#[0-9a-f]{6}$/i.test(value || '') ? value : accent);
     }
     document.documentElement.style.setProperty('--bjtu-color-button', /^#[0-9a-f]{6}$/i.test(String(button || '')) ? button : skinColor('button'));
     for (const [platform, fallback] of Object.entries({Ve:'#1565c0',Ykt:'#5096f5',Mrjzy:'#29a9fc',Jlgj:'#ffd243',Mooc:'#00cc7e',Xuetangx:'#1769fe',Citel:'#f98012',Phyvlab:'#00796B'})) {

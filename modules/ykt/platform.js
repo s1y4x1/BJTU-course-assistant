@@ -479,8 +479,7 @@ function renderYktHomeworkItems(courseId, items) {
       ? globalThis.BjtuHomeworkUi.progressHtml({
           ratio: it?.video_progress_ratio,
           loading: !!it?.video_progress_loading,
-          escape: escapeHtml,
-          color: '#5096f5'
+          escape: escapeHtml
         })
       : (progressText ? `<div style="font-size:12px;color:#666;">进度：${escapeHtml(progressText)}</div>` : '');
     const hasScore = it?.score !== null && it?.score !== undefined && String(it.score) !== '';

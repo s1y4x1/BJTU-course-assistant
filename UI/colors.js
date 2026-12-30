@@ -11,7 +11,7 @@
     courseCardLight:global.BjtuTheme.cardDefaults.light,courseCardDark:global.BjtuTheme.cardDefaults.dark,
     fileCardLight:global.BjtuTheme.cardDefaults.light,fileCardDark:global.BjtuTheme.cardDefaults.dark,
     button: '#1976d2',
-    link: '#1976d2', checkbox: '#1976d2',
+    link: '#1976d2', checkbox: '#1976d2', progress: '#1976d2',
     platformVe:'#1565c0', platformYkt:'#5096f5', platformMrjzy:'#29a9fc',
     platformJlgj:'#ffd243', platformMooc:'#00cc7e', platformXuetangx:'#1769fe', platformCitel:'#f98012', platformPhyvlab:'#00796B',
     pendingCard: '#fff5e6', overdueCard: '#ffe6e6', doneCard: '#e6ffe6',
@@ -30,7 +30,7 @@
     platformVe:'智慧课程平台', platformYkt:'雨课堂', platformMrjzy:'每日交作业',
     platformJlgj:'接龙管家', platformMooc:'中国大学MOOC', platformXuetangx:'学堂在线', platformCitel:'CITEL', platformPhyvlab:'物理在线',
     button: '操作按钮',
-    link: '链接', checkbox: '单选按钮/复选框',
+    link: '链接', checkbox: '单选按钮/复选框', progress: '进度条',
     pendingCard: '未交作业', overdueCard: '逾期作业', doneCard: '已交作业',
     resource: '资源下载', replay: '回放下载', assessment: '课程考核记录表下载', archive: '归档下载',
     copy: '复制', download: '下载', teacherPendingCard: '未了作业（教师）', teacherOverdueCard: '过时作业（教师）'
@@ -360,7 +360,7 @@
     marqueeEnabled = marquee !== false;
     global.BjtuTheme.applyBackgroundColors(settings);
     Object.keys(defaults).forEach((key) => {
-      if (key === 'link' || key === 'checkbox') return; // Managed by applyBackgroundColors, including skin defaults.
+      if (['link','checkbox','progress'].includes(key)) return; // Managed by applyBackgroundColors, including skin defaults.
       document.documentElement.toggleAttribute(`data-custom-color-${key.toLowerCase()}`, !!settings[key]);
       if (settings[key] || ['resource', 'replay', 'assessment', 'archive', 'copy', 'download'].includes(key)) {
         const color = settings[key] || defaults[key];

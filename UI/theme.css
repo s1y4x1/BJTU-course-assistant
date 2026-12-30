@@ -297,10 +297,54 @@ html[data-color-scheme="dark"] .upload-file-head-row .inline-status[data-tone="s
   --upload-status-color: #4ade80;
 }
 
-html[data-color-scheme="dark"] .progress-bar-container:not(.result-area *),
-html[data-color-scheme="dark"] .resource-total-progress-wrap .progress-bar-container,
-html[data-color-scheme="dark"] .upload-total-progress-wrap .progress-bar-container {
-  background: #334155;
+/* Native and custom progress indicators share the same track, fill and sweep. */
+:root {
+  --bjtu-color-progress:#1976d2;
+  --bjtu-progress-track:color-mix(in srgb, var(--bjtu-color-progress) 20%, #94a3b820);
+}
+progress, .progress-bar-container, .homework-progress-track, .option-download-progress-track,
+.academic-external-script-progress-track, .captcha-core-progress-track, .captcha-model-progress-track,
+.mj-video-asset-progress-track, .mj-external-script-progress-track {
+  width:100%;
+  height:4px;
+  border-radius:2px;
+  overflow:hidden;
+  background:var(--bjtu-progress-track);
+}
+.progress-bar-container > .progress-bar, .homework-progress-track > span, .option-download-progress-bar,
+.academic-external-script-progress-bar, .captcha-core-progress-bar, .captcha-model-progress-bar,
+.mj-video-asset-progress-bar, .mj-external-script-progress-bar {
+  display:block;
+  width:0;
+  height:100%;
+  border-radius:inherit;
+  background:var(--bjtu-color-progress);
+  transition:width .15s ease;
+}
+progress { appearance:none; border:0; accent-color:var(--bjtu-color-progress); }
+progress::-webkit-progress-bar { background:transparent; }
+progress::-webkit-progress-value { background:var(--bjtu-color-progress); border-radius:inherit; }
+progress::-moz-progress-bar { background:var(--bjtu-color-progress); border-radius:inherit; }
+progress:indeterminate {
+  background-image:linear-gradient(var(--bjtu-color-progress),var(--bjtu-color-progress));
+  background-repeat:no-repeat;
+  background-size:35% 100%;
+  animation:bjtu-native-progress-sweep 1s linear infinite;
+}
+@keyframes bjtu-native-progress-sweep {
+  from { background-position:-54% 0; }
+  to { background-position:154% 0; }
+}
+:is(.indeterminate,.is-indeterminate) :is(.progress-bar,.option-download-progress-bar,
+    .academic-external-script-progress-bar,.captcha-core-progress-bar,.captcha-model-progress-bar,
+    .mj-video-asset-progress-bar,.mj-external-script-progress-bar) {
+  width:35% !important;
+  transition:none;
+  animation:bjtu-progress-sweep 1s linear infinite;
+}
+@keyframes bjtu-progress-sweep {
+  from { transform:translateX(-100%); }
+  to { transform:translateX(286%); }
 }
 
 .version-modal-mask {
@@ -1097,10 +1141,10 @@ html .conversation-heading #conversation-back {
   .chatroom-conversation-open .conversation-heading #conversation-back,
   html.llm-chatroom-view .conversation-heading #conversation-back { display:inline-block; }
 }
-html[data-custom-color-checkbox] body input:is([type="checkbox"], [type="radio"]) {
+html[data-color-scheme] body input:is([type="checkbox"], [type="radio"]) {
   accent-color:var(--bjtu-color-checkbox) !important;
 }
-html[data-custom-color-link] body :is(a, .homework-toggle-label, .homework-toggle-arrow, .url-link, .resource-url, .back-home-link,
+html[data-color-scheme] body :is(a, .homework-toggle-label, .homework-toggle-arrow, .url-link, .resource-url, .back-home-link,
     .extension-image-preview-trigger, .option-action-link, .module-functional-page-link):not(
     .platform-link, .platform-status-btn *, .timeline-course *, .course-card-identity *,
     [style*="--bjtu-color-platform"], .module-options-page-link, .btn, .hw-card-title, .homework-title *,

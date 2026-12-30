@@ -197,7 +197,7 @@
     </div>`;
   }
 
-  function progressHtml({ ratio = 0, label = '进度', loading = false, escape = (value) => String(value ?? ''), color = '#1769fe', className = '' } = {}) {
+  function progressHtml({ ratio = 0, label = '进度', loading = false, escape = (value) => String(value ?? ''), className = '' } = {}) {
     const normalized = Math.max(0, Math.min(1, Number(ratio) || 0));
     const percentNumber = normalized * 100;
     const percent = percentNumber >= 99.95
@@ -206,7 +206,7 @@
     const value = loading
       ? `<span class="spinner homework-progress-spinner" style="${spinnerPhaseStyle()}"></span>`
       : `<span class="homework-progress-value">${escape(percent)}</span>`;
-    return `<div class="homework-progress-row ${escape(className)}"><span class="homework-progress-label">${escape(label)} ${value}</span><span class="homework-progress-track"><span style="width:${percentNumber}%;background:${escape(color)}"></span></span></div>`;
+    return `<div class="homework-progress-row ${escape(className)}"><span class="homework-progress-label">${escape(label)} ${value}</span><span class="homework-progress-track"><span style="width:${percentNumber}%"></span></span></div>`;
   }
 
   function toggleLabels(kind) {

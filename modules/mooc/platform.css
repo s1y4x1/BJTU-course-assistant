@@ -43,7 +43,6 @@
 .mooc-progress-title { font-size:var(--bjtu-font-size-primaryTitle, 20px); font-weight:700; color:#0f172a; }
 .mooc-progress-title a { color:#00cc7e; text-decoration:none; }
 .mooc-progress-summary { margin:4px 0 8px; color:#334155; font-size:13px; overflow-wrap:anywhere; }
-.mooc-progress-bar { background:#00cc7e; }
 .mooc-progress-log { margin-top:10px; overflow:auto; min-height:80px; font-size:12px; line-height:1.5; color:#475569; }
 .mooc-progress-line { padding:3px 0; overflow-wrap:anywhere; }
 .mooc-progress-line.success { color:#00a866; }

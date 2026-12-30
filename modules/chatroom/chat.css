@@ -46,7 +46,6 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 .history-sync-option-group { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; }
 .history-sync-option-title { color:var(--chat-muted); font-weight:600; }
 .history-sync-file { display:flex; flex-direction:column; gap:3px; padding:5px 0; }
-.history-sync-file progress { width:100%; height:8px; accent-color:var(--chat-accent); }
 .history-sync-file-meta { font-size:var(--bjtu-font-size-auxiliary,11px); }
 .history-sync-members { display:flex; flex-direction:column; gap:2px; color:var(--chat-muted); font-size:var(--bjtu-font-size-auxiliary,11px); }
 .history-sync-actions { display:flex; flex-wrap:wrap; gap:6px; }
@@ -261,8 +260,7 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
 .file-preview pre:not(.bjtu-md-codeblock) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .file-preview > :is(.file-open, .file-delete, .file-script) { display:inline-flex; width:max-content; margin-top:8px; margin-right:8px; }
 .file-preview > .file-delete { border-color:#b91c1c; background:#b91c1c; color:#fff; }
-.transfer progress { width:100%; margin:8px 0; accent-color:var(--chat-accent); }
-.transfer-total-progress { display:block; width:100%; margin:8px 0; accent-color:var(--chat-accent); }
+.transfer progress, .transfer-total-progress { display:block; margin:8px 0; }
 .chatroom-page .transfer-actions { flex-wrap:nowrap; align-items:center; }
 .transfer-heading { font-weight:600; margin-top:6px; }
 .chatroom-page .transfer-details { margin:8px 0 0; padding:6px 0; }

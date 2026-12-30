@@ -610,7 +610,7 @@ function uploadFile(file, fileId, job) {
     if (window.filesData[fileId]) window.filesData[fileId].uploaded = 0;
     progressBar.style.width = '0%';
     sizeProgressDisplay.innerHTML = `(${renderFileSizePair(0, file.size)})`;
-    progressBar.style.backgroundColor = '#4CAF50';
+    progressBar.style.removeProperty('background-color');
 
     const fd = new FormData();
     fd.append('file', file);

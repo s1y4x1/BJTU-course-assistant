@@ -81,27 +81,6 @@
   flex-basis:100%;
 }
 
-.captcha-core-progress-track {
-  width:100%;
-  height:4px;
-  overflow:hidden;
-  border-radius:2px;
-  background:#dbeafe;
-}
-
-.captcha-core-progress-bar {
-  width:0;
-  height:100%;
-  border-radius:inherit;
-  background:#2563eb;
-  transition:width .15s ease;
-}
-
-.captcha-core-progress.is-indeterminate .captcha-core-progress-bar {
-  width:35%;
-  animation:captchaCoreProgressIndeterminate 1s ease-in-out infinite;
-}
-
 .mis-captcha-section {
   margin-top: 0;
 }
@@ -245,11 +224,6 @@ html[data-color-scheme="dark"] .mis-captcha-status-right #casCaptchaDelete:not(:
   background: #991b1b;
 }
 
-@keyframes captchaCoreProgressIndeterminate {
-  from { transform:translateX(-110%); }
-  to { transform:translateX(300%); }
-}
-
 .captcha-model-item {
   gap: 8px 12px;
   box-sizing: border-box;
@@ -354,32 +328,6 @@ html[data-color-scheme="dark"] .mis-captcha-status-right #casCaptchaDelete:not(:
   font-weight: 500;
 }
 
-.captcha-model-progress-track {
-  width: 100%;
-  height: 4px;
-  overflow: hidden;
-  border-radius: 2px;
-  background: #dbeafe;
-}
-
-.captcha-model-progress-bar {
-  width: 0;
-  height: 100%;
-  border-radius: inherit;
-  background: #2563eb;
-  transition: width .15s ease;
-}
-
-.captcha-model-progress.is-indeterminate .captcha-model-progress-bar {
-  width: 35%;
-  animation: captchaProgressIndeterminate 1s ease-in-out infinite;
-}
-
-@keyframes captchaProgressIndeterminate {
-  from { transform: translateX(-110%); }
-  to { transform: translateX(300%); }
-}
-
 html[data-color-scheme="dark"] .captcha-options-card {
   border-color: #334155;
   background: #111827;
@@ -404,8 +352,6 @@ html[data-color-scheme="dark"] .captcha-core-status {
 
 html[data-color-scheme="dark"] .captcha-core-name { color:#e2e8f0; }
 html[data-color-scheme="dark"] #captchaCoreStatusValue.error { color:#fca5a5; }
-html[data-color-scheme="dark"] .captcha-core-progress-track { background:#1e3a5f; }
-html[data-color-scheme="dark"] .captcha-core-progress-bar { background:#60a5fa; }
 
 html[data-color-scheme="dark"] .captcha-model-size,
 html[data-color-scheme="dark"] .captcha-model-state,
@@ -416,6 +362,3 @@ html[data-color-scheme="dark"] .captcha-model-loading {
 html[data-color-scheme="dark"] .captcha-model-state.error {
   color: #fca5a5;
 }
-
-html[data-color-scheme="dark"] .captcha-model-progress-track { background:#1e3a5f; }
-html[data-color-scheme="dark"] .captcha-model-progress-bar { background:#60a5fa; }
