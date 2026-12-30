@@ -62,7 +62,8 @@
 .academic-schedule-period span { margin-top:3px; color:#64748b; font-size:11px; }
 .academic-schedule-course { position:relative; min-width:0; padding:3px 0 7px; line-height:1.45; overflow-wrap:anywhere; }
 .academic-schedule-course + .academic-schedule-course { margin-top:5px; padding-top:7px; border-top:1px dashed #cbd5e1; }
-.academic-schedule-course-code { color:#2563eb; font-weight:700; }
+.academic-schedule-course-code { display:block; color:var(--bjtu-color-link,#1976d2); font-weight:700; text-decoration:none; }
+a.academic-schedule-course-code:hover { text-decoration:underline; }
 .academic-schedule-course-name { margin-top:2px; font-weight:600; }
 .academic-schedule-course-detail, .academic-schedule-course-location { margin-top:2px; color:#64748b; font-size:var(--bjtu-font-size-auxiliary,11px); }
 .academic-schedule-selection-status { display:inline-block; margin-top:3px; color:#16a34a; font-weight:700; }
@@ -88,7 +89,7 @@
 }
 .academic-course-hover-card[hidden] { display:none !important; }
 .academic-course-hover-section + .academic-course-hover-section { margin-top:9px; padding-top:8px; border-top:1px solid rgba(148,163,184,.65); }
-.academic-course-hover-heading { display:block; margin-bottom:4px; color:#1d4ed8; }
+.academic-course-hover-heading { display:block; margin-bottom:4px; color:var(--bjtu-color-link,#1976d2); }
 .academic-course-hover-record + .academic-course-hover-record { margin-top:6px; padding-top:6px; border-top:1px dashed rgba(148,163,184,.65); }
 .academic-course-hover-field { display:flex; align-items:flex-start; }
 .academic-course-hover-label { flex:0 0 auto; color:#475569; font-weight:600; }
@@ -108,9 +109,7 @@ html[data-color-scheme="dark"] .academic-score-table th,
 html[data-color-scheme="dark"] .academic-score-table td { border-color:#334155; }
 html[data-color-scheme="dark"] .academic-exam-countdown .deadline-countdown-normal { color:#f8fafc; }
 html[data-color-scheme="dark"] .academic-schedule-course + .academic-schedule-course { border-top-color:#475569; }
-html[data-color-scheme="dark"] .academic-schedule-course-code { color:#60a5fa; }
 html[data-color-scheme="dark"] .academic-course-hover-card { border-color:rgba(100,116,139,.75); background:rgba(15,23,42,.75); color:#f8fafc; }
-html[data-color-scheme="dark"] .academic-course-hover-heading { color:#93c5fd; }
 html[data-color-scheme="dark"] .academic-course-hover-label { color:#cbd5e1; }
 
 @media (max-width:760px) {

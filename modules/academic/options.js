@@ -1930,8 +1930,18 @@
   function appendScheduleCourse(cell, course) {
     const item = document.createElement('div');
     item.className = 'academic-schedule-course';
+    const courseCode = normalizedAcademicCourseCode(course?.courseCode);
+    const detailCode = courseCode || String(course?.courseCode || '').trim().match(/^(?=.*\d)[A-Z0-9-]{6,}$/i)?.[0];
+    const code = document.createElement(detailCode ? 'a' : 'div');
+    code.className = 'academic-schedule-course-code';
+    code.textContent = course?.courseCode || '-';
+    if (detailCode) {
+      code.href = `https://aa.bjtu.edu.cn/course/course/${detailCode}/`;
+      code.target = '_blank';
+      code.rel = 'noopener noreferrer';
+    }
+    item.appendChild(code);
     for (const [className, value] of [
-      ['academic-schedule-course-code', course?.courseCode || '-'],
       ['academic-schedule-course-name', course?.name || '-'],
       ['academic-schedule-course-detail', [course?.weekText, course?.teacher].filter(Boolean).join(' · ')],
       ['academic-schedule-course-location', course?.location || '-']
@@ -1948,7 +1958,6 @@
       item.appendChild(status);
     }
     const semester = String(scheduleData?.label || '').trim();
-    const courseCode = normalizedAcademicCourseCode(course?.courseCode);
     bindAcademicCourseHover(item, () => ({
       source: 'schedule',
       courseCode,
