@@ -173,6 +173,8 @@
     font-size: 13px;
     text-align: center;
 }
+.toolbar-pin-actions .toolbar-pin-details { background:var(--bjtu-color-button,#1976d2); color:#fff; }
+.toolbar-pin-actions .toolbar-pin-details:hover { background:color-mix(in srgb,var(--bjtu-color-button,#1976d2),#000 12%); }
 .toolbar-pin-later { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 .toolbar-pin-later:hover { background: #e2e8f0; }
 .toolbar-pin-never { background: #dc2626; color: #fff; border: 1px solid #dc2626; }

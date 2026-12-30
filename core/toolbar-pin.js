@@ -70,6 +70,8 @@
     modal.setAttribute('aria-modal', 'true');
     modal.style.display = 'none';
     const icons = toolbarIcons();
+    const isChrome = navigator.userAgentData?.brands?.some(({ brand }) => brand === 'Google Chrome')
+      ?? (/\bChrome\//.test(navigator.userAgent) && !/\b(?:Edg|OPR)\//.test(navigator.userAgent));
     modal.innerHTML = `
       <div class="version-modal-card toolbar-pin-card">
         <div class="version-modal-header">
@@ -83,12 +85,20 @@
           </ol>
         </div>
         <div class="toolbar-pin-actions">
+          ${isChrome ? '<button type="button" class="btn toolbar-pin-details">前往固定</button>' : ''}
           <button type="button" class="btn toolbar-pin-never">不再提醒</button>
           <button type="button" class="btn toolbar-pin-later">稍后再说</button>
         </div>
       </div>`;
     document.body.appendChild(modal);
 
+    modal.querySelector('.toolbar-pin-details')?.addEventListener('click', async () => {
+      try {
+        await chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
+      } catch {
+        showToast('无法打开扩展详情页，请按上方步骤手动固定', 'warning');
+      }
+    });
     modal.querySelector('.toolbar-pin-later')?.addEventListener('click', () => closeModal());
     modal.querySelector('.toolbar-pin-never')?.addEventListener('click', async () => {
       try { await chrome.storage.local.set({ [REMINDER_KEY]: false }); } catch {}
