@@ -3,8 +3,40 @@
   'use strict';
   const origin='https://s1y4x1.github.io';
   const glyphs={
-    wechatPay:['00011111000','01111111110','11111111100','11111110001','11011000111',
-      '11100001111','11110011111','01111111110','00111111100','00110000000','01000000000'],
+    wechatLarge:[
+      '1111000000000001111',
+      '1111000000000001111',
+      '0111100000000011110',
+      '0111100000000011110',
+      '0011110000000111100',
+      '0011110000000111100',
+      '0001110000000111000',
+      '0001111000001111000',
+      '0001111000001111000',
+      '0000111100011110000',
+      '0000111100011110000',
+      '0000011100011100000',
+      '0000011110111100000',
+      '0000011110111100000',
+      '0000001111111000000',
+      '0000001111111000000',
+      '0000000111110000000',
+      '0000000111110000000',
+      '0000000011100000000'
+    ],
+    wechatPay:[
+      '00011111000',
+      '01111111110',
+      '11111111000',
+      '11111100011',
+      '10110001111',
+      '11000011111',
+      '11100111111',
+      '01111111110',
+      '00111111100',
+      '00110000000',
+      '01000000000'
+    ],
     wechat:['10001','10001','10001','10001','01010','01010','00100'],
     qq:['01110','10001','10001','10001','10101','10010','01101']
   };
@@ -21,12 +53,11 @@
       return code.data;
     }finally{bitmap.close();}
   }
-  function config(text,provider,{version=0,iconSize}={}){
+  function config(text,provider,{version=0}={}){
     const glyph=glyphs[provider];if(!glyph)throw new Error('未知扫码方式');
     let pixels='';
-    const height=iconSize || glyph.length, size=height+(iconSize?4:2);
-    const index=(i,length)=>Math.floor((i+.5-size/2)*glyph.length/height+length/2);
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++)pixels+=glyph[index(y,glyph.length)]?.[index(x,glyph[0].length)] || '0';
+    const size=glyph.length+2, left=(size-glyph[0].length)/2;
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)pixels+=glyph[y-1]?.[x-left] || '0';
     return {text,version,ecc:'H',encoding:'Byte',moduleSize:8,margin:32,
       foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
       overlay:{x:'center',y:'center',width:size,height:size,pixels}};

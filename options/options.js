@@ -3591,7 +3591,7 @@ for (const trigger of document.querySelectorAll('.extension-image-preview-trigge
       qr.make();
       image.src = qr.createDataURL(6,24);
       await Promise.all(['QR/vendor/jsQR.min.js','QR/lepao-qr-art.js'].map(path => loadScript(path)));
-      globalThis.BjtuLepaoQrArt.enhance(image, image.dataset.qrText, image.dataset.qrProvider, {version:14, iconSize:23});
+      globalThis.BjtuLepaoQrArt.enhance(image, image.dataset.qrText, image.dataset.qrProvider, {version:13});
     } catch (error) {
       console.warn('[bjtu] footer QR:', error.message);
     }
