@@ -416,6 +416,65 @@ function applyPlatformOrderToOptions(order = currentPlatformOrder) {
   });
 }
 
+function createOptionsProgress() {
+  const bar = document.getElementById('optionsLoadProgress');
+  const tasks = new Map();
+  let history;
+  let finished = false;
+  chrome.storage.local.get('optionsTaskTimings').catch(() => ({})).then(stored => {
+    history = Object.fromEntries(Object.entries(stored.optionsTaskTimings || {})
+      .filter(([, ms]) => Number.isFinite(ms) && ms > 0));
+    render();
+  });
+
+  function render() {
+    if (!history || !tasks.size || finished) return;
+    let total = 0, done = 0;
+    const next = {};
+    // Reserve last visit's tasks until each group has been discovered.
+    if (!tasks.get('section:general')?.ms) {
+      for (const [id, ms] of Object.entries(history)) {
+        if (tasks.has(id)) continue;
+        if (optionsSectionNavDiscoveryComplete && !id.startsWith('section:')) continue;
+        total += ms;
+      }
+    }
+    for (const [id, task] of tasks) {
+      const previous = history[id];
+      if (!task.weight) {
+        const group = id.split(':')[0];
+        const samples = Object.entries(history);
+        const peers = samples.filter(([key]) => key.split(':')[0] === group);
+        const pool = peers.length ? peers : samples;
+        task.weight = previous || (pool.length ? pool.reduce((sum, [, ms]) => sum + ms, 0) / pool.length : 1);
+      }
+      total += task.weight;
+      if (!task.ms) continue;
+      done += task.weight;
+      next[id] = previous ? previous * .7 + task.ms * .3 : task.ms;
+    }
+    bar.value = done / total;
+    if (done !== total) return;
+    finished = true;
+    setTimeout(() => { bar.hidden = true; }, 200);
+    void chrome.storage.local.set({optionsTaskTimings:next}).catch(console.warn);
+  }
+
+  return function beginTask(id) {
+    const start = performance.now();
+    const task = {};
+    tasks.set(id, task);
+    render();
+    return () => {
+      task.ms = Math.max(1, performance.now() - start);
+      render();
+    };
+  };
+}
+
+const beginOptionsTask = createOptionsProgress();
+const finishOptionsTask = beginOptionsTask('section:general');
+let finishAppearance;
 let optionsSectionNavLoading = true;
 let optionsSectionNavDiscoveryComplete = false;
 let optionsSectionNavObserver = null;
@@ -1513,7 +1572,8 @@ async function initPlatformOptions() {
         };
       }
       if (inserted?.available === false) return;
-      await task();
+      const finish = beginOptionsTask('platform:' + platform);
+      try { await task(); } finally { finish(); }
     } catch (error) {
       console.error(`[bjtu] platform options initialization failed: ${platform}`, error);
       setMsg(`${PLATFORM_ORDER_LABELS[platform] || platform}选项初始化失败：${String(error?.message || error)}`, false);
@@ -2242,21 +2302,23 @@ async function initPlatformOptions() {
   void initPlatformOptions().catch(error => {
     console.error('[bjtu] platform options initialization failed:', error);
     setMsg('平台选项初始化失败：' + String(error?.message || error), false);
-  }).finally(() => document.documentElement.classList.add('options-platforms-ready'));
-  void globalThis.BjtuOptionsModules.initAll({ setMessage: setMsg }).catch(error => {
+  }).finally(() => document.documentElement.classList.add('options-platforms-ready'))
+    .finally(beginOptionsTask('section:platforms'));
+  void globalThis.BjtuOptionsModules.initAll({ setMessage: setMsg, beginTask:beginOptionsTask }).catch(error => {
     console.error('[bjtu] options modules initialization failed:', error);
     setMsg('模块选项初始化失败：' + String(error?.message || error), false);
   });
-  void initPopupSection();
+  void initPopupSection().finally(beginOptionsTask('section:popup'));
   setupOptionsSectionNav();
   setupOptionsCollapse();
   void renderExtensionRuntimeInfo();
-  await globalThis.__bjtuOptionsFragmentsReady;
+  await globalThis.__bjtuOptionsFragmentsReady.finally(beginOptionsTask('section:fragments'));
   renderOptionsSectionNav();
   await globalThis.__bjtuOptionsModulesReady.catch(() => {});
   renderOptionsSectionNav();
   finishOptionsSectionNavDiscovery();
   globalThis.BjtuOptionTips?.setup?.();
+  finishAppearance = beginOptionsTask('section:appearance');
   await globalThis.BjtuUiOrder.ready;
   await setupInstalledModuleOptions();
   const storedUiOrder = await chrome.storage.local.get(['optionsSectionOrder', 'platformOrder']);
@@ -2457,6 +2519,8 @@ async function initPlatformOptions() {
   updateAnimationUi(animationMode, animationSpeed);
   updateFontSizeUi();
   globalThis.BjtuOptionsModules?.revealSection?.('appearance');
+  finishAppearance();
+  finishAppearance = null;
   function updateThemeModeUi(value) {
     const mode = globalThis.BjtuTheme?.normalizeMode(value) || DEFAULT_THEME_MODE;
     const container = document.getElementById('themeMode');
@@ -2815,7 +2879,8 @@ async function initPlatformOptions() {
   };
   updateBackgroundAutoUpdateOptionsDisabled();
   void Promise.all([updaterProgressController?.ready, updaterProxyController?.ready])
-    .then(() => globalThis.BjtuOptionsModules?.revealSection?.('updater'));
+    .then(() => globalThis.BjtuOptionsModules?.revealSection?.('updater'))
+    .finally(beginOptionsTask('section:updater'));
 
   const renderHomeworkReminderAccounts = (context) => {
     if (!(homeworkReminderAccountSelect instanceof HTMLSelectElement)) return;
@@ -3458,6 +3523,8 @@ async function initPlatformOptions() {
 }).finally(() => {
   finishOptionsSectionNavLoading();
   finishOptionsSectionContentLoading();
+  finishAppearance?.();
+  finishOptionsTask();
 });
 
 function resetSettingSection(key) {

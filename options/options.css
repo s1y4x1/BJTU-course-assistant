@@ -199,6 +199,7 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
 .homework-detail-lines-option input { padding:5px 8px; }
 .page-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .options-section-nav {
+  position:relative;
   display:flex;
   flex-wrap:wrap;
   align-items:center;
@@ -210,6 +211,16 @@ html[data-color-scheme="dark"] .ui-order-item { border-color:#475569; background
   background:#f9fafb;
 }
 .options-section-nav[hidden] { display:none; }
+#optionsLoadProgress {
+  position:absolute;
+  bottom:0;
+  left:6px;
+  width:calc(100% - 12px);
+  height:4px;
+  border-radius:4px;
+  pointer-events:none;
+}
+#optionsLoadProgress::-webkit-progress-value { transition:width .14s ease-out; }
 .options-section-nav .options-section-nav-btn {
   margin:0;
   padding:4px 10px;

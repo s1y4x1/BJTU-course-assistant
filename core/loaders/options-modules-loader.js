@@ -243,6 +243,7 @@
       slot.classList.toggle('options-wide-card', options.wide === true);
       host.before(slot);
       jobs.push(async context => {
+        const finish = context.beginTask('module:' + id);
         try {
           await loadModule(slot, id, definition);
           global.BjtuOptionTips?.setup?.();
@@ -259,6 +260,7 @@
         } finally {
           slot.removeAttribute('aria-busy');
           loadingModules.delete(id);
+          finish();
           notifyLoadingChange();
         }
       });
