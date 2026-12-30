@@ -3,50 +3,48 @@
   'use strict';
   const origin='https://s1y4x1.github.io';
   const glyphs={
-    // 19×19 coverage masks + one-module border. Tencent TDesign Icons (MIT):
-    // https://github.com/Tencent/tdesign-icons/tree/main/svg
-    // logo-wechat-stroke-filled.svg
+    // WeChat: https://wxa.wxs.qq.com/wxad-design/yijie/phone-chat-icon-1.png
+    // WeChat Pay: supplied 40×40 SVG. Preserve the eyes and bubble gap at pixel scale.
     wechatLarge:[
-      '0000000000000000000',
-      '0000000000000000000',
-      '0000111111000000000',
-      '0011111111110000000',
-      '0111111111111000000',
-      '0111001100111000000',
-      '1111111111100000000',
-      '1111111110001110000',
-      '1111111100111111100',
-      '1111111011111111110',
-      '0111111011101110111',
-      '0011110011111111111',
-      '0011110011111111111',
-      '0011000011111111111',
-      '0000000011111111110',
-      '0000000001111111110',
-      '0000000000011111100',
-      '0000000000000000100',
-      '0000000000000000000'
+      '0011111111111111100',
+      '0111111111111111110',
+      '1111111111111111111',
+      '1111111111111111111',
+      '1111100000111111111',
+      '1110000000001111111',
+      '1110010001001111111',
+      '1100000000111111111',
+      '1100000001000001111',
+      '1110000010000000111',
+      '1110000100100100111',
+      '1111000100000000011',
+      '1111011100000000111',
+      '1111011110000000111',
+      '1111111111100001111',
+      '1111111111111101111',
+      '1111111111111111111',
+      '0111111111111111110',
+      '0011111111111111100'
     ],
-    // logo-wechatpay-filled.svg
     wechatPay:[
       '0000000000000000000',
-      '0000000000000000000',
-      '0000011111111100000',
+      '0000000111110000000',
       '0000111111111110000',
       '0001111111111111000',
-      '0011111111111110000',
-      '0111111111110001110',
-      '0111101111000011110',
-      '0111100100001111110',
-      '0111110000111111110',
-      '0111110001111111110',
+      '0011111111111111100',
+      '0111111111111110000',
+      '0111111111111000110',
+      '1111011111000011111',
+      '1111100100001111111',
+      '1111100000011111111',
+      '1111110001111111111',
+      '1111110111111111111',
       '0111111111111111110',
       '0011111111111111100',
       '0001111111111111000',
-      '0000111111111110000',
-      '0000111111111000000',
-      '0000100000000000000',
-      '0000000000000000000',
+      '0001111111111110000',
+      '0001111111111000000',
+      '0001000000000000000',
       '0000000000000000000'
     ],
     wechat:['10001','10001','10001','10001','01010','01010','00100'],
@@ -116,14 +114,3 @@
   }
   global.BjtuLepaoQrArt=Object.freeze({decode,config,enhance});
 })(globalThis);
-/* Tencent TDesign Icons (WeChat and WeChat Pay masks)
-MIT License
-
-Copyright (c) 2021-present TDesign
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-*/
