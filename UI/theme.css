@@ -1148,6 +1148,7 @@ html[data-color-scheme] body input:is([type="checkbox"], [type="radio"]) {
 html[data-color-scheme] body :is(a, .homework-toggle-label, .homework-toggle-arrow, .url-link, .resource-url, .back-home-link,
     .extension-image-preview-trigger, .option-action-link, .module-functional-page-link):not(
     .platform-link, .platform-status-btn *, .timeline-course *, .course-card-identity *,
+    .mooc-course-identity *, .xuetangx-course-identity *,
     [style*="--bjtu-color-platform"], .module-options-page-link, .btn, .hw-card-title, .homework-title *,
     .homework-card-title *, .mooc-task-title, .mooc-task-title *, .xuetangx-task-title, .xuetangx-task-title *) {
   color:var(--bjtu-color-link) !important;
