@@ -1480,9 +1480,15 @@ async function initPlatformOptions() {
 
   const platformStatePromise = (async () => {
     const [stored] = await Promise.all([
-      BjtuUpdateState.storage.get(['platformEnabled', 'platformVisible']),
+      BjtuUpdateState.storage.get(['platformEnabled', 'platformVisible', 'platformButtonTextAction']),
       Promise.resolve(globalThis.BjtuModuleRegistry?.ready).catch(() => null)
     ]);
+    setRadioGroup('platformButtonTextAction', stored.platformButtonTextAction === 'open' ? 'open' : 'load');
+    document.getElementById('platformButtonTextAction').addEventListener('change', async ({ target }) => {
+      if (!target.checked) return;
+      await chrome.storage.local.set({ platformButtonTextAction: target.value });
+      setMsg('已应用更改');
+    });
     try { await chrome.storage.sync.remove(['platformEnabled']); } catch {}
     const enabled = normalizePlatformEnabled(stored.platformEnabled);
     const visible = normalizePlatformVisible(stored.platformVisible);
@@ -1493,7 +1499,9 @@ async function initPlatformOptions() {
     return { enabled, visible, effective };
   })();
 
-  const initializePlatform = async (platform, task) => {
+  const jobs = [platformStatePromise];
+  const initializePlatform = (platform, task) => jobs.push(loadPlatform(platform, task));
+  async function loadPlatform(platform, task) {
     try {
       let inserted;
       if (typeof modules?.whenPlatformInserted === 'function') {
@@ -1513,7 +1521,7 @@ async function initPlatformOptions() {
       platformInitialized.add(platform);
       globalThis.BjtuOptionsModules?.markPlatformReady?.(platform);
     }
-  };
+  }
 
   const bindVeActions = () => {
     const bindBtn = byId('bindPortalUsernameBtn');
@@ -1743,6 +1751,7 @@ async function initPlatformOptions() {
     if (area !== 'local') return;
     if (changes.platformEnabled) applyPlatformEnabledUi(changes.platformEnabled.newValue);
     if (changes.platformVisible) applyPlatformVisibleUi(changes.platformVisible.newValue);
+    if (changes.platformButtonTextAction) setRadioGroup('platformButtonTextAction', changes.platformButtonTextAction.newValue === 'open' ? 'open' : 'load');
     if (platformInitialized.has('ve')) {
       if (changes.veAutoLoginOnExpiry) applyBooleanUi('veAutoLoginOnExpiry', changes.veAutoLoginOnExpiry.newValue, true);
       if (changes.autoLoadCourseResourcesEnabled) applyBooleanUi('autoLoadCourseResourcesEnabled', changes.autoLoadCourseResourcesEnabled.newValue, DEFAULT_AUTO_LOAD_COURSE_RESOURCES_ENABLED);
@@ -2226,13 +2235,14 @@ async function initPlatformOptions() {
     });
     updatePlatformDetailDisabled();
   });
+  await Promise.all(jobs);
 }
 
 (async function init() {
   void initPlatformOptions().catch(error => {
     console.error('[bjtu] platform options initialization failed:', error);
     setMsg('平台选项初始化失败：' + String(error?.message || error), false);
-  });
+  }).finally(() => document.documentElement.classList.add('options-platforms-ready'));
   void globalThis.BjtuOptionsModules.initAll({ setMessage: setMsg }).catch(error => {
     console.error('[bjtu] options modules initialization failed:', error);
     setMsg('模块选项初始化失败：' + String(error?.message || error), false);
@@ -2256,7 +2266,6 @@ async function initPlatformOptions() {
   ]);
   const radioOptions = {
     courseHelperCollapsedView: value => value === 'timeline' ? 'timeline' : 'courses',
-    platformButtonTextAction: (value) => value === 'open' ? 'open' : 'load',
     deadlineCountdownStyle: normalizeDeadlineCountdownStyle
   };
   const setRadioOption = (key, value) => {
