@@ -898,7 +898,7 @@ body.platform-column-resizing {
     border-top: 1px solid #e5e7eb;
     border-radius: 0;
     background: transparent;
-    padding: 12px 0 0;
+    padding: 8px 0 0;
     font-size: inherit;
 }
 .workspace-section-header {
@@ -1085,6 +1085,7 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     width: 100%;
 }
 .resource-total-progress-wrap {
+    margin-bottom: 6px;
     flex: 1;
     min-width: 0;
 }
