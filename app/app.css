@@ -1351,9 +1351,9 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 #username-input:not(:placeholder-shown) ~ #jsessionid-input,
 body:not(.popup-mode) #username-input:placeholder-shown ~ .quick-appearance { display:none; }
 .quick-appearance, .quick-appearance label { display:flex; align-items:center; margin:0; white-space:nowrap; }
-.quick-appearance { position:absolute; top:0; right:42px; height:32px; gap:6px; }
-.quick-appearance > * { flex:none; }
-.quick-appearance > .quick-overflow { position:absolute; right:0; visibility:hidden; pointer-events:none; }
+.quick-appearance { position:absolute; inset:0; pointer-events:none; }
+.quick-appearance > * { position:absolute; width:max-content; right:0; transform:translateY(-50%); pointer-events:auto; }
+.quick-appearance > .quick-overflow { visibility:hidden; pointer-events:none; }
 .quick-appearance label { gap:6px; font-size:var(--bjtu-font-size-body,13px); }
 .quick-appearance input { width:auto; margin:0; }
 .homework-attachment-loading {
@@ -1426,7 +1426,6 @@ body:not(.popup-mode) #username-input:placeholder-shown ~ .quick-appearance { di
     white-space: nowrap;
 }
 body.popup-mode .top-inline-controls { padding-right: 80px; }
-body.popup-mode .quick-appearance { right:80px; }
 .android-recommendation .version-modal-card { text-align: center; }
 .compress-upload-choice { font-size:var(--bjtu-font-size-body,13px); }
 .android-recommendation p { font-size: var(--bjtu-font-size-body, 13px); }

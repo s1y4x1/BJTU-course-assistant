@@ -31,23 +31,33 @@ function fitQuickAppearance() {
   const fit = new ResizeObserver(() => {
     const rect = group.getBoundingClientRect();
     if (!rect.height) return;
-    let left = bar.getBoundingClientRect().left;
+    const rows = new Map();
     for (const control of leading) {
       const box = control.getBoundingClientRect();
       if (!box.width) continue;
-      if (box.top >= rect.bottom) {
-        left = rect.right;
-        break;
-      }
-      left = Math.max(left, box.right);
+      // Flex items of different heights share the same vertical center.
+      const center = Math.round(box.top + box.height / 2 - rect.top);
+      rows.set(center, Math.max(rows.get(center) ?? rect.left, box.right));
     }
-    const gap = parseFloat(getComputedStyle(group).columnGap);
-    let space = rect.right - left;
+    const style = getComputedStyle(bar);
+    const gap = parseFloat(style.columnGap);
+    const actionsBottom = group.nextElementSibling.getBoundingClientRect().bottom;
     const widths = items.map(item => item.getBoundingClientRect().width);
-    items.forEach((item, i) => {
-      space -= widths[i] + gap;
-      item.classList.toggle('quick-overflow', space < 0);
-    });
+    let next = 0;
+    for (const [center, left] of [...rows].sort(([a], [b]) => a - b)) {
+      let right = rect.top + center < actionsBottom ? parseFloat(style.paddingRight) : 0;
+      const start = next;
+      let space = rect.right - right - left;
+      while (next < items.length && space >= widths[next] + gap) {
+        space -= widths[next++] + gap;
+      }
+      for (let i = next - 1; i >= start; i--) {
+        items[i].style.top = center + 'px';
+        items[i].style.right = right + 'px';
+        right += widths[i] + gap;
+      }
+    }
+    items.forEach((item, i) => item.classList.toggle('quick-overflow', i >= next));
   });
   for (const element of [bar, ...leading, ...items]) fit.observe(element);
 }
