@@ -103,6 +103,9 @@
     }
     if (data?.code !== undefined && Number(data.code) !== 0) {
       const message = data?.message || `接口返回错误 ${data.code}`;
+      if (/^not_auth$/i.test(String(message).trim())) {
+        return { ok:false, code:'auth', needsSessionWake:true, message:'中国大学MOOC登录已失效，请重新登录' };
+      }
       const auth = /未登录|登录失效|请登录|not.?login/i.test(message) || Number(data.code) === -1001;
       return {
         ok: false,
@@ -210,7 +213,7 @@
             const csrfKey=await waitForCookie('NTESSTUDYSI');
             if(csrfKey){
               const result=await fetchCourseList(csrfKey);
-              if(!result.ok||!result.needsSessionWake)return result;
+              if(!result.needsSessionWake)return result;
             }
           }
         }catch(error){console.info('[bjtu] MOOC 后台首页请求未恢复会话：',error.message);}
@@ -230,7 +233,7 @@
           const csrfKey=await waitForCookie('NTESSTUDYSI');
           if(!csrfKey)return null;
           result=await fetchCourseList(csrfKey);
-          if(!result.ok||!result.needsSessionWake)return result;
+          if(!result.needsSessionWake)return result;
         }
         return result;
       }finally{if(tab?.id!=null)await chrome.tabs.remove(tab.id).catch(()=>{});}
@@ -368,10 +371,11 @@
     let result;
     if (action === 'course-list') {
       result = await fetchCourseList(csrfKey);
-      if(result.ok&&result.needsSessionWake){
+      if(result.needsSessionWake){
         try{
           const restored=await wakeMoocSession();
-          if(restored)result=restored;
+          // A null list after an explicit authentication failure is not a valid empty semester.
+          if (restored && (!restored.needsSessionWake || !restored.ok)) result = restored;
         }catch(error){console.info('[bjtu] MOOC 首页会话恢复失败：',error.message);}
       }
     }
