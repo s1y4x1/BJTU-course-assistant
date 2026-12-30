@@ -36,7 +36,7 @@
   }
 
   function burst(event) {
-    if (!event.isTrusted || !event.detail || !BjtuMotion.isEnabled()) return;
+    if (!event.isTrusted || !event.isPrimary || event.button !== 0 || !BjtuMotion.isEnabled()) return;
     if (throttled && performance.now()-lastFrame < 500) return;
     if (event.clientX < 0 || event.clientX > innerWidth || event.clientY < 0 || event.clientY > innerHeight) return;
     const canvas = document.createElement('canvas');
@@ -146,7 +146,7 @@
   }
 
   function render() {
-    document.removeEventListener('click', burst, true);
+    document.removeEventListener('pointerdown', burst, true);
     const player = scene?.querySelector('audio');
     if (player) {
       player.pause();
@@ -173,7 +173,7 @@
     }
     scene.append(flakes);
     document.body.append(scene);
-    if (skin === 'spring') document.addEventListener('click', burst, true);
+    if (skin === 'spring') document.addEventListener('pointerdown', burst, true);
     if (skin === 'sakura') return;
     const greeting = christmas ? 'Merry Christmas' : '新春快乐';
     const ornament = document.createElement('button');
