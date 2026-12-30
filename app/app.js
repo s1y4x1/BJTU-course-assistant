@@ -2264,17 +2264,18 @@ if (openOptionsBtn) {
   const optionsUrl = chrome.runtime.getURL('options/options.html');
   let optionsDialog;
   const preloadOptions = () => {
-    if (optionsDialog || popupMode) return;
+    if (optionsDialog || sidePanelLlmAvailable) return;
     optionsDialog = document.createElement('dialog');
     optionsDialog.id = 'app-options-dialog';
     const frame = document.createElement('iframe');
     frame.title = '扩展选项';
-    frame.src = optionsUrl;
+    frame.src = popupMode ? optionsUrl + '?popup=1' : optionsUrl;
     optionsDialog.append(frame);
     document.body.append(optionsDialog);
     optionsDialog.addEventListener('cancel', event => {
       event.preventDefault();
-      if (history.state?.appOptions) history.back();
+      if (popupMode) optionsDialog.close();
+      else if (history.state?.appOptions) history.back();
       else {
         history.replaceState(history.state, '', location.pathname + location.search);
         optionsDialog.close();
@@ -2309,13 +2310,14 @@ if (openOptionsBtn) {
       void chrome.tabs.create({url:optionsUrl}).then(tab => groupBjtuOpenedTab(tab.id));
       return;
     }
-    if (typeof popupMode !== 'undefined' && popupMode) {
-      if (sidePanelView && sidePanelLlmAvailable) {
-        try { window.parent?.postMessage({ type: 'BJTU_SIDE_PANEL_TOGGLE' }, '*'); } catch { }
-        return;
-      }
-      // Navigate inside popup iframe instead of opening a new tab.
-      try { window.location.href = '../options/options.html?popup=1'; return; } catch { }
+    if (sidePanelLlmAvailable) {
+      window.parent.postMessage({ type: 'BJTU_SIDE_PANEL_TOGGLE' }, '*');
+      return;
+    }
+    if (popupMode) {
+      preloadOptions();
+      optionsDialog.showModal();
+      return;
     }
     history.pushState({appOptions:true}, '', '#options');
     syncOptions();
