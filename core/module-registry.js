@@ -150,11 +150,13 @@
         .filter(path => !deferred.includes(path))
         .map(path => `modules/${id}/${path}`);
       files.push(...(MODULES[id].sharedFiles || []));
-      const responses = await Promise.all(files.map((path) => fetch(
-        chrome.runtime.getURL(path),
-        { cache: 'no-store' }
-      )));
-      return responses.every((response) => response.ok);
+      const checks = await Promise.all(files.map(async path => {
+        const response = await fetch(chrome.runtime.getURL(path), { cache: 'no-store' });
+        // Only the status is needed. Release each stream without waiting for the other files.
+        void response.body?.cancel?.().catch(() => {});
+        return response.ok;
+      }));
+      return checks.every(Boolean);
     } catch {
       return false;
     }
@@ -177,9 +179,14 @@
     return Object.fromEntries(entries);
   })();
 
+  const splash = global.BjtuAppSplash;
+  splash?.track('registry', installed);
+  splash?.track('databaseReady', global.__bjtuDatabaseMigrationReady, '数据库检查');
+  splash?.plan({moduleSettings:'模块设置'});
   const ready = (async () => {
     await global.__bjtuDatabaseMigrationReady;
     const available = { ...await installed };
+    if (splash) splash.track('moduleSettings', ready);
     for (const id of Object.keys(MODULES)) {
       if ([...withDependencies([id])].some((dependency) => !available[dependency])) available[id] = false;
     }
@@ -209,7 +216,6 @@
     }
     return available;
   })();
-  global.BjtuAppSplash?.track('registry', ready);
 
   function has(id) {
     return global.__bjtuAvailableModules?.[id] === true;
