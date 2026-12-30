@@ -36,7 +36,7 @@
   const DEFAULT_MODE = 'system';
   const BACKGROUND_DEFAULTS = Object.freeze({ light: '#f9f9f9', dark: '#0f172a' });
   const skinColors = {
-    classic: { backgroundLight: BACKGROUND_DEFAULTS.light, backgroundDark: BACKGROUND_DEFAULTS.dark, button: '#1976d2' },
+    classic: { backgroundLight: BACKGROUND_DEFAULTS.light, backgroundDark: BACKGROUND_DEFAULTS.dark, button: '#2563eb' },
     mist: { backgroundLight: '#eef6f7', backgroundDark: '#101e29', button: '#007f77' },
     christmas: { backgroundLight: '#f5f4ef', backgroundDark: '#0d1b12', button: '#b42f3c' },
     spring: { backgroundLight: '#fff5e6', backgroundDark: '#281413', button: '#b32126' },

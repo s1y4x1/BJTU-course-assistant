@@ -2199,11 +2199,16 @@ html[data-color-scheme="dark"] .platform-context-menu-item:hover:not(:disabled) 
 }
 .platform-status-btn.checking { background: #9ca3af; }
 .platform-status-btn.offline { background: #dc2626; }
-.platform-status-btn.online { background: #16a34a; }
+.platform-status-btn.online {
+    border:1.5px solid #16a34a;
+    background:var(--platform-theme);
+    color:contrast-color(var(--platform-theme));
+}
+.platform-status-btn.online .platform-link { color:inherit; }
 .platform-status-btn.online.content-loading {
     background: linear-gradient(90deg,
-        #16a34a 0 var(--platform-load-progress, 0%),
-        #4ade80 var(--platform-load-progress, 0%) 100%);
+        var(--platform-theme) 0 var(--platform-load-progress, 0%),
+        color-mix(in srgb,var(--platform-theme) 75%,white) var(--platform-load-progress, 0%) 100%);
 }
 .platform-status-btn .dot {
     width: 14px;

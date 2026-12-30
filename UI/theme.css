@@ -756,14 +756,15 @@ html[data-color-scheme="dark"] .platform-option-detail {
 #phyvlabPlatformDetail { --platform-theme:var(--bjtu-color-platformPhyvlab,#00796B); }
 #account-recovery-submit { background:var(--bjtu-color-platformVe,#1565c0); color:#fff; }
 #account-recovery-submit:hover { background:color-mix(in srgb,var(--bjtu-color-platformVe,#1565c0),black 15%); }
-.platform-status-btn .platform-link[href*="/ve/"] { color:var(--bjtu-color-platformVe,#1565c0); }
-.platform-status-btn .platform-link[href*="yuketang"] { color:var(--bjtu-color-platformYkt,#5096f5); }
-.platform-status-btn .platform-link[href*="lulufind"] { color:var(--bjtu-color-platformMrjzy,#29a9fc); }
-.platform-status-btn .platform-link[href*="jielong"] { color:var(--bjtu-color-platformJlgj,#ffd243); }
-.platform-status-btn .platform-link[href*="icourse163"] { color:var(--bjtu-color-platformMooc,#00cc7e); }
-.platform-status-btn .platform-link[href*="www.xuetangx"] { color:var(--bjtu-color-platformXuetangx,#1769fe); }
-.platform-status-btn .platform-link[href*="citel"] { color:var(--bjtu-color-platformCitel,#f98012); }
-.platform-status-btn .platform-link[href*="phyvlab"] { color:var(--bjtu-color-platformPhyvlab,#00796B); }
+.platform-status-btn[data-module="ve"] { --platform-theme:var(--bjtu-color-platformVe,#1565c0); }
+.platform-status-btn[data-module="ykt"] { --platform-theme:var(--bjtu-color-platformYkt,#5096f5); }
+.platform-status-btn[data-module="mrjzy"] { --platform-theme:var(--bjtu-color-platformMrjzy,#29a9fc); }
+.platform-status-btn[data-module="jlgj"] { --platform-theme:var(--bjtu-color-platformJlgj,#ffd243); }
+.platform-status-btn[data-module="mooc"] { --platform-theme:var(--bjtu-color-platformMooc,#00cc7e); }
+.platform-status-btn[data-module="xuetangx"] { --platform-theme:var(--bjtu-color-platformXuetangx,#1769fe); }
+.platform-status-btn[data-module="citel"] { --platform-theme:var(--bjtu-color-platformCitel,#f98012); }
+.platform-status-btn[data-module="phyvlab"] { --platform-theme:var(--bjtu-color-platformPhyvlab,#00796B); }
+.platform-status-btn:not(.online) .platform-link { color:var(--platform-theme); }
 
 html[data-color-scheme="dark"] .option-status { color:#b6c2d1; }
 

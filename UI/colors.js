@@ -10,7 +10,7 @@
     cardLight: global.BjtuTheme.cardDefaults.light, cardDark: global.BjtuTheme.cardDefaults.dark,
     courseCardLight:global.BjtuTheme.cardDefaults.light,courseCardDark:global.BjtuTheme.cardDefaults.dark,
     fileCardLight:global.BjtuTheme.cardDefaults.light,fileCardDark:global.BjtuTheme.cardDefaults.dark,
-    button: '#1976d2',
+    button: '#2563eb',
     link: '#1976d2', checkbox: '#1976d2', progress: '#1976d2',
     platformVe:'#1565c0', platformYkt:'#5096f5', platformMrjzy:'#29a9fc',
     platformJlgj:'#ffd243', platformMooc:'#00cc7e', platformXuetangx:'#1769fe', platformCitel:'#f98012', platformPhyvlab:'#00796B',
