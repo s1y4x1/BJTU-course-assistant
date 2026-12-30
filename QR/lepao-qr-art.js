@@ -21,16 +21,17 @@
       return code.data;
     }finally{bitmap.close();}
   }
-  function config(text,provider){
+  function config(text,provider,{version=0,iconSize}={}){
     const glyph=glyphs[provider];if(!glyph)throw new Error('未知扫码方式');
     let pixels='';
-    const size=glyph.length+2, left=(size-glyph[0].length)/2;
-    for(let y=0;y<size;y++)for(let x=0;x<size;x++)pixels+=glyph[y-1]?.[x-left] || '0';
-    return {text,version:0,ecc:'H',encoding:'Byte',moduleSize:8,margin:32,
+    const height=iconSize || glyph.length, size=height+(iconSize?4:2);
+    const index=(i,length)=>Math.floor((i+.5-size/2)*glyph.length/height+length/2);
+    for(let y=0;y<size;y++)for(let x=0;x<size;x++)pixels+=glyph[index(y,glyph.length)]?.[index(x,glyph[0].length)] || '0';
+    return {text,version,ecc:'H',encoding:'Byte',moduleSize:8,margin:32,
       foreground:'#000000',background:'#ffffff',paddingBackground:'original',animate:false,exportImage:true,
       overlay:{x:'center',y:'center',width:size,height:size,pixels}};
   }
-  function enhance(image,input,provider,{onState=()=>{}}={}){
+  function enhance(image,input,provider,{onState=()=>{},...artwork}={}){
     const requestId=crypto.randomUUID(),original=image.src;
     let alive=true,text='',frame=null,timeout=null,verifying=false;
     image.dataset.qrArt='loading';
@@ -43,7 +44,7 @@
       if(!alive||event.origin!==origin||event.source!==frame?.contentWindow||event.data?.protocol!==2)return;
       if(event.data.type==='QR_ART_READY'){
         if(!['bitmap-overlay','image-export'].every(cap=>event.data.capabilities?.includes(cap))){fail();return;}
-        frame.contentWindow.postMessage({protocol:2,requestId,type:'QR_ART_RENDER',config:config(text,provider)},origin);
+        frame.contentWindow.postMessage({protocol:2,requestId,type:'QR_ART_RENDER',config:config(text,provider,artwork)},origin);
       }else if(event.data.requestId===requestId&&event.data.type==='QR_ART_ERROR')fail();
       else if(event.data.requestId===requestId&&event.data.type==='QR_ART_RENDERED'&&!verifying){
         verifying=true;
