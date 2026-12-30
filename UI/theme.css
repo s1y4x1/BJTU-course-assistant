@@ -299,7 +299,7 @@ html[data-color-scheme="dark"] .upload-file-head-row .inline-status[data-tone="s
 
 /* Native and custom progress indicators share the same track, fill and sweep. */
 :root {
-  --bjtu-color-progress:#1976d2;
+  --bjtu-color-progress:light-dark(#0075ff,#99c8ff);
   --bjtu-progress-track:color-mix(in srgb, var(--bjtu-color-progress) 20%, #94a3b820);
 }
 progress, .progress-bar-container, .homework-progress-track, .option-download-progress-track,

@@ -3256,6 +3256,7 @@ async function initPlatformOptions() {
       fontSizeSettings: { ...DEFAULT_FONT_SIZE_SETTINGS },
       dateFormatSettings: {...BjtuDateTime.defaults},
       colorSettings: {},
+      platformButtonThemeEnabled: false,
       homeworkDeadlineGradientEnabled: true,
       homeworkMarqueeEnabled: true
     };

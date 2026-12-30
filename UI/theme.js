@@ -36,7 +36,7 @@
   const DEFAULT_MODE = 'system';
   const BACKGROUND_DEFAULTS = Object.freeze({ light: '#f9f9f9', dark: '#0f172a' });
   const skinColors = {
-    classic: { backgroundLight: BACKGROUND_DEFAULTS.light, backgroundDark: BACKGROUND_DEFAULTS.dark, button: '#2563eb' },
+    classic: { backgroundLight: BACKGROUND_DEFAULTS.light, backgroundDark: BACKGROUND_DEFAULTS.dark, button: '#0963eb' },
     mist: { backgroundLight: '#eef6f7', backgroundDark: '#101e29', button: '#007f77' },
     christmas: { backgroundLight: '#f5f4ef', backgroundDark: '#0d1b12', button: '#b42f3c' },
     spring: { backgroundLight: '#fff5e6', backgroundDark: '#281413', button: '#b32126' },
@@ -45,11 +45,12 @@
   function skinColor(key) {
     if (['link','checkbox','progress'].includes(key)) {
       const accents = {
+        classic:['#0075ff','#99c8ff'],
         mist:['#007f77','#55dec7'], christmas:['#116443','#61d698'],
         spring:['#b32126','#ff8878'], sakura:['#b63b73','#ffa4cb']
       };
       const {skin, colorScheme} = document.documentElement.dataset;
-      return accents[skin]?.[colorScheme === 'dark' ? 1 : 0] || '#1976d2';
+      return (accents[skin] || accents.classic)[colorScheme === 'dark' ? 1 : 0];
     }
     return (skinColors[document.documentElement.dataset.skin] || skinColors.classic)[key];
   }

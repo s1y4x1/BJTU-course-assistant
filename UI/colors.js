@@ -4,14 +4,15 @@
   const storageKey = 'colorSettings';
   const gradientKey = 'homeworkDeadlineGradientEnabled';
   const marqueeKey = 'homeworkMarqueeEnabled';
+  const platformButtonKey = 'platformButtonThemeEnabled';
   const defaults = Object.freeze({
     backgroundLight: global.BjtuTheme.backgroundDefaults.light, backgroundDark: global.BjtuTheme.backgroundDefaults.dark,
     textLight:global.BjtuTheme.textDefaults.light,textDark:global.BjtuTheme.textDefaults.dark,
     cardLight: global.BjtuTheme.cardDefaults.light, cardDark: global.BjtuTheme.cardDefaults.dark,
     courseCardLight:global.BjtuTheme.cardDefaults.light,courseCardDark:global.BjtuTheme.cardDefaults.dark,
     fileCardLight:global.BjtuTheme.cardDefaults.light,fileCardDark:global.BjtuTheme.cardDefaults.dark,
-    button: '#2563eb',
-    link: '#1976d2', checkbox: '#1976d2', progress: '#1976d2',
+    button: '#0963eb',
+    link: '#0075ff', checkbox: '#0075ff', progress: '#0075ff',
     platformVe:'#1565c0', platformYkt:'#5096f5', platformMrjzy:'#29a9fc',
     platformJlgj:'#ffd243', platformMooc:'#00cc7e', platformXuetangx:'#1769fe', platformCitel:'#f98012', platformPhyvlab:'#00796B',
     pendingCard: '#fff5e6', overdueCard: '#ffe6e6', doneCard: '#e6ffe6',
@@ -376,12 +377,23 @@
     refreshEditor();
   }
 
+  function setPlatformButtonTheme(value) {
+    document.documentElement.toggleAttribute('data-platform-button-theme', value === true);
+    const toggle = document.getElementById(platformButtonKey);
+    if (toggle) toggle.checked = value === true;
+  }
+
   let editorBound = false;
   function bindEditor() {
     if (editorBound) return;
     const grid = document.getElementById('componentColorGrid');
     if (!grid) return;
     editorBound = true;
+    const platformToggle = document.getElementById(platformButtonKey);
+    platformToggle.checked = document.documentElement.hasAttribute('data-platform-button-theme');
+    platformToggle.addEventListener('change', () => {
+      void chrome.storage.local.set({ [platformButtonKey]: platformToggle.checked });
+    });
     grid.innerHTML = Object.keys(labels).map((name) => {
       const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
       return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="option-default-btn" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
@@ -468,8 +480,12 @@
   }
 
   global.BjtuColors = Object.freeze({ storageKey, gradientKey, marqueeKey, defaults, normalize, interpolate, deadlineTime, urgency, apply, captureAnimations, restoreAnimations });
-  void chrome.storage.local.get([storageKey, gradientKey, marqueeKey]).then((stored) => apply(stored[storageKey] || {}, stored[gradientKey] !== false, stored[marqueeKey] !== false));
+  void chrome.storage.local.get([storageKey, gradientKey, marqueeKey, platformButtonKey]).then((stored) => {
+    setPlatformButtonTheme(stored[platformButtonKey]);
+    apply(stored[storageKey] || {}, stored[gradientKey] !== false, stored[marqueeKey] !== false);
+  });
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[platformButtonKey]) setPlatformButtonTheme(changes[platformButtonKey].newValue);
     if (area !== 'local' || (!changes[storageKey] && !changes[gradientKey] && !changes[marqueeKey])) return;
     apply(changes[storageKey] ? (changes[storageKey].newValue || {}) : settings,
       changes[gradientKey] ? changes[gradientKey].newValue !== false : gradientEnabled,
