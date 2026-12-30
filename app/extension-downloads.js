@@ -56,7 +56,7 @@
   const active = section.querySelector('.extension-download-active');
   const status = section.querySelector('.resource-space-status');
   const footer = section.querySelector('.resource-space-footer');
-  const totals = footer.querySelector('.resource-total-meta');
+  const totals = footer.querySelector('.extension-transfer-stats');
   const totalBar = footer.querySelector('.progress-bar-container');
   const totalEta = span('resource-dl-eta');
   const updateTotalEta = BjtuTransferEta.create(text => {
@@ -161,6 +161,7 @@
   }
   function syncSelection() {
     const entries = availableFiles();
+    renderFileSummary(status, entries, entry => ({ size:entry.size, checked:selected.has(entry.path) }));
     const any = entries.some(entry => selected.has(entry.path));
     uploadSelected.disabled = deleteSelected.disabled = working || !any;
     invert.disabled = working || !entries.length;
@@ -549,14 +550,7 @@
     list.replaceChildren(...saved.map(renderFile));
     syncSavedRows();
     syncVisibility();
-    if (entries.length) {
-      const bytes = entries.reduce((sum, entry) => sum + entry.size, 0);
-      const size = span('file-size-emphasis', BjtuFileSizeEmphasis.formatBytes(bytes));
-      BjtuFileSizeEmphasis.applyBytes(size, bytes);
-      status.replaceChildren(`共 ${entries.length} 个文件：`, size);
-    } else {
-      status.textContent = readError ? `无法读取下载文件：${readError.message}` : '暂无下载文件';
-    }
+    if (!entries.length && readError) status.textContent = `无法读取下载文件：${readError.message}`;
   }
   const update = () => void refresh().catch(report);
   invert.onclick = () => {

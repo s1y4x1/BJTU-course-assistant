@@ -3007,7 +3007,18 @@ function getSelectedUploadDownloadItems() {
   });
 }
 
+function refreshUploadSummary() {
+  const rows = document.querySelectorAll('#file-list > .file-item, #saved-uploads-section[data-expanded="1"] .saved-uploads-list > .file-item');
+  renderFileSummary(document.getElementById('upload-file-summary'), rows, row => {
+    const checkbox = row.querySelector('.submit-file-check');
+    const id = checkbox?.dataset.fileId || row.dataset.uploadFileId;
+    return { size: window.uploadedFileMetaById?.[id]?.fileSize ?? window.filesData?.[id]?.size, checked: checkbox?.checked };
+  });
+}
+new MutationObserver(refreshUploadSummary).observe(fileList, { childList:true });
+
 function refreshUploadedFileActions() {
+  refreshUploadSummary();
   const invert = document.getElementById('invert-save-uploads-btn');
   if (invert) invert.disabled = !document.querySelector('#file-list .submit-file-check:not(:disabled), #saved-uploads-section[data-expanded="1"] .submit-file-check:not(:disabled)');
   const count = getSelectedUploadDownloadItems().length;
@@ -4419,6 +4430,22 @@ function renderFileSizeText(bytes, text = '') {
   const n = Math.max(0, Number(bytes) || 0);
   const label = text || formatSize(n);
   return `<span class="file-size-emphasis" data-file-size-bytes="${n}" style="${escapeHtml(buildFileSizeEmphasisStyle(n))}">${escapeHtml(label)}</span>`;
+}
+
+function renderFileSummary(target, items, describe) {
+  let total = 0, count = 0, selected = 0;
+  for (const item of items) {
+    const { size, checked } = describe(item);
+    const bytes = Math.max(0, Number(size) || 0);
+    total += bytes;
+    if (checked) {
+      count++;
+      selected += bytes;
+    }
+  }
+  target.innerHTML = count
+    ? `已勾选 ${count} / ${items.length} 个文件：${renderFileSizePair(selected, total)}`
+    : `共 ${items.length} 个文件：${renderFileSizeText(total)}`;
 }
 
 function renderFileSizePair(loaded, total) {

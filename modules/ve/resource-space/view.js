@@ -2,7 +2,7 @@
 
 function setResourceSpaceStatus(text = '', tone = 'normal') {
   if (!resourceSpaceStatus) return;
-  resourceSpaceStatus.textContent = text || `共 ${window.resourceSpaceItems?.length || 0} 个资源文件`;
+  resourceSpaceStatus.textContent = text;
   if (tone === 'error') {
     resourceSpaceStatus.style.color = '#b91c1c';
   } else if (tone === 'success') {
@@ -15,6 +15,9 @@ function setResourceSpaceStatus(text = '', tone = 'normal') {
 }
 
 function refreshResourceSelectedActions() {
+  renderFileSummary(document.getElementById('resource-file-summary'), window.resourceSpaceItems || [], item => ({
+    size:getResourceItemSizeBytes(item), checked:window.resourceSpaceSelected.has(String(item.id))
+  }));
   if (resourceInvertBtn) resourceInvertBtn.disabled = typeof getResourceSpaceSelectableIds !== 'function' || getResourceSpaceSelectableIds().length === 0;
   const selected = typeof getSelectableDownloadItems === 'function'
     ? getSelectableDownloadItems().filter((item) => window.resourceSpaceSelected.has(String(item.id || '')))

@@ -1025,6 +1025,7 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     gap:8px;
     margin-bottom:6px;
 }
+#resource-space-status:empty { display:none; }
 #resource-space-status {
     margin:0;
     max-width:60%;
@@ -1287,7 +1288,14 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     text-shadow: 0 1px 2px rgba(15, 23, 42, 0.3) !important;
 }
 
-.resource-space-status {
+.extension-transfer-stats { display:contents; }
+.workspace-file-summary {
+    margin-right:auto;
+    font-size:var(--bjtu-font-size-body,13px);
+    font-weight:400;
+    overflow-wrap:anywhere;
+}
+.resource-space-status:not(.workspace-file-summary) {
     font-size: 12px;
     color: #64748b;
     margin-bottom: 6px;
