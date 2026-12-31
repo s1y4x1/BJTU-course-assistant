@@ -36,7 +36,7 @@ html.app-splash-enabled #app-splash {
     padding: 24px;
     box-sizing: border-box;
     backdrop-filter:blur(8px);
-    color: #0f172a;
+    color:var(--bjtu-text-color,#0f172a);
     opacity: 1;
     transform: none;
     transition: opacity .45s ease, transform .45s ease;
@@ -51,18 +51,16 @@ html.app-splash-enabled #app-splash::before {
     position:absolute;
     inset:0;
     z-index:-1;
-    background:radial-gradient(circle at 50% 30%, #ffffff 0%, #f1f5f9 55%, #e2e8f0 100%);
+    --splash-base:var(--bjtu-page-background,#f9f9f9);
+    background:radial-gradient(circle at 50% 30%,
+        color-mix(in srgb,var(--splash-base),white 9%),
+        var(--splash-base) 55%,
+        color-mix(in srgb,var(--splash-base),black 10%));
     opacity:calc(1 - .7 * var(--splash-progress,0));
     transition:opacity .18s ease-out;
 }
 html[data-opaque].app-splash-enabled #app-splash { backdrop-filter:none; }
 html[data-opaque].app-splash-enabled #app-splash::before { opacity:1; }
-html[data-color-scheme="dark"].app-splash-enabled #app-splash::before {
-    background: radial-gradient(circle at 50% 30%, #1e293b 0%, #0f172a 55%, #020617 100%);
-}
-html[data-color-scheme="dark"].app-splash-enabled #app-splash {
-    color: #e2e8f0;
-}
 .app-splash-icon {
     width: 96px;
     height: 96px;
