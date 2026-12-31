@@ -21,7 +21,6 @@ body.page-top-config-in-left-column:not(.course-helper-focus) {
     padding-right: 0;
     padding-left: 0;
 }
-body.page-top-config-in-left-column:not(.course-helper-focus) .left-column { padding-left:8px; }
 
 .platform-qr-login-mask { z-index: 10010 !important; }
 
@@ -403,7 +402,7 @@ input[type="text"], input[type="number"], input[type="password"] { padding: 8px;
 @keyframes spin { to { transform: rotate(360deg); } }
 
 .layout-container {
-    --course-helper-split-gap: 12px;
+    --course-helper-split-gap: 0px;
     display: flex;
     gap: var(--course-helper-split-gap);
     align-items: stretch;
@@ -425,7 +424,7 @@ input[type="text"], input[type="number"], input[type="password"] { padding: 8px;
     overflow-y: auto;
     overflow-x: hidden;
     font-size: 14px;
-    padding-right: 8px;
+    padding-inline: 16px;
     box-sizing: border-box;
     scrollbar-gutter: stable;
     transition: flex-grow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
@@ -457,7 +456,7 @@ input[type="text"], input[type="number"], input[type="password"] { padding: 8px;
     --course-header-sticky-bg: #f9f9f9;
     flex: 0 1 auto;
     min-width: 0;
-    width: calc(50% - 6px);
+    width: 50%;
     position: relative;
     top: auto;
     background: #f9f9f9;
@@ -741,7 +740,6 @@ body.platform-column-resizing {
     body { padding: 12px 12px 0; display: flex; }
     .layout-container {
         flex-direction: column;
-        gap: 12px;
         overflow: hidden;
         min-height: 0;
     }
@@ -761,12 +759,11 @@ body.platform-column-resizing {
         scrollbar-width: thin;
     }
     .left-column {
-        flex: 0 0 var(--course-helper-portrait-split-basis, calc(50% - 6px));
+        flex: 0 0 var(--course-helper-portrait-split-basis, 50%);
         min-height: 0;
         max-height: 100%;
         overflow-y: auto;
         overflow-x: hidden;
-        padding-right: 6px;
         transition: flex-basis 0.24s cubic-bezier(0.22, 1, 0.36, 1),
             max-height 0.24s cubic-bezier(0.22, 1, 0.36, 1),
             opacity 0.16s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
