@@ -1,7 +1,6 @@
 {
   "id": "mail",
   "name": "BJTU 邮件系统",
-  "registryOrder": 13,
   "styles": [
     "options.css"
   ],

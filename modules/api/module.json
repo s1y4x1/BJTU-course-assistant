@@ -1,7 +1,6 @@
 {
   "id": "api",
   "name": "扩展接口",
-  "registryOrder": 17,
   "styles": [
     "options.css",
     "operations-ui.css"

@@ -2,7 +2,6 @@
   "id": "ve",
   "name": "智慧课程平台",
   "required": true,
-  "registryOrder": 0,
   "styles": [
     "platform.css",
     "uploader/saved-uploads.css"

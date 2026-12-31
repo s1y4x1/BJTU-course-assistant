@@ -1,7 +1,6 @@
 {
   "id": "sso",
   "name": "统一身份认证",
-  "registryOrder": 12,
   "styles": [
     "options.css"
   ],

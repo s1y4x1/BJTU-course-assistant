@@ -1,7 +1,6 @@
 {
   "id": "MJ",
   "name": "MJ",
-  "registryOrder": 15,
   "activationKey": "mjModuleActivated",
   "styles": [
     "options.css"

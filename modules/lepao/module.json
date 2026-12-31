@@ -5,7 +5,6 @@
     "page": "page.html",
     "iconKey": "lepaoFullscreenButtonIcon"
   },
-  "registryOrder": 8,
   "files": [
     "options.html",
     "options.css",

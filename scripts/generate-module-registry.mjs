@@ -20,12 +20,12 @@ for (const dir of readdirSync(modulesDir, { withFileTypes: true })) {
     if (error.code === 'ENOENT') continue;
     throw error;
   }
-  const { id, name, registryOrder = Number.MAX_SAFE_INTEGER, ...metadata } = manifest;
+  const { id, name, ...metadata } = manifest;
   // The llm checkout may be named LLM on Windows.
   if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9_-]*$/i.test(id) ||
       id.toLowerCase() !== dir.name.toLowerCase() || definitions.has(id) || id in Object.prototype ||
-      typeof name !== 'string' || !name.trim() || !Number.isSafeInteger(registryOrder)) {
-    throw new Error('Invalid module identity, name or registryOrder: ' + path);
+      typeof name !== 'string' || !name.trim()) {
+    throw new Error('Invalid module identity or name: ' + path);
   }
   for (const key of ['files', 'styles', 'dependencies', 'sharedFiles']) {
     if (!(key in metadata)) continue;
@@ -47,14 +47,13 @@ for (const dir of readdirSync(modulesDir, { withFileTypes: true })) {
     metadata.files = [...new Set([...(metadata.files || []), ...entries.filter(Boolean)])];
     if (launcher && !metadata.page) metadata.page = {fragment: launcher.page};
   }
-  definitions.set(id, { registryOrder, data: { label: name, ...metadata } });
+  definitions.set(id, { label: name, ...metadata });
 }
 
-const ids = [...definitions.keys()].sort().sort((a, b) =>
-  definitions.get(a).registryOrder - definitions.get(b).registryOrder);
+const ids = [...definitions.keys()].sort();
 if (!ids.length) throw new Error('No module manifests found');
 const lines = ids.map(id => {
-  const { data } = definitions.get(id);
+  const data = definitions.get(id);
   for (const dep of data.dependencies || []) {
     if (!definitions.has(dep)) throw new Error(id + ': missing dependency ' + dep);
   }

@@ -1,7 +1,6 @@
 {
   "id": "jlgj",
   "name": "接龙管家",
-  "registryOrder": 3,
   "files": [
     "network.js",
     "platform.js",

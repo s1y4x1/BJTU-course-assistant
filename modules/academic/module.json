@@ -1,7 +1,6 @@
 {
   "id": "academic",
   "name": "教务系统",
-  "registryOrder": 11,
   "styles": [
     "options.css"
   ],

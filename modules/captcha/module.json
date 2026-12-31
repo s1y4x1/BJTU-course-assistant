@@ -1,7 +1,6 @@
 {
   "id": "captcha",
   "name": "本地验证码识别",
-  "registryOrder": 10,
   "styles": [
     "options.css"
   ],

@@ -4,7 +4,6 @@
   "dependencies": [
     "api"
   ],
-  "registryOrder": 18,
   "styles": [
     "options.css",
     "app.css",

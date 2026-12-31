@@ -1,7 +1,6 @@
 {
   "id": "campusnet",
   "name": "校园网",
-  "registryOrder": 9,
   "styles": [
     "options.css"
   ],

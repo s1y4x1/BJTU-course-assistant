@@ -1,7 +1,6 @@
 {
   "id": "updater",
   "name": "更新组件",
-  "registryOrder": 16,
   "styles": [
     "app.css"
   ],

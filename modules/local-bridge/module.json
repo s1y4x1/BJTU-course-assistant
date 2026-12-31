@@ -4,7 +4,6 @@
   "dependencies": [
     "api"
   ],
-  "registryOrder": 20,
   "files": [
     "client.js",
     "README.md",

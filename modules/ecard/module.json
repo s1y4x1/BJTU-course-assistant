@@ -1,7 +1,6 @@
 {
   "id": "ecard",
   "name": "一卡通",
-  "registryOrder": 14,
   "styles": [
     "options.css"
   ],

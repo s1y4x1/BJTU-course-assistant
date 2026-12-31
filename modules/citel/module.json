@@ -1,7 +1,6 @@
 {
   "id": "citel",
   "name": "CITEL",
-  "registryOrder": 6,
   "styles": [
     "platform.css",
     "participants.css"

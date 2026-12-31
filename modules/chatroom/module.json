@@ -5,7 +5,6 @@
     "page": "chat.html",
     "customButton": true
   },
-  "registryOrder": 19,
   "files": [
     "chat.html",
     "chat.css",
