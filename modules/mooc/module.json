@@ -1,1 +1,14 @@
-{"id":"mooc","name":"中国大学MOOC"}
+{
+  "id": "mooc",
+  "name": "中国大学MOOC",
+  "registryOrder": 4,
+  "styles": [
+    "platform.css"
+  ],
+  "files": [
+    "platform.js",
+    "background.js",
+    "inject.js",
+    "options.html"
+  ]
+}

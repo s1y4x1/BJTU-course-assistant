@@ -1,1 +1,29 @@
-{"id":"local-bridge","name":"本地程序桥接","dependencies":["api"]}
+{
+  "id": "local-bridge",
+  "name": "本地程序桥接",
+  "dependencies": [
+    "api"
+  ],
+  "registryOrder": 20,
+  "files": [
+    "client.js",
+    "README.md",
+    "install.ps1",
+    "package.json",
+    "package-lock.json",
+    "src/config.js",
+    "src/server.js",
+    "src/chatroom-server.js",
+    "src/chatroom-federation.js",
+    "src/chatroom-terminal.js",
+    "src/check-dependencies.js",
+    "options.html",
+    "options.css",
+    "options.js"
+  ],
+  "options": {
+    "fragment": "options.html",
+    "style": "options.css",
+    "script": "options.js"
+  }
+}

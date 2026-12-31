@@ -1,1 +1,10 @@
-{"id":"ykt","name":"雨课堂"}
+{
+  "id": "ykt",
+  "name": "雨课堂",
+  "registryOrder": 1,
+  "files": [
+    "network.js",
+    "platform.js",
+    "options.html"
+  ]
+}

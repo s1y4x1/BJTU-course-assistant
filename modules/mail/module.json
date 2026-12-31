@@ -1,1 +1,24 @@
-{"id":"mail","name":"BJTU 邮件系统"}
+{
+  "id": "mail",
+  "name": "BJTU 邮件系统",
+  "registryOrder": 13,
+  "styles": [
+    "options.css"
+  ],
+  "files": [
+    "system.js",
+    "options.html",
+    "options.js",
+    "page.html"
+  ],
+  "page": {
+    "fragment": "page.html",
+    "style": "options.css",
+    "script": "options.js"
+  },
+  "options": {
+    "fragment": "options.html",
+    "style": "options.css",
+    "script": "options.js"
+  }
+}

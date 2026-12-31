@@ -1,1 +1,37 @@
-{"id":"lepao","name":"步道乐跑","launcher":{"page":"page.html"}}
+{
+  "id": "lepao",
+  "name": "步道乐跑",
+  "launcher": {
+    "page": "page.html"
+  },
+  "registryOrder": 8,
+  "files": [
+    "options.html",
+    "options.css",
+    "options.js",
+    "page.html",
+    "page.js",
+    "protocol.js",
+    "login.js",
+    "route.js",
+    "plan.js",
+    "task.js",
+    "map.js",
+    "run-ui.js",
+    "reminders.js",
+    "hosting-client.js",
+    "background.js",
+    "README.md",
+    "LICENSE-autolepao.txt"
+  ],
+  "options": {
+    "fragment": "options.html",
+    "style": "options.css",
+    "script": "options.js"
+  },
+  "page": {
+    "fragment": "page.html",
+    "style": "options.css",
+    "script": "page.js"
+  }
+}

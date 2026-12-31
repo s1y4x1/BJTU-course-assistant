@@ -1,1 +1,17 @@
-{"id":"citel","name":"CITEL"}
+{
+  "id": "citel",
+  "name": "CITEL",
+  "registryOrder": 6,
+  "styles": [
+    "platform.css",
+    "participants.css"
+  ],
+  "files": [
+    "participants.js",
+    "platform.js",
+    "background.js",
+    "background.html",
+    "background-page.js",
+    "options.html"
+  ]
+}

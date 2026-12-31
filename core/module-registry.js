@@ -1,146 +1,31 @@
 (function initBjtuModuleRegistry(global) {
   'use strict';
 
+  // BEGIN GENERATED MODULES (scripts/generate-module-registry.mjs)
   const MODULES = Object.freeze({
-    ve: {
-      label: '智慧课程平台',
-      styles: ['platform.css', 'uploader/saved-uploads.css'],
-      files: [
-        'vendor/des.js', 'login-utils.js',
-        'login-credentials-dialog.js', 'login-overlay.js', 'account-store.js',
-        'video-page.js', 'video-page.css', 'video-native-layout.js', 'course-menu-main.js', 'course-homework-stats.js', 'course-teacher-switch.js', 'course-teacher-switch-background.js',
-        'account-login.js', 'homework-core.js', 'platform.js', 'session.js',
-        'resource-space/api.js', 'resource-space/view.js', 'resource-space/index.js',
-        'resource-download.js', 'file-preview.js', 'header-qr.js', 'login-service.js', 'anti-debug.js', 'background-homework.js', 'external-script-options.js', 'external-script-compat.js',
-        'uploader/duplicate-dialog-loader.js', 'uploader/duplicate-dialog.css',
-        'uploader/duplicate-dialog.html', 'uploader/saved-uploads.js',
-        'uploader/upload-manager.js', 'uploader/upload-common.js', 'uploader/saved-uploads.html',
-        'uploader/index.html', 'uploader/index.css', 'uploader/index.js', 'options.html'
-      ]
-    },
-    ykt: { label: '雨课堂', files: ['network.js', 'platform.js', 'options.html'] },
-    mrjzy: { label: '每日交作业', styles: ['platform.css'], files: ['network.js', 'platform.js', 'options.html'] },
-    jlgj: { label: '接龙管家', files: ['network.js', 'platform.js', 'background.js', 'theme.js', 'responses.js', 'options.html'] },
-    mooc: { label: '中国大学MOOC', styles: ['platform.css'], files: ['platform.js', 'background.js', 'inject.js', 'options.html'] },
-    xuetangx: { label: '学堂在线', styles: ['platform.css'], files: ['platform.js', 'options.html'] },
-    citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
-    phyvlab: { label: '物理在线', styles: ['platform.css'], files: ['platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
-    lepao: {
-      launcher: { page: 'page.html' },
-      label: '步道乐跑',
-      files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','reminders.js','hosting-client.js','background.js','README.md','LICENSE-autolepao.txt'],
-      options: { fragment:'options.html', style:'options.css', script:'options.js' },
-      page: { fragment:'page.html', style:'options.css', script:'page.js' }
-    },
-    campusnet: {
-      label: '校园网',
-      styles: ['options.css'],
-      files: ['background.js', 'options.html', 'options.js', 'page.html'],
-      page: { fragment: 'page.html', style: 'options.css', script: 'options.js' },
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
-    },
-    captcha: {
-      label: '本地验证码识别',
-      styles: ['options.css'],
-      files: [
-        'recognizer.js', 'offscreen.html', 'offscreen.js', 'worker.js',
-        'options.html', 'options.js', 'core-loader.js',
-        'vendor/tesseract.min.js', 'vendor/worker.min.js', 'vendor/ort.min.js',
-        'ecard.js', 'ecard-charset.js', 'ecard-options.js', 'image-fill.js'
-      ],
-      options: { fragment: 'options.html', style: 'options.css', scripts: ['ecard-charset.js','ecard.js','ecard-options.js'], script: 'options.js' }
-    },
-    academic: {
-      label: '教务系统',
-      styles: ['options.css'],
-      files: ['system.js', 'cache-store.js', 'score-statistics.js', 'assessment.js', 'assessment-parser.html', 'assessment-button.js', 'options.html', 'options.js', 'page.html'],
-      page: { fragment: 'page.html', style: 'options.css', script: 'options.js', scripts: ['cache-store.js', 'score-statistics.js'] },
-      options: {
-        fragment: 'options.html',
-        style: 'options.css',
-        script: 'options.js',
-        scripts: ['cache-store.js', 'score-statistics.js']
-      }
-    },
-    sso: {
-      label: '统一身份认证',
-      styles: ['options.css'],
-      files: ['system.js', 'vendor/sm2.min.js', 'sso-login-capture.js', 'sso-login-capture-main.js', 'options.html', 'options.js'],
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
-    },
-    mail: {
-      label: 'BJTU 邮件系统',
-      styles: ['options.css'],
-      files: ['system.js', 'options.html', 'options.js', 'page.html'],
-      page: { fragment: 'page.html', style: 'options.css', script: 'options.js' },
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
-    },
-    ecard: {
-      label: '一卡通',
-      styles: ['options.css'],
-      files: [
-        'vendor/crypto.js',
-        'system.js', 'options.html', 'options.js', 'page.html'
-      ],
-      page: {fragment:'page.html',style:'options.css',scripts:['vendor/crypto.js','system.js'],script:'options.js'},
-      options: {
-        fragment: 'options.html',
-        style: 'options.css',
-        scripts: ['vendor/crypto.js', 'system.js'],
-        script: 'options.js'
-      }
-    },
-    MJ: {
-      label: 'MJ',
-      activationKey: 'mjModuleActivated',
-      styles: ['options.css'],
-      files: ['options.html', 'options.js', 'media-replacer.js'],
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
-    },
-    updater: {
-      label: '更新组件',
-      styles: ['app.css'],
-      files: ['options.html', 'options-page.js', 'app.html', 'sources.js', 'progress-options-ui.js', 'proxy-options-ui.js', 'checker.js', 'background.js', 'filesystem.js', 'directory-permission.html', 'directory-permission.js']
-    },
-    api: {
-      label: '扩展接口',
-      styles: ['options.css', 'operations-ui.css'],
-      files: ['data-queries.js', 'operations.js', 'background.js', 'page.js', 'execution-history.js', 'code-execution-ui.js', 'operations-ui.js', 'operations-ui.html', 'options.html', 'options.js', 'page.html', 'run.js', 'run.css',
-        'script-library.js','script-files.js','script-reminders.js',
-        'scripts/黑白纪念.js','scripts/圣诞主题.js','scripts/新春主题.js','scripts/校园网缴费提醒.js','scripts/AI 助手主动消息.js','scripts/时间线视图提示.js'],
-      sharedFiles: ['modules/chatroom/operation-result.css'],
-      options: {
-        fragment: 'options.html', style: 'options.css', script: 'options.js',
-        styles: ['operations-ui.css'], scripts: ['operations-ui.js']
-      }
-    },
-    llm: {
-      label: 'AI 助手',
-      dependencies: ['api'],
-      styles: ['options.css', 'app.css', 'chat.css'],
-      files: ['background.js', 'defaults.js', 'proactive.js', 'proactive-app.js', 'model-info.js', 'composer.js', 'qwen-client.js', 'qwen-tab-transport.js', 'content-script.js', 'local-client.js', 'compatible-client.js', 'local-model.js', 'agent.js', 'SystemPrompt.md', 'icon.svg', 'app.html', 'app.js', 'chat.html', 'chat.css', 'chatroom.css', 'options.html', 'options.js'],
-      options: {
-        fragment: 'options.html',
-        style: 'options.css',
-        script: 'options.js'
-      }
-    },
-    chatroom: {
-      launcher: { page: 'chat.html' },
-      label: '局域网聊天室',
-      files: ['chat.html', 'chat.css', 'chat.js', 'code-execution.js', 'operation-result.css', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
-      options: { fragment: 'options.html', style: 'options.css', scripts: ['engine-lease.js', 'transport.js', 'relay.js', 'link.js', 'options-lease.js', 'settings.js', 'conversations.js', 'reconcile.js'], script: 'options.js' }
-    },
-    'local-bridge': {
-      label: '本地程序桥接',
-      dependencies: ['api'],
-      files: [
-        'client.js', 'README.md', 'install.ps1', 'package.json', 'package-lock.json',
-        'src/config.js', 'src/server.js', 'src/chatroom-server.js', 'src/chatroom-federation.js', 'src/chatroom-terminal.js', 'src/check-dependencies.js', 'options.html', 'options.css', 'options.js'
-      ],
-      options: { fragment: 'options.html', style: 'options.css', script: 'options.js' }
-    }
+    "ve": {"label":"智慧课程平台","required":true,"styles":["platform.css","uploader/saved-uploads.css"],"files":["vendor/des.js","login-utils.js","login-credentials-dialog.js","login-overlay.js","account-store.js","video-page.js","video-page.css","video-native-layout.js","course-menu-main.js","course-homework-stats.js","course-teacher-switch.js","course-teacher-switch-background.js","account-login.js","homework-core.js","platform.js","session.js","resource-space/api.js","resource-space/view.js","resource-space/index.js","resource-download.js","file-preview.js","header-qr.js","login-service.js","anti-debug.js","background-homework.js","external-script-options.js","external-script-compat.js","uploader/duplicate-dialog-loader.js","uploader/duplicate-dialog.css","uploader/duplicate-dialog.html","uploader/saved-uploads.js","uploader/upload-manager.js","uploader/upload-common.js","uploader/saved-uploads.html","uploader/index.html","uploader/index.css","uploader/index.js","options.html"]},
+    "ykt": {"label":"雨课堂","files":["network.js","platform.js","options.html"]},
+    "mrjzy": {"label":"每日交作业","styles":["platform.css"],"files":["network.js","platform.js","options.html"]},
+    "jlgj": {"label":"接龙管家","files":["network.js","platform.js","background.js","theme.js","responses.js","options.html"]},
+    "mooc": {"label":"中国大学MOOC","styles":["platform.css"],"files":["platform.js","background.js","inject.js","options.html"]},
+    "xuetangx": {"label":"学堂在线","styles":["platform.css"],"files":["platform.js","options.html"]},
+    "citel": {"label":"CITEL","styles":["platform.css","participants.css"],"files":["participants.js","platform.js","background.js","background.html","background-page.js","options.html"]},
+    "phyvlab": {"label":"物理在线","styles":["platform.css"],"files":["platform.js","background.js","background.html","background-page.js","options.html"]},
+    "lepao": {"label":"步道乐跑","launcher":{"page":"page.html"},"files":["options.html","options.css","options.js","page.html","page.js","protocol.js","login.js","route.js","plan.js","task.js","map.js","run-ui.js","reminders.js","hosting-client.js","background.js","README.md","LICENSE-autolepao.txt"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"},"page":{"fragment":"page.html","style":"options.css","script":"page.js"}},
+    "campusnet": {"label":"校园网","styles":["options.css"],"files":["background.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","script":"options.js"},"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
+    "captcha": {"label":"本地验证码识别","styles":["options.css"],"files":["recognizer.js","offscreen.html","offscreen.js","worker.js","options.html","options.js","core-loader.js","vendor/tesseract.min.js","vendor/worker.min.js","vendor/ort.min.js","ecard.js","ecard-charset.js","ecard-options.js","image-fill.js"],"options":{"fragment":"options.html","style":"options.css","scripts":["ecard-charset.js","ecard.js","ecard-options.js"],"script":"options.js"}},
+    "academic": {"label":"教务系统","styles":["options.css"],"files":["system.js","cache-store.js","score-statistics.js","assessment.js","assessment-parser.html","assessment-button.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","script":"options.js","scripts":["cache-store.js","score-statistics.js"]},"options":{"fragment":"options.html","style":"options.css","script":"options.js","scripts":["cache-store.js","score-statistics.js"]}},
+    "sso": {"label":"统一身份认证","styles":["options.css"],"files":["system.js","vendor/sm2.min.js","sso-login-capture.js","sso-login-capture-main.js","options.html","options.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
+    "mail": {"label":"BJTU 邮件系统","styles":["options.css"],"files":["system.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","script":"options.js"},"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
+    "ecard": {"label":"一卡通","styles":["options.css"],"files":["vendor/crypto.js","system.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","scripts":["vendor/crypto.js","system.js"],"script":"options.js"},"options":{"fragment":"options.html","style":"options.css","scripts":["vendor/crypto.js","system.js"],"script":"options.js"}},
+    "MJ": {"label":"MJ","activationKey":"mjModuleActivated","styles":["options.css"],"files":["options.html","options.js","media-replacer.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
+    "updater": {"label":"更新组件","styles":["app.css"],"files":["options.html","options-page.js","app.html","sources.js","progress-options-ui.js","proxy-options-ui.js","checker.js","background.js","filesystem.js","directory-permission.html","directory-permission.js"]},
+    "api": {"label":"扩展接口","styles":["options.css","operations-ui.css"],"files":["data-queries.js","operations.js","background.js","page.js","execution-history.js","code-execution-ui.js","operations-ui.js","operations-ui.html","options.html","options.js","page.html","run.js","run.css","script-library.js","script-files.js","script-reminders.js","scripts/黑白纪念.js","scripts/圣诞主题.js","scripts/新春主题.js","scripts/校园网缴费提醒.js","scripts/AI 助手主动消息.js","scripts/时间线视图提示.js"],"sharedFiles":["modules/chatroom/operation-result.css"],"options":{"fragment":"options.html","style":"options.css","script":"options.js","styles":["operations-ui.css"],"scripts":["operations-ui.js"]}},
+    "llm": {"label":"AI 助手","dependencies":["api"],"styles":["options.css","app.css","chat.css"],"files":["background.js","defaults.js","proactive.js","proactive-app.js","model-info.js","composer.js","qwen-client.js","qwen-tab-transport.js","content-script.js","local-client.js","compatible-client.js","local-model.js","agent.js","SystemPrompt.md","icon.svg","app.html","app.js","chat.html","chat.css","chatroom.css","options.html","options.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
+    "chatroom": {"label":"局域网聊天室","launcher":{"page":"chat.html"},"files":["chat.html","chat.css","chat.js","code-execution.js","operation-result.css","settings.js","conversations.js","reconcile.js","sidebar.js","transport.js","relay.js","relay-file-channel.js","link.js","launch.js","background.js","background-mode.js","engine-lease.js","options-lease.js","options.html","options.css","options.js"],"options":{"fragment":"options.html","style":"options.css","scripts":["engine-lease.js","transport.js","relay.js","link.js","options-lease.js","settings.js","conversations.js","reconcile.js"],"script":"options.js"}},
+    "local-bridge": {"label":"本地程序桥接","dependencies":["api"],"files":["client.js","README.md","install.ps1","package.json","package-lock.json","src/config.js","src/server.js","src/chatroom-server.js","src/chatroom-federation.js","src/chatroom-terminal.js","src/check-dependencies.js","options.html","options.css","options.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}}
   });
+  // END GENERATED MODULES
 
   async function exists(id, deferOptions = false) {
     if (!MODULES[id]) return false;

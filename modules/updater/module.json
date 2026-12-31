@@ -1,1 +1,21 @@
-{"id":"updater","name":"更新组件"}
+{
+  "id": "updater",
+  "name": "更新组件",
+  "registryOrder": 16,
+  "styles": [
+    "app.css"
+  ],
+  "files": [
+    "options.html",
+    "options-page.js",
+    "app.html",
+    "sources.js",
+    "progress-options-ui.js",
+    "proxy-options-ui.js",
+    "checker.js",
+    "background.js",
+    "filesystem.js",
+    "directory-permission.html",
+    "directory-permission.js"
+  ]
+}

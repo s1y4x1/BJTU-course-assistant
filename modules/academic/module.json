@@ -1,1 +1,37 @@
-{"id":"academic","name":"教务系统"}
+{
+  "id": "academic",
+  "name": "教务系统",
+  "registryOrder": 11,
+  "styles": [
+    "options.css"
+  ],
+  "files": [
+    "system.js",
+    "cache-store.js",
+    "score-statistics.js",
+    "assessment.js",
+    "assessment-parser.html",
+    "assessment-button.js",
+    "options.html",
+    "options.js",
+    "page.html"
+  ],
+  "page": {
+    "fragment": "page.html",
+    "style": "options.css",
+    "script": "options.js",
+    "scripts": [
+      "cache-store.js",
+      "score-statistics.js"
+    ]
+  },
+  "options": {
+    "fragment": "options.html",
+    "style": "options.css",
+    "script": "options.js",
+    "scripts": [
+      "cache-store.js",
+      "score-statistics.js"
+    ]
+  }
+}

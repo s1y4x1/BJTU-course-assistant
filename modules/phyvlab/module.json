@@ -1,1 +1,15 @@
-{"id":"phyvlab","name":"物理在线"}
+{
+  "id": "phyvlab",
+  "name": "物理在线",
+  "registryOrder": 7,
+  "styles": [
+    "platform.css"
+  ],
+  "files": [
+    "platform.js",
+    "background.js",
+    "background.html",
+    "background-page.js",
+    "options.html"
+  ]
+}

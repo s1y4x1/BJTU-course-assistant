@@ -1,1 +1,12 @@
-{"id":"xuetangx","name":"学堂在线"}
+{
+  "id": "xuetangx",
+  "name": "学堂在线",
+  "registryOrder": 5,
+  "styles": [
+    "platform.css"
+  ],
+  "files": [
+    "platform.js",
+    "options.html"
+  ]
+}
