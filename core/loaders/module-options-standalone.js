@@ -75,7 +75,7 @@
       citel: global.BjtuPlatformOptions,
       phyvlab: global.BjtuPlatformOptions
     };
-    const controller = controllers[id];
+    const controller = Object.hasOwn(controllers, id) && controllers[id] || global.BjtuModuleOptionsController;
     if (!controller?.init) {
       setMessage('模块选项控制器未加载', false);
       return;
