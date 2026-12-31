@@ -426,8 +426,9 @@
     } catch (error) { emit({type:'error', error:'清理本地文件引用失败：' + (error?.message || '存储不可用')}); }
     finally { db?.close(); }
   }
-  async function commit(fn) {
+  async function commit(fn, skip) {
     return serial(() => locked(async () => {
+      if (skip?.()) return { result: {}, effects: [] };
       const stored = (await storage.get(KEY))[KEY];
       if (stored) applyStored(stored);
       const before = copy(data), identityBefore = copy(publicIdentity), effects = [];
@@ -444,13 +445,18 @@
   }
   async function deliver(effects) {
     const sendOne = async ({ peerId, type, payload, directOnly }) => {
+      const stalePage = () => type === 'history-sync-page' &&
+        !syncPageActive(payload.syncId);
+      if (stalePage()) return false;
       if (type === 'message') {
         const active = await serial(() => data.messages.some(m => m.id === payload.id && m.delivery?.[peerId]?.status === 'sending'));
         if (!active) return false;
       }
       try {
         if (!link || typeof link.sendPeer !== 'function') fail('尚未连接点对点引擎。');
-        const result = await link.sendPeer(peerId, await makePacket(type, payload), {directOnly});
+        const packet = await makePacket(type, payload);
+        if (stalePage()) return false;
+        const result = await link.sendPeer(peerId, packet, {directOnly});
         if (result === false || result?.ok === false || result?.error) fail('对方连接不可用。');
       } catch (error) {
         if (type !== 'message') throw error;
@@ -1584,6 +1590,10 @@
     await flushSyncBufferedPages(session, effects);
     syncStep(session, effects);
   }
+  function syncPageActive(id) {
+    const session = syncSessions.get(id);
+    return session && !session.cancelPending;
+  }
   async function receiveSyncPage(from, payload, effects) {
     const syncId = typeof payload?.syncId === 'string' ? payload.syncId : '';
     const session = syncSessions.get(syncId);
@@ -1623,7 +1633,9 @@
         if (!Number.isSafeInteger(item.file.size) || item.file.size < 0) continue;
         m.media = true; m.file = {name:str(item.file.name,180), size:item.file.size};
       }
+      if (session.cancelPending) return;
       if (!await validSyncArchive(m, from)) continue;
+      if (session.cancelPending) return;
       if (!m.proof) m.legacy = true;
       if (session.status !== 'syncing') return;
       const existing = data.messages.find(message => message.id === m.id || archiveId(message) === m.id);
@@ -1868,6 +1880,18 @@
       return await link[method](args);
     }
     if (name === 'set-background' && linkedPeers().length) await refreshAccounts();
+    if (name === 'history-sync-cancel') {
+      // Signal cancellation before joining the serialized history write queue.
+      const session = syncSessions.get(token(args.syncId));
+      if (session) session.cancelPending = true;
+      try {
+        const { effects } = await commit(list => localAction(name, args, list));
+        void deliver(effects).catch(() => {});
+        return { ok: true };
+      } finally {
+        if (session) delete session.cancelPending;
+      }
+    }
     const { result, effects } = await commit((effects) => localAction(name, args, effects));
     const delivery = await deliver(effects);
     if (result?.messageId) {
@@ -2675,7 +2699,7 @@
         if (data.seen.length > MAX.seen) data.seen.splice(0, data.seen.length - MAX.seen);
         p.lastSeen = Date.now();
         return { event };
-      });
+      }, packet.type === 'history-sync-page' ? () => !syncPageActive(packet.payload?.syncId) : null);
       const delivery = await deliver(effects);
       return { ok: true, duplicate: !!result.duplicate, ...delivery };
     } catch (error) {

@@ -114,7 +114,7 @@
   let broadcast = null;
   const sessions = new Map(), transferHistory = [], drafts = new Map(), scrollPositions = new Map();
   const fileSendQueue = [];
-  let fileDrainScheduled = false, fileDraining = false;
+  let fileDrainScheduled = false, fileDraining = false, fileRetryTimer = null;
   const mediaMessages = new Map();
   const fileSearches = new Map();
   const searchDetails = new Map();
@@ -356,6 +356,13 @@
       : selected.startsWith('peer:') ? [selected.slice(5)] : (currentRoom()?.members || []);
     return [...new Set(ids)].filter((id) => id !== state.self.id && state.peers.some((p) => p.id === id && p.online && !p.blocked));
   }
+  function fileRecipients(conversationId = selected) {
+    if (!conversationId.startsWith('group:')) return recipients();
+    const members = state.rooms.find(room => room.id === conversationId)?.members || [];
+    if (!members.includes(state.self.id)) return [];
+    return [...new Set(members)].filter(id => id !== state.self.id &&
+      (!state.peers.some(peer => peer.id === id) || permitted(id)));
+  }
   function screenRecipients() {
     return recipients().filter((id) => {
       const peer = state.peers.find((item) => item.id === id);
@@ -372,7 +379,7 @@
     $('send').disabled = !ready;
     sidebar.setReady(ready);
     updateConversation();
-    if (ready) { syncWindowVisibility(); void markConversationRead(); reconcileSyncFiles(); }
+    if (ready) { syncWindowVisibility(); void markConversationRead(); reconcileSyncFiles(); scheduleFileDrain(); }
   }
   async function action(name, args = {}) {
     if (!transport || !online) throw new Error('连接引擎尚未就绪，请稍后重新连接。');
@@ -396,7 +403,8 @@
     const previousMessages = state.messages;
     const source = value.state || value;
     if (source.historySync) state.historySync = source.historySync;
-    if (Array.isArray(source.syncSessions)) state.syncSessions = bounded(source.syncSessions, 100);
+    if (Array.isArray(source.syncSessions)) state.syncSessions = bounded(source.syncSessions, 100)
+      .filter(session => !cancellingSyncs.has(session.id));
     if (Number.isFinite(source.lastOfflineAt)) state.lastOfflineAt = source.lastOfflineAt;
     const previousViewers = broadcast?.viewers;
     for (const key of ['self', 'settings', 'conversations']) if (source[key]) state[key] = { ...source[key] };
@@ -408,7 +416,10 @@
     for (const message of previousMessages) if (!retained.has(message.id) && mediaMessages.has(message.id)) removeLocalMedia(mediaMessages.get(message.id));
     for (const s of [...sessions.values(), ...fileSendQueue.map(item => item.session)]) {
       if (isLeftGroup(s.conversationId) && !s.completed) endSession(s, '已退出群聊', true);
-      else if (!permitted(s.peerId)) endSession(s, '对方已被屏蔽或不符合好友策略', true);
+      else if (s.retryGroup && !state.rooms.some(r => r.id === s.conversationId && r.members.includes(s.peerId)))
+        endSession(s, '对方已退出群聊', true);
+      else if ((!s.retryGroup || state.peers.some(p => p.id === s.peerId)) && !permitted(s.peerId))
+        endSession(s, '对方已被屏蔽或不符合好友策略', true);
     }
     if (broadcast && capture) {
       const {conversationId, messageId} = broadcast;
@@ -463,7 +474,7 @@
     }
     if (next !== transport) {
       if (unsubscribe) { unsubscribe(); unsubscribe = null; }
-      endAllTransfers('连接引擎已切换');
+      endAllTransfers('连接引擎已切换', { preserveQueued: true });
       transport = next;
       await transport.ready;
       if (globalThis.BjtuChatroomLink && typeof transport.setLink === 'function') transport.setLink(globalThis.BjtuChatroomLink);
@@ -511,7 +522,7 @@
     } else if (event.type === 'disconnected') {
       connectionStatus(false);
       stopCapture();
-      endAllTransfers('连接已断开');
+      endAllTransfers('连接已断开', { preserveQueued: true });
     } else {
       if (event.state) mergeState(event.state);
       for (const s of [...sessions.values()]) {
@@ -533,6 +544,7 @@
     renderSync();
     reconcileSyncFiles();
     retryPendingSyncInvites();
+    scheduleFileDrain();
     void markConversationRead();
   }
   function syncPad(value) { return String(value).padStart(2, '0'); }
@@ -582,10 +594,19 @@
     draft.targetsKey = key;
     return true;
   }
+  const cancellingSyncs = new Set();
   async function runSyncAction(name, args) {
+    const cancel = name === 'history-sync-cancel';
+    if (cancel) {
+      cancellingSyncs.add(args.syncId);
+      state.syncSessions = state.syncSessions.filter(session => session.id !== args.syncId);
+      renderSync();
+      reconcileSyncFiles();
+    }
     let error = null;
     try { await action(name, args); }
     catch (failure) { error = failure; }
+    finally { if (cancel) cancellingSyncs.delete(args.syncId); }
     try { await refreshState(); } catch (failure) { report(failure); }
     renderSync();
     if (error) {
@@ -1324,7 +1345,7 @@
     // Only the primary foreground window owns media connections; additional
     // windows render the same conversation without competing for invitations.
     const mediaAllowed = !engineClient || engineClient.mediaOwner;
-    $('pick-file').disabled = $('paste-message-file').disabled = !mediaAllowed || !online || !recipients().length;
+    $('pick-file').disabled = $('paste-message-file').disabled = !mediaAllowed || !online || !fileRecipients().length;
     $('share-screen').hidden = !!capture;
     $('stop-screen').hidden = !capture;
     $('share-screen').disabled = !mediaAllowed || !online || !screenTargets.length || !!capture || sharingPending;
@@ -2240,9 +2261,28 @@
     else { sessions.set(id, s); touch(s); }
     return s;
   }
-  function endAllTransfers(reason) {
+  function endAllTransfers(reason, { preserveQueued = false } = {}) {
     const transfers = new Set([...sessions.values(), ...fileSendQueue.map(item => item.session)]);
-    for (const s of transfers) endSession(s, reason);
+    for (const s of transfers) {
+      if (preserveQueued && s.queued && s.retryGroup && !s.ended) continue;
+      endSession(s, reason);
+    }
+  }
+  function canDeliverFile(s) {
+    return online && state.peers.some(p => p.id === s.peerId && p.online) && permitted(s.peerId)
+      && state.rooms.some(r => r.id === s.conversationId && r.members.includes(state.self.id) && r.members.includes(s.peerId));
+  }
+  function scheduleFileRetry() {
+    if (fileRetryTimer) { clearTimeout(fileRetryTimer); fileRetryTimer = null; }
+    if (stopped || !fileSendQueue.length) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const item of fileSendQueue) {
+      if (!item.ready || !item.nextRetryAt) continue;
+      if (canDeliverFile(item.session)) next = Math.min(next, item.nextRetryAt);
+    }
+    if (!Number.isFinite(next)) return;
+    fileRetryTimer = setTimeout(() => { fileRetryTimer = null; scheduleFileDrain(); }, Math.max(0, next - now));
   }
   function scheduleFileDrain() {
     if (stopped || fileDrainScheduled) return;
@@ -2257,9 +2297,11 @@
     fileDraining = true;
     try {
       while (fileSendQueue.length && sessions.size < LIMIT.sessions) {
-        const item = fileSendQueue[0];
-        if (!item.ready) break;
-        fileSendQueue.shift();
+        const now = Date.now();
+        const index = fileSendQueue.findIndex(item => item.ready &&
+          (!item.session.retryGroup || (canDeliverFile(item.session) && !(item.nextRetryAt > now))));
+        if (index < 0) break;
+        const item = fileSendQueue.splice(index, 1)[0];
         const s = item.session;
         s.queueItem = null;
         if (s.ended || !s.queued) continue;
@@ -2268,6 +2310,19 @@
         renderTransfer(s);
         try { await signal(s, 'invite', item.invite); }
         catch (error) {
+          if (s.ended) continue;
+          if (s.retryGroup) {
+            clearTimeout(s.timer);
+            sessions.delete(s.id);
+            s.queued = true; s.status = '等待连接恢复后自动重试…';
+            s.queueItem = item;
+            item.attempts = (item.attempts || 0) + 1;
+            item.nextRetryAt = Date.now() + Math.min(60000, 1000 * 2 ** Math.min(item.attempts - 1, 6));
+            if (!canDeliverFile(s)) item.nextRetryAt = 0;
+            fileSendQueue.push(item);
+            updateTransfer(s, s.status);
+            continue;
+          }
           endSession(s, '邀请发送失败');
           if (item.searchId && item.searchMessageId) {
             signal({peerId:s.peerId,id:item.searchId},'file-declined',{id:item.searchMessageId,reason:'failed'}).catch(reportAutomatic);
@@ -2276,7 +2331,7 @@
       }
     } finally {
       fileDraining = false;
-      if (!stopped && fileSendQueue.length && sessions.size < LIMIT.sessions && fileSendQueue[0].ready) scheduleFileDrain();
+      if (!stopped && sessions.size < LIMIT.sessions) scheduleFileRetry();
     }
   }
   function createMediaMessage(s) {
@@ -2527,10 +2582,10 @@
     if (!files.length) throw new Error('剪贴板中没有可发送的文件或文本。');
     await offerFiles(await Promise.all(files.map(pastedFileEntry)));
   }
-  async function offerFiles(items, conversationId = selected, targets = recipients(), searchId, offerCard, searchMessageId) {
+  async function offerFiles(items, conversationId = selected, targets = fileRecipients(conversationId), searchId, offerCard, searchMessageId) {
     if (engineClient && !engineClient.mediaOwner) throw new Error('另一个聊天室窗口正在使用媒体传输，请在该窗口发送文件。');
     const entries = items.map(item => item instanceof File ? {file: item, handle: null} : item);
-    if (!targets.length) throw new Error('请选择有在线成员的私聊或群聊。');
+    if (!targets.length) throw new Error('当前没有可发送的对象。');
     for (const {file, handle} of entries) {
       const tasks = [];
       try {
@@ -2538,6 +2593,8 @@
         const messageId = uuid();
         for (const peerId of targets) {
           const s = makeSession(uuid(), peerId, 'file', true, {messageId, recipientsCount: targets.length, file, handle, name: safeName(file.name), size: file.size, conversationId, offerCard}, true);
+          s.retryGroup = !searchId && conversationId.startsWith('group:');
+          if (s.retryGroup && !canDeliverFile(s)) s.status = '等待连接恢复后自动重试…';
           const item = {session:s, invite:null, ready:false, searchId, searchMessageId};
           s.queueItem = item; fileSendQueue.push(item); tasks.push(s);
           renderTransfer(s);
@@ -3980,7 +4037,7 @@
     try { await action('mark-offline'); } catch {}
     await globalThis.BjtuChatroomLink?.close();
     stopCapture();
-    endAllTransfers('连接已断开');
+    endAllTransfers('连接已断开', { preserveQueued: true });
     $('pair-input').value = '';
     $('pair-status').textContent = '已断开。可重新生成邀请或点击扫描。';
     scheduleState();
@@ -4165,7 +4222,7 @@
     const kind = dropKind(dataTransfer);
     event.preventDefault(); clearComposerDrag();
     if (!kind) return;
-    if (!online || !recipients().length) { toast('当前没有可发送的对象。'); return; }
+    if (!online || !fileRecipients().length) { toast('当前没有可发送的对象。'); return; }
     if (kind === 'text') {
       const file = droppedTextFile(dataTransfer);
       if (!file) { toast('未找到可发送的文本或 HTML 内容'); return; }
@@ -4240,7 +4297,7 @@
     for (const state of syncUi.autoClose.values()) if (state.timer) clearInterval(state.timer);
     syncUi.autoClose.clear();
     clearSharedDraft(); clearInterval(draftHeartbeat); clearTimeout(draftRenderTimer); liveDrafts.clear();
-    stopped = true; clearTimeout(stateTimer); uiAbort.abort(); membersObserver.disconnect();
+    stopped = true; clearTimeout(stateTimer); clearTimeout(fileRetryTimer); fileRetryTimer = null; uiAbort.abort(); membersObserver.disconnect();
     globalThis.BjtuChatroomLink?.close();
     try { unsubscribe?.(); } catch {}
     unsubscribe = null; stopCapture();
