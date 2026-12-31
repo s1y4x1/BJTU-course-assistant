@@ -934,7 +934,8 @@ async function initFullscreenModuleButtons() {
       };
       showOptions(false);
       settings.addEventListener('click', () => showOptions(!scrollBody.inert));
-      header?.append(settings, close);
+      if (!PLATFORM_IDS.includes(moduleId)) header?.append(settings);
+      header?.append(close);
       close.addEventListener('click', () => { void closeModuleWindow(moduleId); });
     }
 
@@ -1040,8 +1041,9 @@ async function initFullscreenModuleButtons() {
   const loadModuleView = (moduleId) => {
     if (moduleViewPromises.has(moduleId)) return moduleViewPromises.get(moduleId);
     const promise = (async () => {
-      if (moduleId === 'chatroom' || moduleId === 'lepao') {
-        const config = FULLSCREEN_MODULE_BUTTONS[moduleId];
+      const platform = PLATFORM_IDS.includes(moduleId);
+      if (platform || moduleId === 'chatroom' || moduleId === 'lepao') {
+        const label = platform ? platformLabel(moduleId) + '设置' : FULLSCREEN_MODULE_BUTTONS[moduleId].label;
         const view = document.createElement('section');
         view.id = `${moduleId}-module-window`;
         view.className = `fullscreen-module-window floating-launcher-window iframe-module-window ${moduleId}-module-window`;
@@ -1049,13 +1051,14 @@ async function initFullscreenModuleButtons() {
         view.hidden = true;
         const header = document.createElement('div');
         header.className = 'section-title';
-        header.textContent = config.label;
+        header.textContent = label;
         const body = document.createElement('div');
         body.className = 'fullscreen-module-window-body';
         const frame = document.createElement('iframe');
-        frame.title = config.label;
+        frame.title = label;
         if (moduleId === 'chatroom') frame.allow = 'display-capture; clipboard-read; clipboard-write';
-        frame.src = chrome.runtime.getURL(`modules/${moduleId}/${moduleId === 'chatroom' ? 'chat' : 'page'}.html?embedded=1`);
+        frame.src = platform ? moduleOptionsPageUrl(moduleId)
+          : chrome.runtime.getURL(`modules/${moduleId}/${moduleId === 'chatroom' ? 'chat' : 'page'}.html?embedded=1`);
         frame.addEventListener('load', () => {
           frame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
           const focus = () => { if (!view.hidden && moduleWindows.has(moduleId)) bringToFront(view); };
@@ -1269,6 +1272,13 @@ async function initFullscreenModuleButtons() {
     if (available[id]) void loadModuleView(id).catch(error => console.warn(`[bjtu] ${id} 预加载失败：`, error));
   }
   globalThis.BjtuFullscreenModuleWindows = {
+    async openSettings(id) {
+      if (PLATFORM_IDS.includes(id)) return openModulePanel(id, {id:'', entry:true});
+      if (!available[id] || !FULLSCREEN_MODULE_BUTTONS[id]) throw new Error('模块未安装');
+      const view = await loadModuleView(id);
+      if (!view.classList.contains('showing-options')) view.querySelector('.window-settings').click();
+      return this.open(id);
+    },
     open(id) {
       if (!available[id] || !FULLSCREEN_MODULE_BUTTONS[id]) return Promise.reject(new Error('模块未安装'));
       return openModulePanel(id, FULLSCREEN_MODULE_BUTTONS[id]);
@@ -1739,12 +1749,15 @@ function moduleOptionsPageUrl(moduleId) {
   return chrome.runtime.getURL(`modules/${folder}/options.html`);
 }
 
-function openModuleOptionsPage(moduleId) {
-  return chrome.tabs.create({ url: moduleOptionsPageUrl(moduleId) })
-    .then((tab) => groupBjtuOpenedTab(tab?.id))
-    .catch((error) => {
-      throw new Error(`打开设置页失败：${String(error?.message || error)}`);
-    });
+async function openModuleOptionsPage(moduleId) {
+  if (moduleId === 'llm') {
+    await globalThis.BjtuLlmChat.open();
+    document.querySelector('#llm-chat-panel:not(.showing-options) .window-settings')?.click();
+    return;
+  }
+  if (globalThis.BjtuFullscreenModuleWindows) return globalThis.BjtuFullscreenModuleWindows.openSettings(moduleId);
+  const tab = await chrome.tabs.create({url:moduleOptionsPageUrl(moduleId)});
+  return groupBjtuOpenedTab(tab.id);
 }
 
 async function uninstallModule(moduleId, label, { core = false, source = 'module-uninstall' } = {}) {

@@ -1026,6 +1026,7 @@ html.app-window-embedded:root body.module-options-standalone > [data-options-fra
   border-radius:0;
   box-shadow:none;
 }
+html.app-window-embedded .module-options-standalone > .platform-options-standalone-title,
 html.app-window-embedded .module-options-standalone > [data-options-fragment] > .section-title { display:none !important; }
 html.app-window-embedded :is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone) { background:transparent !important; }
 
