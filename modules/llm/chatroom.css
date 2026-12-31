@@ -31,6 +31,7 @@ html.llm-chatroom-view .llm-chat-msg-row > .llm-chat-msg.message {
 }
 html.llm-chatroom-view .llm-chat-msg-row > .llm-chat-msg.message.mine { border-color:var(--chat-accent); }
 html.llm-chatroom-view .llm-chat-msg .message-author { font-size:var(--bjtu-font-size-auxiliary,11px); color:var(--chat-muted); }
+html.llm-chatroom-view .message-author-name { font-size:var(--bjtu-font-size-body,13px); }
 html.llm-chatroom-view .llm-chat-msg .message-text { margin-top:5px; line-height:1.7; white-space:break-spaces; }
 html.llm-chatroom-view .llm-chat-input-row { background:transparent; border-color:var(--chat-line); }
 html.llm-chatroom-view .llm-chat-input { background:var(--bjtu-card-background,#fff); color:inherit; border-color:var(--chat-line); }

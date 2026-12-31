@@ -1067,7 +1067,8 @@ html[data-color-scheme="dark"] .llm-chat-input {
 }
 
 .llm-chat-thinking {
-  margin: 0 0 6px;
+  margin: 0;
+  padding-bottom: 0;
   font-size: 12px;
 }
 
@@ -1084,7 +1085,7 @@ html[data-color-scheme="dark"] .llm-chat-input {
 
 .llm-chat-thinking-body {
   margin-top: 4px;
-  padding: 6px 8px;
+  padding: 0 8px;
   background: #f1f5f9;
   border-radius: 6px;
   color: #64748b;

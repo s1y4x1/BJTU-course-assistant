@@ -1346,7 +1346,7 @@
     const name = node('strong', nameOf(senderId), 'message-author-name');
     name.tabIndex = 0; name.setAttribute('role', 'button');
     name.title = senderId === state.self.id ? '修改昵称' : '修改备注及联系人操作';
-    el.append(name, document.createTextNode(' · '), BjtuDateTime.set(node('span'), Number.isFinite(date.getTime()) ? date : ''));
+    el.append(name, node('span', ' · ', 'author-divider'), BjtuDateTime.set(node('span'), Number.isFinite(date.getTime()) ? date : ''));
     el.dataset.senderId = senderId;
     return el;
   }
@@ -1533,7 +1533,7 @@
   function messageCardById(messageId) {
     const cached = messageNodes.get(messageId)?.el;
     if (cached?.isConnected && cached.dataset.messageId === messageId) return cached;
-    return [...$('messages').querySelectorAll('article.message[data-message-id]')].find(el => el.dataset.messageId === messageId) || null;
+    return [...$('messages').querySelectorAll('article.message-part[data-message-id]')].find(el => el.dataset.messageId === messageId) || null;
   }
   function clearReadHighlight() {
     if (readHighlightSupported) CSS.highlights.delete(READ_HIGHLIGHT_NAME);
@@ -1696,7 +1696,7 @@
       btn.title = active ? '停止朗读' : `朗读消息（倍速 ${formatReadRate()}）`;
       btn.setAttribute('aria-pressed', String(active));
     }
-    for (const card of $('messages').querySelectorAll('article.message.is-reading')) {
+    for (const card of $('messages').querySelectorAll('article.message-part.is-reading')) {
       if (!reader.active || card.dataset.messageId !== reader.messageId) card.classList.remove('is-reading');
     }
     if (reader.active && reader.messageId) messageCardById(reader.messageId)?.classList.add('is-reading');
@@ -1798,7 +1798,7 @@
     const target = event.target;
     if (!(target instanceof Element)) return;
     const root = target.closest('.message-text');
-    const card = root?.closest('article.message[data-message-id]');
+    const card = root?.closest('article.message-part[data-message-id]');
     if (!(root instanceof HTMLElement) || !(card instanceof HTMLElement)) return;
     const messageId = card.dataset.messageId;
     const message = state.messages.find(m => m.id === messageId);
@@ -2004,6 +2004,31 @@
     reader.speakTimer = setTimeout(() => { reader.speakTimer = null; speakNextReadMessage(token); }, 30);
     syncReadButtons();
   }
+  function messagePlacement(container) {
+    let previous, group, lastPart, sender;
+    return (message, el) => {
+      const id = message.system || message.draft ? null : message.senderId;
+      if (!id || sender !== id) {
+        sender = id;
+        lastPart = null;
+        group = null;
+        if (id) {
+          const parent = el.parentElement;
+          group = parent?.classList.contains('message-group') && parent.firstElementChild === el
+            ? parent : node('div', undefined, 'message message-group' + (id === state.self.id ? ' mine' : ''));
+        }
+        const card = group || el;
+        const expected = previous ? previous.nextSibling : container.firstChild;
+        if (card !== expected) container.insertBefore(card, expected);
+        previous = card;
+      }
+      if (!group) return;
+      el.classList.replace('message', 'message-part');
+      const expected = lastPart ? lastPart.nextSibling : group.firstChild;
+      if (el !== expected) group.insertBefore(el, expected);
+      lastPart = el;
+    };
+  }
   function renderMessages() {
     if(selected==='llm')return;
     const savedMessages = new Map(state.messages.filter(m => m.file && m.fileHandleRef).map(m => [m.id, m]));
@@ -2108,7 +2133,8 @@
         }
       }
       return el;
-    });
+    }, messagePlacement(container));
+    container.querySelectorAll(':scope > .message-group:empty').forEach(group => group.remove());
     for (const {el} of messageNodes.values()) {
       const header = el.querySelector(':scope > .message-author');
       if (header?.dataset.senderId) syncMessageAuthor(header, header.dataset.senderId);
