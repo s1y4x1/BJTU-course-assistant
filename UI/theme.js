@@ -43,6 +43,14 @@
     sakura: { backgroundLight: '#fff3f7', backgroundDark: '#241827', button: '#b63b73' }
   };
   function skinColor(key) {
+    if (key === 'optionItemLight' || key === 'optionItemDark') {
+      const {skin} = document.documentElement.dataset;
+      const pair = {
+        mist:['#f1fafa','#162b37'], christmas:['#f6f8ef','#15291d'],
+        spring:['#fff7eb','#381e19'], sakura:['#fff5f9','#332338']
+      }[skin] || ['#f8fafc','#111827'];
+      return pair[key === 'optionItemDark' ? 1 : 0];
+    }
     if (['link','checkbox','progress'].includes(key)) {
       const accents = {
         classic:['#0075ff','#99c8ff'],
@@ -188,6 +196,10 @@
     const card = backgroundColors[scheme === 'dark' ? 'cardDark' : 'cardLight'];
     document.documentElement.style.setProperty('--bjtu-card-background', /^#[0-9a-f]{6}$/i.test(String(card || '')) ? card : CARD_DEFAULTS[scheme]);
     const button = backgroundColors.button;
+    const itemKey = scheme === 'dark' ? 'optionItemDark' : 'optionItemLight';
+    const itemColor = backgroundColors[itemKey];
+    document.documentElement.style.setProperty('--bjtu-option-item-bg',
+      /^#[0-9a-f]{6}$/i.test(itemColor) ? itemColor : skinColor(itemKey));
     const accent = skinColor('link');
     document.documentElement.style.setProperty('--skin-primary', accent);
     for (const key of ['link','checkbox','progress']) {

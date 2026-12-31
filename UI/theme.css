@@ -739,7 +739,17 @@ html[data-color-scheme="dark"]:not(.app-window-embedded) :is(#options-content-co
 
 html[data-color-scheme="dark"] .installed-modules-block { border-bottom-color:#334155; }
 html[data-color-scheme="dark"] .installed-modules-label { color:#e2e8f0; }
-html[data-color-scheme="dark"] .installed-module-item { background:#1e293b; border-color:#475569; color:#e5e7eb; }
+html[data-color-scheme="dark"] .installed-module-item { color:#e5e7eb; }
+html[data-color-scheme] :is(.option-list-item, .installed-module-item, .updater-proxy-item,
+  .academic-external-script-item, .markdown-vendor-row, .captcha-model-item, .mis-captcha-group,
+  .captcha-core-status, .mj-external-script-item) {
+  background-color:var(--bjtu-option-item-bg, #f8fafc) !important;
+  border-color:color-mix(in srgb, currentColor 18%, transparent);
+}
+.option-list-item {
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
+  padding:8px; border:1px solid; border-radius:8px;
+}
 
 html[data-color-scheme="dark"] .platform-option-detail {
   background: color-mix(in srgb, var(--platform-theme, #64748b) 18%, #111827) !important;

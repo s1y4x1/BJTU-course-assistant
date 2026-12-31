@@ -11,6 +11,7 @@
     cardLight: global.BjtuTheme.cardDefaults.light, cardDark: global.BjtuTheme.cardDefaults.dark,
     courseCardLight:global.BjtuTheme.cardDefaults.light,courseCardDark:global.BjtuTheme.cardDefaults.dark,
     fileCardLight:global.BjtuTheme.cardDefaults.light,fileCardDark:global.BjtuTheme.cardDefaults.dark,
+    optionItemLight:'#f8fafc', optionItemDark:'#111827',
     button: '#005ecc',
     link: '#0075ff', checkbox: '#0075ff', progress: '#0075ff',
     platformVe:'#1565c0', platformYkt:'#5096f5', platformMrjzy:'#29a9fc',
@@ -27,7 +28,7 @@
     background: '背景',
     text: '文本',
     card: '卡片',
-    courseCard:'课程卡片',fileCard:'文件卡片',
+    courseCard:'课程卡片',fileCard:'文件卡片',optionItem:'选项列表项背景',
     platformVe:'智慧课程平台', platformYkt:'雨课堂', platformMrjzy:'每日交作业',
     platformJlgj:'接龙管家', platformMooc:'中国大学MOOC', platformXuetangx:'学堂在线', platformCitel:'CITEL', platformPhyvlab:'物理在线',
     button: '操作按钮',
@@ -323,7 +324,7 @@
   function refreshEditor() {
     document.querySelectorAll('[data-component-color]').forEach((input) => {
       const previousKey = input.dataset.componentColor;
-      const surface = previousKey.match(/^(background|text|card|courseCard|fileCard)(Light|Dark)$/);
+      const surface = previousKey.match(/^(background|text|card|courseCard|fileCard|optionItem)(Light|Dark)$/);
       const key = surface ? currentSurfaceKey(surface[1]) : previousKey;
       input.dataset.componentColor = key;
       const inheritsCard = surface && ['courseCard','fileCard'].includes(surface[1]) && (!settings[key] || settings[key]===defaults[key]);
@@ -395,7 +396,7 @@
       void chrome.storage.local.set({ [platformButtonKey]: platformToggle.checked });
     });
     grid.innerHTML = Object.keys(labels).map((name) => {
-      const key = ['background','text','card','courseCard','fileCard'].includes(name) ? currentSurfaceKey(name) : name;
+      const key = ['background','text','card','courseCard','fileCard','optionItem'].includes(name) ? currentSurfaceKey(name) : name;
       return `<label class="component-color-item"><span>${labels[name]}</span><input type="color" data-component-color="${key}" value="${defaults[key]}" aria-label="${labels[name]}颜色"><button class="option-default-btn" type="button" data-reset-color="${key}" hidden>默认</button></label>`;
     }).join('');
     // Preview locally without broadcasting every picker movement to the underlying app.
