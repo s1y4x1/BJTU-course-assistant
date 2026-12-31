@@ -26,6 +26,7 @@
     citel: { label: 'CITEL', styles: ['platform.css', 'participants.css'], files: ['participants.js', 'platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
     phyvlab: { label: '物理在线', styles: ['platform.css'], files: ['platform.js', 'background.js', 'background.html', 'background-page.js', 'options.html'] },
     lepao: {
+      launcher: { page: 'page.html' },
       label: '步道乐跑',
       files: ['options.html','options.css','options.js','page.html','page.js','protocol.js','login.js','route.js','plan.js','task.js','map.js','run-ui.js','reminders.js','hosting-client.js','background.js','README.md','LICENSE-autolepao.txt'],
       options: { fragment:'options.html', style:'options.css', script:'options.js' },
@@ -125,6 +126,7 @@
       }
     },
     chatroom: {
+      launcher: { page: 'chat.html' },
       label: '局域网聊天室',
       files: ['chat.html', 'chat.css', 'chat.js', 'code-execution.js', 'operation-result.css', 'settings.js', 'conversations.js', 'reconcile.js', 'sidebar.js', 'transport.js', 'relay.js', 'relay-file-channel.js', 'link.js', 'launch.js', 'background.js', 'background-mode.js', 'engine-lease.js', 'options-lease.js', 'options.html', 'options.css', 'options.js'],
       options: { fragment: 'options.html', style: 'options.css', scripts: ['engine-lease.js', 'transport.js', 'relay.js', 'link.js', 'options-lease.js', 'settings.js', 'conversations.js', 'reconcile.js'], script: 'options.js' }
