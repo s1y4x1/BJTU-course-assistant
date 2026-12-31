@@ -189,7 +189,7 @@
       }
       if (deleteButton instanceof HTMLButtonElement) {
         deleteButton.hidden = !assetState.installed;
-        const locked = state.soundVideoEnabled && installedCount <= 1;
+        const locked = state.enabled && state.soundVideoEnabled && installedCount <= 1;
         deleteButton.disabled = state.busy || state.videoBusy || assetState.busy;
         deleteButton.setAttribute('aria-disabled', locked ? 'true' : 'false');
         deleteButton.classList.toggle('is-locked', locked);
@@ -530,7 +530,7 @@
   async function removeVideoAsset(asset) {
     const assetState = state.videoAssets[asset.name];
     if (state.busy || state.videoBusy || !assetState?.installed || assetState.busy) return;
-    if (state.soundVideoEnabled && installedVideoAssets().length <= 1) {
+    if (state.enabled && state.soundVideoEnabled && installedVideoAssets().length <= 1) {
       setMessage('请先取消勾选「替换素材为有声视频（实验）」，再删除', false);
       return;
     }
