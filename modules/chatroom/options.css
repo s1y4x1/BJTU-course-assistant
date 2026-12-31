@@ -107,7 +107,7 @@ html[data-color-scheme="dark"] .conversation-link > .long-press-progress { backg
 :is(.chatroom-options-card,#sidebar-host) .editor-profile > .editor-personal { flex:1; min-width:0; }
 :is(.chatroom-options-card,#sidebar-host) .editor-avatar { flex:none; display:flex; align-items:center; justify-content:center; width:48px; height:48px; overflow:hidden; border:1px solid var(--chat-line); border-radius:0; background:var(--chat-soft); font-size:24px; line-height:1; }
 :is(.chatroom-options-card,#sidebar-host) .editor-info { margin:0; color:var(--chat-muted); font-size:.9em; }
-:is(.chatroom-options-card,#sidebar-host) .editor-accounts { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--chat-line); border-radius:8px; color:var(--chat-muted); font-size:.9em; }
+:is(.chatroom-options-card,#sidebar-host) .editor-accounts { display:grid; gap:4px; padding:8px 10px; border:1px solid var(--chat-line); border-radius:8px; background:var(--bjtu-card-background,#fff); color:var(--chat-muted); font-size:.9em; }
 :is(.chatroom-options-card,#sidebar-host) .editor-accounts[hidden] { display:none; }
 html:not([data-color-scheme="dark"]) :is(.chatroom-options-card,#sidebar-host) :is(.editor-info,.editor-presence-label,.editor-accounts) { color:var(--bjtu-text-color,#172033); }
 .avatar-editor { display:grid; gap:10px; }
