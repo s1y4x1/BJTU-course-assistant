@@ -79,11 +79,11 @@ html:has(> body.chatroom-page) { height:100%; overflow:hidden; }
 html[data-color-scheme="dark"] .message-author-name { color:#e5e7eb; }
 .message-author-name:is(:hover,:focus-visible) { color:var(--chat-accent); }
 .message-author-name:focus-visible { outline:2px solid var(--chat-accent); outline-offset:2px; }
-.messages { flex:1 1 0; min-height:0; overflow:auto; padding:18px 18px 0; overscroll-behavior:contain; overflow-anchor:none; }
+.messages { flex:1 1 0; min-height:0; min-width:0; overflow:hidden auto; padding:18px 18px 0; overscroll-behavior:contain; overflow-anchor:none; }
 .message { padding:10px 12px; max-width:90%; width:fit-content; margin-bottom:12px; border:1px solid var(--chat-line); background:var(--chat-soft); border-radius:10px; overflow-wrap:anywhere; }
 .message.mine { margin-left:auto; border-color:var(--chat-accent); }
 .message.message-group { padding:0; }
-.message-group:has(> .has-copy) { max-width:min(90%,calc(100% - 42px)); }
+.message.message-group:has(> .has-copy) { max-width:min(90%,calc(100% - 48px)); }
 .message-part { padding:10px 12px; }
 .message-part + .message-part { border-top:1px solid var(--chat-line); }
 .message-part + .message-part > .message-author > :is(.message-author-avatar,.message-author-name,.author-divider) { display:none; }
@@ -271,8 +271,8 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
 .file-preview pre:not(.bjtu-md-codeblock) { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 .file-preview > :is(.file-open, .file-delete, .file-script) { display:inline-flex; width:max-content; margin-top:8px; margin-right:8px; }
 .file-preview > .file-delete { border-color:#b91c1c; background:#b91c1c; color:#fff; }
-.transfer progress, .transfer-total-progress { display:block; margin:8px 0; }
-.chatroom-page .transfer-actions { flex-wrap:nowrap; align-items:center; }
+.transfer progress, .transfer-total-progress { display:block; max-width:100%; margin:8px 0; }
+.chatroom-page .transfer-actions { flex-wrap:wrap; align-items:center; }
 .transfer-heading { font-weight:600; margin-top:6px; }
 .chatroom-page .transfer-details { margin:8px 0 0; padding:6px 0; }
 .screen { border:1px solid var(--chat-line); border-radius:8px; margin:10px 0; padding:10px; }

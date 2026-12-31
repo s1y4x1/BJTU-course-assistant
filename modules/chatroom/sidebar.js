@@ -417,7 +417,7 @@
     if (entry.view.muted) link.append(node('span', '🔕', 'conversation-muted-icon'));
     const {count,dot} = global.BjtuChatroomConversations.unreadBadge([entry.view]);
     if (count || dot) {
-      const badge=node('span',dot?'':count>99?'99+':String(count),'conversation-unread-badge'+(dot?' is-dot':''));
+      const badge=node('span',dot?'':globalThis.formatLauncherCount(count),'conversation-unread-badge'+(dot?' is-dot':''));
       badge.setAttribute('aria-label',dot?'有未读消息':`${count} 条未读消息`);link.append(badge);
     }
     const hold = bindHold(link,{

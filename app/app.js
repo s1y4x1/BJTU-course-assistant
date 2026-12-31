@@ -1,11 +1,5 @@
 const FILE_BASE = 'http://123.121.147.7:8081';
 
-function formatLauncherCount(count) {
-  if (count < 10000) return String(count);
-  const [scale, suffix] = count >= 999950 ? [1e6, 'M'] : [1e3, 'K'];
-  return Number((count / scale).toFixed(1)) + suffix;
-}
-
 const PLATFORM_LOGIN_ASSIST_POLL_INTERVAL_MS = 1000;
 const DEFAULT_PLATFORM_SESSION_ID = 'D571D57D255EA0BECF299C45D4C0468A';
 
