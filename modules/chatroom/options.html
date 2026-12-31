@@ -12,8 +12,9 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body class="module-options-standalone" data-options-module="chatroom">
+<script defer src="../../core/loaders/module-options-template.js"></script>
 <section class="chatroom-options-card" data-options-fragment>
-  <div class="section-title"><a class="module-options-page-link" data-module-options-link="chatroom" href="options.html">局域网聊天室</a></div>
+  <div class="section-title"><a data-module-options-link="chatroom">局域网聊天室</a></div>
   <label class="chatroom-option-check"><input id="chatroomFullscreenButtonEnabled" type="checkbox" checked><span>在扩展全屏页面上显示「局域网聊天室」按钮</span></label>
   <label class="chatroom-option-check"><input id="chatroomAutoReconnectEnabled" type="checkbox" checked><span>未连接时自动重试</span></label>
   <label class="chatroom-option-check" style="margin-left: var(--option-indent,22px)"><span>重试间隔</span><input id="chatroomReconnectIntervalSeconds" type="number" min="0.1" max="60" step="0.1" value="5" style="width: 6em"><span>秒</span></label>
@@ -24,7 +25,7 @@
   <label class="chatroom-option-check"><input id="chatroomBackgroundEnabled" type="checkbox" checked><span>后台保持在线并接收消息<span class="tip">关闭聊天室页面后仍保持在线并接收文字消息。打开聊天室页面时，连接仍由后台持有；屏幕共享与发送文件需要在前台页面进行。</span></span></label>
   <label class="chatroom-option-check" style="margin-left: var(--option-indent,22px)"><input id="chatroomBackgroundReceiveFiles" type="checkbox" checked><span>后台同时接收文件<span class="tip">符合自动保存设置时自动接收，否则通过通知询问是否接收。未授权扩展目录时改用浏览器私有存储。关闭后台在线时此选项不生效。</span></span></label>
   <label class="chatroom-option-check" style="margin-left: var(--option-indent,22px)"><input id="chatroomForegroundProxyEnabled" type="checkbox" checked><span>打开聊天室时由后台保持连接<span class="tip">聊天室页面只负责界面、文件和屏幕共享；文字消息与连接由后台接收，关闭页面不会中断在线状态。关闭此项可回退为页面自行连接。</span></span></label>
-  <a id="chatroomOpen" class="option-action-link" href="/modules/chatroom/chat.html">打开局域网聊天室</a>
+  <a id="chatroomOpen" data-module-page-link="chatroom" data-page="chat.html">打开局域网聊天室</a>
 </section>
 <div id="msg"></div>
 <script src="engine-lease.js"></script>

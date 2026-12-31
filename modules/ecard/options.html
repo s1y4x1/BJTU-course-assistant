@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body class="module-options-standalone" data-options-module="ecard">
+<script defer src="../../core/loaders/module-options-template.js"></script>
 <section id="ecard-section" class="ecard-options-card" data-options-fragment>
   <div class="section-title">
-    <a class="module-options-page-link" data-module-options-link="ecard" href="options.html"
-      title="在当前页面打开一卡通选项">一卡通</a>
+    <a data-module-options-link="ecard">一卡通</a>
   </div>
   <div data-fullscreen-entry="ecard" class="fullscreen-entry-options" role="radiogroup" aria-label="在扩展全屏页面上">
     <span>在扩展全屏页面上</span>
@@ -28,7 +28,7 @@
     <span>余额低于</span><input id="ecardLowBalanceThreshold" type="number" min="0" step="0.01" value="20" aria-label="低余额通知阈值（元）"><span>元时通知</span>
   </label>
   <div class="tip" data-tip-target=".ecard-balance-reminder">成功读取余额后检查；持续低于阈值不重复通知，恢复后再次跌破时重新提醒。不额外定时查询。</div>
-  <a class="option-action-link" data-module-page-link="ecard" href="page.html">打开一卡通</a>
+  <a data-module-page-link="ecard">打开一卡通</a>
 </section>
 <div id="msg"></div>
 <script src="vendor/crypto.js"></script>

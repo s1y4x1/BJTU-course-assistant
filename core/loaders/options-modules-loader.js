@@ -93,6 +93,11 @@
     }
   };
 
+  const templateReady = global.BjtuModuleRegistry.loadScript('core/loaders/module-options-template.js');
+  async function renderTemplate(root, path) {
+    await templateReady;
+    global.BjtuModuleOptionsTemplate.render(root, path.slice(0, path.lastIndexOf('/') + 1));
+  }
   const STATIC_OPTIONS_FRAGMENTS = [
     { path: 'UI/options.html', placement: 'start', sectionId: 'appearance' },
     { path: 'modules/updater/options.html', placement: 'before-module-slots', sectionId: 'updater' }
@@ -125,6 +130,7 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
         const root = parsed.querySelector('[data-options-fragment]') || parsed.body;
+        await renderTemplate(root, `modules/${id}/options.html`);
         const nodes = [...root.children];
         const available = await availablePromise;
         let platformAvailable = false;
@@ -196,12 +202,7 @@
         element.hidden = true;
         staticSectionElements.set(entry.sectionId, { element, available: sectionAvailable });
       }
-      element.querySelectorAll('[data-module-options-link]').forEach((link) => {
-        if (!(link instanceof HTMLAnchorElement)) return;
-        link.href = global.chrome.runtime.getURL(entry.path);
-        link.removeAttribute('target');
-        link.removeAttribute('rel');
-      });
+      await renderTemplate(element, entry.path);
       if (!(host instanceof HTMLElement)) continue;
       if (entry.placement === 'start') host.prepend(element);
       else {
@@ -285,15 +286,7 @@
       const fragment = parsed.querySelector('[data-options-fragment]');
       slot.innerHTML = fragment ? fragment.outerHTML : source;
     }
-    slot.querySelectorAll('[data-module-options-link]').forEach((link) => {
-      if (!(link instanceof HTMLAnchorElement)) return;
-      link.href = chrome.runtime.getURL(`modules/${id}/${options.fragment}`);
-      link.removeAttribute('target');
-      link.removeAttribute('rel');
-    });
-    slot.querySelectorAll('[data-module-page-link]').forEach((link) => {
-      link.href = chrome.runtime.getURL(`modules/${id}/${definition.page.fragment}`);
-    });
+    await renderTemplate(slot, `modules/${id}/${options.fragment}`);
     if (options.style) await global.BjtuModuleRegistry.loadStyle(`modules/${id}/${options.style}`);
     for (const extraStyle of options.styles || []) {
       await global.BjtuModuleRegistry.loadStyle(`modules/${id}/${extraStyle}`);

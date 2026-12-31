@@ -7,7 +7,7 @@
     const fragment = document.querySelector('[data-options-fragment]');
     if (fragment) global.frameElement.optionsTemplate = fragment.outerHTML;
     document.addEventListener('click', event => {
-      if (!event.target.closest('a:is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone)')) return;
+      if (!event.target.closest('a[data-module-page-link]')) return;
       const back = layer.parentElement?.querySelector('.window-settings');
       if (!back || layer.hidden) return;
       event.preventDefault();
@@ -37,9 +37,6 @@
       return;
     }
     const id = String(document.body?.dataset?.optionsModule || '');
-    document.querySelectorAll('[data-module-page-link]').forEach(link => {
-      link.href = chrome.runtime.getURL(`modules/${id}/page.html`);
-    });
     if (!global.BjtuModuleRegistry) {
       await new Promise((resolve, reject) => {
         const script = document.createElement('script');

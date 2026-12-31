@@ -12,10 +12,10 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body class="module-options-standalone" data-options-module="campusnet">
+<script defer src="../../core/loaders/module-options-template.js"></script>
 <section class="campusnet-options-card" data-options-fragment>
   <div class="section-title">
-    <a class="module-options-page-link" data-module-options-link="campusnet" href="options.html"
-      title="在当前页面打开校园网选项">校园网</a>
+    <a data-module-options-link="campusnet">校园网</a>
   </div>
   <div data-fullscreen-entry="campusnet" class="fullscreen-entry-options" role="radiogroup" aria-label="在扩展全屏页面上">
     <span>在扩展全屏页面上</span>
@@ -39,13 +39,12 @@
         <option value="3600">小时</option>
       </select>
     </div>
-    <label class="campusnet-option-check">
-      <input type="checkbox" id="campusNetworkReconnectNotifyOnSuccess" checked>
+    <label class="campusnet-option-check" data-checkbox="campusNetworkReconnectNotifyOnSuccess" data-checked>
       重连成功时发送系统通知
     </label>
     <div id="campusNetworkReconnectStatus" class="option-status campusnet-status">校园网自动重连未启用。</div>
   </div>
-  <a class="option-action-link" data-module-page-link="campusnet" href="page.html">打开校园网</a>
+  <a data-module-page-link="campusnet">打开校园网</a>
 </section>
 <div id="msg"></div>
 <script src="options.js"></script>

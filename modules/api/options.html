@@ -13,14 +13,13 @@
   <link rel="stylesheet" href="operations-ui.css">
 </head>
 <body class="module-options-standalone" data-options-module="api">
+<script defer src="../../core/loaders/module-options-template.js"></script>
 <section class="api-options-card" data-options-fragment>
   <div class="section-title">
-    <a class="module-options-page-link" data-module-options-link="api" href="options.html"
-      title="在当前页面打开扩展接口选项">扩展接口</a>
+    <a data-module-options-link="api">扩展接口</a>
   </div>
   <p class="api-console-hint">在扩展页面的开发者工具控制台中可直接调用操作，例如 <code>ve.login()</code>。
     使用 <code>api.operationList()</code> 获取操作列表、<code>api.getDocs()</code> 查询说明。</p>
-  <p><a class="option-action-link" href="/modules/api/page.html">打开命令控制台</a></p>
   <div data-operation-ui-mount></div>
   <div class="option-divider"></div>
   <div class="api-history-heading"><h3>启动、临时与定时脚本</h3><button type="button" id="apiAddScript">添加脚本</button></div>
@@ -31,6 +30,7 @@
     <summary class="api-history-heading"><div class="api-history-title"><h3>执行历史</h3><span class="tip">llmExecutionHistory：最近 20 条执行代码和结果。</span></div><button id="apiExecutionHistoryClear" class="api-delete-button" type="button">清空历史</button></summary>
     <div id="apiExecutionHistory"></div>
   </details>
+  <a data-module-page-link="api">打开命令控制台</a>
 </section>
 
 <div id="msg" role="status" aria-live="polite"></div>
