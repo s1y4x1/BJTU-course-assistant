@@ -144,7 +144,34 @@ html.app-options-loading .page-top-config {
 .save-uploads-options-slot { min-width:24px; }
 .workspace-section-header .save-uploads-toggle { display:flex; align-items:center; gap:6px; font-size:12px; color:#475569; cursor:pointer; white-space:nowrap; }
 
-#drop-zone { border: 2px dashed #ccc; border-radius: 20px; width: 100%; padding: 40px; text-align: center; box-sizing: border-box; margin-bottom: 4px; transition: border-color 0.3s; cursor: pointer; }
+#drop-zone { border: 2px dashed #ccc; border-radius: 20px; width: 100%; padding: 40px clamp(0px, 25% - 95px, 40px); text-align: center; box-sizing: border-box; margin-bottom: 4px; transition: border-color 0.3s; cursor: pointer; }
+.drop-zone-prompt {
+  flex:1;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  position:relative;
+  padding-inline:12px;
+  container:drop-prompt / inline-size;
+}
+.drop-zone-prompt > p {
+  display:inline-grid;
+  grid-template-columns:max-content 96px max-content 96px;
+  place-items:center;
+  column-gap:8px;
+}
+@container drop-prompt (width < 270px) {
+  .drop-zone-prompt > p {
+    grid-template-columns:max-content 48px max-content 48px;
+    column-gap:clamp(0px, (100cqi - 150px) / 3, 8px);
+  }
+  .drop-zone-prompt > p > span:nth-child(even) { max-width:100%; }
+}
+@container drop-prompt (width < 150px) {
+  .drop-zone-prompt > p { column-gap:0; grid-template-columns:18px 48px 18px 48px; }
+  .drop-zone-prompt > p > span { max-width:100%; }
+}
 #drop-zone.dragover { border-color: #4CAF50; background-color: #f0f9f0; }
 #drop-zone.dragover-invalid { border-color: #f44336; background-color: #fff0f0; }
 #drop-zone.dragover-text { border-color: #2196F3; background-color: #f0f7ff; }
@@ -161,9 +188,9 @@ html.app-options-loading .page-top-config {
   align-items:center;
   justify-content:center;
   box-sizing:content-box;
-  min-width:80px;
+  min-width:clamp(36px, 35% - 60px, 80px);
   margin:4px;
-  padding:8px 16px;
+  padding:8px clamp(0px, 20% - 68px, 16px);
   overflow:hidden;
   border:1px solid var(--paste-glass-border);
   border-radius:20px;
