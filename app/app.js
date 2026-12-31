@@ -1047,6 +1047,7 @@ async function initFullscreenModuleButtons() {
         const view = document.createElement('section');
         view.id = `${moduleId}-module-window`;
         view.className = `fullscreen-module-window floating-launcher-window iframe-module-window ${moduleId}-module-window`;
+        if (platform) view.classList.add('platform-settings-window');
         view.dataset.module = moduleId;
         view.hidden = true;
         const header = document.createElement('div');

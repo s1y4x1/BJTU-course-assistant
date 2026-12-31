@@ -19,7 +19,9 @@ body {
 }
 body.page-top-config-in-left-column:not(.course-helper-focus) {
     padding-right: 0;
+    padding-left: 0;
 }
+body.page-top-config-in-left-column:not(.course-helper-focus) .left-column { padding-left:8px; }
 
 .platform-qr-login-mask { z-index: 10010 !important; }
 
@@ -2146,7 +2148,8 @@ body.course-helper-focus .course-helper-even-widths:not([hidden]) { display: inl
     padding: 5px;
     border: 1px solid #d1d5db;
     border-radius: 8px;
-    background: #fff;
+    background:rgb(from var(--bjtu-card-background,#fff) r g b / var(--bjtu-contextMenu-alpha,.5));
+    backdrop-filter:var(--bjtu-contextMenu-filter,blur(8px));
     box-shadow: 0 10px 28px rgba(15, 23, 42, .2);
     box-sizing: border-box;
 }
@@ -2169,7 +2172,6 @@ body.course-helper-focus .course-helper-even-widths:not([hidden]) { display: inl
 .platform-context-menu-item:disabled { opacity: .45; cursor: not-allowed; }
 html[data-color-scheme="dark"] .platform-context-menu {
     border-color: #475569;
-    background: #1e293b;
     box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
 }
 html[data-color-scheme="dark"] .platform-context-menu-item { color: #e2e8f0; }
@@ -2751,8 +2753,17 @@ body > .fullscreen-module-window:not([data-maximized="1"]) > .section-title { to
     font-size:var(--bjtu-font-size-icon, 22px) !important;
     line-height:1;
 }
+.platform-settings-window {
+    --shared-filter:var(--bjtu-platformSettings-filter,blur(8px));
+    --frame-alpha:var(--bjtu-platformSettings-alpha,.5);
+    --page-alpha:var(--frame-alpha);
+    --frame-filter:none;
+    --page-filter:none;
+}
+.platform-settings-window .window-maximize,
 .fullscreen-module-window .window-settings { margin-left:auto !important; }
 @media (orientation:portrait) {
+    .platform-settings-window .fullscreen-module-window-close { margin-left:auto !important; }
     .fullscreen-module-window .window-maximize { display:none; }
 }
 .fullscreen-module-window :is(.window-settings,.window-maximize,.fullscreen-module-window-close):hover { background:#e2e8f0; color:#0f172a; }

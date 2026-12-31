@@ -86,6 +86,8 @@
     academicExam: '教务考试浮窗',
     mailPreview: '邮件预览浮窗',
     chatroomEditor: '聊天室编辑弹窗',
+    platformSettings: '平台设置窗口',
+    contextMenu: '平台与应用右键菜单',
     balanceQr: '余额二维码',
     dialogs: '更新与确认弹窗',
     llmOpsPopover: 'AI 助手操作弹窗',
