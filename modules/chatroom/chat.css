@@ -177,7 +177,7 @@ html[data-color-scheme="dark"] button.bjtu-read-follow-jump {
   box-shadow: 0 4px 16px rgba(0, 0, 0, .45);
 }
 html[data-color-scheme="dark"] button.bjtu-read-follow-jump:hover { background: #334155; }
-.message-group.mine:has(> .has-delivery-actions) { max-width:calc(100% - 66px); }
+.message-group.mine:has(> .has-delivery-actions) { --mine-left-space:66px; }
 .message-part.mine.has-delivery-actions { position:relative; }
 .message-delivery-actions { position:absolute; right:calc(100% + 6px); bottom:0; display:flex; flex-direction:column; gap:4px; }
 .chatroom-page .message-delivery-actions button { min-height:0; padding:2px 5px; white-space:nowrap; font-size:var(--bjtu-font-size-body,13px); }
@@ -257,6 +257,11 @@ html[data-color-scheme="dark"] .composer-message-size.over-limit { color:#fbbf24
   width:calc(100% - 12px);
   max-width:calc(100% - 12px);
   margin-right:12px;
+}
+.message.message-group.mine {
+  box-sizing:border-box;
+  max-width:min(90%, calc(100% - var(--mine-left-space,24px)));
+  margin-right:0;
 }
 .file-preview :is(img,video) { display:block; max-width:100%; width:100%; max-height:380px; object-fit:contain; border:0; }
 .file-preview iframe { display:block; width:100%; height:min(80vh,900px); max-height:min(80vh,900px); border:0; }
