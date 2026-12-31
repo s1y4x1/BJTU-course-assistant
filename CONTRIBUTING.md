@@ -11,7 +11,7 @@ node scripts/create-module.mjs library 图书馆
 ## 从哪里开始
 
 - 在 `page.html` 和 `page.js` 实现功能。页面在独立 iframe 中运行，窗口标题、拖动、最大化、设置和返回由宿主管理。不要假设能访问宿主页 DOM。
-- 在 `options.html` 的 `[data-options-fragment]` 中放设置。标题用 `<a data-module-options-link="library">图书馆</a>`，复选框用 `<label data-checkbox="libraryEnabled" data-checked>启用</label>`，末尾用 `<a data-module-page-link="library">打开图书馆</a>`。不加 `data-checked` 表示默认不选，非 page.html 的链接另写 `data-page="chat.html"`。需要独立背景的行使用 `option-list-item`。
+- 在 `options.html` 的 `[data-options-fragment]` 中放设置。标题用 `<a data-module-options-link="library">图书馆</a>`，复选框用 `<label data-checkbox="libraryEnabled" data-checked>启用</label>`。不加 `data-checked` 表示默认不选。卡片声明 `data-open-page="page.html"` 或 `data-open-page="chat.html"` 后，模板自动追加「打开」链接，名称可用 `data-page-label` 指定。需要独立背景的行使用 `option-list-item`。
 - 在 `options.js` 中注册 `init` 和 `reset`。总选项页会合并多个模块，元素 ID 请带模块前缀，CSS 限定在自己的卡片内。模板负责界面，不会自动保存设置。
 
 ## 清单与注册

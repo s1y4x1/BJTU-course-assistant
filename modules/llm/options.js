@@ -354,13 +354,6 @@
       });
     });
 
-    const standaloneLink = document.getElementById('llmOpenChatStandalone');
-    if (standaloneLink instanceof HTMLAnchorElement) {
-      standaloneLink.href = global.chrome?.runtime?.getURL
-        ? chrome.runtime.getURL('modules/llm/chat.html')
-        : 'modules/llm/chat.html';
-    }
-
     const thinking = document.getElementById('llmThinkingEnabled');
     if (thinking instanceof HTMLInputElement) {
       thinking.addEventListener('change', () => {

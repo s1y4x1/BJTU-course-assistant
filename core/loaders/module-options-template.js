@@ -21,9 +21,15 @@
       input.defaultChecked = label.hasAttribute('data-checked');
       label.prepend(input);
     }
-    for (const link of root.querySelectorAll('a[data-module-page-link]')) {
-      link.href = url(link.dataset.page || 'page.html');
-      if (!link.className) link.className = 'option-action-link';
+    const card = title?.closest('[data-open-page]');
+    if (card) {
+      const link = card.querySelector(':scope > a[data-module-page-link]') || card.ownerDocument.createElement('a');
+      link.dataset.modulePageLink = title.dataset.moduleOptionsLink;
+      link.href = url(card.dataset.openPage);
+      link.className = 'module-functional-page-link';
+      const name = card.dataset.pageLabel || title.textContent.trim();
+      link.textContent = '打开' + (/^[a-z]/i.test(name) ? ' ' : '') + name;
+      card.append(link);
     }
   }
 

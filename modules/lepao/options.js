@@ -11,7 +11,6 @@
       await global.BjtuModuleRegistry.loadScript('modules/lepao/reminders.js');
       await global.BjtuModuleRegistry.loadScript('modules/lepao/hosting-client.js');
       const reminders=global.BjtuLepaoReminders;
-      root.querySelector('#lepaoOpenPage').href = chrome.runtime.getURL('modules/lepao/page.html');
       const toggle = root.querySelector('#'+key);
       const icon=root.querySelector('#'+iconKey),iconOption=root.querySelector('#lepaoFullscreenButtonIconOption');
       const stored=await chrome.storage.local.get([key,iconKey]);

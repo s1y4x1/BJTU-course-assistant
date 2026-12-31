@@ -30,10 +30,9 @@ const head = `<!doctype html>
 </head>`;
 write('options.html', `${head}
 <body class="module-options-standalone" data-options-module="${id}">
-  <section class="${id}-options-card" data-options-fragment>
+  <section class="${id}-options-card" data-options-fragment data-open-page="page.html">
     <div class="section-title"><a data-module-options-link="${id}" href="options.html">${label}</a></div>
     <label class="option-list-item" data-checkbox="${id}FullscreenButtonEnabled" data-checked>在扩展全屏页面上显示「${label}」按钮</label>
-    <a data-module-page-link="${id}" href="page.html">打开${label}</a>
   </section>
   <div id="msg"></div>
   <script src="../../UI/options-message.js"></script>

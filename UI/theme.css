@@ -1038,7 +1038,7 @@ html.app-window-embedded:root body.module-options-standalone > [data-options-fra
 }
 html.app-window-embedded .module-options-standalone > .platform-options-standalone-title,
 html.app-window-embedded .module-options-standalone > [data-options-fragment] > .section-title { display:none !important; }
-html.app-window-embedded :is([data-module-page-link],#chatroomOpen,#llmOpenChatStandalone) { background:transparent !important; }
+html.app-window-embedded [data-module-page-link] { background:transparent !important; }
 
 html:root[data-color-scheme] :is(.version-modal-card,.account-progress-card,.mooc-progress-card) {
   background:rgb(from var(--bjtu-page-background, Canvas) r g b / var(--bjtu-dialogs-alpha,.5)) !important;
