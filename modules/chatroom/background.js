@@ -407,7 +407,7 @@
     await create(syncNotificationId(sessionId), {
       type:'basic', iconUrl:chrome.runtime.getURL('icons/128.png'),
       title:`${conversationTitle(state,session.conversationId,view)} · 同步请求`,
-      message:`「${who}」请求同步聊天记录（文本与文件，一键同步默认全部同意）`,
+      message:`同步起始时间：${session.since === 0 ? '全部聊天记录' : new Date(session.since).toLocaleString('zh-CN')}\n「${who}」请求同步聊天记录，点击同步将同时收发文本和文件`,
       buttons:[{title:'同步'},{title:'拒绝'}]
     },'chatroom-message',true);
   }

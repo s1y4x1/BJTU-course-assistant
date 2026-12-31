@@ -442,6 +442,9 @@
         }
       }
     }
+    if (Array.isArray(source.messages) && Array.isArray(source.rooms)) {
+      try { restoreGroupFiles(); } catch (error) { reportAutomatic(error); }
+    }
     renderState();
   }
   function scheduleState() {
@@ -684,7 +687,7 @@
         updateStart();
       }));
     }
-    const hint = node('div', '默认值为上次离线时间，也可选择「全部」。文本与文件可分别选择发送或接收：发送会分享起始时间之后的本地记录，文件发送会传输本地可读取的文件；接收会接收其他成员发来的对应内容。仅向勾选的在线成员发送同步申请，默认全选。', 'muted history-sync-hint');
+    const hint = node('div', '默认从上次离线时间开始，也可选择「全部」。仅向勾选的在线成员发送同步申请。文件消息随聊天记录同步，只有发送方勾选文件发送、接收方勾选文件接收时才传输文件本身，否则可稍后「寻求」。', 'muted history-sync-hint');
     const actions = node('div', undefined, 'history-sync-actions');
     const start = button('发起同步', async () => {
       if (!syncChoiceHasAny(draft)) { toast('请至少勾选一项同步内容。'); return; }
@@ -747,7 +750,7 @@
     card.append(node('div', `同步起始时间：${formatSyncTime(session.since)}`, 'history-sync-row'));
     const choice = syncChoiceFor(session);
     const options = syncOptionGroups(choice, () => {});
-    card.append(options, node('div', '同步开始后，勾选「文本发送」的成员会分享起始时间之后的本地文本消息，勾选「文件发送」的成员会分享本地文件消息并传输本地可读取的文件；接收端按对应勾选项接收并按消息去重。', 'muted history-sync-hint'));
+    card.append(options, node('div', '文件消息随聊天记录同步，只有发送方勾选文件发送、接收方勾选文件接收时才传输文件本身，否则可稍后「寻求」。', 'muted history-sync-hint'));
     const actions = node('div', undefined, 'history-sync-actions');
     const accept = button('同步', async () => {
       if (!syncChoiceHasAny(choice)) { toast('请至少勾选一项同步内容。'); return; }
@@ -2268,8 +2271,129 @@
       endSession(s, reason);
     }
   }
+  // Only queued recipients survive reload. Never persist file bytes or replay
+  // an invitation that was already handed off to the transport.
+  function pendingFiles() {
+    const key = 'chatroomPendingFiles:' + state.self.id;
+    let records;
+    try {
+      records = JSON.parse(localStorage.getItem(key) || '{}');
+      if (!records || typeof records !== 'object' || Array.isArray(records)) return null;
+    } catch { return null; }
+    return {records, save() {
+      try {
+        if (Object.keys(records).length) localStorage.setItem(key, JSON.stringify(records));
+        else localStorage.removeItem(key);
+        return true;
+      } catch (error) { reportAutomatic(error); return false; }
+    }};
+  }
+  function takePendingFile(s) {
+    if (!s.pendingId) return true;
+    const store = pendingFiles();
+    if (!store) return false;
+    const {records, save} = store;
+    const entry = records[s.pendingId];
+    if (!Array.isArray(entry?.peers) || !entry.peers.includes(s.peerId)) return false;
+    entry.peers = entry.peers.filter(id => id !== s.peerId);
+    if (!entry.peers.length) delete records[s.pendingId];
+    return save();
+  }
+  function rememberGroupFiles(tasks) {
+    const first = tasks[0];
+    if (!first?.retryGroup || !first.message.fileHandleRef) return;
+    const store = pendingFiles();
+    if (!store) return;
+    const {records, save} = store;
+    const id = first.message.id;
+    if (!Array.isArray(records[id]?.peers)) records[id] = {peers:[], modified:first.file.lastModified};
+    const entry = records[id];
+    for (const s of tasks) {
+      if (!entry.peers.includes(s.peerId)) entry.peers.push(s.peerId);
+    }
+    if (save()) for (const s of tasks) s.pendingId = id;
+  }
+  async function readPendingFile(s, authorize = false) {
+    const file = await BjtuChatroomSettings.loadReceivedFile(s.message.fileHandleRef, authorize);
+    if (file.size !== s.size || safeName(file.name) !== s.name || file.lastModified !== (s.modified ?? s.file?.lastModified))
+      throw new Error('本地文件已修改，请重新发送');
+    return file;
+  }
+  function pendingTasks(message) {
+    return [...message.sessions.values()].filter(s => s.pendingId && s.queueItem && !s.ended);
+  }
+  function pausePendingFile(message, error) {
+    const tasks = pendingTasks(message);
+    if (!tasks.length || stopped) return;
+    if (error.code !== 'FILE_PERMISSION_REQUIRED') {
+      for (const s of tasks) endSession(s, error.message);
+      return;
+    }
+    for (const s of tasks) {
+      s.queueItem.ready = false;
+      s.status = '等待授权读取文件';
+      updateTransfer(s, s.status);
+    }
+    if (message.authorize) return;
+    message.authorize = button('授权读取文件', () => {
+      message.authorize.disabled = true;
+      void preparePendingFile(message, true);
+    }, 'secondary');
+    message.actions.append(message.authorize);
+  }
+  async function preparePendingFile(message, authorize = false) {
+    const first = pendingTasks(message)[0];
+    if (!first) return;
+    try {
+      const file = await readPendingFile(first, authorize);
+      const tasks = pendingTasks(message);
+      if (stopped || !tasks.length) return;
+      message.authorize?.remove(); message.authorize = null;
+      tasks[0].previewSource = file;
+      void previewFile(tasks[0], file).catch(reportAutomatic);
+      for (const s of tasks) {
+        s.queueItem.ready = true;
+        s.status = '等待连接恢复后自动重试…';
+        updateTransfer(s, s.status);
+      }
+      scheduleFileDrain();
+    } catch (error) {
+      if (message.authorize) message.authorize.disabled = false;
+      pausePendingFile(message, error);
+    }
+  }
+  function restoreGroupFiles() {
+    if (background || (engineClient && !engineClient.mediaOwner) || !state.self.id) return;
+    const store = pendingFiles();
+    if (!store) return;
+    const {records, save} = store;
+    let changed = false;
+    for (const [id, entry] of Object.entries(records)) {
+      if (mediaMessages.has(id)) continue;
+      if (!Array.isArray(entry?.peers)) { delete records[id]; changed = true; continue; }
+      const m = state.messages.find(message => message.id === id);
+      const allowed = m?.senderId === state.self.id && m.file && m.fileHandleRef === 'chatroom-file:' + id &&
+        m.conversationId.startsWith('group:') && !isLeftGroup(m.conversationId) ? fileRecipients(m.conversationId) : [];
+      const peers = allowed.filter(peer => entry.peers.includes(peer));
+      if (peers.length !== entry.peers.length) { entry.peers = peers; changed = true; }
+      if (!peers.length) { delete records[id]; changed = true; continue; }
+      const messageId = id.slice(state.self.id.length + 1);
+      const invite = {media:'file', ...m.file, conversationId:m.conversationId, messageId, proof:m.proof, createdAt:m.createdAt};
+      for (const peerId of peers) {
+        const s = makeSession(uuid(), peerId, 'file', true, {...invite, retryGroup:true, pendingId:id,
+          modified:entry.modified, restored:m, recipientsCount:peers.length}, true);
+        s.status = '等待连接恢复后自动重试…';
+        s.queueItem = {session:s, invite, ready:false};
+        fileSendQueue.push(s.queueItem);
+        renderTransfer(s);
+      }
+      void preparePendingFile(mediaMessages.get(id));
+    }
+    if (changed) save();
+  }
   function canDeliverFile(s) {
-    return online && state.peers.some(p => p.id === s.peerId && p.online) && permitted(s.peerId)
+    return online && (!engineClient || engineClient.mediaOwner) && !isLeftGroup(s.conversationId) &&
+      state.peers.some(p => p.id === s.peerId && p.online) && permitted(s.peerId)
       && state.rooms.some(r => r.id === s.conversationId && r.members.includes(state.self.id) && r.members.includes(s.peerId));
   }
   function scheduleFileRetry() {
@@ -2301,8 +2425,21 @@
         const index = fileSendQueue.findIndex(item => item.ready &&
           (!item.session.retryGroup || (canDeliverFile(item.session) && !(item.nextRetryAt > now))));
         if (index < 0) break;
-        const item = fileSendQueue.splice(index, 1)[0];
+        const item = fileSendQueue[index];
         const s = item.session;
+        if (s.pendingId) {
+          try {
+            const file = await readPendingFile(s);
+            if (stopped || s.ended) continue;
+            if (!canDeliverFile(s)) continue;
+            s.file = file;
+          } catch (error) {
+            pausePendingFile(s.message, error);
+            continue;
+          }
+          if (!takePendingFile(s)) { endSession(s, '已取消或已发送'); continue; }
+        }
+        fileSendQueue.splice(fileSendQueue.indexOf(item), 1);
         s.queueItem = null;
         if (s.ended || !s.queued) continue;
         s.queued = false; s.status = 'invited';
@@ -2320,6 +2457,7 @@
             item.nextRetryAt = Date.now() + Math.min(60000, 1000 * 2 ** Math.min(item.attempts - 1, 6));
             if (!canDeliverFile(s)) item.nextRetryAt = 0;
             fileSendQueue.push(item);
+            if (s.pendingId) rememberGroupFiles([s]);
             updateTransfer(s, s.status);
             continue;
           }
@@ -2349,12 +2487,18 @@
       message.card.append(messageHeader(senderId, createdAt));
       if (s.originalFile && searchDetails.has(id)) message.card.append(searchDetails.get(id));
       mediaMessages.set(id, message);
-      message.mediaReady = s.originalFile ? Promise.resolve() : mutate('media-message', {
+      if (s.restored) message.fileHandleRef = s.restored.fileHandleRef;
+      message.mediaReady = s.originalFile || s.restored ? Promise.resolve() : mutate('media-message', {
         conversationId:s.conversationId,senderId:s.senderId,messageId:s.messageId,
         file:s.type === 'file' ? {name:s.name,size:s.size} : null, proof:s.proof, createdAt:s.createdAt,
         text:s.type === 'file' ? `[文件] ${s.name}` : '[屏幕共享]',
         suppressNotification:s.waitingDecision === true || s.suppressNotification === true
       }).catch(report);
+      if (s.restored) {
+        const previous = messageNodes.get(id);
+        previous?.el.remove();
+        messageNodes.delete(id);
+      }
       if (s.outgoing && s.type === 'file' && s.handle) {
         message.savedPromise = message.mediaReady.then(async () => {
           const ref = await globalThis.BjtuChatroomSettings.saveSentHandle(id, s.handle);
@@ -2601,6 +2745,10 @@
         }
         if (!offerCard) void previewFile(tasks[0], file).catch(reportAutomatic);
         const archive = await tasks[0].message.mediaReady;
+        if (tasks[0].retryGroup && handle) {
+          await tasks[0].message.savedPromise;
+          rememberGroupFiles(tasks.filter(s => !s.ended));
+        }
         for (const s of tasks) {
           if (s.ended || !s.queueItem) continue;
           s.queueItem.invite = { media: 'file', name: s.name, size: s.size, conversationId, messageId,
@@ -3785,9 +3933,11 @@
     s.ended = true; s.status = reason; clearTimeout(s.timer);clearTimeout(s.fileRelayTimer);clearFileFailure(s);
     if (syncStatus) void reportSyncFile(s, syncStatus, true, syncStatus === 'failed' ? reason : '');
     if (s.queueItem) {
+      if (!stopped && s.pendingId) takePendingFile(s);
       const index = fileSendQueue.indexOf(s.queueItem);
       if (index >= 0) fileSendQueue.splice(index,1);
       s.queueItem = null;
+      if (s.message?.authorize && !pendingTasks(s.message).length) s.message.authorize.remove();
     }
     dismissRelayNotice(s);
     clearTimeout(s.transferRenderTimer);

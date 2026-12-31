@@ -1267,22 +1267,20 @@
     const self = session.participants?.find(p => p.peerId === publicIdentity.id) || {peerId:publicIdentity.id, ...syncSessionChoices(session)};
     const own = normalizeSyncChoices(self) || syncSessionChoices(session);
     const receiver = session.participants?.find(p => p.peerId === receiverId);
-    const target = receiver ? (normalizeSyncChoices(receiver) || {fileReceive:false, fileSend:false}) : null;
-    const items = [], files = [];
-    if (!own.send) return {items:[[]], total:0, files};
+    const target = normalizeSyncChoices(receiver);
+    const items = [];
+    if (!own.send || !target?.receive) return {items:[[]], total:0};
     for (const m of data.messages) {
       if (m.conversationId !== session.conversationId || m.createdAt < session.since) continue;
       if (!notBlocked(m.senderId)) continue;
       if (m.system) continue;
       if (['withdrawn','rejected'].includes(m.delivery?.[receiverId]?.status)) continue;
       if (!canSyncShare(m, receiverId) && !canSyncLegacy(m, receiverId)) continue;
-      if (m.file) {
-        if (!own.fileSend || (target ? !target.fileReceive : !own.fileReceive)) continue;
-      } else if (!own.textSend) continue;
+      // File records travel with history. Only the separate catalog/request handshake transfers bytes.
+      if (!m.file && (!own.textSend || !target.textReceive)) continue;
       const item = {id:archiveId(m), senderId:m.senderId, conversationId:m.conversationId,
-        text:m.text, createdAt:m.createdAt, proof:m.proof, ...(m.file ? {file:m.file} : {})};
+        text:m.text, createdAt:m.createdAt, proof:m.proof, ...(m.file ? {file:{name:m.file.name, size:m.file.size}} : {})};
       items.push(item);
-      if (m.file) files.push({id:item.id, name:m.file.name, size:m.file.size});
     }
     items.sort((a,b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     const pages = []; let current = [], size = 0;
@@ -1296,7 +1294,7 @@
     }
     if (current.length) pages.push(current);
     if (!pages.length) pages.push([]);
-    return {items:pages, total:items.length, files};
+    return {items:pages, total:items.length};
   }
   function finishSync(session, outcome) {
     session.status = 'done'; session.outcome = outcome; session.completedAt = Date.now();
@@ -1625,8 +1623,7 @@
           item.conversationId !== session.conversationId || !Number.isSafeInteger(item.createdAt) ||
           item.createdAt < session.since || item.createdAt > Date.now() + 60000) continue;
       if (!item.id.startsWith(item.senderId + ':') || item.id.length > 165) continue;
-      if (item.file && !senderLegacy && (!senderChoice.fileSend || !selfChoice.fileReceive)) continue;
-      if (!item.file && !senderChoice.textSend && !senderLegacy) continue;
+      if (!item.file && (!selfChoice.textReceive || (!senderChoice.textSend && !senderLegacy))) continue;
       const m = {id:item.id, senderId:item.senderId, conversationId:session.conversationId,
         text:messageText(item.text), createdAt:item.createdAt, proof:item.proof, synced:true};
       if (item.file) {
