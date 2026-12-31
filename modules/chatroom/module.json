@@ -2,7 +2,8 @@
   "id": "chatroom",
   "name": "局域网聊天室",
   "launcher": {
-    "page": "chat.html"
+    "page": "chat.html",
+    "customButton": true
   },
   "registryOrder": 19,
   "files": [

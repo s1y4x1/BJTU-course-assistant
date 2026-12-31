@@ -541,7 +541,7 @@ async function initFullscreenModuleButtons() {
   }
   const available = await globalThis.BjtuModuleRegistry.ready;
   for (const [id, config] of Object.entries(declaredLaunchers)) {
-    if (!available[id] || document.getElementById(config.id)) continue;
+    if (!available[id] || config.customButton || document.getElementById(config.id)) continue;
     const button = document.createElement('button');
     button.id = config.id;
     button.type = 'button';
