@@ -274,19 +274,27 @@
     return promise;
   }
 
+  const pendingStyles = new Map();
   function loadStyle(path) {
     const url = chrome.runtime.getURL(path);
+    if (pendingStyles.has(url)) return pendingStyles.get(url);
     const existing = [...document.querySelectorAll('link[rel="stylesheet"]')]
       .find((link) => link.href === url);
-    if (existing) return Promise.resolve(path);
-    return new Promise((resolve, reject) => {
+    if (existing?.sheet) return Promise.resolve(path);
+    const pending = new Promise((resolve, reject) => {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = url;
       link.onload = () => resolve(path);
-      link.onerror = () => reject(new Error(`无法加载模块样式：${path}`));
-      document.head.appendChild(link);
-    });
+      link.onerror = () => {
+        link.remove();
+        reject(new Error(`无法加载模块样式：${path}`));
+      };
+      if (existing) existing.replaceWith(link);
+      else document.head.appendChild(link);
+    }).finally(() => pendingStyles.delete(url));
+    pendingStyles.set(url, pending);
+    return pending;
   }
 
   const getSharedFiles = selected => new Set([...selected].flatMap(id => MODULES[id]?.sharedFiles || []));
