@@ -3240,7 +3240,7 @@ function syncCourseHelperCollapseTogglePresentation() {
   const focused = window.courseHelperPlatformSplitMode === true;
   const adaptive = isCourseHelperAdaptiveLayout();
   const swapped = arePageColumnsSwapped();
-  const action = focused ? (adaptive ? '展开上方' : swapped ? '折叠左栏' : '折叠右栏') : (adaptive ? '折叠上方' : swapped ? '展开左栏' : '展开右栏');
+  const action = focused ? (adaptive ? '展开上方' : swapped ? '收起左栏' : '收起右栏') : (adaptive ? '收起上方' : swapped ? '展开左栏' : '展开右栏');
   columnCollapseToggle.textContent = focused ? (adaptive ? '▼' : swapped ? '◀' : '▶') : (adaptive ? '▲' : swapped ? '▶' : '◀');
   columnCollapseToggle.title = action;
   columnCollapseToggle.setAttribute('aria-label', action);

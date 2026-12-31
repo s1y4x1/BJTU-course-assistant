@@ -535,7 +535,7 @@ body.column-resizing .right-column {
 body.page-top-config-in-left-column {
     padding-top: 0;
 }
-body.page-top-config-in-left-column:not(.course-helper-focus) .left-column > .page-top-config {
+body.page-top-config-in-left-column .left-column > .page-top-config {
     position: sticky;
     top: 0;
     padding-top: 15px;
@@ -546,7 +546,7 @@ body.page-top-config-in-left-column:not(.course-helper-focus) .right-column {
 body.course-helper-focus {
     padding: 0;
 }
-body.course-helper-focus .page-top-config {
+body.course-helper-focus > .page-top-config {
     max-height: 0;
     margin: 0;
     padding-top: 0;
@@ -555,16 +555,7 @@ body.course-helper-focus .page-top-config {
     transform: translateY(-100%);
     pointer-events: none;
 }
-body.course-helper-focus .layout-container {
-    gap: 0;
-}
 body.course-helper-focus .left-column {
-    flex-grow: 0;
-    min-width: 0;
-    padding: 0;
-    opacity: 0;
-    transform: translateX(-100%);
-    overflow: hidden;
     pointer-events: none;
 }
 body.course-helper-focus .right-column {
@@ -576,8 +567,12 @@ body.course-helper-focus .right-column {
     overflow-x: auto;
 }
 @media (min-width: 901px) and (orientation: landscape) {
+    /* Anchor the course pane. Once the other pane reaches its minimum,
+       the remaining width animation pushes it out through the start edge. */
+    .layout-container { justify-content:flex-end; overflow:clip; }
+    .left-column { min-width:300px; }
+    body .layout-container > .right-column { flex-shrink:0; }
     body.page-columns-swapped .layout-container { flex-direction: row-reverse; }
-    body.page-columns-swapped.course-helper-focus .left-column { transform: translateX(100%); }
     body.page-columns-swapped .column-collapse-toggle {
         left: 8px;
         right: auto;
@@ -588,7 +583,7 @@ body.course-helper-focus .right-column {
         right: 0;
         border-radius: 19px 0 0 19px;
     }
-    body:not(.course-helper-focus) :is(.left-column, .right-column) {
+    body:not(.course-helper-focus) .right-column {
         min-width: 300px;
     }
 }
