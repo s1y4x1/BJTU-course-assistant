@@ -671,6 +671,8 @@ function ensureVersionNoticeModal() {
   const uninstallBtn = modal.querySelector('#version-uninstall-open');
   if (uninstallBtn instanceof HTMLButtonElement) {
     uninstallBtn.addEventListener('click', openVersionUninstallModal);
+    uninstallBtn.addEventListener('pointerenter', preloadUninstallSettings);
+    uninstallBtn.addEventListener('focus', preloadUninstallSettings);
   }
 
   return modal;
@@ -683,6 +685,11 @@ function closeVersionUninstallModal() {
   const confirmBtn = document.getElementById('version-uninstall-confirm');
   cancelVersionUninstallHold(confirmBtn);
   if (modal instanceof HTMLElement) modal.style.display = 'none';
+  const frame = modal?.querySelector('#version-uninstall-settings > iframe[data-shared-options]');
+  if (frame) {
+    document.getElementById('app-options-dialog').moveBefore(frame, null);
+    frame.contentWindow.setUninstallView?.(false);
+  }
 }
 
 function cancelVersionUninstallHold(confirmBtn) {
@@ -728,6 +735,24 @@ function startVersionUninstallHold(confirmBtn) {
   }, 2000);
 }
 
+function preloadUninstallSettings(show = false) {
+  const settings = document.getElementById('version-uninstall-settings');
+  if (!settings || settings.firstElementChild) return;
+  // moveBefore preserves the browsing context; append would reload the iframe.
+  const frame = settings.moveBefore && globalThis.preloadAppOptions?.();
+  if (frame) {
+    if (show !== true) return;
+    frame.dataset.sharedOptions = '1';
+    settings.moveBefore(frame, null);
+    frame.contentWindow.setUninstallView?.(true);
+  } else {
+    const standalone = document.createElement('iframe');
+    standalone.title = '卸载前的其他选择';
+    standalone.src = chrome.runtime.getURL('options/options.html?view=uninstall');
+    settings.append(standalone);
+  }
+}
+
 function openVersionUninstallModal() {
   const modal = document.getElementById('version-uninstall-modal');
   const confirmBtn = document.getElementById('version-uninstall-confirm');
@@ -754,8 +779,7 @@ function openVersionUninstallModal() {
   cancelVersionUninstallHold(confirmBtn);
   modal.style.display = 'flex';
   confirmBtn.dataset.ready = '0';
-  const settings = document.getElementById('version-uninstall-settings');
-  if (!settings.getAttribute('src')) settings.src = chrome.runtime.getURL('options/options.html?view=uninstall');
+  preloadUninstallSettings(true);
   confirmBtn.dataset.uninstalling = '0';
   confirmBtn.disabled = true;
   const readyAt = Date.now() + 2000;

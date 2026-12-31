@@ -623,6 +623,8 @@ html[data-color-scheme="dark"] .extension-image-preview {
 #uninstall-conversation-notifications label > span { flex:1; overflow-wrap:anywhere; }
 #uninstall-conversation-notifications input { width:auto; }
 #uninstall-alternatives .reset-confirm-actions { grid-template-columns:1fr; }
+#uninstall-alternatives #reset-confirm-cancel,
+body:not(.uninstall-settings-view) :is(#uninstall-alternatives,.uninstall-only) { display:none !important; }
 #uninstall-alternatives .uninstall-filter-path > :not(.uninstall-filter-path):not(.uninstall-keep) { display:none !important; }
 #uninstall-alternatives .uninstall-filter-path { margin:0 !important; padding:0 !important; border:0 !important; background:transparent !important; }
 #uninstall-alternatives .uninstall-keep { margin:8px 0; }

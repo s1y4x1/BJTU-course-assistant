@@ -2,6 +2,28 @@
   'use strict';
 
   const controllers = new Map();
+  // Both views rearrange their controls, so share source text, never live nodes.
+  const hostFrame = global.frameElement;
+  const host = hostFrame?.matches('#app-options-dialog > iframe, #version-uninstall-settings > iframe')
+    ? hostFrame.ownerDocument : document;
+  const sources = host.bjtuOptionsSources ??= new Map();
+  function readTemplate(path) {
+    if (!sources.has(path)) {
+      const url = global.chrome.runtime.getURL(path);
+      const cached = [...host.querySelectorAll('.window-options > iframe')]
+        .find(frame => frame.src === url)?.optionsTemplate;
+      const request = cached ? Promise.resolve(cached) : fetch(url, { cache: 'no-store' })
+        .then(response => {
+          if (!response.ok) throw new Error(path + ' HTTP ' + response.status);
+          return response.text();
+        }).catch(error => {
+          sources.delete(path);
+          throw error;
+        });
+      sources.set(path, request);
+    }
+    return sources.get(path);
+  }
   const loadingModules = new Set();
   const readyPlatforms = new Set();
   const platformEntries = new Map();
@@ -126,9 +148,7 @@
       const placeholder = placeholders.get(id);
       const entry = platformEntries.get(id);
       try {
-        const response = await fetch(global.chrome.runtime.getURL(`modules/${id}/options.html`), { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+        const parsed = new DOMParser().parseFromString(await readTemplate(`modules/${id}/options.html`), 'text/html');
         const root = parsed.querySelector('[data-options-fragment]') || parsed.body;
         await renderTemplate(root, `modules/${id}/options.html`);
         const nodes = [...root.children];
@@ -167,9 +187,7 @@
   };
   const loadStaticFragment = async (path) => {
     try {
-      const response = await fetch(global.chrome.runtime.getURL(path), { cache: 'no-store' });
-      if (!response.ok) throw new Error(`${path} HTTP ${response.status}`);
-      const parsed = new DOMParser().parseFromString(await response.text(), 'text/html');
+      const parsed = new DOMParser().parseFromString(await readTemplate(path), 'text/html');
       const fragment = parsed.querySelector('[data-options-fragment], [data-options-section]');
       if (!fragment) throw new Error(`${path} 缺少选项片段`);
       return fragment;
@@ -272,20 +290,9 @@
 
   async function loadModule(slot, id, definition) {
     const { options } = definition;
-    const url = chrome.runtime.getURL(`modules/${id}/${options.fragment}`);
-    const dialog = global.frameElement?.closest('#app-options-dialog');
-    const template = dialog && [...dialog.ownerDocument.querySelectorAll('.window-options > iframe')]
-      .find(frame => frame.src === url)?.optionsTemplate;
-    if (template) {
-      slot.innerHTML = template;
-    } else {
-      const response = await fetch(url, { cache: 'no-store' });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      const source = await response.text();
-      const parsed = new DOMParser().parseFromString(source, 'text/html');
-      const fragment = parsed.querySelector('[data-options-fragment]');
-      slot.innerHTML = fragment ? fragment.outerHTML : source;
-    }
+    const source = await readTemplate(`modules/${id}/${options.fragment}`);
+    const parsed = new DOMParser().parseFromString(source, 'text/html');
+    slot.innerHTML = parsed.querySelector('[data-options-fragment]')?.outerHTML || source;
     await renderTemplate(slot, `modules/${id}/${options.fragment}`);
     if (options.style) await global.BjtuModuleRegistry.loadStyle(`modules/${id}/${options.style}`);
     for (const extraStyle of options.styles || []) {

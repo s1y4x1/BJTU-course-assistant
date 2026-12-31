@@ -2310,6 +2310,10 @@ if (openOptionsBtn) {
       }
     });
   };
+  globalThis.preloadAppOptions = () => {
+    preloadOptions();
+    return optionsDialog?.querySelector('iframe');
+  };
   openOptionsBtn.addEventListener('pointerenter', preloadOptions);
   openOptionsBtn.addEventListener('focus', preloadOptions);
   document.addEventListener('load', event => {

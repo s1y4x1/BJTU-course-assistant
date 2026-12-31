@@ -1189,13 +1189,15 @@ async function setupInstalledModuleOptions() {
       setMsg(`模块更改完成：${changes}`);
       if (reloadRequired) {
         const popup = new URLSearchParams(location.search).get('popup') === '1';
-        const uninstallView = new URLSearchParams(location.search).get('view') === 'uninstall';
+        const uninstallView = document.body.classList.contains('uninstall-settings-view');
+        const embeddedInApp = window.frameElement?.matches('#app-options-dialog > iframe, .window-options > iframe');
         await chrome.runtime.sendMessage({
           type: 'PREPARE_APP_RESTORE_AFTER_RELOAD',
           payload: {
             source: 'module-selection',
             fileCount: Number(result.written || 0),
-            restoreOptionsPath: popup || uninstallView ? '' : 'options/options.html',
+            restoreOptionsPath: popup || uninstallView || embeddedInApp ? '' : 'options/options.html',
+            restoreAppOptions: !popup && !!embeddedInApp && window.parent.location.hash === '#options',
             ...(uninstallView ? {reopenApp:true,openUninstall:true} : {})
           }
         });
@@ -3513,10 +3515,21 @@ async function initPlatformOptions() {
     if (event.key === 'Escape' && resetConfirmModal?.style.display === 'flex') closeResetConfirmModal();
     if (event.key === 'Escape' && settingsImportModal?.style.display === 'flex') closeSettingsImportModal();
   });
-  if (new URL(location.href).searchParams.get('view') === 'uninstall') {
-    prepareResetOptions();
-    showUninstallAlternatives();
-  }
+  let layout;
+  const positions = [0,0];
+  window.setUninstallView = active => {
+    if (document.body.classList.contains('uninstall-settings-view') === active) return;
+    positions[Number(!active)] = scrollY;
+    if (active) {
+      if (!list.children.length) prepareResetOptions();
+      layout ??= createUninstallLayout();
+    }
+    document.body.classList.toggle('uninstall-settings-view',active);
+    layout(active);
+    scrollTo({top:positions[Number(active)],behavior:'instant'});
+  };
+  if (new URL(location.href).searchParams.get('view') === 'uninstall' ||
+      window.frameElement?.parentElement?.id === 'version-uninstall-settings') window.setUninstallView(true);
 })().catch(error => {
   console.error('[bjtu] options initialization failed:',error);
   setMsg('扩展选项初始化失败：' + String(error?.message || error),false,{persistent:true});
@@ -3552,8 +3565,13 @@ function resetSettingSection(key) {
   return section.dataset.optionsSection;
 }
 
-function showUninstallAlternatives() {
-  document.body.classList.add('uninstall-settings-view');
+function createUninstallLayout() {
+  const moves = [];
+  function place(target,node) {
+    const marker = document.createComment('options position');
+    node.before(marker);
+    moves.push({target,node,marker});
+  }
   const panel = document.createElement('section');
   panel.id = 'uninstall-alternatives';
   const group = title => {
@@ -3565,10 +3583,9 @@ function showUninstallAlternatives() {
     return section;
   };
   const reset = group('想重新开始？');
-  document.getElementById('reset-confirm-cancel').remove();
-  reset.append(...document.querySelectorAll('#reset-confirm-title ~ *'));
+  for (const node of document.querySelectorAll('#reset-confirm-title ~ *')) place(reset,node);
   const modules = group('想移除某些模块？');
-  modules.append(document.querySelector('.installed-modules-block'));
+  place(modules,document.querySelector('.installed-modules-block'));
   const notifications = group('想减少打扰？');
   const ids = [
     'homeworkReminderEnabled','homeworkReminderAccount','homeworkReminderOnlySelectedAccount','homeworkForegroundNewAssignmentNotificationEnabled','homeworkNewAssignmentNotificationEnabled',
@@ -3608,14 +3625,21 @@ function showUninstallAlternatives() {
   if(chatroom) {
     const list=document.createElement('div');list.id='uninstall-conversation-notifications';
     const heading=document.createElement('h3');heading.textContent='会话免打扰';
+    heading.classList.add('uninstall-only');list.classList.add('uninstall-only');
     chatroom.append(heading,list);keep(heading);keep(list);
     void setupUninstallConversationNotifications(list).catch(error=>setMsg(error.message,false));
   }
   // Keep each module's original subtree and controls intact: its bound
   // listeners and root-scoped selectors must continue to find every input.
-  for (const section of sections) notifications.append(section);
+  for (const section of sections) place(notifications,section);
   document.body.append(panel);
   globalThis.BjtuOptionTips?.setup?.();
+  return active => {
+    for (const {target,node,marker} of active ? moves : [...moves].reverse()) {
+      if (active) target.append(node);
+      else marker.after(node);
+    }
+  };
 }
 
 async function setupUninstallConversationNotifications(list) {

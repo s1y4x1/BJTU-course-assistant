@@ -273,13 +273,15 @@
         updateProgress({ label: completionText, completed: 1, total: 1 });
         setMsg(`模块更改完成：${changes}`);
         if (reloadRequired) {
-          const uninstallView = new URLSearchParams(location.search).get('view') === 'uninstall';
+          const uninstallView = document.body.classList.contains('uninstall-settings-view');
+          const embeddedInApp = window.frameElement?.matches('#app-options-dialog > iframe, .window-options > iframe');
           await chrome.runtime.sendMessage({
             type: 'PREPARE_APP_RESTORE_AFTER_RELOAD',
             payload: {
               source: 'module-selection',
               fileCount: Number(result.written || 0),
-              restoreOptionsPath: uninstallView ? '' : 'options/options.html',
+              restoreOptionsPath: uninstallView || embeddedInApp ? '' : 'options/options.html',
+              restoreAppOptions: !!embeddedInApp && window.parent.location.hash === '#options',
               ...(uninstallView ? { reopenApp: true, openUninstall: true } : {})
             }
           });

@@ -882,7 +882,7 @@ async function prepareAppRestoreAfterExtensionReload(payload = {}, sourceTabId =
     [VERSION_AUTO_RELOAD_HANDOFF_KEY]: {
       ...(payload && typeof payload === 'object' ? payload : {}),
       requestedAt: Date.now(),
-      reopenApp: payload?.reopenApp === true || tabs.length > 0,
+      reopenApp: payload?.reopenApp === true || payload.restoreAppOptions || tabs.length > 0,
       appTabs: tabs.map((tab) => ({
         id: Number(tab?.id) || null,
         url: String(tab?.url || APP_URL)
@@ -959,9 +959,13 @@ async function restoreAppAfterAutomaticExtensionReload() {
       ? legacyTargetPath
       : '');
   const savedAppTabs = Array.isArray(handoff.appTabs) ? handoff.appTabs : [];
+  if (handoff.restoreAppOptions) {
+    savedAppTabs.sort((a,b) => Number(b.id === handoff.sourceTabId) - Number(a.id === handoff.sourceTabId));
+  }
   const restoredAppTabs = [];
   const restoreAppUrl = raw => {
     const url = new URL(raw);
+    if (handoff.restoreAppOptions && !restoredAppTabs.length) url.hash = 'options';
     if (handoff.openUninstall && !restoredAppTabs.length) url.searchParams.set('openUninstall', '1');
     return url.href;
   };
