@@ -517,6 +517,9 @@ tryImportModuleScripts('../modules/citel/background.js');
 tryImportModuleScripts('../modules/phyvlab/background.js');
 tryImportModuleScripts('../core/background-homework-platforms.js');
 tryImportModuleScripts('../core/module-registry.js');
+for (const [id, definition] of Object.entries(globalThis.BjtuModuleRegistry.definitions)) {
+  if (definition.backgroundEntry) tryImportModuleScripts(`../modules/${id}/${definition.backgroundEntry}`);
+}
 tryImportModuleScripts('../core/format-result.js', '../modules/api/data-queries.js', '../modules/api/operations.js', '../modules/api/background.js');
 tryImportModuleScripts('../modules/api/script-files.js','../modules/api/script-library.js','../modules/api/script-reminders.js');
 tryImportModuleScripts(

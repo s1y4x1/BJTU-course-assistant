@@ -2,7 +2,8 @@
   "id": "lepao",
   "name": "步道乐跑",
   "launcher": {
-    "page": "page.html"
+    "page": "page.html",
+    "iconKey": "lepaoFullscreenButtonIcon"
   },
   "registryOrder": 8,
   "files": [

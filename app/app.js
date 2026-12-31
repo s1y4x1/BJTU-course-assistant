@@ -506,6 +506,12 @@ const syncFloatingLauncherContainer = () => {
 };
 globalThis.BjtuSyncFloatingLauncherContainer = syncFloatingLauncherContainer;
 
+const declaredLaunchers = Object.fromEntries(Object.entries(globalThis.BjtuModuleRegistry.definitions)
+  .filter(([, definition]) => definition.launcher?.page)
+  .map(([id, {label, launcher}]) => [id, {
+    id: id + '-fullscreen-button', label, key: id + 'FullscreenButtonEnabled',
+    ...launcher
+  }]));
 const FULLSCREEN_MODULE_BUTTONS = Object.freeze({
   sso: {id:'sso-fullscreen-button',key:'ssoFullscreenEntry',iconKey:'ssoFullscreenButtonIcon',iconUrl:'https://sso.bjtu.edu.cn/favicon.ico',label:'统一身份认证',entry:true},
   campusnet: {id:'campusnet-fullscreen-button',key:'campusnetFullscreenEntry',iconKey:'campusnetFullscreenButtonIcon',iconUrl:'https://mis.bjtu.edu.cn/media/module/icon/icon_bxzx.png',label:'校园网',entry:true},
@@ -522,17 +528,7 @@ const FULLSCREEN_MODULE_BUTTONS = Object.freeze({
     iconKey: 'academicFullscreenButtonIcon',
     label: '教务系统'
   },
-  chatroom: {
-    id: 'chatroom-fullscreen-button',
-    key: 'chatroomFullscreenButtonEnabled',
-    label: '局域网聊天室'
-  },
-  lepao: {
-    id: 'lepao-fullscreen-button',
-    key: 'lepaoFullscreenButtonEnabled',
-    iconKey: 'lepaoFullscreenButtonIcon',
-    label: '步道乐跑'
-  }
+  ...declaredLaunchers
 });
 
 async function initFullscreenModuleButtons() {
@@ -544,6 +540,26 @@ async function initFullscreenModuleButtons() {
     return;
   }
   const available = await globalThis.BjtuModuleRegistry.ready;
+  for (const [id, config] of Object.entries(declaredLaunchers)) {
+    if (!available[id] || document.getElementById(config.id)) continue;
+    const button = document.createElement('button');
+    button.id = config.id;
+    button.type = 'button';
+    button.hidden = true;
+    button.dataset.module = id;
+    button.className = 'fullscreen-module-button floating-launcher-button';
+    button.title = config.label;
+    button.setAttribute('aria-label', '打开' + config.label);
+    if (config.color) button.style.backgroundColor = config.color;
+    if (config.icon) {
+      const image = document.createElement('img');
+      image.src = chrome.runtime.getURL(`modules/${id}/${config.icon}`);
+      image.width = image.height = 26;
+      image.alt = '';
+      button.append(image);
+    } else button.textContent = config.label.slice(0, 1);
+    container.append(button);
+  }
   const followAvailable = available.mail === true || available.academic === true;
   if (available.academic && available.updater && !globalThis.BJTU_ANDROID_WEBVIEW) {
     const initializeAcademicScripts = async (authorizedDirectory) => {
@@ -633,7 +649,10 @@ async function initFullscreenModuleButtons() {
   const follows=id=>FOLLOW_MODULES.includes(id)&&followAvailable&&stored[FULLSCREEN_MODULE_BUTTONS[id].key]!=='button';
   const moduleOrder=()=>globalThis.BjtuUiOrder.normalizeOptionsSections(stored.optionsSectionOrder).filter(id=>id.startsWith('module:')).map(id=>id.slice(7));
   const followingViews=()=>moduleOrder().filter(id=>available[id]&&follows(id)).map(id=>moduleWindows.get(id)).filter(view=>view&&view.dataset.closing!=='1');
-  const buttonEnabled=(id,values=stored)=>FULLSCREEN_MODULE_BUTTONS[id].entry?(followAvailable?values[FULLSCREEN_MODULE_BUTTONS[id].key]==='button':true):values[FULLSCREEN_MODULE_BUTTONS[id].key]!==false;
+  const buttonEnabled = (id, values = stored) => {
+    const {entry, key, defaultEnabled = true} = FULLSCREEN_MODULE_BUTTONS[id];
+    return entry ? !followAvailable || values[key] === 'button' : (values[key] ?? defaultEnabled);
+  };
   globalThis.BjtuSortFloatingLauncherButtons=()=>{
     const order=moduleOrder();
     for(const button of container.querySelectorAll(':scope > .floating-launcher-button')){
@@ -934,7 +953,7 @@ async function initFullscreenModuleButtons() {
       };
       showOptions(false);
       settings.addEventListener('click', () => showOptions(!scrollBody.inert));
-      if (!PLATFORM_IDS.includes(moduleId)) header?.append(settings);
+      if (!PLATFORM_IDS.includes(moduleId) && (!declaredLaunchers[moduleId] || globalThis.BjtuModuleRegistry.definitions[moduleId].options)) header?.append(settings);
       header?.append(close);
       close.addEventListener('click', () => { void closeModuleWindow(moduleId); });
     }
@@ -1042,7 +1061,8 @@ async function initFullscreenModuleButtons() {
     if (moduleViewPromises.has(moduleId)) return moduleViewPromises.get(moduleId);
     const promise = (async () => {
       const platform = PLATFORM_IDS.includes(moduleId);
-      if (platform || moduleId === 'chatroom' || moduleId === 'lepao') {
+      const launcher = declaredLaunchers[moduleId];
+      if (platform || launcher) {
         const label = platform ? platformLabel(moduleId) + '设置' : FULLSCREEN_MODULE_BUTTONS[moduleId].label;
         const view = document.createElement('section');
         view.id = `${moduleId}-module-window`;
@@ -1059,7 +1079,7 @@ async function initFullscreenModuleButtons() {
         frame.title = label;
         if (moduleId === 'chatroom') frame.allow = 'display-capture; clipboard-read; clipboard-write';
         frame.src = platform ? moduleOptionsPageUrl(moduleId)
-          : chrome.runtime.getURL(`modules/${moduleId}/${moduleId === 'chatroom' ? 'chat' : 'page'}.html?embedded=1`);
+          : chrome.runtime.getURL(`modules/${moduleId}/${launcher.page}?embedded=1`);
         frame.addEventListener('load', () => {
           frame.contentDocument?.addEventListener('keydown', closeWindowOnEscape);
           const focus = () => { if (!view.hidden && moduleWindows.has(moduleId)) bringToFront(view); };
@@ -1817,8 +1837,7 @@ const FULLSCREEN_MODULE_HIDE_STORAGE = Object.freeze({
   ecard: { key: 'ecardFullscreenEntry', value: 'follow' },
   mail: { key: 'mailFullscreenButtonEnabled', value: false },
   academic: { key: 'academicFullscreenButtonEnabled', value: false },
-  lepao: { key: 'lepaoFullscreenButtonEnabled', value: false },
-  chatroom: { key: 'chatroomFullscreenButtonEnabled', value: false },
+  ...Object.fromEntries(Object.entries(declaredLaunchers).map(([id, {key}]) => [id, {key, value:false}])),
   llm: { key: 'llmEnabled', value: 'hidden' }
 });
 
@@ -1960,7 +1979,8 @@ function openFullscreenModuleContextMenu(moduleId, button, point = null) {
         run: () => uninstallModule(moduleId, label),
         errorPrefix: '卸载失败'
       },
-      { action: 'settings', text: '设置', run: () => openModuleOptionsPage(moduleId), errorPrefix: '打开设置失败' },
+      ...(!declaredLaunchers[moduleId] || globalThis.BjtuModuleRegistry.definitions[moduleId].options
+        ? [{ action: 'settings', text: '设置', run: () => openModuleOptionsPage(moduleId), errorPrefix: '打开设置失败' }] : []),
       { action: 'open', text: '打开', run: () => openFullscreenModule(moduleId), errorPrefix: '打开失败' }
     ]
   });

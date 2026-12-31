@@ -11,7 +11,7 @@
     "xuetangx": {"label":"学堂在线","styles":["platform.css"],"files":["platform.js","options.html"]},
     "citel": {"label":"CITEL","styles":["platform.css","participants.css"],"files":["participants.js","platform.js","background.js","background.html","background-page.js","options.html"]},
     "phyvlab": {"label":"物理在线","styles":["platform.css"],"files":["platform.js","background.js","background.html","background-page.js","options.html"]},
-    "lepao": {"label":"步道乐跑","launcher":{"page":"page.html"},"files":["options.html","options.css","options.js","page.html","page.js","protocol.js","login.js","route.js","plan.js","task.js","map.js","run-ui.js","reminders.js","hosting-client.js","background.js","README.md","LICENSE-autolepao.txt"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"},"page":{"fragment":"page.html","style":"options.css","script":"page.js"}},
+    "lepao": {"label":"步道乐跑","launcher":{"page":"page.html","iconKey":"lepaoFullscreenButtonIcon"},"files":["options.html","options.css","options.js","page.html","page.js","protocol.js","login.js","route.js","plan.js","task.js","map.js","run-ui.js","reminders.js","hosting-client.js","background.js","README.md","LICENSE-autolepao.txt"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"},"page":{"fragment":"page.html","style":"options.css","script":"page.js"}},
     "campusnet": {"label":"校园网","styles":["options.css"],"files":["background.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","script":"options.js"},"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
     "captcha": {"label":"本地验证码识别","styles":["options.css"],"files":["recognizer.js","offscreen.html","offscreen.js","worker.js","options.html","options.js","core-loader.js","vendor/tesseract.min.js","vendor/worker.min.js","vendor/ort.min.js","ecard.js","ecard-charset.js","ecard-options.js","image-fill.js"],"options":{"fragment":"options.html","style":"options.css","scripts":["ecard-charset.js","ecard.js","ecard-options.js"],"script":"options.js"}},
     "academic": {"label":"教务系统","styles":["options.css"],"files":["system.js","cache-store.js","score-statistics.js","assessment.js","assessment-parser.html","assessment-button.js","options.html","options.js","page.html"],"page":{"fragment":"page.html","style":"options.css","script":"options.js","scripts":["cache-store.js","score-statistics.js"]},"options":{"fragment":"options.html","style":"options.css","script":"options.js","scripts":["cache-store.js","score-statistics.js"]}},
@@ -22,7 +22,7 @@
     "updater": {"label":"更新组件","styles":["app.css"],"files":["options.html","options-page.js","app.html","sources.js","progress-options-ui.js","proxy-options-ui.js","checker.js","background.js","filesystem.js","directory-permission.html","directory-permission.js"]},
     "api": {"label":"扩展接口","styles":["options.css","operations-ui.css"],"files":["data-queries.js","operations.js","background.js","page.js","execution-history.js","code-execution-ui.js","operations-ui.js","operations-ui.html","options.html","options.js","page.html","run.js","run.css","script-library.js","script-files.js","script-reminders.js","scripts/黑白纪念.js","scripts/圣诞主题.js","scripts/新春主题.js","scripts/校园网缴费提醒.js","scripts/AI 助手主动消息.js","scripts/时间线视图提示.js"],"sharedFiles":["modules/chatroom/operation-result.css"],"options":{"fragment":"options.html","style":"options.css","script":"options.js","styles":["operations-ui.css"],"scripts":["operations-ui.js"]}},
     "llm": {"label":"AI 助手","dependencies":["api"],"styles":["options.css","app.css","chat.css"],"files":["background.js","defaults.js","proactive.js","proactive-app.js","model-info.js","composer.js","qwen-client.js","qwen-tab-transport.js","content-script.js","local-client.js","compatible-client.js","local-model.js","agent.js","SystemPrompt.md","icon.svg","app.html","app.js","chat.html","chat.css","chatroom.css","options.html","options.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}},
-    "chatroom": {"label":"局域网聊天室","launcher":{"page":"chat.html"},"files":["chat.html","chat.css","chat.js","code-execution.js","operation-result.css","settings.js","conversations.js","reconcile.js","sidebar.js","transport.js","relay.js","relay-file-channel.js","link.js","launch.js","background.js","background-mode.js","engine-lease.js","options-lease.js","options.html","options.css","options.js"],"options":{"fragment":"options.html","style":"options.css","scripts":["engine-lease.js","transport.js","relay.js","link.js","options-lease.js","settings.js","conversations.js","reconcile.js"],"script":"options.js"}},
+    "chatroom": {"label":"局域网聊天室","launcher":{"page":"chat.html"},"files":["chat.html","chat.css","chat.js","code-execution.js","operation-result.css","settings.js","conversations.js","reconcile.js","sidebar.js","transport.js","relay.js","relay-file-channel.js","link.js","launch.js","background.js","background-mode.js","engine-lease.js","options-lease.js","options.html","options.css","options.js"],"options":{"fragment":"options.html","style":"options.css","scripts":["engine-lease.js","transport.js","relay.js","link.js","options-lease.js","settings.js","conversations.js","reconcile.js"],"script":"options.js"},"page":{"fragment":"chat.html"}},
     "local-bridge": {"label":"本地程序桥接","dependencies":["api"],"files":["client.js","README.md","install.ps1","package.json","package-lock.json","src/config.js","src/server.js","src/chatroom-server.js","src/chatroom-federation.js","src/chatroom-terminal.js","src/check-dependencies.js","options.html","options.css","options.js"],"options":{"fragment":"options.html","style":"options.css","script":"options.js"}}
   });
   // END GENERATED MODULES
@@ -185,5 +185,45 @@
   }
 
   const getSharedFiles = selected => new Set([...selected].flatMap(id => MODULES[id]?.sharedFiles || []));
+  // Use explicit IDs: the main options document hosts several modules at once.
+  global.BjtuModules = {
+    forModule(id) {
+      if (!Object.hasOwn(MODULES, id)) throw new Error('未注册模块：' + id);
+      const definition = MODULES[id];
+      const key = name => 'module:' + id + ':' + name;
+      const local = global.chrome.storage.local;
+      return {
+        settings: {
+          async get(name, fallback) {
+            const data = await local.get(key(name));
+            return data[key(name)] ?? fallback;
+          },
+          set: (name, value) => local.set({[key(name)]:value}),
+          remove: name => local.remove(key(name))
+        },
+        registerOptions(controller) {
+          if (global.BjtuOptionsModules) global.BjtuOptionsModules.register(id, controller);
+          else global.BjtuModuleOptionsController = controller;
+        },
+        openSettings() {
+          const host = global.parent.BjtuFullscreenModuleWindows;
+          if (host && global.frameElement?.closest('.fullscreen-module-window')?.dataset.module === id) {
+            return host.openSettings(id);
+          }
+          global.location.assign(global.chrome.runtime.getURL('modules/' + id + '/options.html'));
+        },
+        close() {
+          const view = global.frameElement?.closest('.fullscreen-module-window');
+          if (view?.dataset.module === id) view.querySelector('.fullscreen-module-window-close').click();
+          else global.close();
+        },
+        notify(message) {
+          return global.chrome.runtime.sendMessage({type:'SYSTEM_NOTIFICATION_CREATE',
+            notificationId:'module:' + id + ':' + crypto.randomUUID(),
+            options:{type:'basic', title:definition.label, message:String(message), iconUrl:global.chrome.runtime.getURL('icons/128.png')}});
+        }
+      };
+    }
+  };
   global.BjtuModuleRegistry = { definitions: MODULES, installed, ready, has, exists, withDependencies, syncSelection, assertDependencies, loadScript, loadStyle, getSharedFiles };
 })(globalThis);

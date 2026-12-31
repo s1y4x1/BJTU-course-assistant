@@ -1,5 +1,5 @@
 // Run node scripts/generate-module-registry.mjs [--check] after editing modules/*/module.json.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 
@@ -32,6 +32,20 @@ for (const dir of readdirSync(modulesDir, { withFileTypes: true })) {
     if (!Array.isArray(metadata[key]) || metadata[key].some(value => typeof value !== 'string' || !value)) {
       throw new Error('Invalid ' + key + ': ' + path);
     }
+  }
+  const { launcher, backgroundEntry, options } = metadata;
+  if (launcher && !launcher.page) throw new Error(id + ': missing launcher.page');
+  if (launcher || backgroundEntry) {
+    const entries = [launcher?.page, launcher?.icon, backgroundEntry, options?.fragment,
+      options?.style, options?.script, ...(options?.scripts || []), ...(options?.styles || [])];
+    for (const file of entries.filter(Boolean)) {
+      if (typeof file !== 'string' || !/^[\w.-]+(?:\/[\w.-]+)*$/.test(file) ||
+          file.split('/').includes('..') || !statSync(join(modulesDir, dir.name, file)).isFile()) {
+        throw new Error(id + ': invalid entry ' + file);
+      }
+    }
+    metadata.files = [...new Set([...(metadata.files || []), ...entries.filter(Boolean)])];
+    if (launcher && !metadata.page) metadata.page = {fragment: launcher.page};
   }
   definitions.set(id, { registryOrder, data: { label: name, ...metadata } });
 }
