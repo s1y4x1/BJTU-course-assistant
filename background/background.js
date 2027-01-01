@@ -1558,6 +1558,12 @@ function openAppWindow() {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type === 'OPEN_INSTALLED_COURSE_APP' && sender.frameId === 0 &&
+      ['https://s1y4x1.github.io/bjtuca/', 'https://s1y4x1.github.io/bjtuca/?launch=1'].includes(sender.url) &&
+      Number.isInteger(sender.tab?.id)) {
+    chrome.tabs.update(sender.tab.id, {url:APP_URL}).then(() => reply({ok:true}), () => reply({ok:false}));
+    return true;
+  }
   if (message?.type !== 'OPEN_APP_WINDOW' || sender.url !== chrome.runtime.getURL('app/launch.html')) return;
   openAppWindow().then(() => reply({ok:true}), () => reply({ok:false}));
   return true;

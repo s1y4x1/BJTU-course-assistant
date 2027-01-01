@@ -2,14 +2,14 @@
   'use strict';
   const dataKeys=new Set(['llmSettingsMigrated1','chatroomState','llmProactiveMessages','llmExecutionHistory','homeworkBackgroundKnownAssignments','updateTask','installedRelease','updateNotifications','versionAutoReloadHandoff','savedUploads','savedUploadedFiles','extensionDownloads','lepaoSession','lepaoDevice','lepaoTask','lepaoRoutes','lepaoHostingDailyState']);
   function isSetting(key){
-    return key !== 'coursePwaPair' && !dataKeys.has(key)
+    return !dataKeys.has(key)
       && !/(?:cache|snapshots?)(?::|$)/i.test(key)
       && !/^(?:llmApiChat:|llmLocalChat:|homeworkReminder(?:Snapshot|Observed|Notified)|homeworkBackgroundKnownAssignments)/.test(key)
       && !/(?:Status|Progress|PendingNotifications|NotificationTargets|Notified|Observed|Events)(?::|$)/.test(key);
   }
   // These records are excluded from export but are user data, not disposable caches.
   const retainedDataKeys = new Set([
-    'coursePwaPair', 'llmSettingsMigrated1', 'chatroomState', 'llmExecutionHistory',
+    'llmSettingsMigrated1', 'chatroomState', 'llmExecutionHistory',
     'savedUploads', 'savedUploadedFiles', 'extensionDownloads', 'lepaoSession', 'lepaoDevice', 'lepaoTask', 'lepaoRoutes', 'lepaoHostingDailyState'
   ]);
   function isCache(key){

@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { launcherRequest, servePwa } from './launcher.js';
+import { launcherRequest } from './launcher.js';
 import readline from 'node:readline';
 import { randomUUID, randomInt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, watch } from 'node:fs';
@@ -466,7 +466,6 @@ function createMcpServer() {
 }
 
 const app = createMcpExpressApp({ host: '0.0.0.0', allowedHosts: bridgeAllowedHosts() });
-app.use('/pwa', servePwa);
 app.use('/mcp', requireBearer);
 app.use('/api/v1', (req, res, next) => {
   if (req.method === 'GET' && req.path === '/operation-list') return next();

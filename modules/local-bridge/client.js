@@ -24,29 +24,6 @@
   const requestControllers = new Map();
   let socket = null;
   const launcherReplies = new Map();
-  async function openCoursePwa() {
-    const origin = 'http://127.0.0.1:' + currentSettings.port;
-    const key = crypto.randomUUID();
-    await chrome.storage.local.set({coursePwaPair:{origin,key}});
-    await chrome.tabs.create({url:origin+'/pwa/#'+chrome.runtime.id+':'+key});
-  }
-
-  chrome.runtime.onMessageExternal?.addListener((message,sender,reply) => {
-    if (sender.id || !['course-summary','course-window'].includes(message?.type)) return;
-    void (async () => {
-      const {coursePwaPair:pair} = await chrome.storage.local.get('coursePwaPair');
-      if (!pair?.key || pair.key !== message.key || sender.origin !== pair.origin ||
-          new URL(sender.url).pathname !== '/pwa/') throw new Error('请从扩展选项重新连接');
-      if (message.type === 'course-window') {
-        await openAppWindow();
-        return {ok:true};
-      }
-      const {popupFullscreenCourseCache:cache} = await chrome.storage.local.get('popupFullscreenCourseCache');
-      return {ok:true,savedAt:cache?.savedAt,items:(cache?.searchIndex || []).map(
-        ({kind,title,platform,courseName}) => ({kind,title,platform,courseName}))};
-    })().then(reply,error=>reply({ok:false,error:error.message}));
-    return true;
-  });
   let reconnectTimer = null;
   let connectPromise = null;
   let configWritePromise = null;
@@ -635,13 +612,10 @@
       }
       const id = crypto.randomUUID();
       const timer = setTimeout(() => launcherReplies.get(id)?.({ok:false,error:'操作超时，请更新并重启本机 Bridge'}),15000);
-      launcherReplies.set(id, async result => {
+      launcherReplies.set(id, result => {
         clearTimeout(timer);
         launcherReplies.delete(id);
-        try {
-          if (result.ok && message.action === 'openCoursePwa') await openCoursePwa();
-          sendResponse(result);
-        } catch (error) { sendResponse({ok:false,error:error.message}); }
+        sendResponse(result);
       });
       socket.send(JSON.stringify({type:'launcher',id,action:message.action,
         browser:/Edg\//.test(navigator.userAgent) ? 'edge' : 'chrome'}));

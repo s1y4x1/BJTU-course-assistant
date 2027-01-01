@@ -2,23 +2,13 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const local = req => ['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-const assets = new Set(['index.html','manifest.webmanifest','app.js','app.css','icon.svg','sw.js']);
-export function servePwa(req,res) {
-  const file = req.path === '/' ? 'index.html' : req.path.slice(1);
-  if (!local(req) || req.hostname !== '127.0.0.1' || req.method !== 'GET' || !assets.has(file)) return res.sendStatus(404);
-  res.set('Content-Security-Policy',"default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
-  res.set('Cache-Control','no-cache');
-  res.sendFile(file,{root:fileURLToPath(new URL('../pwa/',import.meta.url))});
-}
 
 export async function launcherRequest(req, message, id) {
   if (!local(req) || !/^[a-p]{32}$/.test(id) || req.headers.origin !== 'chrome-extension://'+id)
     throw new Error('仅允许本机扩展使用');
-  if (message.action === 'openCoursePwa') return;
   if (message.action !== 'createDesktopShortcut' || process.platform !== 'win32')
     throw new Error('桌面快捷方式目前仅支持 Windows');
   const edge = message.browser === 'edge';
