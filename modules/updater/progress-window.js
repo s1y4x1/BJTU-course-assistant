@@ -5,8 +5,9 @@
   const KEY = 'updateTask.progressWindow';
   const PAGE = 'modules/updater/progress.html';
   const storage = chrome.storage.session || chrome.storage.local;
-  const WIDTH = 360;
-  const HEIGHT = 150;
+  // Widest measured single-line transfer summary, including card and window borders.
+  const WIDTH = 573;
+  const HEIGHT = 112;
   const MARGIN = 16;
   const WRITE_INTERVAL_MS = 100;
   const EXTRACT_END_DELAY_MS = 1400;
@@ -182,13 +183,17 @@
       }
       if (dismissed || !state?.active) return;
       const anchor = await getAnchorWindow();
-      const win = await chrome.windows.create({
+      const options = {
         url: chrome.runtime.getURL(PAGE),
         type: 'popup',
         focused: true,
         width: WIDTH,
-        height: HEIGHT,
-        ...getBottomRightPosition(anchor)
+        height: HEIGHT
+      };
+      const position = getBottomRightPosition(anchor);
+      const win = await chrome.windows.create({...options,...position}).catch(async error => {
+        if (position.left != null) return chrome.windows.create(options);
+        throw error;
       }).catch((error) => {
         console.warn('[bjtu] failed to open updater progress window:', error);
         return null;
@@ -208,7 +213,7 @@
     return opening;
   }
 
-  function startStage(payload) {
+  async function startStage(payload) {
     if (!state) state = null;
     const now = Date.now();
     const phase = payload.phase === 'extracting' ? 'extracting' : 'downloading';
@@ -265,15 +270,24 @@
     }
     phaseStartedAt = now;
     flushState(true);
-    if (!dismissed) void ensureWindow({ focus: newTask });
+    if (dismissed) return;
+    await ensureWindow({ focus: newTask });
+    if (phase !== 'extracting' || windowId == null) return;
+    // windows.create resolves before progress.html and its scripts finish loading.
+    const id = windowId;
+    const deadline = Date.now() + 5000;
+    while (windowId === id && Date.now() < deadline) {
+      const [tab] = await chrome.tabs.query({windowId:id});
+      if (tab?.url === chrome.runtime.getURL(PAGE) && tab.status === 'complete') break;
+      await new Promise(resolve => setTimeout(resolve, 40));
+    }
   }
 
   function progressStage(payload) {
     const token = String(payload.token || '');
     const phase = payload.phase === 'extracting' ? 'extracting' : 'downloading';
     if (!state?.active || state.stageToken !== token) {
-      startStage(payload);
-      return;
+      return startStage(payload);
     }
     if (state.stageEnded) return;
     const now = Date.now();
@@ -359,8 +373,8 @@
   async function handleUpdate(payload) {
     if (!payload || typeof payload !== 'object') return;
     await ensureState();
-    if (payload.event === 'start') startStage(payload);
-    else if (payload.event === 'progress') progressStage(payload);
+    if (payload.event === 'start') await startStage(payload);
+    else if (payload.event === 'progress') await progressStage(payload);
     else if (payload.event === 'end') endStage(payload);
     else if (payload.event === 'finish') finalize();
   }

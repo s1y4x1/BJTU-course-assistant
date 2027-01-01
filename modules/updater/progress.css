@@ -22,16 +22,16 @@ body.updater-progress-page {
   flex-direction: column;
 }
 
+.updater-progress-card .resource-total-meta {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
 #updater-progress-status {
-  margin-bottom: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color:var(--bjtu-text-color);
 }
-
-#updater-progress-detail {
-  min-height: 20px;
-  margin-top: 6px;
-  justify-content: flex-start;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.45;
-}
+#updater-progress-detail { display:contents; }
+#updater-progress-bar { margin-top:0; }

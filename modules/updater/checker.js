@@ -2448,13 +2448,18 @@ async function fetchModuleArchive(onProgress) {
   return result.value;
 }
 
-async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release, progressWindow = true } = {}) {
+async function processVersionArchiveFiles(files, { onFileState, onFileComplete, release, progressWindow = true, clean = false } = {}) {
   if (!files.length) return;
   const fs = globalThis.BjtuUpdateFileSystem;
   const total = files.reduce((sum, item) => sum + item.entry.uncompressedSize, 0);
   let done = 0;
-  await fs.withArchiveProgress('extract', total, report =>
-    fs.processFiles(files, async (item) => {
+  await fs.withArchiveProgress('extract', total, async report => {
+    if (clean) {
+      await clearVersionUpdateDirectory();
+      setVersionDownloadProgressUi({visible:true, status:'正在写入文件…',title:'正在覆盖解压',
+        body:'已清理旧文件，正在写入更新包。', phase:'extracting'});
+    }
+    return fs.processFiles(files, async (item) => {
       onFileState?.(item, 'extracting');
       let bytes;
       try {
@@ -2475,7 +2480,8 @@ async function processVersionArchiveFiles(files, { onFileState, onFileComplete, 
       report(done += item.entry.uncompressedSize);
       onFileState?.(item, written ? 'done' : 'skipped');
       onFileComplete?.({ item, bytes, written });
-    }), { progressWindow });
+    });
+  }, { progressWindow });
 }
 
 async function applyModuleSelection({ selected = [], installed = [], onProgress = null } = {}) {
@@ -2636,11 +2642,7 @@ async function extractUpdateArchiveToDirectory(archiveFiles, cleanUpdate = false
     versionDownloadReload = await globalThis.BjtuUpdateFileSystem.requiresReload(versionUpdateDirectoryHandle,
       files, inflateZipEntry, [...installed,...VERSION_REQUIRED_MODULE_IDS], selectedModules);
   }
-  if (cleanUpdate) {
-    await clearVersionUpdateDirectory();
-  } else {
-    await removeUnselectedModuleDirectories(selectedModules);
-  }
+  if (!cleanUpdate) await removeUnselectedModuleDirectories(selectedModules);
   if (!files.length) {
     await rememberUpdateModuleIds(packagedModuleIds, { markInitialized: true });
     return 0;
@@ -2690,6 +2692,7 @@ async function extractUpdateArchiveToDirectory(archiveFiles, cleanUpdate = false
   };
   try {
     await processVersionArchiveFiles(files, {
+      clean: cleanUpdate,
       release: getVersionDownloadRelease(),
       onFileState(item, state) {
         setVersionUpdateFileState(item.path, state);

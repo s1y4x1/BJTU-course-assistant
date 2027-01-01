@@ -879,13 +879,6 @@
         total: files.length,
         directoryName: root.name
       });
-      if (release.clean) {
-        await reportProgress(0, true);
-        await clearDirectory(root);
-      } else {
-        await removeUnselectedModules(root, selectedModules);
-      }
-      await reportProgress(0);
       let completed = 0;
       let writtenCount = 0;
       const fileSystem = globalThis.BjtuUpdateFileSystem;
@@ -894,21 +887,30 @@
       let lastReportAt = -Infinity;
       let progressWrite = null;
       try {
-        const extract = notify => fileSystem.processFiles(files, async ({ entry, path }) => {
-          let bytes = await inflateEntry(entry);
-          if (path === 'manifest.json') bytes = fileSystem.applyReleaseVersionName(bytes, release);
-          if (await write(root, path, bytes, { directoryCache })) writtenCount += 1;
-          completed += 1;
-          completedBytes += Math.max(0, Number(entry.uncompressedSize) || 0);
-          notify(completedBytes, totalBytes, '写入文件');
-          const now = Date.now();
-          if (completed < files.length && !progressWrite && now - lastReportAt >= 100) {
-            lastReportAt = now;
-            progressWrite = reportProgress(completed).catch((error) => {
-              console.warn('[bjtu] updater progress write failed:', error);
-            }).finally(() => { progressWrite = null; });
+        const extract = async notify => {
+          if (release.clean) {
+            await reportProgress(0, true);
+            await clearDirectory(root);
+          } else {
+            await removeUnselectedModules(root, selectedModules);
           }
-        }, {autoConcurrency:true});
+          await reportProgress(0);
+          return fileSystem.processFiles(files, async ({ entry, path }) => {
+            let bytes = await inflateEntry(entry);
+            if (path === 'manifest.json') bytes = fileSystem.applyReleaseVersionName(bytes, release);
+            if (await write(root, path, bytes, { directoryCache })) writtenCount += 1;
+            completed += 1;
+            completedBytes += Math.max(0, Number(entry.uncompressedSize) || 0);
+            notify(completedBytes, totalBytes, '写入文件');
+            const now = Date.now();
+            if (completed < files.length && !progressWrite && now - lastReportAt >= 100) {
+              lastReportAt = now;
+              progressWrite = reportProgress(completed).catch((error) => {
+                console.warn('[bjtu] updater progress write failed:', error);
+              }).finally(() => { progressWrite = null; });
+            }
+          }, {autoConcurrency:true});
+        };
         if (report) await extract(report);
         else await fileSystem.withArchiveProgress('extract', totalBytes, extract);
       } finally {

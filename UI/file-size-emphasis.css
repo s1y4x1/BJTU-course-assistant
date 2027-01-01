@@ -3,3 +3,33 @@
   vertical-align: baseline;
   white-space: nowrap;
 }
+.resource-total-meta {
+    margin-bottom: 4px;
+    font-size: 14px;
+    color: #64748b;
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    font-weight: 700;
+}
+.workspace-file-summary {
+    margin-right:auto;
+    font-size:var(--bjtu-font-size-body,13px);
+    font-weight:400;
+    overflow-wrap:anywhere;
+}
+.file-size-separator,
+.file-size-placeholder {
+    font-size: 12px;
+    font-weight: 500;
+    color: #64748b;
+    white-space: nowrap;
+}
+.resource-total-size {
+    font-size: 10px;
+    font-weight: 500;
+    color: #94a3b8;
+    text-shadow: none;
+}

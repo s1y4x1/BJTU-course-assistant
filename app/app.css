@@ -397,13 +397,6 @@ html[data-color-scheme="dark"] #paste-file-btn {
 .success { color: green; }
 .error { color: red; }
 .url-link { word-break: break-all; }
-.file-size-separator,
-.file-size-placeholder {
-    font-size: 12px;
-    font-weight: 500;
-    color: #64748b;
-    white-space: nowrap;
-}
 .config-area { margin-bottom: 20px; padding: 15px; background-color: #f9f9f9; border-radius: 8px; }
 input[type="text"], input[type="number"], input[type="password"] { padding: 8px; border: 1px solid #ddd; border-radius: 4px; }
 .spinner {
@@ -1092,17 +1085,6 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
     min-width: 0;
 }
 .resource-total-progress-wrap .progress-bar-container { margin-top:0; }
-.resource-total-meta {
-    margin-bottom: 4px;
-    font-size: 14px;
-    color: #64748b;
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    font-weight: 700;
-}
 #resource-download-total-speed {
     color: #000;
     font-weight: 700;
@@ -1268,12 +1250,6 @@ body:not(.course-helper-focus) #course-list.timeline .timeline-course { display:
 }
 
 .extension-transfer-stats { display:contents; }
-.workspace-file-summary {
-    margin-right:auto;
-    font-size:var(--bjtu-font-size-body,13px);
-    font-weight:400;
-    overflow-wrap:anywhere;
-}
 .resource-space-status:not(.workspace-file-summary) {
     font-size: 12px;
     color: #64748b;
@@ -1478,8 +1454,7 @@ html[data-color-scheme="dark"] .popup-fullscreen-btn:hover { background: #f3f4f6
     font-weight: 700;
 }
 #total-size-info,
-#resource-download-total-size,
-.resource-total-size {
+#resource-download-total-size {
     font-size: 10px;
     font-weight: 500;
     color: #94a3b8;

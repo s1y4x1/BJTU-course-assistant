@@ -303,15 +303,14 @@
     const send = (payload) => {
       const manager = global.BjtuUpdateProgressWindow;
       if (typeof manager?.update === 'function') {
-        void manager.update(payload);
-        return;
+        return manager.update(payload);
       }
       try {
         const result = global.chrome?.runtime?.sendMessage?.({
           type: 'BJTU_UPDATER_PROGRESS_WINDOW_UPDATE',
           payload
         });
-        void result?.catch?.(() => {});
+        return result?.catch?.(() => {});
       } catch {}
     };
     const flush = () => {
@@ -322,8 +321,9 @@
       lastSentAt = performance.now();
       send({ event: 'progress', phase, token, ...next });
     };
-    send({ event: 'start', phase, token, total: Math.max(0, Number(total) || 0) });
+    const ready = send({ event: 'start', phase, token, total: Math.max(0, Number(total) || 0) });
     return {
+      ready,
       report(done, size = 0, label = '') {
         if (finished) return;
         pending = {
@@ -392,6 +392,7 @@
     const useSystemNotification = settings.mode === 'system' && settings.enabled === true;
     let failed = false;
     try {
+      if (stage === 'extract' && reporter) await reporter.ready;
       if (useSystemNotification) {
         return await withArchiveProgressNotifications(stage, total, (report) => run((done, size = total, label = '') => {
           reporter?.report(done, size, label);
