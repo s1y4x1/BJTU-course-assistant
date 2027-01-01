@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { launcherRequest, servePwa } from './launcher.js';
 import readline from 'node:readline';
 import { randomUUID, randomInt, timingSafeEqual } from 'node:crypto';
 import { createReadStream, watch } from 'node:fs';
@@ -465,6 +466,7 @@ function createMcpServer() {
 }
 
 const app = createMcpExpressApp({ host: '0.0.0.0', allowedHosts: bridgeAllowedHosts() });
+app.use('/pwa', servePwa);
 app.use('/mcp', requireBearer);
 app.use('/api/v1', (req, res, next) => {
   if (req.method === 'GET' && req.path === '/operation-list') return next();
@@ -622,6 +624,14 @@ wsServer.on('connection', (socket, req) => {
       return;
     }
     if (message?.type === '合一') return;
+    if (message?.type === 'launcher' && extensionSocket === socket) {
+      void launcherRequest(req, message, extensionInfo.publicInfo.extensionId)
+        .then(() => ({ok:true}), error => ({ok:false,error:error.message}))
+        .then(result => {
+          if (socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({type:'launcher-result',id:message.id,...result}));
+        });
+      return;
+    }
     if (message?.type === 'version' && extensionSocket === socket) {
       extensionInfo.publicInfo.version = String(message.version || '');
       return;

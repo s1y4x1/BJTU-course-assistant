@@ -1,0 +1,11 @@
+{
+  "name":"BJTU 课程助手",
+  "short_name":"课程助手",
+  "lang":"zh-CN",
+  "start_url":"./",
+  "scope":"./",
+  "display":"standalone",
+  "background_color":"#f0f5f8",
+  "theme_color":"#103d56",
+  "icons":[{"src":"icon.svg","type":"image/svg+xml","sizes":"any"}]
+}

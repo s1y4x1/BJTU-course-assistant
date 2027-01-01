@@ -239,6 +239,18 @@ function applyPopupSectionStorage(stored = {}) {
 
 // 「窗口与页面」不依赖模块选项与更新组件的加载，优先读取并即时响应。
 async function initPopupSection() {
+  for (const id of ['createDesktopShortcut','openCoursePwa']) {
+    const button = document.getElementById(id);
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await chrome.runtime.sendMessage({type:'BJTUCA_LOCAL_LAUNCHER',action:id});
+        if (!result?.ok) throw new Error(result?.error || '请先启用并连接本机 Bridge');
+        if (id === 'createDesktopShortcut') setMsg('已添加到桌面');
+      } catch (error) { setMsg(error.message, false); }
+      finally { button.disabled = false; }
+    });
+  }
   const applyOpenMode = async () => {
     const value = normalizeOpenMode(document.querySelector('input[name="openMode"]:checked')?.value);
     await chrome.storage.local.set({ openMode: value });
