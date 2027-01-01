@@ -5,14 +5,22 @@
   const common = globalThis.BjtuVeUploadCommon, cache = new Map(), tasks = new Map();
   const selector = '.course-header > span:first-child,[data-qr-section] > .workspace-section-title';
   const shareCss = `
-    body{font:var(--bjtu-font-size-body,13px)/1.6 'Segoe UI',system-ui,sans-serif;max-width:1100px;margin:20px auto;padding:0 12px;background:var(--bjtu-page-background,#f9f9f9);color:#172033}
-    html[data-color-scheme="dark"] body{color:#e2e8f0;color-scheme:dark}
-    a{color:#1768b0;overflow-wrap:anywhere} img{max-width:100%} [hidden]{display:none!important}
-    .share-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}
-    .share-search{box-sizing:border-box;width:min(100%,320px);padding:8px;border:1px solid #cbd5e1;border-radius:6px;background:var(--bjtu-card-background,#fff);color:inherit}
-    .share-list .file-item,.share-list .homework-card{padding:10px;margin:5px 0;border:1px solid #cbd5e1;border-radius:6px;background:var(--bjtu-card-background,#fff)}
+    html{background-color:var(--bjtu-page-background,#f9f9f9);accent-color:var(--bjtu-color-checkbox)}
+    html[data-color-scheme="dark"]{color-scheme:dark}
+    body{font:var(--bjtu-font-size-body,13px)/1.6 'Segoe UI',system-ui,sans-serif;max-width:1100px;margin:auto;padding:12px;color:var(--bjtu-text-color)}
+    a,summary{color:var(--bjtu-color-link);overflow-wrap:anywhere} img{max-width:100%} [hidden]{display:none!important}
+    .share-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+    .share-toolbar h1{margin:0 auto 0 0;font-size:var(--bjtu-font-size-zeroTitle,24px)}
+    .share-toolbar .btn{padding:5px 9px;font-size:inherit;white-space:nowrap;background:var(--bjtu-color-button)}
+    .share-toolbar .btn:disabled{opacity:.5;cursor:not-allowed}
+    .share-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+    .share-search{flex:1 1 160px;min-width:0;height:34px;padding:0 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:6px;background:var(--bjtu-card-background,#fff);color:inherit;font:inherit}
+    .share-list{overflow-wrap:anywhere}
+    .share-list .share-pop-body{overflow:auto;max-height:60vh}
+    .share-list .course-card-identity{flex-wrap:wrap}
+    .share-list .share-meta[open]{flex-basis:100%;max-width:100%}
     .share-list :is(.file-item,.homework-card,.homework-group,.expandable-box){animation:none!important;transition:none!important}
-    .share-list details{margin:8px 0} .share-list summary{cursor:pointer;color:#1768b0}
+    .share-list summary{cursor:pointer}
     .share-list .share-detail .expandable-body{max-height:none;overflow:visible}
     .share-list .share-detail summary{display:list-item}
     .share-list .resource-link-row{flex-wrap:wrap}
@@ -26,6 +34,11 @@
     const list = document.querySelector('.share-list');
     const toolbar = document.querySelector('.share-toolbar');
     const status = document.querySelector('.share-feedback');
+    const count = document.querySelector('.share-count');
+    function size(bytes) {
+      const unit = Math.min(4,Math.floor(Math.log(Math.max(1,bytes))/Math.log(1024)));
+      return Number((bytes / 1024 ** unit).toFixed(2)) + ' ' + ['B','KB','MB','GB','TB'][unit];
+    }
     const fileLinks = [...list.querySelectorAll('a[data-share-url]')];
     const button = (label, parent, run, className = '') => {
       const node = document.createElement('button');
@@ -60,16 +73,24 @@
       const title = row.querySelector('.resource-row-title');
       if (!title) continue;
       const checkbox = document.createElement('input'); checkbox.type = 'checkbox';
-      checkbox.setAttribute('aria-label','选择 ' + link.textContent);
-      title.prepend(checkbox); selections.push({checkbox,link});
+      checkbox.setAttribute('aria-label','选择 ' + title.textContent);
+      title.prepend(checkbox);
+      title.addEventListener('click',event => { if (!event.target.closest('input,a,button')) checkbox.click(); });
+      selections.push({checkbox,link,bytes:Number(row.dataset.bytes ?? (title.querySelector('[data-file-size-mb]')?.dataset.fileSizeMb * 1048576))});
     }
     const visible = () => selections.filter(({checkbox}) => !checkbox.closest('[hidden]'));
     const selected = () => visible().filter(({checkbox}) => checkbox.checked).map(({link}) => link);
     if (selections.length) {
-      button('反选',toolbar,() => { for (const {checkbox} of visible()) checkbox.checked = !checkbox.checked; sync(); },'invert-selection-btn');
-      const copySelected = button('复制选中链接',toolbar,() => copy(selected().map(link => link.dataset.shareUrl)));
-      const downloadSelected = button('下载选中文件',toolbar,() => selected().forEach(download));
-      function sync() { copySelected.disabled = downloadSelected.disabled = !selected().length; }
+      const invert = button('反选',toolbar,() => { for (const {checkbox} of visible()) checkbox.checked = !checkbox.checked; sync(); },'invert-selection-btn');
+      const copySelected = button('复制选中链接',toolbar,() => copy(selected().map(link => link.dataset.shareUrl)),'resource-copy-btn');
+      const downloadSelected = button('下载选中文件',toolbar,() => selected().forEach(download),'resource-download-btn');
+      function sync() {
+        const rows = visible(), checked = rows.filter(item => item.checkbox.checked);
+        invert.disabled = !rows.length;
+        copySelected.disabled = downloadSelected.disabled = !checked.length;
+        const total = items => items.every(item => Number.isFinite(item.bytes)) ? size(items.reduce((sum,item)=>sum+item.bytes,0)) : '大小未知';
+        count.textContent = checked.length ? '已勾选 '+checked.length+' / '+rows.length+' 个文件：'+total(checked)+' / '+total(rows) : '共 '+rows.length+' 个文件：'+total(rows);
+      }
       list.addEventListener('change',sync); input.addEventListener('input',() => queueMicrotask(sync)); sync();
     }
     if (list.querySelector('details')) {
@@ -82,9 +103,13 @@
     input.addEventListener('input', () => {
       const query = input.value.trim().toLocaleLowerCase();
       for (const item of list.querySelectorAll('.file-item,.homework-card,.share-file')) {
-        item.hidden = !!query && !item.textContent.toLocaleLowerCase().includes(query);
+        const course = item.closest('[data-course-rankable]')?.querySelector('.course-card-title')?.textContent || '';
+        item.hidden = !!query && !(course+' '+item.textContent).toLocaleLowerCase().includes(query);
       }
-      if (query) for (const group of list.querySelectorAll('details')) group.open = true;
+      for (const group of list.querySelectorAll('details')) {
+        if (query) { group.dataset.previous ??= String(group.open); group.open = true; }
+        else if (group.dataset.previous) { group.open = group.dataset.previous === 'true'; delete group.dataset.previous; }
+      }
     });
   `;
   const tooltip = document.createElement('div'); tooltip.className = 've-header-qr-tooltip'; tooltip.hidden = true;
@@ -98,14 +123,22 @@
   tooltip.append(status,spinner,progress,image,link,dismiss); document.body.append(tooltip);
   let activeHeader = null, hideTimer;
   function nativeStyles() {
-    const allowed = /\.(?:btn\b|invert-selection-btn\b|file-item\b|homework-|hw-card-item\b|course-card-|course-actions\b|resource-|expandable-|ve-meta-|ve-teacher-name\b|ve-student-count-text\b|file-size-)/;
+    const allowed = /\.(?:btn\b|invert-selection-btn\b|file-item\b|homework-|hw-card-item\b|course-card-|course-actions\b|resource-|expandable-|ve-meta-|ve-teacher-name\b|ve-student-count-text\b|file-size-|mooc-course-|xuetangx-course-|workspace-section-title)|^html\[data-skin\][^ ]*$/;
     const rules = [];
+    function collect(items) {
+      const result = [];
+      for (const rule of items) {
+        if (rule instanceof CSSMediaRule) {
+          const inner = collect(rule.cssRules);
+          if (inner.length) result.push('@media '+rule.conditionText+'{'+inner.join('\n')+'}');
+        } else if (rule.selectorText && allowed.test(rule.selectorText) && !/url\(/i.test(rule.cssText)) result.push(rule.cssText);
+      }
+      return result;
+    }
     for (const sheet of document.styleSheets) {
       if (!sheet.href || !/\/(?:app\/app|modules\/ve\/platform|UI\/theme|UI\/file-size-emphasis)\.css$/.test(sheet.href)) continue;
       try {
-        for (const rule of sheet.cssRules) {
-          if (rule.selectorText && allowed.test(rule.selectorText) && !/url\(/i.test(rule.cssText)) rules.push(rule.cssText);
-        }
+        rules.push(...collect(sheet.cssRules));
       } catch { /* A stylesheet from another origin cannot be included. */ }
     }
     return rules.join('\n') + shareCss;
@@ -119,18 +152,25 @@
     const style = out.createElement('link'); style.rel = 'stylesheet'; style.setAttribute('href','share.css'); out.head.append(style);
     const script = out.createElement('script'); script.defer = true; script.setAttribute('src','share.js'); out.head.append(script);
     out.documentElement.dataset.colorScheme = document.documentElement.dataset.colorScheme || 'light';
+    out.documentElement.dataset.skin = document.documentElement.dataset.skin || 'classic';
+    for (const attr of document.documentElement.getAttributeNames()) {
+      if (attr.startsWith('data-custom-')) out.documentElement.setAttribute(attr,'');
+    }
     for (const name of Array.from(document.documentElement.style)) {
       const value = document.documentElement.style.getPropertyValue(name);
-      if (name.startsWith('--bjtu-') && !/url\(/i.test(value)) out.documentElement.style.setProperty(name,value);
+      if (/^--(?:bjtu-|skin-)/.test(name) && !/url\(/i.test(value)) out.documentElement.style.setProperty(name,value);
     }
-    const heading = out.createElement('h1'); heading.textContent = out.title; out.body.append(heading);
+    const heading = out.createElement('h1'); heading.className = 'workspace-section-title zero-title'; heading.textContent = section === 'uploads' ? '文件上传' : out.title;
     const search = out.createElement('input'); search.type = 'search'; search.className = 'share-search';
     search.placeholder = section === 'courses' ? '搜索课程或作业' : '搜索文件'; search.setAttribute('aria-label',search.placeholder);
     const toolbar = out.createElement('div'); toolbar.className = 'share-toolbar';
     const feedback = out.createElement('span'); feedback.className = 'share-feedback'; feedback.setAttribute('role','status');
-    toolbar.append(search,feedback);
-    const list = out.createElement('main'); list.className = 'share-list'; out.body.append(toolbar,list);
+    const filter = out.createElement('div'); filter.className = 'share-filter';
+    const count = out.createElement('span'); count.className = 'share-count';
+    toolbar.append(heading,feedback); filter.append(search,count);
+    const list = out.createElement('main'); list.className = 'share-list'; out.body.append(toolbar,filter,list);
     if (section === 'uploads') {
+      list.classList.add('resource-space-list');
       const entries = [...(window.savedUploadedFiles || []),...Object.values(window.uploadedFileMetaById || {})], seen = new Set();
       for (const file of entries) {
         const url = file.url || common.downloadUrl(file.visitName);
@@ -141,7 +181,20 @@
         if (!['http:','https:'].includes(parsed.protocol)) continue;
         const row = out.createElement('div'), anchor = out.createElement('a');
         const title = out.createElement('div'), controls = out.createElement('div');
-        title.className = 'resource-row-title'; title.textContent = file.fileName || [file.fileNameNoExt,file.fileExtName].filter(Boolean).join('.') || url;
+        title.className = 'resource-row-title';
+        const name = out.createElement('span'); name.className = 'resource-name';
+        name.textContent = file.fileName || [file.fileNameNoExt,file.fileExtName].filter(Boolean).join('.') || url;
+        title.append(name);
+        if (file.fileSize != null && Number.isFinite(Number(file.fileSize))) {
+          row.dataset.bytes = String(file.fileSize);
+          const size = out.createElement('span'); size.className = 'resource-time-inline file-size-emphasis';
+          size.textContent = globalThis.BjtuFileSizeEmphasis?.formatBytes(Number(file.fileSize)) || file.fileSize+' B';
+          title.append(size);
+        }
+        if (file.savedAt) {
+          const time = out.createElement('span'); time.className = 'resource-time-inline';
+          time.textContent = '保存时间: '+new Date(file.savedAt).toLocaleString(); title.append(time);
+        }
         controls.className = 'resource-link-row'; anchor.className = 'resource-url';
         anchor.href = parsed.href; anchor.dataset.shareUrl = parsed.href; anchor.textContent = parsed.href;
         anchor.target = '_blank'; anchor.rel = 'noopener noreferrer';
@@ -222,6 +275,7 @@
         node.removeAttribute('xlink:href');
         if (node instanceof HTMLImageElement) node.src = new URL(node.getAttribute('src') || '',location.href).href;
       });
+      clone.id = source.id;
       list.append(clone);
     }
     return '<!doctype html>\n'+out.documentElement.outerHTML;
@@ -244,9 +298,10 @@
   }
   async function publish(section, onProgress) {
     const html = snapshot(section), files = [
-      new File([html],'index.html',{type:'text/html',lastModified:0}),
-      new File([nativeStyles()],'share.css',{type:'text/css',lastModified:0}),
-      new File([shareJs],'share.js',{type:'text/javascript',lastModified:0})
+      // ZIP preview servers may omit the charset or default to GBK.
+      new File(['\uFEFF',html],'index.html',{type:'text/html',lastModified:0}),
+      new File(['\uFEFF',nativeStyles()],'share.css',{type:'text/css',lastModified:0}),
+      new File(['\uFEFF',shareJs],'share.js',{type:'text/javascript',lastModified:0})
     ];
     const hash = await common.fileHash(new Blob(files));
     if (cache.get(section)?.hash === hash) return cache.get(section).url;
