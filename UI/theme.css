@@ -539,7 +539,7 @@ html[data-color-scheme="dark"] .version-update-file-summary {
 
 html[data-color-scheme="dark"] .version-update-file-tree {
   border-color: #475569;
-  background: #0f172a;
+  background: var(--bjtu-option-item-bg, #111827);
   color: #e2e8f0;
 }
 

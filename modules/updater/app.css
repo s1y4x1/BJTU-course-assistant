@@ -677,7 +677,7 @@ html[data-color-scheme="dark"] .version-uninstall-message { color: #cbd5e1; }
     margin-top: 5px;
     overflow: auto;
     border: 1px solid #cbd5e1;
-    background: #f8fafc;
+    background: var(--bjtu-option-item-bg, #f8fafc);
     padding: 6px 8px;
     color: #334155;
     font-size: 11px;
