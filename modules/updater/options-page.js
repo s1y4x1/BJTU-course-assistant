@@ -290,7 +290,8 @@
             chrome.runtime.reload();
           }, 1000);
         } else {
-          await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES' }).catch(() => null);
+          await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES', moduleChange:true,
+            openUninstall:document.body.classList.contains('uninstall-settings-view') }).catch(() => null);
           if (status instanceof HTMLElement) status.textContent = `模块更改完成（${changes}）`;
           updateProgress({ visible: false });
         }

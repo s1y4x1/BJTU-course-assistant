@@ -868,10 +868,43 @@ async function getOpenAppTabs() {
     .filter((tab) => String(tab?.url || '').startsWith(APP_URL));
 }
 
-async function refreshOpenAppTabs() {
-  const tabs = await getOpenAppTabs();
-  await Promise.allSettled(tabs.map((tab) => chrome.tabs.reload(tab.id)));
+async function refreshOpenAppTabs({moduleChange = false, uninstallTab} = {}) {
+  const tabs = moduleChange ? (await chrome.tabs.query({})).filter(tab =>
+    [APP_URL, chrome.runtime.getURL('options/options.html')].includes(tab.url?.split(/[?#]/)[0])) : await getOpenAppTabs();
+  await Promise.allSettled(tabs.map(tab => {
+    if (tab.id === uninstallTab && tab.url.startsWith(APP_URL)) {
+      const url = new URL(tab.url);
+      url.searchParams.set('openUninstall','1');
+      return chrome.tabs.update(tab.id,{url:url.href});
+    }
+    return chrome.tabs.reload(tab.id);
+  }));
   return tabs.length;
+}
+
+async function moduleChangesRequireReload(added, removed) {
+  const registry = globalThis.BjtuModuleRegistry;
+  const changes = [...added,...removed];
+  // importScripts is fixed for the lifetime of this worker, including imports
+  // attempted before an optional module was installed.
+  const workers = new Set([...workerDependencies].map(path =>
+    /^modules\/([^/]+)\//i.exec(path)?.[1].toLowerCase()).filter(Boolean));
+  if (changes.some(id => !Object.hasOwn(registry.definitions,id) || workers.has(id.toLowerCase()))) return true;
+  const installed = await registry.installed;
+  const available = await registry.ready;
+  for (const id of changes) {
+    const exists = await registry.exists(id);
+    if (exists !== added.includes(id)) return true;
+    installed[id] = exists;
+  }
+  for (const id of Object.keys(installed)) {
+    available[id] = [...registry.withDependencies([id])].every(dep => installed[dep]);
+  }
+  if (OPTIONAL_CONTENT_SCRIPTS.some(script => changes.includes(script.module))) {
+    if (optionalContentScriptSyncPromise) await optionalContentScriptSyncPromise;
+    if (!(await syncOptionalContentScripts()).ok) return true;
+  }
+  return false;
 }
 
 async function prepareAppRestoreAfterExtensionReload(payload = {}, sourceTabId = null) {
@@ -1887,8 +1920,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message?.type === 'MODULE_SELECTION_APPLIED' && sender.url?.startsWith(chrome.runtime.getURL(''))) {
+    moduleChangesRequireReload(message.added,message.removed)
+      .then(reload => sendResponse({reload}), () => sendResponse({reload:true}));
+    return true;
+  }
   if (message?.type === 'REFRESH_OPEN_APP_PAGES') {
-    refreshOpenAppTabs()
+    refreshOpenAppTabs({moduleChange:message.moduleChange === true, uninstallTab:message.openUninstall ? sender.tab?.id : null})
       .then((count) => sendResponse({ ok: true, count }))
       .catch((error) => sendResponse({ ok: false, message: String(error?.message || error) }));
     return true;

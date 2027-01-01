@@ -1780,7 +1780,7 @@ async function uninstallModule(moduleId, label, { core = false, source = 'module
     showToast(`${label}为核心模块，无法卸载`, 'warning', 2400);
     return;
   }
-  if (!confirm(`确定卸载「${label}」模块吗？\n卸载后会删除该模块文件并重新加载扩展。`)) return;
+  if (!confirm(`确定卸载「${label}」模块吗？\n卸载后会删除该模块文件并刷新页面，必要时重新加载扩展。`)) return;
   const pendingToast = showToast(`正在卸载${label}模块…`, 'info', 0);
   try {
     const updaterReady = await globalThis.__bjtuUpdaterReady;
@@ -1794,7 +1794,7 @@ async function uninstallModule(moduleId, label, { core = false, source = 'module
     const result = await manager.applyModuleSelection({ selected, installed });
     pendingToast?.remove();
     if (result.reload === false) {
-      await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES' }).catch(() => null);
+      await chrome.runtime.sendMessage({ type: 'REFRESH_OPEN_APP_PAGES', moduleChange:true }).catch(() => null);
       showToast(`已卸载${label}模块`, 'success', 2400);
       return;
     }

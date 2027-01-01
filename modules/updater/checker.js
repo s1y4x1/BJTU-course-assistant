@@ -2485,9 +2485,9 @@ async function processVersionArchiveFiles(files, { onFileState, onFileComplete, 
 }
 
 async function applyModuleSelection({ selected = [], installed = [], onProgress = null } = {}) {
-  const selectedSet = globalThis.BjtuModuleRegistry.withDependencies(selected.map((id) => String(id || '').toLowerCase()));
-  const installedSet = new Set(installed.map((id) => String(id || '').toLowerCase()));
-  selectedSet.add('updater');
+  const selectedSet = globalThis.BjtuModuleRegistry.withDependencies(selected);
+  const installedSet = new Set(installed);
+  VERSION_REQUIRED_MODULE_IDS.forEach(id => selectedSet.add(id));
   const sharedFiles = globalThis.BjtuModuleRegistry.getSharedFiles(selectedSet);
   const additions = [...selectedSet].filter((id) => id !== 'updater' && !installedSet.has(id));
   const removals = [...installedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id) && !selectedSet.has(id));
@@ -2502,9 +2502,9 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
     const root = getZipCommonRoot(entries);
     archiveFiles = entries.filter((entry) => !entry.directory)
       .map((entry) => ({ entry, path: normalizeUpdateEntryPath(entry.name, root) }))
-      .filter((item) => item.path && (sharedFiles.has(item.path) || additions.some((id) => item.path.toLowerCase().startsWith(`modules/${id}/`))));
+      .filter((item) => item.path && (sharedFiles.has(item.path) || additions.some((id) => item.path.toLowerCase().startsWith(`modules/${id.toLowerCase()}/`))));
     for (const id of additions) {
-      if (!archiveFiles.some((item) => item.path.toLowerCase().startsWith(`modules/${id}/`))) {
+      if (!archiveFiles.some((item) => item.path.toLowerCase().startsWith(`modules/${id.toLowerCase()}/`))) {
         throw new Error(`更新包中未找到 ${getModuleDisplayName(id)} 模块`);
       }
     }
@@ -2550,11 +2550,14 @@ async function applyModuleSelection({ selected = [], installed = [], onProgress 
   });
   await BjtuUpdateState.storage.set({ [VERSION_MODULE_SELECTION_KEY]: [...selectedSet].filter((id) => !VERSION_REQUIRED_MODULE_IDS.has(id)) });
   await rememberUpdateModuleIds([...installedSet, ...selectedSet], { markInitialized: true });
+  const decision = await chrome.runtime.sendMessage({
+    type:'MODULE_SELECTION_APPLIED', added:additions, removed:removals
+  }).catch(() => null);
   return {
     added: additions,
     removed: removals,
     written,
-    reload: true
+    reload: decision?.reload !== false
   };
 }
 
