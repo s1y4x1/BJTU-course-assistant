@@ -8,7 +8,7 @@
     html{background-color:var(--bjtu-page-background,#f9f9f9);accent-color:var(--bjtu-color-checkbox)}
     html[data-color-scheme="dark"]{color-scheme:dark}
     body{font:var(--bjtu-font-size-body,13px)/1.6 'Segoe UI',system-ui,sans-serif;max-width:1100px;margin:auto;padding:12px;color:var(--bjtu-text-color)}
-    a,summary{color:var(--bjtu-color-link);overflow-wrap:anywhere} img{max-width:100%} [hidden]{display:none!important}
+    a{color:var(--bjtu-color-link);overflow-wrap:anywhere} img{max-width:100%} [hidden]{display:none!important}
     .share-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
     .share-toolbar h1{margin:0 auto 0 0;font-size:var(--bjtu-font-size-zeroTitle,24px)}
     .share-toolbar .btn{padding:5px 9px;font-size:inherit;white-space:nowrap;background:var(--bjtu-color-button)}
@@ -16,13 +16,12 @@
     .share-filter{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
     .share-search{flex:1 1 160px;min-width:0;height:34px;padding:0 8px;border:1px solid color-mix(in srgb,currentColor 25%,transparent);border-radius:6px;background:var(--bjtu-card-background,#fff);color:inherit;font:inherit}
     .share-list{overflow-wrap:anywhere}
-    .share-list .share-pop-body{overflow:auto;max-height:60vh}
+    .share-meta{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+    .share-pop-body{position:fixed;z-index:20;box-sizing:border-box;width:max-content;max-width:calc(100vw - 16px);overflow:auto;padding:8px;border:1px solid #94a3b866;border-radius:8px;box-shadow:0 12px 30px #0f172a38;background:var(--bjtu-card-background,#fff);color:var(--bjtu-text-color)}
     .share-list .course-card-identity{flex-wrap:wrap}
-    .share-list .share-meta[open]{flex-basis:100%;max-width:100%}
     .share-list :is(.file-item,.homework-card,.homework-group,.expandable-box){animation:none!important;transition:none!important}
-    .share-list summary{cursor:pointer}
-    .share-list .share-detail .expandable-body{max-height:none;overflow:visible}
-    .share-list .share-detail summary{display:list-item}
+    .share-list .result-area:not([hidden]){display:block}
+    .share-list .share-resource-toggle{padding:5px 10px;margin:5px 0;background:var(--bjtu-color-resource,var(--bjtu-color-button));color:var(--bjtu-color-resource-foreground,white)}
     .share-list .resource-link-row{flex-wrap:wrap}
     .share-list .resource-link-row .btn{flex:none}
     .share-list .resource-row-title input{vertical-align:middle}
@@ -43,7 +42,7 @@
     const button = (label, parent, run, className = '') => {
       const node = document.createElement('button');
       node.type = 'button'; node.className = 'btn ' + className; node.textContent = label;
-      node.addEventListener('click', run); parent.append(node); return node;
+      if (run) node.addEventListener('click', run); parent.append(node); return node;
     };
     async function copy(urls) {
       try {
@@ -93,23 +92,122 @@
       }
       list.addEventListener('change',sync); input.addEventListener('input',() => queueMicrotask(sync)); sync();
     }
-    if (list.querySelector('details')) {
-      const toggle = button('展开全部',toolbar,() => {
-        const details = [...list.querySelectorAll('details')], open = details.some(item => !item.open);
-        for (const item of details) item.open = open;
-        toggle.textContent = open ? '收起全部' : '展开全部';
+    const sections = [];
+    let toggleAll;
+    function syncAll() {
+      if (toggleAll) toggleAll.textContent = sections.every(section => section.open) ? '收起全部' : '展开全部';
+    }
+    function bindToggle(trigger, initial, render) {
+      const section = {set(open) {
+        this.open = open;
+        trigger.setAttribute('aria-expanded',String(open));
+        render(open);
+      }};
+      section.set(initial);
+      sections.push(section);
+      trigger.addEventListener('click',()=>{section.set(!section.open);syncAll()});
+    }
+    function accessible(node) {
+      node.tabIndex = 0;
+      node.setAttribute('role','button');
+      node.addEventListener('keydown',event=>{
+        if (event.key === 'Enter' || event.key === ' ') {event.preventDefault();node.click();}
       });
     }
+    for (const trigger of list.querySelectorAll('.expandable-box:not(.no-toggle) > .expandable-toggle')) {
+      const box = trigger.parentElement;
+      accessible(trigger);
+      bindToggle(trigger,box.dataset.expanded === '1',open=>{
+        box.classList.toggle('expanded',open);
+        box.dataset.expanded = open ? '1' : '0';
+        trigger.textContent = open ? trigger.dataset.closeText || '收起作业详情' : trigger.dataset.openText || '展开作业详情';
+      });
+    }
+    for (const trigger of list.querySelectorAll('.homework-toggle-btn')) {
+      const group = trigger.closest('.homework-toggle-row')?.nextElementSibling;
+      if (!group?.matches('.homework-group')) continue;
+      const label = trigger.querySelector('.homework-toggle-label') || trigger;
+      const data = trigger.dataset;
+      const text = label.textContent.trim().replace(/^(查看|收起)/,'');
+      bindToggle(trigger,!group.classList.contains('is-hidden'),open=>{
+        group.hidden = !open;
+        group.classList.toggle('is-hidden',!open);
+        group.setAttribute('aria-hidden',String(!open));
+        trigger.classList.toggle('is-expanded',open);
+        trigger.classList.toggle('homework-toggle-btn--up',open);
+        trigger.classList.toggle('homework-toggle-btn--down',!open);
+        const title = open ? data.expandedText : data.collapsedText;
+        label.textContent = title ? title + (data.count ? ' ('+data.count+')' : '') : (open?'收起':'查看')+text;
+      });
+    }
+    for (const area of list.querySelectorAll('.result-area[data-share-label]')) {
+      const trigger = button(area.dataset.shareLabel,area.parentElement,null,'share-resource-toggle');
+      area.before(trigger);
+      bindToggle(trigger,false,open=>{
+        area.hidden = !open;
+        trigger.textContent = (open?'收起':'')+area.dataset.shareLabel;
+      });
+    }
+    if (sections.length) {
+      toggleAll = button('展开全部',toolbar,()=>{
+        const open = sections.some(section=>!section.open);
+        sections.forEach(section=>section.set(open));
+        syncAll();
+      });
+      syncAll();
+    }
+    let active, timer;
+    function closePanel() {
+      clearTimeout(timer);
+      if (!active) return;
+      active.panel.hidden = true;
+      active.trigger.setAttribute('aria-expanded','false');
+      active = null;
+    }
+    for (const trigger of list.querySelectorAll('.share-meta')) {
+      const panel = trigger.querySelector('.share-pop-body');
+      if (!panel) continue;
+      panel.hidden = true;
+      document.body.append(panel);
+      accessible(trigger);
+      trigger.setAttribute('aria-expanded','false');
+      function show() {
+        closePanel();
+        active = {trigger,panel};
+        trigger.setAttribute('aria-expanded','true');
+        const rect = trigger.getBoundingClientRect();
+        const below = innerHeight-rect.bottom, above = rect.top;
+        panel.hidden = false;
+        panel.style.maxHeight = Math.max(48,Math.max(above,below)-14)+'px';
+        panel.style.left = Math.max(8,Math.min(rect.left,innerWidth-panel.offsetWidth-8))+'px';
+        panel.style.top = (below >= above ? rect.bottom+5 : rect.top-panel.offsetHeight-5)+'px';
+      }
+      trigger.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')show()});
+      trigger.addEventListener('click',()=>{
+        if(active?.trigger===trigger && active.pinned) return closePanel();
+        show();
+        active.pinned=true;
+      });
+      panel.addEventListener('pointerenter',()=>clearTimeout(timer));
+      for (const node of [trigger,panel]) node.addEventListener('pointerleave',e=>{
+        if (e.pointerType==='mouse' && active?.trigger===trigger && !active.pinned) timer=setTimeout(closePanel,160);
+      });
+    }
+    document.addEventListener('pointerdown',e=>{if(active&&!active.trigger.contains(e.target)&&!active.panel.contains(e.target))closePanel()});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closePanel()});
+    window.addEventListener('resize',closePanel);
+    window.addEventListener('scroll',e=>{if(active&&!active.panel.contains(e.target))closePanel()},true);
     input.addEventListener('input', () => {
       const query = input.value.trim().toLocaleLowerCase();
       for (const item of list.querySelectorAll('.file-item,.homework-card,.share-file')) {
         const course = item.closest('[data-course-rankable]')?.querySelector('.course-card-title')?.textContent || '';
         item.hidden = !!query && !(course+' '+item.textContent).toLocaleLowerCase().includes(query);
       }
-      for (const group of list.querySelectorAll('details')) {
-        if (query) { group.dataset.previous ??= String(group.open); group.open = true; }
-        else if (group.dataset.previous) { group.open = group.dataset.previous === 'true'; delete group.dataset.previous; }
+      for (const section of sections) {
+        if (query) { section.previous ??= section.open; section.set(true); }
+        else if (section.previous !== undefined) { section.set(section.previous); delete section.previous; }
       }
+      syncAll();
     });
   `;
   const tooltip = document.createElement('div'); tooltip.className = 've-header-qr-tooltip'; tooltip.hidden = true;
@@ -158,7 +256,7 @@
     }
     for (const name of Array.from(document.documentElement.style)) {
       const value = document.documentElement.style.getPropertyValue(name);
-      if (/^--(?:bjtu-|skin-)/.test(name) && !/url\(/i.test(value)) out.documentElement.style.setProperty(name,value);
+      if (/^--(?:bjtu-|skin-|(?:homework|replay)-detail-max-height$)/.test(name) && !/url\(/i.test(value)) out.documentElement.style.setProperty(name,value);
     }
     const heading = out.createElement('h1'); heading.className = 'workspace-section-title zero-title'; heading.textContent = section === 'uploads' ? '文件上传' : out.title;
     const search = out.createElement('input'); search.type = 'search'; search.className = 'share-search';
@@ -209,26 +307,7 @@
       clone.querySelectorAll('.course-card,.homework-card,.file-item').forEach((node,index) => {
         const style = getComputedStyle(originalCards[index]); node.style.backgroundColor = style.backgroundColor; node.style.color = style.color;
       });
-      // Export loaded data without exposing every hover panel at once. Native
-      // details also work before the companion script finishes loading.
-      for (const wrap of clone.querySelectorAll('.ve-teacher-wrap,.ve-course-num-wrap,.ve-student-wrap,.ve-notice-wrap')) {
-        const panel = wrap.querySelector('.ve-teacher-pop,.ve-course-teacher-pop,.ve-student-pop,.ve-notice-pop');
-        if (!panel) continue;
-        const details = out.createElement('details'), summary = out.createElement('summary');
-        details.className = 'share-meta';
-        summary.textContent = [...wrap.childNodes].filter(node => node !== panel).map(node => node.textContent).join('').trim();
-        panel.removeAttribute('style'); panel.className = 'share-pop-body';
-        wrap.replaceWith(details); details.append(summary,panel);
-      }
-      for (const area of clone.querySelectorAll('.result-area')) {
-        if (!area.textContent.trim()) continue;
-        const card = area.closest('.file-item');
-        const kind = card?.dataset.resultView;
-        const details = out.createElement('details'), summary = out.createElement('summary');
-        summary.textContent = ({courseware:'资源下载',videos:'回放下载',archive:'归档下载',assessment:'课程考核记录表下载'})[kind] || '已加载的课程资源';
-        details.className = 'share-resources';
-        area.replaceWith(details); details.append(summary,area);
-      }
+      // Materialize lazy homework groups before preparing their nested controls.
       for (const row of clone.querySelectorAll('.homework-toggle-row')) {
         const toggle = row.querySelector('.homework-toggle-btn');
         if (!toggle) continue;
@@ -237,22 +316,27 @@
           globalThis.renderHomeworkList?.(toggle.dataset.courseId,{groupOnly:kind,exportArea:row.parentElement});
         }
         const group = row.nextElementSibling;
-        if (!group?.classList.contains('homework-group')) continue;
-        const details = out.createElement('details'), summary = out.createElement('summary');
-        const label = toggle.querySelector('.homework-toggle-label, .homework-toggle-text') || toggle;
-        summary.textContent = label.textContent.trim().replace(/^(查看|收起)\s*/, '');
-        details.open = !group.classList.contains('is-hidden');
-        group.classList.remove('is-hidden','homework-group-animating');
-        row.replaceWith(details); details.append(summary,group);
+        if (!group?.classList.contains('homework-group')) { row.remove(); continue; }
+        group.classList.remove('homework-group-animating');
+        toggle.type = 'button';
       }
-      for (const box of clone.querySelectorAll('.expandable-box:not(.no-toggle)')) {
-        const body = box.querySelector(':scope > .expandable-body');
-        if (!body) continue;
-        const details = out.createElement('details'), summary = out.createElement('summary');
-        details.className = 'share-detail'; summary.textContent = '详情'; details.open = box.dataset.expanded === '1';
-        box.replaceWith(details); details.append(summary,body);
+      for (const wrap of clone.querySelectorAll('.ve-teacher-wrap,.ve-course-num-wrap,.ve-student-wrap,.ve-notice-wrap')) {
+        const panel = wrap.querySelector('.ve-teacher-pop,.ve-course-teacher-pop,.ve-student-pop,.ve-notice-pop');
+        if (!panel) continue;
+        if (!panel.textContent.trim() || /^悬停加载/.test(panel.textContent.trim())) {
+          panel.remove();
+          continue;
+        }
+        wrap.classList.add('share-meta');
+        panel.removeAttribute('style'); panel.className = 'share-pop-body';
       }
-      clone.querySelectorAll('script,style,link,meta,base,iframe,object,embed,input,textarea,button,form,.submit-panel,.progress-bar-container,.resource-download-progress,.inline-status,.spinner,.options-page-spinner').forEach(node=>node.remove());
+      for (const area of clone.querySelectorAll('.result-area')) {
+        if (!area.textContent.trim()) continue;
+        const card = area.closest('.file-item');
+        const kind = card?.dataset.resultView;
+        area.dataset.shareLabel = ({courseware:'资源下载',videos:'回放下载',archive:'归档下载',assessment:'课程考核记录表下载'})[kind] || '已加载的课程资源';
+      }
+      clone.querySelectorAll('script,style,link,meta,base,iframe,object,embed,input,textarea,button:not(.homework-toggle-btn),form,.submit-panel,.progress-bar-container,.resource-download-progress,.inline-status,.spinner,.options-page-spinner').forEach(node=>node.remove());
       [clone,...clone.querySelectorAll('*')].forEach(node => {
         for (const attribute of [...node.attributes]) if (attribute.name.startsWith('on')) node.removeAttribute(attribute.name);
         node.removeAttribute('hidden'); node.removeAttribute('id');
@@ -275,6 +359,7 @@
         node.removeAttribute('xlink:href');
         if (node instanceof HTMLImageElement) node.src = new URL(node.getAttribute('src') || '',location.href).href;
       });
+      clone.querySelectorAll('.share-pop-body,.result-area[data-share-label],.homework-group.is-hidden').forEach(node=>node.hidden=true);
       clone.id = source.id;
       list.append(clone);
     }
