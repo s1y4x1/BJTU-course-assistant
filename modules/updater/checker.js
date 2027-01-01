@@ -3415,16 +3415,19 @@ async function checkVersionOnClick(versionBtn) {
 
 function renderBackgroundVersionButton(versionBtn, status) {
     const phase=status?.status || '';
-    const renderKey=[phase,status?.ver || status?.version || '',status?.name || '',status?.error || ''].join('\u0001');
+    const manifest=chrome.runtime.getManifest();
+    const localVersion=compareVersionText(status?.localVersion, manifest.version)>0 ? status.localVersion : manifest.version;
+    const latestVersion=status?.ver || status?.version || manifest.version;
+    const renderKey=[phase,localVersion,latestVersion,status?.name || '',status?.error || ''].join('\u0001');
     if(versionBtn._bgVersionRenderKey===renderKey) {
       versionBtn.disabled=false;
       versionBtn.title=status?.error || '点击查看更新信息';
       return;
     }
-    const manifest=chrome.runtime.getManifest();
     const busy=['checking','downloading','installing','reloading'].includes(phase);
-    const mode=busy?'loading':phase==='error'?'failure':['optional-update-available','directory-required'].includes(phase)?'outdated':'latest';
-    setVersionButtonState(mode,{localVersion:manifest.version,latestVersion:status?.ver || status?.version || manifest.version,
+    const ahead=phase==='latest' && compareVersionText(localVersion, latestVersion)>0;
+    const mode=busy?'loading':phase==='error'?'failure':['optional-update-available','directory-required'].includes(phase)?'outdated':ahead?'ahead':'latest';
+    setVersionButtonState(mode,{localVersion,latestVersion,
       latestDisplayVersion:status?.name || manifest.version_name || manifest.version});
     if(busy) {
       const label=versionBtn.querySelector('span:last-child');
