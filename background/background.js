@@ -1541,15 +1541,36 @@ async function savePortalLoginAccountRecord(userId, patch = {}) {
   return record;
 }
 
-// Manage action popup according to openMode ('popup', 'page', or 'sidepanel').
+let openingAppWindow;
+function openAppWindow() {
+  return openingAppWindow ??= (async () => {
+    const { preferExistingFullscreenPage } = await chrome.storage.local.get('preferExistingFullscreenPage');
+    if (preferExistingFullscreenPage !== false) {
+      const tabs = await chrome.tabs.query({ windowType:'popup' });
+      const existing = tabs.find(tab => tab.url?.split(/[?#]/)[0] === APP_URL);
+      if (existing) {
+        await chrome.tabs.update(existing.id, {active:true});
+        return chrome.windows.update(existing.windowId, {focused:true});
+      }
+    }
+    return chrome.windows.create({url:APP_URL, type:'popup', focused:true, width:1280, height:800});
+  })().finally(() => { openingAppWindow = null; });
+}
+
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== 'OPEN_APP_WINDOW' || sender.url !== chrome.runtime.getURL('app/launch.html')) return;
+  openAppWindow().then(() => reply({ok:true}), () => reply({ok:false}));
+  return true;
+});
+
 let currentOpenMode = '';
 async function refreshActionPopupFromStorage() {
   try {
     const r = await chrome.storage.local.get('openMode');
     const storedMode = String(r.openMode || 'page');
-    const mode = ['popup', 'page', 'sidepanel'].includes(storedMode) ? storedMode : 'page';
+    const mode = ['popup', 'page', 'sidepanel', 'window'].includes(storedMode) ? storedMode : 'page';
     currentOpenMode = mode;
-    if (mode === 'page' || mode === 'sidepanel') {
+    if (mode !== 'popup') {
       try { await chrome.action.setPopup({ popup: '' }); } catch (e) {}
     } else {
       try { await chrome.action.setPopup({ popup: 'popup/popup.html' }); } catch (e) {}
@@ -2537,6 +2558,10 @@ chrome.runtime.onConnect.addListener((port) => {
 chrome.action.onClicked.addListener(async (clickedTab) => {
   try {
     const mode = currentOpenMode || (await chrome.storage.local.get('openMode')).openMode || 'page';
+    if (mode === 'window') {
+      await openAppWindow();
+      return;
+    }
     if (mode === 'page') {
       const stored = await chrome.storage.local.get(['preferExistingFullscreenPage']).catch(() => ({}));
       const preferExisting = stored.preferExistingFullscreenPage !== false;

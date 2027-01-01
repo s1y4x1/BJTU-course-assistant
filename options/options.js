@@ -171,7 +171,7 @@ const POPUP_SECTION_STORAGE_KEYS = [
 ];
 
 function normalizeOpenMode(value) {
-  return ['popup', 'page', 'sidepanel'].includes(value) ? value : DEFAULT_OPEN_MODE;
+  return ['popup', 'page', 'sidepanel', 'window'].includes(value) ? value : DEFAULT_OPEN_MODE;
 }
 
 function setPopupControlChecked(id, checked) {
@@ -193,6 +193,7 @@ function applyOpenModeUi(raw) {
   setPopupControlChecked('openModePopup', mode === 'popup');
   setPopupControlChecked('openModePage', mode === 'page');
   setPopupControlChecked('openModeSidePanel', mode === 'sidepanel');
+  setPopupControlChecked('openModeWindow', mode === 'window');
   updatePopupCacheDisabled();
 }
 
@@ -239,9 +240,7 @@ function applyPopupSectionStorage(stored = {}) {
 // 「窗口与页面」不依赖模块选项与更新组件的加载，优先读取并即时响应。
 async function initPopupSection() {
   const applyOpenMode = async () => {
-    const value = document.getElementById('openModeSidePanel').checked
-      ? 'sidepanel'
-      : (document.getElementById('openModePage').checked ? 'page' : 'popup');
+    const value = normalizeOpenMode(document.querySelector('input[name="openMode"]:checked')?.value);
     await chrome.storage.local.set({ openMode: value });
     updatePopupCacheDisabled();
     setMsg('已应用更改');
@@ -263,7 +262,7 @@ async function initPopupSection() {
       setMsg('已应用更改');
     });
   };
-  for (const id of ['openModePopup', 'openModePage', 'openModeSidePanel']) {
+  for (const id of ['openModePopup', 'openModePage', 'openModeSidePanel', 'openModeWindow']) {
     document.getElementById(id)?.addEventListener('change', applyOpenMode);
   }
   for (const id of ['preferExistingFullscreenPage', 'groupExtensionTabsEnabled', 'toolbarPinReminderEnabled', 'popupUseFullscreenCacheEnabled', 'sidePanelUseFullscreenCacheEnabled']) {
